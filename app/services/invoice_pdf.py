@@ -38,7 +38,8 @@ def _styles(prefix: str) -> dict:
 
 
 def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Table, totals: list,
-           grand_total, notes: str | None, signatures: tuple[str, str], s: dict, pdf_title: str) -> bytes:
+           grand_total, notes: str | None, signatures: tuple[str, str], s: dict, pdf_title: str,
+           party_label: str = "ลูกค้า / Customer", sales_document: bool = True) -> bytes:
     head_right = [_p(title, s["title"]), Spacer(1, 4)] + [_p(text, s["right"]) for text in head]
     header = Table([[seller_lines(seller, s["body"], s["small"], s["seller"]), head_right]],
                    colWidths=[105 * mm, 75 * mm])
@@ -47,12 +48,12 @@ def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Tab
     totals_table = Table(totals, colWidths=[148 * mm, 32 * mm])
     totals_table.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.6, colors.black),
                                       ("LINEBELOW", (0, -1), (-1, -1), 1.2, colors.black)]))
-    story = [header, Spacer(1, 8), customer_box(customer, s["body"], s["small"], s["bold"]), Spacer(1, 8),
+    story = [header, Spacer(1, 8), customer_box(customer, s["body"], s["small"], s["bold"], party_label), Spacer(1, 8),
              lines, Spacer(1, 4), totals_table, Spacer(1, 4),
              _p(f"({baht_text(Decimal(grand_total))})", s["right"]), Spacer(1, 10)]
     if notes:
         story += [_p("หมายเหตุ / Notes", s["bold"]), _p(notes, s["body"]), Spacer(1, 8)]
-    if not seller.get("vat_registered"):
+    if sales_document and not seller.get("vat_registered"):
         story.append(_p("เอกสารนี้ไม่ใช่ใบกำกับภาษี / This document is not a tax invoice.", s["small"]))
     sign = Table([[
         [Spacer(1, 18), _p("......................................", s["body"]), _p(signatures[0], s["small"])],

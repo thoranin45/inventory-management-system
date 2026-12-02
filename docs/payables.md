@@ -1,0 +1,41 @@
+# Payables: supplier bills, payment vouchers, AP aging (F4b)
+
+Admin only. The business is not VAT-registered, so supplier VAT is part of what we owe
+(`vat_amount` on the bill is entered from the supplier's paper, not computed).
+
+## Supplier bill (BL-YYYY-NNNN)
+
+`DRAFT -> ISSUED -> VOID` (a draft can be deleted).
+
+- One supplier. Optionally one purchase order: its lines take *received* quantity, and a
+  PO line is never billed beyond `received - already on non-void bills` (drafts count,
+  so two drafts can't take the same goods). `GET /supplier-bills/po-lines?purchase_order_id=`
+  prefills the form. Free lines (freight, services) need a product or a description.
+- `grand_total = sum(line totals) - discount_amount + vat_amount`; each line is
+  `quantity x unit_price` rounded half up to 0.01.
+- The supplier's invoice number is unique per supplier among non-void bills.
+- Issue: number, `bill_date` = supplier's invoice date (else today),
+  `due_date = bill_date + credit_days` (bill value, else the supplier's credit term,
+  else 30), supplier snapshot. Limits are re-checked under the PO row lock.
+- Balance = `grand_total - ISSUED voucher allocations (cash + WHT)`; status UNPAID /
+  PARTIAL / PAID; overdue when unpaid past `due_date`. A bill with an issued voucher
+  can't be voided.
+
+## Payment voucher (PV-YYYY-NNNN)
+
+Mirrors F3 receipts: issued when recorded, one supplier, several of its ISSUED bills,
+each at most its balance; optional withheld tax and certificate number per bill;
+`client_request_id` makes a retry return the same voucher; void with a reason puts the
+amounts back. PDF: `GET /payment-vouchers/{id}/pdf`. The 50 ทวิ withholding-tax
+certificate is not generated (needs the accountant's check first).
+
+## AP aging
+
+`GET /supplier-bills/ap-aging?as_of=` (+ `/export` xlsx): balance of every issued bill
+with money left, by days past due (not yet due, 1-30, 31-60, 61-90, over 90).
+
+Locks: PO, then supplier, then bill (bills); supplier, then bills in id order
+(vouchers); bills, then voucher (void voucher).
+
+Migration `f05a00000001`: nullable `suppliers.tax_id / branch_code / credit_term_days`
+and four new tables. Downgrade refuses once any bill or voucher exists.

@@ -622,6 +622,11 @@ class Supplier(Base):
 
     __table_args__ = (
         Index("ix_suppliers_supplier_name", "supplier_name"),
+        # F4b (f05a00000001): optional tax data and credit term for supplier bills.
+        CheckConstraint("tax_id ~ '^[0-9]{13}$'", name="ck_suppliers_tax_id_format"),
+        CheckConstraint("branch_code ~ '^[0-9]{5}$'", name="ck_suppliers_branch_code_format"),
+        CheckConstraint("credit_term_days >= 0 AND credit_term_days <= 365",
+                        name="ck_suppliers_credit_term_days_range"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -640,6 +645,10 @@ class Supplier(Base):
         DateTime,
         server_default=func.now()
     )
+
+    tax_id = Column(String(13), nullable=True)
+    branch_code = Column(String(5), nullable=True)
+    credit_term_days = Column(Integer, nullable=True)
 
 
 class PurchaseOrder(Base):
@@ -2279,3 +2288,154 @@ class BillingNoteItem(Base):
     line_no = Column(SmallInteger, nullable=False)
     invoice_id = Column(Integer, ForeignKey("invoices.id", name="fk_billing_note_items_invoice"), nullable=False)
     amount = Column(Numeric(14, 2), nullable=False)
+
+
+class SupplierBill(Base):
+    """F4b: a supplier's invoice as we record it (BL-2026-0001), i.e. what we owe.
+
+    DRAFT is editable and has no number; issuing allocates the number, sets the
+    due date and freezes the supplier snapshot. A bill can come from received
+    lines of one purchase order or have free lines. The supplier's own invoice
+    number is unique per supplier among non-void bills (no double entry).
+    Balance = grand_total - ISSUED payment voucher allocations (cash + WHT).
+    """
+
+    __tablename__ = "supplier_bills"
+    __table_args__ = (
+        CheckConstraint(f"status ~ '^({_FINANCE_DOC_STATUS_SQL})$'", name="ck_supplier_bills_status"),
+        CheckConstraint("(status = 'DRAFT') = (bill_number IS NULL)", name="ck_supplier_bills_number_iff_issued"),
+        CheckConstraint("credit_days >= 0 AND credit_days <= 365", name="ck_supplier_bills_credit_days_range"),
+        CheckConstraint("due_date IS NULL OR bill_date IS NULL OR due_date >= bill_date",
+                        name="ck_supplier_bills_due_after_bill"),
+        CheckConstraint("subtotal >= 0 AND discount_amount >= 0 AND vat_amount >= 0 AND grand_total >= 0",
+                        name="ck_supplier_bills_totals_nonnegative"),
+        Index("uq_supplier_bills_active_supplier_invoice", "supplier_id", "supplier_invoice_no", unique=True,
+              postgresql_where=text("status <> 'VOID' AND supplier_invoice_no IS NOT NULL")),
+        Index("ix_supplier_bills_supplier_id", "supplier_id"),
+        Index("ix_supplier_bills_purchase_order_id", "purchase_order_id"),
+        Index("ix_supplier_bills_status_created_at", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bill_number = Column(String(20), unique=True, nullable=True)
+    status = Column(String(16), nullable=False, default="DRAFT")
+    supplier_id = Column(Integer, ForeignKey("suppliers.id", name="fk_supplier_bills_supplier"), nullable=False)
+    purchase_order_id = Column(Integer, ForeignKey("purchase_orders.id", name="fk_supplier_bills_purchase_order"),
+                               nullable=True)
+    supplier_invoice_no = Column(String(50), nullable=True)
+    supplier_invoice_date = Column(Date, nullable=True)
+    bill_date = Column(Date, nullable=True)
+    credit_days = Column(SmallInteger, nullable=False)
+    due_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+    supplier_snapshot = Column(JSONB, nullable=True)
+    subtotal = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    discount_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    vat_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    grand_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    void_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_supplier_bills_created_by"), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    issued_at = Column(DateTime(timezone=True), nullable=True)
+    issued_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_supplier_bills_issued_by"), nullable=True)
+    voided_at = Column(DateTime(timezone=True), nullable=True)
+    voided_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_supplier_bills_voided_by"), nullable=True)
+
+    items = relationship("SupplierBillItem", order_by="SupplierBillItem.line_no",
+                         cascade="all, delete-orphan", passive_deletes=True)
+
+
+class SupplierBillItem(Base):
+    """F4b: one line of a supplier bill; optionally tied to a received PO line."""
+
+    __tablename__ = "supplier_bill_items"
+    __table_args__ = (
+        UniqueConstraint("supplier_bill_id", "line_no", name="uq_supplier_bill_items_bill_line"),
+        CheckConstraint("line_no >= 1", name="ck_supplier_bill_items_line_no_positive"),
+        CheckConstraint("quantity > 0", name="ck_supplier_bill_items_quantity_positive"),
+        CheckConstraint("unit_price >= 0", name="ck_supplier_bill_items_unit_price_nonnegative"),
+        CheckConstraint("line_total >= 0", name="ck_supplier_bill_items_line_total_nonnegative"),
+        Index("ix_supplier_bill_items_po_item", "purchase_order_item_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    supplier_bill_id = Column(
+        Integer, ForeignKey("supplier_bills.id", name="fk_supplier_bill_items_bill", ondelete="CASCADE"),
+        nullable=False)
+    line_no = Column(SmallInteger, nullable=False)
+    purchase_order_item_id = Column(
+        Integer, ForeignKey("purchase_order_items.id", name="fk_supplier_bill_items_po_item"), nullable=True)
+    product_id = Column(Integer, ForeignKey("products.id", name="fk_supplier_bill_items_product"), nullable=True)
+    description = Column(String(300), nullable=False)
+    quantity = Column(Numeric(18, 3), nullable=False)
+    unit_price = Column(Numeric(14, 2), nullable=False)
+    line_total = Column(Numeric(14, 2), nullable=False)
+
+
+class PaymentVoucher(Base):
+    """F4b: a payment voucher (PV-2026-0001) for money paid to one supplier.
+
+    Issued when recorded, like a receipt. Its allocations settle ISSUED bills
+    of that supplier, each up to the bill balance; VOID puts them back.
+    """
+
+    __tablename__ = "payment_vouchers"
+    __table_args__ = (
+        CheckConstraint("status ~ '^(ISSUED|VOID)$'", name="ck_payment_vouchers_status"),
+        CheckConstraint("method ~ '^(CASH|TRANSFER|CHEQUE|OTHER)$'", name="ck_payment_vouchers_method"),
+        CheckConstraint("amount_total >= 0 AND wht_total >= 0", name="ck_payment_vouchers_totals_nonnegative"),
+        CheckConstraint("settled_total = amount_total + wht_total AND settled_total > 0",
+                        name="ck_payment_vouchers_settled_total"),
+        Index("ix_payment_vouchers_supplier_id", "supplier_id"),
+        Index("ix_payment_vouchers_status_paid_date", "status", "paid_date"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    voucher_number = Column(String(20), unique=True, nullable=False)
+    status = Column(String(16), nullable=False, default="ISSUED")
+    supplier_id = Column(Integer, ForeignKey("suppliers.id", name="fk_payment_vouchers_supplier"), nullable=False)
+    paid_date = Column(Date, nullable=False)
+    method = Column(String(16), nullable=False)
+    reference = Column(String(100), nullable=True)
+    notes = Column(Text, nullable=True)
+    amount_total = Column(Numeric(14, 2), nullable=False)
+    wht_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    settled_total = Column(Numeric(14, 2), nullable=False)
+    client_request_id = Column(String(64), unique=True, nullable=True)
+    supplier_snapshot = Column(JSONB, nullable=True)
+    seller_snapshot = Column(JSONB, nullable=True)
+    void_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_payment_vouchers_created_by"),
+                                nullable=False)
+    voided_at = Column(DateTime(timezone=True), nullable=True)
+    voided_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_payment_vouchers_voided_by"), nullable=True)
+
+    allocations = relationship("PaymentVoucherAllocation", order_by="PaymentVoucherAllocation.line_no",
+                               cascade="all, delete-orphan", passive_deletes=True)
+
+
+class PaymentVoucherAllocation(Base):
+    """F4b: the part of one payment voucher that settles one supplier bill (cash plus withheld tax)."""
+
+    __tablename__ = "payment_voucher_allocations"
+    __table_args__ = (
+        UniqueConstraint("payment_voucher_id", "supplier_bill_id", name="uq_payment_voucher_allocations_voucher_bill"),
+        UniqueConstraint("payment_voucher_id", "line_no", name="uq_payment_voucher_allocations_voucher_line"),
+        CheckConstraint("line_no >= 1", name="ck_payment_voucher_allocations_line_no_positive"),
+        CheckConstraint("amount >= 0 AND wht_amount >= 0", name="ck_payment_voucher_allocations_nonnegative"),
+        CheckConstraint("amount + wht_amount > 0", name="ck_payment_voucher_allocations_positive"),
+        Index("ix_payment_voucher_allocations_bill_id", "supplier_bill_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    payment_voucher_id = Column(
+        Integer, ForeignKey("payment_vouchers.id", name="fk_payment_voucher_allocations_voucher",
+                            ondelete="CASCADE"), nullable=False)
+    line_no = Column(SmallInteger, nullable=False)
+    supplier_bill_id = Column(Integer, ForeignKey("supplier_bills.id", name="fk_payment_voucher_allocations_bill"),
+                              nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    wht_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    wht_certificate_no = Column(String(50), nullable=True)

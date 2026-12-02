@@ -22,7 +22,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # F2a: f02a00000001 (invoices, adjustment notes, company_profile.default_credit_days)
 # F3a: f03a00000001 (payment receipts, billing notes)
 # F4a: f04a00000001 (lot/average cost, cost-of-goods-sold snapshot)
-EXPECTED_ALEMBIC_HEAD = "f04a00000001"
+# F4b: f05a00000001 (supplier bills, payment vouchers)
+EXPECTED_ALEMBIC_HEAD = "f05a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:
