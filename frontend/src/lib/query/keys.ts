@@ -53,6 +53,10 @@ export const queryKeys = {
     all: ["aging"] as const,
     report: (asOf: string) => ["aging", asOf] as const,
   },
+  profit: {
+    all: ["profit"] as const,
+    report: (params: Record<string, unknown>) => ["profit", params] as const,
+  },
   adjustments: {
     all: ["adjustments"] as const,
     list: (params: Record<string, unknown>) => ["adjustments", "list", params] as const,

@@ -113,6 +113,11 @@ class Product(Base):
         server_default="0",
     )
 
+    # F4a: moving weighted average of PO receipt prices, kept for products
+    # that are not batch-tracked (their stock has no lot to carry a cost).
+    # NULL until the first PO receipt after F4a.
+    average_cost = Column(Numeric(18, 4), nullable=True)
+
     minimum_stock = Column(
         Numeric(18, 3),
         nullable=False,
@@ -562,6 +567,7 @@ class ProductBatch(Base):
     __tablename__ = "product_batches"
 
     __table_args__ = (
+        CheckConstraint("unit_cost IS NULL OR unit_cost >= 0", name="ck_product_batches_unit_cost_nonnegative"),
         UniqueConstraint("product_id", "lot_no", name="uq_product_batches_product_lot"),
         Index("ix_product_batches_product_expiry", "product_id", "expiry_date", "created_at", "id"),
         Index("ix_product_batches_lot_no", "lot_no"),
@@ -595,6 +601,10 @@ class ProductBatch(Base):
         Numeric(18, 3),
         nullable=False,
     )
+
+    # F4a: what one unit of this lot cost. A PO receipt sets it from the PO
+    # line price (a lot is received exactly once). NULL for lots made by hand.
+    unit_cost = Column(Numeric(18, 4), nullable=True)
 
     created_at = Column(
         DateTime,
@@ -848,6 +858,11 @@ class SalesOrderBatchAllocation(Base):
 
     __table_args__ = (
         CheckConstraint(
+            "(cost_source IS NULL AND unit_cost IS NULL) OR (cost_source ~ '^UNKNOWN$' AND unit_cost IS NULL) "
+            "OR (cost_source ~ '^(PO|AVERAGE|STANDARD)$' AND unit_cost IS NOT NULL AND unit_cost >= 0)",
+            name="ck_sales_allocations_cost_snapshot",
+        ),
+        CheckConstraint(
             "(picked_quantity IS NULL AND packed_quantity IS NULL) OR (picked_quantity IS NOT NULL AND packed_quantity IS NOT NULL AND packed_quantity >= 0 AND picked_quantity >= packed_quantity AND quantity >= picked_quantity)",
             name="ck_sales_allocations_fulfillment_quantities",
         ),
@@ -891,6 +906,13 @@ class SalesOrderBatchAllocation(Base):
     Numeric(18, 3),
     nullable=False,
     )
+
+    # F4a: unit cost frozen when the order ships (cost of goods sold).
+    # cost_source: PO (lot cost), AVERAGE (product average), STANDARD
+    # (product standard cost) or UNKNOWN (no cost known; unit_cost NULL).
+    # Both NULL means not shipped yet.
+    unit_cost = Column(Numeric(18, 4), nullable=True)
+    cost_source = Column(String(16), nullable=True)
 
     created_at = Column(
         DateTime,

@@ -80,6 +80,9 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "invoices/ar-aging")).toBe(true);
     expect(isAllowed("GET", "invoices/ar-aging/export")).toBe(true);
     expect(isAllowed("POST", "invoices/ar-aging")).toBe(false);
+    expect(isAllowed("GET", "invoices/gross-profit")).toBe(true);
+    expect(isAllowed("GET", "invoices/gross-profit/export")).toBe(true);
+    expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
     expect(isAllowed("GET", "sales-orders/7/invoice")).toBe(false); // retired in F3a
   });
 

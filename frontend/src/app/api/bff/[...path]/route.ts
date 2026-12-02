@@ -160,6 +160,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // F3b — receipts, billing notes and AR aging (require_admin for every method, reads included).
   { method: "GET", pattern: /^invoices\/ar-aging$/ },
   { method: "GET", pattern: /^invoices\/ar-aging\/export$/ },
+  { method: "GET", pattern: /^invoices\/gross-profit$/ },
+  { method: "GET", pattern: /^invoices\/gross-profit\/export$/ },
   { method: "GET", pattern: /^payment-receipts$/ },
   { method: "POST", pattern: /^payment-receipts$/ },
   { method: "GET", pattern: /^payment-receipts\/\d+$/ },

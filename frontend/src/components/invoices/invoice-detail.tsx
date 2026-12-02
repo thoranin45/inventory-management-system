@@ -22,6 +22,7 @@ import {
   type InvoiceDraftForm,
 } from "@/lib/api/schemas/invoices";
 import { subtractDecimals, sumDecimals } from "@/lib/decimal";
+import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
 import { useT } from "@/lib/i18n/client";
 import {
   openInvoicePdf,
@@ -203,6 +204,25 @@ function InvoiceActions({ invoice, onEdit, onAdjust, onRecordPayment, onDeleted 
   );
 }
 
+/** F4a: revenue without VAT, frozen cost of goods sold and gross profit (Admin only). */
+function CostSection({ cost }: { cost: CostSummary }) {
+  const t = useT();
+  const negative = cost.gross_profit.startsWith("-");
+  return (
+    <Section title={t("invoices.costTitle")}>
+      <Row label={t("invoices.revenueExVat")}><MoneyDisplay value={cost.revenue} /></Row>
+      <Row label={t("invoices.cogs")}><MoneyDisplay value={cost.cogs} /></Row>
+      <Row label={t("invoices.grossProfit")}>
+        <MoneyDisplay value={cost.gross_profit} className={negative ? "font-semibold text-[var(--danger)]" : "font-semibold"} />
+      </Row>
+      {cost.margin_percent != null ? <Row label={t("invoices.margin")}>{cost.margin_percent}%</Row> : null}
+      {!cost.cost_complete ? (
+        <p className="py-2 text-[12px] text-[var(--warning)]">{t("invoices.costMissing", { qty: cost.cost_missing_quantity })}</p>
+      ) : null}
+    </Section>
+  );
+}
+
 function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenReceipt, onDeleted }: {
   id: number;
   onAdjust: (invoice: InvoiceDetail) => void;
@@ -274,6 +294,12 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                   </span>
                   <MoneyDisplay value={item.line_total} className="font-semibold text-[var(--foreground)]" />
                 </div>
+                {inv.status === "ISSUED" && item.cost_total ? (
+                  <div className="text-right text-[11px] text-[var(--muted)]">
+                    {t("invoices.lineCost", { amount: item.cost_total })}
+                    {costIncomplete(item.cost_missing_quantity) ? " *" : ""}
+                  </div>
+                ) : null}
               </div>
             ))}
           </Section>
@@ -290,6 +316,8 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
             ) : null}
           </Section>
           {!vatOn ? <p className="text-[12px] text-[var(--muted)]">{t("invoices.notTaxInvoice")}</p> : null}
+
+          {inv.status === "ISSUED" && inv.cost_summary ? <CostSection cost={inv.cost_summary} /> : null}
 
           {inv.status !== "DRAFT" ? (
             <Section title={t("invoices.adjustments")}>

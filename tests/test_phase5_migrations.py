@@ -17,7 +17,12 @@ def seed(c, status="PENDING", received="0"):
 
 
 def inventory(c):
-    return {table:c.execute(text(f"SELECT * FROM {table} ORDER BY id")).all() for table in ("products","product_batches","stock_balances","stock_transactions")}
+    return {table:[dict(r._mapping) for r in c.execute(text(f"SELECT * FROM {table} ORDER BY id"))] for table in ("products","product_batches","stock_balances","stock_transactions")}
+
+
+def unchanged(after, before):
+    """Every value present before is still there; columns added by later revisions (F4a costs) are ignored."""
+    return {t:[{k:row[k] for k in old} for row, old in zip(rows, before[t])] for t, rows in after.items()} == before and all(len(after[t]) == len(before[t]) for t in before)
 
 
 @pytest.mark.parametrize("status,quantity", [("PENDING","0"),("CANCELLED","0"),("PARTIALLY_RECEIVED","0.001"),("RECEIVED","1.125")])
@@ -28,7 +33,7 @@ def test_populated_upgrade_and_compatible_downgrade(migration_engine,status,quan
         before=inventory(c)
     upgrade(migration_engine,"head")
     with migration_engine.connect() as c:
-        assert inventory(c)==before
+        assert unchanged(inventory(c), before)
         assert c.scalar(text("SELECT status FROM purchase_orders")) == ("CONFIRMED" if status=="PENDING" else status)
         assert c.scalar(text("SELECT received_quantity FROM purchase_order_items")) == Decimal(quantity)
         assert c.scalar(text("SELECT count(*) FROM purchase_order_receipts")) == 0
@@ -91,4 +96,4 @@ def test_downgrade_guard(migration_engine,history):
             command.downgrade(migration_config(c),PHASE4)
     with migration_engine.connect() as c:
         # Refused Phase 4 downgrade leaves the database at the current head revision.
-        assert c.scalar(text("SELECT version_num FROM alembic_version"))=="f03a00000001"
+        assert c.scalar(text("SELECT version_num FROM alembic_version"))=="f04a00000001"
