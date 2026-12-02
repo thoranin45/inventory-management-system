@@ -39,6 +39,9 @@ def create_supplier_service(
         phone=data.phone,
         email=data.email,
         address=data.address,
+        tax_id=data.tax_id,
+        branch_code=data.branch_code,
+        credit_term_days=data.credit_term_days,
     )
 
     with UnitOfWork(db) as uow:

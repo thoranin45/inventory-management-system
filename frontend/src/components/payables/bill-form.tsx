@@ -1,0 +1,321 @@
+"use client";
+
+import * as React from "react";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import type { ComboboxItem } from "@/components/ui/combobox";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { ErrorState, LoadingState } from "@/components/ui/states";
+import { ActionError } from "@/components/orders/order-dialog-parts";
+import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
+import { isApiError } from "@/lib/api/errors";
+import {
+  billFormInput,
+  billPreview,
+  lineTotal,
+  toBillPayload,
+  type BillDetail,
+  type BillForm,
+  type PoLines,
+} from "@/lib/api/schemas/payables";
+import { businessToday } from "@/lib/business-date";
+import { useT } from "@/lib/i18n/client";
+import { useBillablePos, usePoLines, useSaveBillDraft } from "@/lib/query/payables";
+import { SupplierPicker } from "./payables-parts";
+
+type Line = BillForm["items"][number];
+
+const freeLine = (): Line => ({
+  purchase_order_item_id: null,
+  product_id: null,
+  description: "",
+  quantity: "1",
+  unit_price: "",
+  max_quantity: null,
+});
+
+/** The lines a new form starts with: the draft's own lines, or what is left to bill on the PO. */
+function startingLines(draft: BillDetail | null, poId: number | null, po: PoLines | null): Line[] {
+  const billable = new Map((po?.lines ?? []).map((l) => [l.purchase_order_item_id, l]));
+  if (draft && (draft.purchase_order_id ?? null) === poId) {
+    return draft.items.map((i) => ({
+      purchase_order_item_id: i.purchase_order_item_id ?? null,
+      product_id: i.product_id ?? null,
+      description: i.description,
+      quantity: i.quantity,
+      unit_price: i.unit_price,
+      max_quantity: i.purchase_order_item_id ? (billable.get(i.purchase_order_item_id)?.billable_quantity ?? null) : null,
+    }));
+  }
+  if (po) {
+    return po.lines
+      .filter((l) => Number(l.billable_quantity) > 0)
+      .map((l) => ({
+        purchase_order_item_id: l.purchase_order_item_id,
+        product_id: l.product_id,
+        description: l.description,
+        quantity: l.billable_quantity,
+        unit_price: l.unit_price,
+        max_quantity: l.billable_quantity,
+      }));
+  }
+  return [freeLine()];
+}
+
+function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
+  supplierId: number;
+  poId: number | null;
+  po: PoLines | null;
+  draft: BillDetail | null;
+  onCancel: () => void;
+  onSaved: (bill: BillDetail) => void;
+}) {
+  const t = useT();
+  const save = useSaveBillDraft();
+  const { control, register, handleSubmit, formState } = useForm<BillForm>({
+    resolver: zodResolver(billFormInput),
+    defaultValues: {
+      supplier_id: supplierId,
+      purchase_order_id: poId,
+      supplier_invoice_no: draft?.supplier_invoice_no ?? "",
+      supplier_invoice_date: draft?.supplier_invoice_date ?? "",
+      credit_days: draft ? String(draft.credit_days) : "",
+      discount_amount: draft && draft.discount_amount !== "0.00" ? draft.discount_amount : "",
+      vat_amount: draft && draft.vat_amount !== "0.00" ? draft.vat_amount : "",
+      notes: draft?.notes ?? "",
+      items: startingLines(draft, poId, po),
+    },
+  });
+  const { fields, append, remove } = useFieldArray({ control, name: "items" });
+  const watched = useWatch({ control }) as Partial<BillForm>;
+  const items = (watched.items ?? []) as Line[];
+  const preview = billPreview({
+    items,
+    discount_amount: watched.discount_amount ?? "",
+    vat_amount: watched.vat_amount ?? "",
+  });
+  const errors = formState.errors;
+
+  const onSubmit = (values: BillForm) =>
+    save.mutate(
+      { id: draft?.id ?? null, payload: toBillPayload(values) },
+      {
+        onSuccess: (data) => {
+          toast.success(t("payables.savedToast"));
+          onSaved(data);
+        },
+        onError: (error) => toast.error(t("payables.saveFailed"), { description: errorText(error, t("sales.somethingWrong")).message }),
+      },
+    );
+  const apiErr = save.isError && isApiError(save.error) ? save.error : null;
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payables.billFormLabel")}>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t("payables.supplierInvoiceNo")} hint={t("payables.supplierInvoiceNoHint")} error={errors.supplier_invoice_no?.message} htmlFor="bl-inv-no">
+          <input id="bl-inv-no" className={inputCls} maxLength={50} autoComplete="off" {...register("supplier_invoice_no")} />
+        </Field>
+        <Field label={t("payables.supplierInvoiceDate")} error={errors.supplier_invoice_date?.message} htmlFor="bl-inv-date">
+          <input id="bl-inv-date" type="date" max={businessToday()} className={inputCls} {...register("supplier_invoice_date")} />
+        </Field>
+      </div>
+      <Field label={t("payables.creditDays")} hint={t("payables.creditDaysHint")} error={errors.credit_days?.message} htmlFor="bl-credit">
+        <input id="bl-credit" inputMode="numeric" className={inputCls} placeholder={po?.credit_term_days != null ? String(po.credit_term_days) : ""} {...register("credit_days")} />
+      </Field>
+
+      <section className="flex flex-col gap-2" aria-label={t("payables.lines")}>
+        <h3 className="wc-section-label">{t("payables.lines")}</h3>
+        {fields.map((f, i) => {
+          const line = items[i];
+          const lineErr = errors.items?.[i];
+          const fromPo = line?.purchase_order_item_id != null;
+          return (
+            <fieldset key={f.id} className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] p-3">
+              <legend className="px-1 text-[12px] font-semibold">{t("payables.lineN", { n: i + 1 })}</legend>
+              {fromPo ? (
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+                  <span className="font-medium">{line?.description}</span>
+                  {line?.max_quantity != null ? (
+                    <span className="text-[12px] text-[var(--muted)]">{t("payables.leftToBill", { qty: line.max_quantity })}</span>
+                  ) : null}
+                </div>
+              ) : (
+                <Field label={t("payables.description")} error={lineErr?.description?.message} htmlFor={`bl-desc-${i}`}>
+                  <input id={`bl-desc-${i}`} className={inputCls} maxLength={300} {...register(`items.${i}.description`)} />
+                </Field>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t("payables.quantity")} error={lineErr?.quantity?.message} htmlFor={`bl-qty-${i}`}>
+                  <input id={`bl-qty-${i}`} inputMode="decimal" className={inputCls} {...register(`items.${i}.quantity`)} />
+                </Field>
+                <Field label={t("payables.unitPrice")} error={lineErr?.unit_price?.message} htmlFor={`bl-price-${i}`}>
+                  <input id={`bl-price-${i}`} inputMode="decimal" placeholder="0.00" className={inputCls} {...register(`items.${i}.unit_price`)} />
+                </Field>
+              </div>
+              <div className="flex items-center justify-between text-[12px] text-[var(--muted)]">
+                <span>
+                  {t("payables.lineTotal")} <MoneyDisplay value={lineTotal(line?.quantity ?? "", line?.unit_price ?? "")} className="font-semibold text-[var(--foreground)]" />
+                </span>
+                {fields.length > 1 ? (
+                  <Button variant="ghost" onClick={() => remove(i)} aria-label={t("payables.removeLine", { n: i + 1 })}>
+                    <Trash2 aria-hidden className="h-4 w-4" />
+                  </Button>
+                ) : null}
+              </div>
+            </fieldset>
+          );
+        })}
+        {errors.items?.message || errors.items?.root?.message ? (
+          <p className="text-[12px] text-[var(--danger)]">{t("payables.addALine")}</p>
+        ) : null}
+        <div>
+          <Button variant="secondary" onClick={() => append(freeLine())} disabled={fields.length >= 200}>
+            {t("payables.addLine")}
+          </Button>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t("payables.discount")} error={errors.discount_amount?.message} htmlFor="bl-discount">
+          <input id="bl-discount" inputMode="decimal" placeholder="0.00" className={inputCls} {...register("discount_amount")} />
+        </Field>
+        <Field label={t("payables.vat")} hint={t("payables.vatHint")} error={errors.vat_amount?.message} htmlFor="bl-vat">
+          <input id="bl-vat" inputMode="decimal" placeholder="0.00" className={inputCls} {...register("vat_amount")} />
+        </Field>
+      </div>
+      <Field label={t("payments.notes")} error={errors.notes?.message} htmlFor="bl-notes">
+        <textarea id="bl-notes" className={`${inputCls} min-h-[64px] py-2`} {...register("notes")} />
+      </Field>
+
+      <section aria-label={t("payables.totalPreview")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
+        <div className="flex items-baseline justify-between text-[var(--muted)]">
+          <span>{t("payables.subtotal")}</span>
+          <MoneyDisplay value={preview.subtotal} />
+        </div>
+        <div className="flex items-baseline justify-between">
+          <span className="font-semibold">{t("payables.totalPreview")}</span>
+          <MoneyDisplay value={preview.total} className="text-[15px] font-semibold" />
+        </div>
+        <p className="mt-1 text-[12px] text-[var(--muted)]">{t("payables.draftNote")}</p>
+      </section>
+
+      {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          {save.isPending ? t("masterData.saving") : t("payables.saveDraft")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Picks the purchase order (optional), then mounts the lines form once its lines are known. */
+function PoStep({ supplierId, draft, onCancel, onSaved }: {
+  supplierId: number;
+  draft: BillDetail | null;
+  onCancel: () => void;
+  onSaved: (bill: BillDetail) => void;
+}) {
+  const t = useT();
+  const billable = useBillablePos(supplierId);
+  const [poId, setPoId] = React.useState<number | null>(draft?.purchase_order_id ?? null);
+  const lines = usePoLines(poId, draft?.id ?? null);
+
+  const options = billable.data?.items ?? [];
+  const draftPo =
+    draft?.purchase_order_id && !options.some((p) => p.id === draft.purchase_order_id)
+      ? { id: draft.purchase_order_id, po_number: draft.po_number ?? `#${draft.purchase_order_id}` }
+      : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {billable.isLoading ? (
+        <LoadingState label={t("payables.loadingPos")} />
+      ) : billable.isError ? (
+        <ErrorState error={billable.error} onRetry={() => void billable.refetch()} />
+      ) : (
+        <Field label={t("payables.purchaseOrder")} hint={t("payables.purchaseOrderHint")} htmlFor="bl-po">
+          <select
+            id="bl-po"
+            className={inputCls}
+            value={poId ?? ""}
+            onChange={(e) => setPoId(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
+          >
+            <option value="">{t("payables.noPo")}</option>
+            {draftPo ? <option value={draftPo.id}>{draftPo.po_number}</option> : null}
+            {options.map((p) => (
+              <option key={p.id} value={p.id}>
+                {t("payables.poOption", { number: p.po_number ?? `#${p.id}`, amount: p.billable_amount })}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {poId !== null && lines.isLoading ? (
+        <LoadingState label={t("payables.loadingPoLines")} />
+      ) : poId !== null && (lines.isError || !lines.data) ? (
+        <ErrorState error={lines.error} onRetry={() => void lines.refetch()} />
+      ) : (
+        <LinesForm
+          key={poId ?? "none"}
+          supplierId={supplierId}
+          poId={poId}
+          po={poId !== null ? (lines.data ?? null) : null}
+          draft={draft}
+          onCancel={onCancel}
+          onSaved={onSaved}
+        />
+      )}
+    </div>
+  );
+}
+
+function FormBody({ draft, onCancel, onSaved }: {
+  draft: BillDetail | null;
+  onCancel: () => void;
+  onSaved: (bill: BillDetail) => void;
+}) {
+  const t = useT();
+  const [supplier, setSupplier] = React.useState<ComboboxItem | null>(
+    draft ? { id: draft.supplier_id, label: draft.supplier_name ?? `#${draft.supplier_id}` } : null,
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {draft ? (
+        <p className="text-[13px]">
+          <span className="text-[var(--muted)]">{t("payables.supplier")}: </span>
+          <span className="font-medium">{supplier?.label}</span>
+        </p>
+      ) : (
+        <SupplierPicker id="bl-supplier" value={supplier} onPick={setSupplier} />
+      )}
+      {supplier === null ? null : (
+        <PoStep key={supplier.id} supplierId={supplier.id} draft={draft} onCancel={onCancel} onSaved={onSaved} />
+      )}
+    </div>
+  );
+}
+
+/** F4b: new or edited supplier-bill draft. Mounted only while open. */
+export function BillFormDrawer({ open, onOpenChange, draft, onSaved }: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  draft: BillDetail | null;
+  onSaved: (bill: BillDetail) => void;
+}) {
+  const t = useT();
+  const title = draft ? t("payables.editTitle", { id: draft.id }) : t("payables.newBillTitle");
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent title={title}>
+        {open ? <FormBody draft={draft} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+      </DrawerContent>
+    </Drawer>
+  );
+}

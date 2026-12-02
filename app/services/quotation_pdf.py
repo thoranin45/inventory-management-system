@@ -99,9 +99,9 @@ def seller_lines(seller: dict, body, small, name_style) -> list:
     return lines
 
 
-def customer_box(customer: dict, body, small, bold) -> Table:
-    """The boxed customer block, from a document's customer snapshot."""
-    lines = [_p("ลูกค้า / Customer", small), _p(customer.get("name") or "-", bold)]
+def customer_box(customer: dict, body, small, bold, label: str = "ลูกค้า / Customer") -> Table:
+    """The boxed customer (or payee) block, from a document's party snapshot."""
+    lines = [_p(label, small), _p(customer.get("name") or "-", bold)]
     if customer.get("address"):
         lines.append(_p(customer["address"], body))
     if customer.get("tax_id"):

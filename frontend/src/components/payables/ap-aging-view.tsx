@@ -1,0 +1,130 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { Download } from "lucide-react";
+
+import { useSession } from "@/components/session-provider";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { formatDocDate } from "@/components/quotations/quotation-detail";
+import { inputCls } from "@/components/invoices/doc-parts";
+import { BUCKET_LABEL } from "@/components/payments/ar-aging-view";
+import { AGING_BUCKETS } from "@/lib/api/schemas/payments";
+import { isAdmin } from "@/lib/auth/permissions";
+import { businessToday } from "@/lib/business-date";
+import { useT } from "@/lib/i18n/client";
+import { useApAging } from "@/lib/query/payables";
+import { useReportExport } from "@/lib/query/reports";
+
+/** F4b: accounts payable aging by supplier (Admin only), with an xlsx export. */
+export function ApAgingView() {
+  const t = useT();
+  const { user } = useSession();
+  const admin = isAdmin(user.role);
+  const [asOf, setAsOf] = React.useState(businessToday);
+  const { data, isLoading, isError, error, refetch, isFetching } = useApAging(asOf, admin);
+  const exporter = useReportExport();
+
+  if (!admin) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader title={t("apAging.title")} />
+        <EmptyState title={t("invoices.adminsOnlyTitle")} message={t("invoices.adminsOnlyBody")} />
+      </div>
+    );
+  }
+
+  const cell = "px-3 py-2 text-right tabular-nums";
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={t("apAging.title")}
+        subtitle={t("apAging.subtitle")}
+        actions={
+          <Button
+            variant="secondary"
+            disabled={exporter.running}
+            onClick={() => void exporter.run("/api/bff/supplier-bills/ap-aging/export", { as_of: asOf })}
+          >
+            <Download aria-hidden className="h-4 w-4" />
+            {t("aging.export")}
+          </Button>
+        }
+      />
+      <label className="flex max-w-[220px] flex-col gap-1" htmlFor="ap-aging-as-of">
+        <span className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</span>
+        <input
+          id="ap-aging-as-of"
+          type="date"
+          className={inputCls}
+          value={asOf}
+          onChange={(e) => e.currentTarget.value && setAsOf(e.currentTarget.value)}
+        />
+      </label>
+
+      {isLoading ? (
+        <LoadingState label={t("apAging.loading")} />
+      ) : isError || !data ? (
+        <ErrorState error={error} onRetry={() => void refetch()} />
+      ) : data.rows.length === 0 ? (
+        <EmptyState title={t("apAging.emptyTitle")} message={t("apAging.emptyBody", { date: formatDocDate(data.as_of) })} />
+      ) : (
+        <div
+          className="overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+          aria-busy={isFetching}
+        >
+          <table className="w-full min-w-[760px] border-collapse text-[13px]">
+            <caption className="sr-only">{t("apAging.caption", { date: formatDocDate(data.as_of) })}</caption>
+            <thead>
+              <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">
+                <th scope="col" className="px-3 py-2 text-left font-semibold">{t("payables.supplier")}</th>
+                <th scope="col" className={`${cell} font-semibold`}>{t("apAging.bills")}</th>
+                {AGING_BUCKETS.map((b) => (
+                  <th key={b} scope="col" className={`${cell} font-semibold`}>{t(BUCKET_LABEL[b])}</th>
+                ))}
+                <th scope="col" className={`${cell} font-semibold`}>{t("aging.total")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.supplier_id} className="border-b border-[var(--border)] last:border-b-0">
+                  <th scope="row" className="px-3 py-2 text-left font-medium">
+                    <Link className="underline" href={`/supplier-bills?status=OPEN&search=${encodeURIComponent(row.supplier_name ?? "")}`}>
+                      {row.supplier_name ?? `#${row.supplier_id}`}
+                    </Link>
+                    {row.oldest_due_date ? (
+                      <div className="text-[11px] font-normal text-[var(--muted)]">
+                        {t("aging.oldestDue", { date: formatDocDate(row.oldest_due_date) })}
+                      </div>
+                    ) : null}
+                  </th>
+                  <td className={cell}>{row.bill_count}</td>
+                  {AGING_BUCKETS.map((b) => (
+                    <td key={b} className={cell}>
+                      {row[b] === "0.00" ? <span className="text-[var(--faint)]">—</span> : <MoneyDisplay value={row[b]} />}
+                    </td>
+                  ))}
+                  <td className={`${cell} font-semibold`}><MoneyDisplay value={row.total} /></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-[var(--border-strong)] font-semibold">
+                <th scope="row" className="px-3 py-2 text-left">{t("aging.total")}</th>
+                <td className={cell}>{data.totals.bill_count}</td>
+                {AGING_BUCKETS.map((b) => (
+                  <td key={b} className={cell}><MoneyDisplay value={data.totals[b]} /></td>
+                ))}
+                <td className={cell}><MoneyDisplay value={data.totals.total} /></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+      <p className="text-[12px] text-[var(--muted)]">{t("apAging.note")}</p>
+    </div>
+  );
+}

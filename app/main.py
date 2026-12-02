@@ -41,6 +41,7 @@ from app.routers.customer_router import router as customer_router
 from app.routers.company_profile_router import router as company_profile_router
 from app.routers.quotation_router import router as quotation_router
 from app.routers.invoice_router import adjustment_router, router as invoice_router
+from app.routers.payables_router import bill_router, voucher_router
 from app.routers.payment_router import billing_router, receipt_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.health_router import router as health_router
@@ -269,6 +270,10 @@ app.include_router(
     billing_router,
     prefix=API_V1_PREFIX,
 )
+
+app.include_router(bill_router, prefix=API_V1_PREFIX)
+
+app.include_router(voucher_router, prefix=API_V1_PREFIX)
 
 app.include_router(
     stock_router,
