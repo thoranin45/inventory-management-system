@@ -133,6 +133,10 @@ export const supplierRowSchema = z.object({
   phone: z.string().nullish(),
   email: z.string().nullish(),
   address: z.string().nullish(),
+  // F4b: optional tax data and credit term for supplier bills
+  tax_id: z.string().nullish(),
+  branch_code: z.string().nullish(),
+  credit_term_days: z.number().int().nullish(),
 });
 export type SupplierRow = z.infer<typeof supplierRowSchema>;
 
@@ -146,6 +150,9 @@ export const supplierInput = z.object({
   phone: optionalText(50, "Phone"),
   email: optionalEmail,
   address: optionalText(500, "Address"),
+  tax_id: taxIdField,
+  branch_code: branchCodeField,
+  credit_term_days: creditTermField,
 });
 export type SupplierInput = z.infer<typeof supplierInput>;
 

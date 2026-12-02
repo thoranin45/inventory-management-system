@@ -26,10 +26,10 @@ describe("Concept B navigation model", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/stock", "/inventory/ledger", "/stock-in", "/stock-out",
       "/stock-adjustments/mine", "/stock-adjustments/approvals", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
-      "/purchase-orders", "/transfers", "/customers", "/suppliers", "/company-profile", "/reports", "/ar-aging", "/gross-profit", "/audit",
+      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "stock-adjustment-approvals", "quotations", "invoices", "adjustments", "receipts", "billing", "company-profile", "ar-aging", "gross-profit", "audit",
+      "stock-adjustment-approvals", "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "ar-aging", "ap-aging", "gross-profit", "audit",
     ]);
   });
 

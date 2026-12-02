@@ -39,3 +39,14 @@ Locks: PO, then supplier, then bill (bills); supplier, then bills in id order
 
 Migration `f05a00000001`: nullable `suppliers.tax_id / branch_code / credit_term_days`
 and four new tables. Downgrade refuses once any bill or voucher exists.
+
+## Screens (Admin only)
+
+- `/supplier-bills`: tabs All / Unpaid / Overdue / Paid / Draft / Void. "New bill" picks a
+  supplier, then optionally a received PO (its lines left to bill are filled in), plus free
+  lines, the supplier's invoice number and date, credit days, discount and VAT.
+  The bill drawer issues, edits, deletes (draft), voids (no issued voucher) and pays.
+- `/payment-vouchers`: "Pay bills" lists the supplier's unpaid issued bills; the voucher is
+  issued on save. The voucher drawer opens the PDF and voids.
+- `/ap-aging`: by supplier, with an Excel export.
+- Suppliers gain optional tax ID, branch and credit term (days).

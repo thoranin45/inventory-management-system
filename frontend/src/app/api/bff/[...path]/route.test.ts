@@ -83,6 +83,24 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "invoices/gross-profit")).toBe(true);
     expect(isAllowed("GET", "invoices/gross-profit/export")).toBe(true);
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
+  });
+
+  it("allows the F4b payables endpoints and nothing broader", () => {
+    for (const path of ["supplier-bills", "supplier-bills/ap-aging", "supplier-bills/ap-aging/export", "supplier-bills/po-lines",
+      "supplier-bills/billable-pos", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {
+      expect(isAllowed("GET", path), path).toBe(true);
+    }
+    expect(isAllowed("POST", "supplier-bills")).toBe(true);
+    expect(isAllowed("PUT", "supplier-bills/4")).toBe(true);
+    expect(isAllowed("DELETE", "supplier-bills/4")).toBe(true);
+    expect(isAllowed("POST", "supplier-bills/4/issue")).toBe(true);
+    expect(isAllowed("POST", "supplier-bills/4/void")).toBe(true);
+    expect(isAllowed("POST", "payment-vouchers")).toBe(true);
+    expect(isAllowed("POST", "payment-vouchers/2/void")).toBe(true);
+    expect(isAllowed("DELETE", "payment-vouchers/2")).toBe(false);
+    expect(isAllowed("PUT", "payment-vouchers/2")).toBe(false);
+    expect(isAllowed("POST", "supplier-bills/4/pdf")).toBe(false);
+    expect(isAllowed("GET", "supplier-bills/ap-aging/other")).toBe(false);
     expect(isAllowed("GET", "sales-orders/7/invoice")).toBe(false); // retired in F3a
   });
 

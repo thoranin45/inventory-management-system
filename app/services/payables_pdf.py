@@ -22,7 +22,7 @@ def render_voucher_pdf(voucher: PaymentVoucher, bills: dict[int, object]) -> byt
     if voucher.status == "VOID":
         head.append("ยกเลิกแล้ว / VOID")
     has_wht = bool(voucher.wht_total)
-    header = [_p("#", s["bold"]), _p("บิล / Bill", s["bold"]), _p("ใบแจ้งหนี้ผู้ขาย / Supplier invoice", s["bold"])]
+    header = [_p("#", s["bold"]), _p("บิล / Bill", s["bold"]), _p("ใบแจ้งหนี้ผู้จำหน่าย / Supplier invoice", s["bold"])]
     widths = [10 * mm, 50 * mm, 56 * mm, 64 * mm]
     if has_wht:
         header += [_p("จ่ายเงิน / Paid", s["right"]), _p("หัก ณ ที่จ่าย / WHT", s["right"])]

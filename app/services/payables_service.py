@@ -327,6 +327,27 @@ def po_lines_service(db: Session, purchase_order_id: int, exclude_bill_id: int |
     })
 
 
+def billable_pos_service(db: Session, supplier_id: int) -> dict:
+    """Received purchase orders of a supplier that still have received quantity to bill."""
+    pos = db.execute(select(PurchaseOrder).where(
+        PurchaseOrder.supplier_id == supplier_id, PurchaseOrder.status.in_(BILLABLE_PO_STATUSES))
+        .order_by(PurchaseOrder.id.desc()).limit(200)).scalars().all()
+    if not pos:
+        return phase8_json({"items": []})
+    items = db.execute(select(PurchaseOrderItem).where(PurchaseOrderItem.po_id.in_([p.id for p in pos]))).scalars().all()
+    billed = _billed_quantities(db, (i.id for i in items))
+    left: dict[int, Decimal] = {}
+    for item in items:
+        rest = Decimal(item.received_quantity) - billed.get(item.id, Decimal("0"))
+        if rest > 0:
+            left[item.po_id] = left.get(item.po_id, Decimal("0")) + rest * Decimal(item.unit_price)
+    return phase8_json({"items": [
+        {"id": p.id, "po_number": p.po_number, "status": p.status, "created_at": p.created_at,
+         "billable_amount": round_money(left[p.id])}
+        for p in pos if p.id in left
+    ]})
+
+
 def _check_po_lines(db: Session, bill_id: int | None, supplier: Supplier, po: PurchaseOrder | None,
                     data: SupplierBillInput) -> dict[int, PurchaseOrderItem]:
     if po is None:
@@ -741,7 +762,7 @@ def ap_aging_service(db: Session, as_of: date | None = None) -> dict:
 
 _AGING_HEADERS = {
     "en": ["Supplier", "Bills", "Not yet due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days", "Total"],
-    "th": ["ผู้ขาย", "จำนวนบิล", "ยังไม่ถึงกำหนด", "1-30 วัน", "31-60 วัน", "61-90 วัน", "เกิน 90 วัน", "รวม"],
+    "th": ["ผู้จำหน่าย", "จำนวนบิล", "ยังไม่ถึงกำหนด", "1-30 วัน", "31-60 วัน", "61-90 วัน", "เกิน 90 วัน", "รวม"],
 }
 
 

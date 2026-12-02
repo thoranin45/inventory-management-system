@@ -4,6 +4,9 @@ import {
   Files,
   Hourglass,
   TrendingUp,
+  FileInput,
+  HandCoins,
+  CalendarClock,
   Wallet,
   ReceiptText,
   ArrowLeftRight,
@@ -82,6 +85,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "packing", labelKey: "nav.packing", href: "/packing", icon: ClipboardCheck, group: "tasks" },
   { key: "shipping", labelKey: "nav.shipping", href: "/shipping", icon: Send, group: "tasks" },
   { key: "purchase-orders", labelKey: "nav.purchaseOrders", href: "/purchase-orders", icon: Truck, group: "orders" },
+  // F4b: payables are Admin-only like the rest of finance.
+  { key: "supplier-bills", labelKey: "nav.supplierBills", href: "/supplier-bills", icon: FileInput, group: "orders", adminOnly: true },
+  { key: "payment-vouchers", labelKey: "nav.paymentVouchers", href: "/payment-vouchers", icon: HandCoins, group: "orders", adminOnly: true },
   { key: "transfers", labelKey: "nav.transfers", href: "/transfers", icon: ArrowLeftRight, group: "inventory" },
   { key: "customers", labelKey: "nav.customers", href: "/customers", icon: Users, group: "master" },
   { key: "suppliers", labelKey: "nav.suppliers", href: "/suppliers", icon: Factory, group: "master" },
@@ -89,6 +95,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "master", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
+  { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "reports", adminOnly: true },
   { key: "gross-profit", labelKey: "nav.grossProfit", href: "/gross-profit", icon: TrendingUp, group: "reports", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "reports", adminOnly: true },
 ];

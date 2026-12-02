@@ -110,6 +110,8 @@ def test_bill_from_po_takes_only_received_and_unbilled_quantity(client, admin_he
     assert bill["items"][0]["description"] == a["product_name"]
     assert bill["po_number"] and bill["supplier_snapshot"]["tax_id"] == "0105536092641"
 
+    pos = client.get(f"{BILLS}/billable-pos", headers=admin_headers, params={"supplier_id": supplier["id"]})
+    assert pos.json()["data"]["items"] == [{**pos.json()["data"]["items"][0], "id": po["id"], "billable_amount": "425.00"}]
     after = _po_lines(client, admin_headers, po["id"])
     assert (after[0]["billed_quantity"], after[0]["billable_quantity"]) == ("4.000", "2.000")
 
@@ -247,7 +249,7 @@ def test_ap_aging_buckets_and_export(client, admin_headers, supplier, business_d
     export = client.get(f"{BILLS}/ap-aging/export", headers=admin_headers, params={"lang": "th"})
     assert export.status_code == 200
     sheet = load_workbook(BytesIO(export.content)).active
-    assert sheet["A2"].value == "ผู้ขาย"
+    assert sheet["A2"].value == "ผู้จำหน่าย"
 
 
 def test_payables_are_admin_only(client, warehouse_headers):

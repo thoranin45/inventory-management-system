@@ -53,6 +53,23 @@ export const queryKeys = {
     all: ["aging"] as const,
     report: (asOf: string) => ["aging", asOf] as const,
   },
+  bills: {
+    all: ["supplier-bills"] as const,
+    list: (params: Record<string, unknown>) => ["supplier-bills", "list", params] as const,
+    detail: (id: number | string) => ["supplier-bills", "detail", String(id)] as const,
+    poLines: (poId: number | string, excludeBillId: number | string) =>
+      ["supplier-bills", "po-lines", String(poId), String(excludeBillId)] as const,
+    billablePos: (supplierId: number | string) => ["supplier-bills", "billable-pos", String(supplierId)] as const,
+  },
+  vouchers: {
+    all: ["payment-vouchers"] as const,
+    list: (params: Record<string, unknown>) => ["payment-vouchers", "list", params] as const,
+    detail: (id: number | string) => ["payment-vouchers", "detail", String(id)] as const,
+  },
+  apAging: {
+    all: ["ap-aging"] as const,
+    report: (asOf: string) => ["ap-aging", asOf] as const,
+  },
   profit: {
     all: ["profit"] as const,
     report: (params: Record<string, unknown>) => ["profit", params] as const,
