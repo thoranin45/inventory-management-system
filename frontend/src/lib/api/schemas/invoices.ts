@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
+import { costSummarySchema } from "./costing";
 
 /**
  * F2b: invoices and internal adjustment notes. Mirrors app/services/invoice_service.py
@@ -52,6 +53,9 @@ export const invoiceItemSchema = z.object({
   discount_amount: decimalString,
   line_total: decimalString,
   adjusted_amount: decimalString,
+  // F4a: frozen cost of what was shipped and not returned (Admin only).
+  cost_total: decimalString.optional(),
+  cost_missing_quantity: decimalString.optional(),
 });
 export type InvoiceItem = z.infer<typeof invoiceItemSchema>;
 
@@ -108,6 +112,7 @@ export const invoiceDetailSchema = invoiceRowSchema.extend({
     )
     .optional(),
   invoice_created: z.boolean().optional(),
+  cost_summary: costSummarySchema.optional(),
 });
 export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
 export const invoiceDetailEnvelope = apiEnvelope(invoiceDetailSchema);

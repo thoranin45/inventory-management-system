@@ -11,7 +11,7 @@ from app.core.pagination import ListParams, list_params
 from app.models import AdjustmentNote, Invoice, Quotation, SalesOrder, SalesReturnReceipt, User
 from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate, InvoiceFromOrderInput, VoidInput
 from app.services import invoice_service as service
-from app.services import payment_service
+from app.services import cost_service, payment_service
 from app.services.invoice_pdf import render_adjustment_pdf, render_invoice_pdf
 
 PRINTABLE = {"ISSUED", "VOID"}
@@ -63,6 +63,26 @@ def ar_aging_export(db: DatabaseSession, as_of: date | None = None,
     return Response(content=content,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="ar_aging.xlsx"',
+                             "Cache-Control": "no-store"})
+
+
+_GROUP = "^(month|customer|product|invoice)$"
+
+
+@router.get("/gross-profit")
+def gross_profit(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None,
+                 group_by: str = Query("month", pattern=_GROUP)):
+    return _ok("Gross profit retrieved", cost_service.gross_profit_service(db, date_from, date_to, group_by))
+
+
+@router.get("/gross-profit/export")
+def gross_profit_export(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None,
+                        group_by: str = Query("month", pattern=_GROUP),
+                        lang: str = Query("en", pattern="^(en|th)$")):
+    content = cost_service.gross_profit_xlsx(db, date_from, date_to, group_by, lang)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="gross_profit.xlsx"',
                              "Cache-Control": "no-store"})
 
 

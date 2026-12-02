@@ -3,6 +3,7 @@ import {
   FileMinus,
   Files,
   Hourglass,
+  TrendingUp,
   Wallet,
   ReceiptText,
   ArrowLeftRight,
@@ -88,6 +89,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "master", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
+  { key: "gross-profit", labelKey: "nav.grossProfit", href: "/gross-profit", icon: TrendingUp, group: "reports", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "reports", adminOnly: true },
 ];
 

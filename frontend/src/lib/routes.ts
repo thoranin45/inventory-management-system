@@ -52,6 +52,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/payment-receipts$/, "receipts"],
   [/^\/billing-notes$/, "billing"],
   [/^\/ar-aging$/, "ar-aging"],
+  [/^\/gross-profit$/, "gross-profit"],
   [/^\/picking$/, "picking"],
   [/^\/picking\/[^/]+$/, "picking", "routes.pick"],
   [/^\/packing$/, "packing"],
@@ -85,7 +86,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 export const REGISTERED_ROUTE_EXAMPLES = [
   "/", "/dashboard", "/products", "/categories", "/customers", "/suppliers", "/company-profile", "/stock", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments/mine", "/stock-adjustments/new", "/stock-adjustments/approvals",
-  "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders",
+  "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/gross-profit", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders",
   "/purchase-orders/7/receive", "/transfers", "/transfers/3/receive", "/reports", "/audit",
   ...Object.keys(REPORT_LEAF).map((slug) => `/reports/${slug}`),
 ];

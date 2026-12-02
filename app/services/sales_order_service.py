@@ -21,6 +21,7 @@ from app.repositories.inventory_movement_repository import InventoryMovementRepo
 from app.repositories.product_repository import ProductRepository
 from app.schemas.sales_order_schema import SalesOrderCreate
 from app.schemas.sales_return_schema import SalesReturnCreate
+from app.services import cost_service
 
 SO_STATUS_COMPLETED = "COMPLETED"
 TX_SALE_RETURN = "SALE_RETURN"
@@ -343,6 +344,7 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
             sales_order_repo.create_stock_transaction(StockTransaction(product_id=item.product_id,
                 transaction_type="SALE_SHIPMENT", quantity=-item.quantity, remark=f"Shipment from {order.so_number}"))
             balance_repo.sync_aggregates(item.product_id, current_user.username)
+        cost_service.snapshot_shipment_costs(db, allocations)  # F4a: freeze cost of goods sold
         order.shipment_number = f"SHIP-{order.id:06d}"
         order.shipped_at = datetime.now(timezone.utc)
         order.shipped_by_user_id = current_user.id

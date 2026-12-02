@@ -71,7 +71,8 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("receipts");
     expect(wh).not.toContain("billing");
     expect(wh).not.toContain("ar-aging");
-    expect(wh).toHaveLength(NAV_ITEMS.length - 9);
+    expect(wh).not.toContain("gross-profit");
+    expect(wh).toHaveLength(NAV_ITEMS.length - 10);
   });
 
   it("active matching is segment-aware", () => {

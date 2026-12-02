@@ -29,6 +29,7 @@ from app.models import (
     InventoryMovement,
 )
 from app.repositories.batch_repository import BatchRepository
+from app.services import cost_service
 from app.repositories.product_repository import ProductRepository
 from app.repositories.purchase_order_repository import (
     PurchaseOrderRepository,
@@ -353,6 +354,9 @@ def receive_purchase_order_service(
                     lot_no=line.lot_no, mfg_date=line.mfg_date, expiry_date=line.expiry_date, quantity=Decimal(0)))
                 if batch is None:
                     raise DuplicateLotNumberException()
+            # F4a: lot cost / moving average from the PO price, before stock is added.
+            cost_service.record_receipt_cost(product, batch, line.quantity, item.unit_price,
+                                             balance_repo.product_quantity(product.id))
             balance = balance_repo.get_or_create_balance(product_id=product.id, warehouse_id=warehouse.id,
                 location_id=location.id, batch_id=batch.id if batch else None)
             before = balance.on_hand_qty

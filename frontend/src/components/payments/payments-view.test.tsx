@@ -162,6 +162,21 @@ describe("record payment", () => {
     expect(within(detail).getByText("Void its receipts first.")).toBeInTheDocument();
     expect(within(detail).getByText("RC-2026-0001")).toBeInTheDocument();
   });
+
+  it("F4a: an issued invoice shows its cost, profit and a missing-cost warning", async () => {
+    invoice = invDetail({
+      items: [{ ...invDetail().items[0], cost_total: "400.00", cost_missing_quantity: "1.000" }],
+      cost_summary: { revenue: "700.00", cogs: "400.00", gross_profit: "300.00", margin_percent: "42.86",
+        cost_missing_quantity: "1.000", cost_complete: false },
+    });
+    search = "open=5";
+    wrap(<InvoicesView />);
+    const detail = await screen.findByRole("dialog", { name: "Invoice" });
+    expect(within(detail).getByText("Cost and profit")).toBeInTheDocument();
+    expect(within(detail).getByText("42.86%")).toBeInTheDocument();
+    expect(within(detail).getByText("Cost 400.00 *")).toBeInTheDocument();
+    expect(within(detail).getByText(/1.000 units have no known cost/)).toBeInTheDocument();
+  });
 });
 
 describe("receipts, billing notes and AR aging", () => {

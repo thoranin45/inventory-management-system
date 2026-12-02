@@ -69,7 +69,7 @@ from app.models import (
     User,
 )
 from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate
-from app.services import quotation_service
+from app.services import cost_service, quotation_service
 
 INVOICE_DOC = "INV"
 ADJUSTMENT_DOC = "ADJ"
@@ -307,6 +307,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
     ).all()
     paid = sum((a.amount + a.wht_amount for r, a in payments if r.status == "ISSUED"), ZERO)
     today = _today()
+    costing = cost_service.invoice_cost_summary(db, invoice)
     return phase8_json({
         **_invoice_summary(invoice, customer.customer_name if customer else None,
                            order.so_number if order else None, adjusted, today, paid),
@@ -333,9 +334,11 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
                 "discount_amount": item.discount_amount,
                 "line_total": item.line_total,
                 "adjusted_amount": amounts.get(item.id, ZERO),
+                **costing["lines"][item.id],
             }
             for item in invoice.items
         ],
+        "cost_summary": costing["summary"],
         "adjustments": [
             {"id": n.id, "adjustment_number": n.adjustment_number, "status": n.status,
              "grand_total": n.grand_total, "issue_date": n.issue_date}
