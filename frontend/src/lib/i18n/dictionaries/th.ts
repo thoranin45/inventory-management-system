@@ -589,6 +589,11 @@ export const th: Dictionary = {
     payments: "การรับชำระ",
     noPayments: "ยังไม่มีการรับชำระ",
     receivedThisYear: "รับชำระแล้วปีนี้: {amount}",
+    cashTitle: "เงินเข้า-ออกปีนี้",
+    cashIn: "รับจากลูกค้า",
+    cashOut: "จ่ายผู้จำหน่าย",
+    cashNet: "คงเหลือสุทธิ",
+    cashNote: "นับเฉพาะเงินที่รับ-จ่ายจริง จากใบเสร็จและใบสำคัญจ่ายที่ออกแล้วในปี {year} ไม่รวมภาษีหัก ณ ที่จ่าย",
   },
   adjustments: {
     title: "ใบลดหนี้",

@@ -19,7 +19,7 @@ Kubernetes, no inbound database or API ports.
  FastAPI / uvicorn --proxy-headers        (no host port, no auto-migrate)
         │
         ▼
- PostgreSQL 18           (named volume, no host port)
+ PostgreSQL 18.4         (named volume, no host port; image pinned)
 ```
 
 Files: `compose.prod.yml`, `nginx/prod.conf`, `.env.production.example`,
@@ -204,6 +204,15 @@ gated step.
 9. **Log check** — `docker compose -f compose.prod.yml logs --since 10m api`:
    no `CRITICAL` / `UNHANDLED_EXCEPTION` / `migration_mismatch`.
 10. Watch the logs (or `/metrics`) for 30–60 min.
+
+## PostgreSQL version
+
+`compose.prod.yml` pins the database image to a minor version (`postgres:18.4`).
+With the floating `postgres:18` tag, a `pull` before a release downloaded 18.7
+and a plain `up -d` would have recreated and restarted the database unplanned.
+To upgrade: back up first, change the image line in a reviewed PR, then
+`docker compose -f compose.prod.yml up -d db` in a planned window and check
+`/ready`. Minor versions keep the data format, so no dump/restore is needed.
 
 ## Backups
 

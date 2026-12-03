@@ -587,6 +587,11 @@ export const en = {
     payments: "Payments",
     noPayments: "No payments yet.",
     receivedThisYear: "Received this year: {amount}",
+    cashTitle: "Money in and out this year",
+    cashIn: "Received from customers",
+    cashOut: "Paid to suppliers",
+    cashNet: "Net",
+    cashNote: "Cash only, from issued receipts and payment vouchers dated in {year}. Withholding tax is not counted as cash.",
   },
   adjustments: {
     title: "Adjustment notes",

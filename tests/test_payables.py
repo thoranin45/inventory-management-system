@@ -262,3 +262,25 @@ def test_bill_amounts_are_exact(client, admin_headers, supplier):
     bill = _bill(client, admin_headers, supplier, [{"description": "x", "quantity": "1.125", "unit_price": "10.01"}],
                  issue=False)
     assert Decimal(bill["grand_total"]) == Decimal("11.26")  # 11.26125 rounded half up per line
+
+
+def test_revenue_summary_counts_cash_paid_to_suppliers(client, admin_headers, supplier, business_date):
+    url = "/api/v1/invoices/revenue-summary"
+    year = business_date.get().year
+    before = client.get(url, params={"year": year}, headers=admin_headers).json()["data"]
+    bill = _bill(client, admin_headers, supplier, [{"description": "ค่าเช่า", "quantity": "1", "unit_price": "500.00"}])
+    paid = _pay(client, admin_headers, supplier, [
+        {"supplier_bill_id": bill["id"], "amount": "485.00", "wht_amount": "15.00"}])
+    assert paid.status_code == 201, paid.text
+    after = client.get(url, params={"year": year}, headers=admin_headers).json()["data"]
+    # Cash out is what left the bank: the withheld tax is not paid to the supplier.
+    assert Decimal(after["cash_out_total"]) - Decimal(before["cash_out_total"]) == Decimal("485.00")
+    assert Decimal(after["cash_in_total"]) == Decimal(before["cash_in_total"])
+    assert Decimal(after["net_cash"]) == Decimal(after["cash_in_total"]) - Decimal(after["cash_out_total"])
+
+    voided = client.post(f"{PV}/{paid.json()['data']['id']}/void", headers=admin_headers, json={"reason": "ผิด"})
+    assert voided.status_code == 200, voided.text
+    again = client.get(url, params={"year": year}, headers=admin_headers).json()["data"]
+    assert again["cash_out_total"] == before["cash_out_total"]
+    other_year = client.get(url, params={"year": 2001}, headers=admin_headers).json()["data"]
+    assert (other_year["cash_in_total"], other_year["cash_out_total"], other_year["net_cash"]) == ("0.00", "0.00", "0.00")

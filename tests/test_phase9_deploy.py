@@ -57,3 +57,13 @@ def test_insecure_backup_script_removed():
     assert not (ROOT / "scripts" / "backup_db.ps1").exists()
     for script in ("backup.sh", "restore.sh", "prune_backups.sh", "db_revision_check.py"):
         assert (ROOT / "scripts" / script).exists()
+
+
+def test_prod_postgres_image_is_pinned_to_a_minor_version():
+    # A floating major tag ("postgres:18") lets a routine pull + up -d upgrade and
+    # restart the production database without a plan (seen 2026-12-02: 18.4 -> 18.7).
+    import re
+
+    db_block = _read("compose.prod.yml").split("\n  db:", 1)[1].split("\n  api:", 1)[0]
+    image = re.search(r"^\s*image:\s*(\S+)", db_block, re.M).group(1)
+    assert re.fullmatch(r"postgres:\d+\.\d+", image), image
