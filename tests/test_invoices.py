@@ -441,6 +441,7 @@ def test_revenue_summary_counts_issued_documents(client, admin_headers, make_ord
     assert Decimal(after["invoiced_total"]) - Decimal(before["invoiced_total"]) == Decimal("761.26")
     assert Decimal(after["adjusted_total"]) - Decimal(before["adjusted_total"]) == Decimal("61.26")
     assert Decimal(after["net_revenue"]) - Decimal(before["net_revenue"]) == Decimal("700.00")
+    assert after["cash_in_total"] == before["cash_in_total"]  # issuing an invoice moves no cash
     assert after["vat_threshold"] == "1800000.00" and after["year"] == year
     assert after["level"] in {"ok", "warning", "over"}
     other_year = client.get(f"{URL}/revenue-summary", params={"year": 2001}, headers=admin_headers).json()["data"]

@@ -21,7 +21,7 @@ import { useInvoices } from "@/lib/query/invoices";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { FinanceStatusBadge } from "./doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "./finance-drawers";
-import { RevenueCard } from "./revenue-card";
+import { CashFlowCard, RevenueCard } from "./revenue-card";
 
 const TAB_LABEL: Record<(typeof INVOICE_FILTER_TABS)[number], MessageKey> = {
   all: "orders.tabAll",
@@ -126,7 +126,10 @@ export function InvoicesView() {
         subtitle={data ? t("invoices.listSubtitle", { n: data.pagination.total_items }) : t("invoices.loading")}
         actions={<Button variant="secondary" onClick={() => openPayment(null)}>{t("payments.recordPayment")}</Button>}
       />
-      <RevenueCard />
+      <div className="grid gap-3 md:grid-cols-2">
+        <RevenueCard />
+        <CashFlowCard />
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <FilterStrip

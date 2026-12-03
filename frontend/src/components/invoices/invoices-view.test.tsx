@@ -56,7 +56,8 @@ vi.mock("@/lib/query/invoices", () => ({
   useInvoice: () => ({ data: current, isLoading: false, isError: false, refetch: vi.fn() }),
   useRevenueSummary: () => ({
     data: { year: 2026, invoiced_total: "1500000.00", adjusted_total: "0.00", net_revenue: "1500000.00",
-      vat_threshold: "1800000.00", threshold_percent: "83.33", level: "warning" },
+      vat_threshold: "1800000.00", threshold_percent: "83.33", level: "warning",
+      cash_in_total: "1200.00", cash_out_total: "1500.50", net_cash: "-300.50" },
   }),
   useInvoiceAction: () => actionMut,
   useDeleteInvoiceDraft: () => deleteMut,
@@ -96,6 +97,17 @@ describe("InvoicesView", () => {
     expect(screen.getAllByText("Overdue").length).toBeGreaterThan(0);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "83");
     expect(screen.getByText(/Getting close to the VAT threshold/)).toBeInTheDocument();
+  });
+
+  it("shows money in against money out, with a negative net in red", () => {
+    wrap(<InvoicesView />);
+    const card = screen.getByRole("region", { name: "Money in and out this year" });
+    expect(card).toHaveTextContent("Received from customers");
+    expect(card).toHaveTextContent("1,200.00");
+    expect(card).toHaveTextContent("1,500.50");
+    const net = within(card).getByText("Net").nextElementSibling as HTMLElement;
+    expect(net).toHaveTextContent("-300.50");
+    expect(net.className).toContain("danger");
   });
 
   it("warehouse users see admins-only and no list", () => {

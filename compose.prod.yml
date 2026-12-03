@@ -46,7 +46,10 @@ volumes:
 
 services:
   db:
-    image: postgres:18
+    # Pinned to the minor version prod runs: a floating "postgres:18" tag lets a
+    # routine `pull` + `up -d` upgrade and restart the database unplanned.
+    # Upgrade deliberately: change this line, back up, then recreate db.
+    image: postgres:18.4
     container_name: inventory-prod-postgres
     restart: unless-stopped
     networks: [inventory-prod]

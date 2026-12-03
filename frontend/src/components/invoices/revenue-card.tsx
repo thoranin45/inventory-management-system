@@ -54,3 +54,36 @@ export function RevenueCard() {
     </section>
   );
 }
+
+/** F4b: money in (receipts) against money out (payment vouchers) this year, cash only. */
+export function CashFlowCard() {
+  const t = useT();
+  const year = businessYear();
+  const { data } = useRevenueSummary(year);
+  if (!data || data.cash_in_total === undefined || data.cash_out_total === undefined) return null;
+  const net = data.net_cash ?? "0.00";
+  const negative = net.startsWith("-");
+  return (
+    <section
+      aria-label={t("invoices.cashTitle")}
+      className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4"
+    >
+      <h2 className="wc-section-label">{t("invoices.cashTitle")}</h2>
+      <dl className="flex flex-col gap-1 text-[13px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <dt>{t("invoices.cashIn")}</dt>
+          <dd><MoneyDisplay value={data.cash_in_total} /></dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-2">
+          <dt>{t("invoices.cashOut")}</dt>
+          <dd><MoneyDisplay value={data.cash_out_total} /></dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 border-t border-[var(--border)] pt-1 font-semibold">
+          <dt>{t("invoices.cashNet")}</dt>
+          <dd className={negative ? "text-[var(--danger)]" : undefined}><MoneyDisplay value={net} className="text-[18px]" /></dd>
+        </div>
+      </dl>
+      <p className="text-[12px] text-[var(--muted)]">{t("invoices.cashNote", { year: data.year })}</p>
+    </section>
+  );
+}

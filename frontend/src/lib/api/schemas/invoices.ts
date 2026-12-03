@@ -124,6 +124,10 @@ export const revenueSummarySchema = z.object({
   adjusted_total: decimalString,
   net_revenue: decimalString,
   received_total: decimalString.optional(),
+  // F4b: cash received from customers / paid to suppliers this year (withheld tax excluded)
+  cash_in_total: decimalString.optional(),
+  cash_out_total: decimalString.optional(),
+  net_cash: decimalString.optional(),
   vat_threshold: decimalString,
   threshold_percent: decimalString,
   level: z.enum(["ok", "warning", "over"]),

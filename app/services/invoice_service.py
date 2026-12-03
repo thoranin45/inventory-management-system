@@ -60,6 +60,7 @@ from app.models import (
     Invoice,
     InvoiceItem,
     PaymentReceipt,
+    PaymentVoucher,
     PaymentReceiptAllocation,
     Product,
     Quotation,
@@ -570,6 +571,16 @@ def revenue_summary_service(db: Session, year: int | None = None) -> dict:
         .where(PaymentReceipt.status == "ISSUED", PaymentReceipt.received_date >= start,
                PaymentReceipt.received_date < end)
     ).scalar_one())
+    # F4b: cash actually received from customers and paid to suppliers (withheld tax excluded).
+    cash_in = Decimal(db.execute(
+        select(func.coalesce(func.sum(PaymentReceipt.amount_total), 0))
+        .where(PaymentReceipt.status == "ISSUED", PaymentReceipt.received_date >= start,
+               PaymentReceipt.received_date < end)
+    ).scalar_one())
+    cash_out = Decimal(db.execute(
+        select(func.coalesce(func.sum(PaymentVoucher.amount_total), 0))
+        .where(PaymentVoucher.status == "ISSUED", PaymentVoucher.paid_date >= start, PaymentVoucher.paid_date < end)
+    ).scalar_one())
     net = round_money(invoiced - adjusted)
     share = net / VAT_THRESHOLD
     level = "over" if share >= 1 else "warning" if share >= VAT_WARNING_SHARE else "ok"
@@ -579,6 +590,9 @@ def revenue_summary_service(db: Session, year: int | None = None) -> dict:
         "adjusted_total": round_money(adjusted),
         "net_revenue": net,
         "received_total": round_money(received),
+        "cash_in_total": round_money(cash_in),
+        "cash_out_total": round_money(cash_out),
+        "net_cash": round_money(cash_in - cash_out),
         "vat_threshold": VAT_THRESHOLD,
         "threshold_percent": (share * 100).quantize(Decimal("0.01")),
         "level": level,
