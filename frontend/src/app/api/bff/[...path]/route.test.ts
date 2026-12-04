@@ -85,6 +85,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
   });
 
+  it("allows the F5 accounting pack reads only", () => {
+    expect(isAllowed("GET", "accounting-pack")).toBe(true);
+    expect(isAllowed("GET", "accounting-pack/export")).toBe(true);
+    expect(isAllowed("POST", "accounting-pack")).toBe(false);
+    expect(isAllowed("GET", "accounting-pack/other")).toBe(false);
+  });
+
   it("allows the F4b payables endpoints and nothing broader", () => {
     for (const path of ["supplier-bills", "supplier-bills/ap-aging", "supplier-bills/ap-aging/export", "supplier-bills/po-lines",
       "supplier-bills/billable-pos", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {

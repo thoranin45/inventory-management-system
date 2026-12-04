@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from openpyxl import load_workbook
 
+from app.core.batch_eligibility import business_today
 from app.models import Product, ProductBatch, SalesOrderBatchAllocation
 from tests import test_purchase_order as purchase
 from tests import test_sales_order as sales
@@ -70,7 +71,7 @@ def _invoice(client, headers, order_id: int) -> dict:
 
 
 def _report(client, headers, **params) -> dict:
-    today = date.today().isoformat()
+    today = business_today().isoformat()  # the app's (Bangkok) date, not the container's
     response = client.get(GP, headers=headers, params={"date_from": today, "date_to": today, **params})
     assert response.status_code == 200, response.text
     return response.json()["data"]
@@ -140,7 +141,7 @@ def test_shipment_freezes_cost_and_report_shows_profit(client, admin_headers, db
                    "gross_profit": "138.00", "quantity": "5.000", "cost_missing_quantity": "0.000"}
     assert _row(_report(client, admin_headers, group_by="product"), product["id"])["sku"] == product["sku"]
     month = _report(client, admin_headers, group_by="month")
-    assert _row(month, date.today().strftime("%Y-%m"))["invoice_count"] >= 1
+    assert _row(month, business_today().strftime("%Y-%m"))["invoice_count"] >= 1
     assert _row(_report(client, admin_headers, group_by="customer"), customer["id"])["revenue"] == "250.00"
 
 

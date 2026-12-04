@@ -162,6 +162,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^invoices\/ar-aging\/export$/ },
   { method: "GET", pattern: /^invoices\/gross-profit$/ },
   { method: "GET", pattern: /^invoices\/gross-profit\/export$/ },
+  // F5 — accounting pack (require_admin).
+  { method: "GET", pattern: /^accounting-pack(\/export)?$/ },
   // F4b — supplier bills, payment vouchers and AP aging (require_admin for every method, reads included).
   { method: "GET", pattern: /^supplier-bills$/ },
   { method: "POST", pattern: /^supplier-bills$/ },
