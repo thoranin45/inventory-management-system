@@ -70,6 +70,10 @@ export const queryKeys = {
     all: ["ap-aging"] as const,
     report: (asOf: string) => ["ap-aging", asOf] as const,
   },
+  accountingPack: {
+    all: ["accounting-pack"] as const,
+    summary: (dateFrom: string, dateTo: string) => ["accounting-pack", dateFrom, dateTo] as const,
+  },
   profit: {
     all: ["profit"] as const,
     report: (params: Record<string, unknown>) => ["profit", params] as const,

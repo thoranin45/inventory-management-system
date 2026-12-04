@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   FileMinus,
+  FileSpreadsheet,
   Files,
   Hourglass,
   TrendingUp,
@@ -97,6 +98,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
   { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "reports", adminOnly: true },
   { key: "gross-profit", labelKey: "nav.grossProfit", href: "/gross-profit", icon: TrendingUp, group: "reports", adminOnly: true },
+  // F5: one workbook per period for the accountant.
+  { key: "accounting-pack", labelKey: "nav.accountingPack", href: "/accounting-pack", icon: FileSpreadsheet, group: "reports", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "reports", adminOnly: true },
 ];
 
