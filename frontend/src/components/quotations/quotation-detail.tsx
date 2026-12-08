@@ -13,6 +13,7 @@ import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { isApiError } from "@/lib/api/errors";
 import { quotationActions, type QuotationDetail } from "@/lib/api/schemas/quotations";
+import { vatRegistered } from "@/lib/finance-vat";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { openQuotationPdf, useQuotation, useQuotationAction, useDeleteQuotationDraft, type QuotationAction } from "@/lib/query/quotations";
@@ -176,7 +177,7 @@ function QuotationActions({
             ) : null}
             <div className="mt-2 flex flex-wrap justify-end gap-2">
               <DialogClose asChild>
-                <Button variant="ghost">{t("orders.cancel")}</Button>
+                <Button variant="ghost">{t("finance.dismiss")}</Button>
               </DialogClose>
               <Button
                 variant={copy.danger ? "danger" : "primary"}
@@ -210,8 +211,7 @@ function DetailBody({
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const q = query.data;
   const customer = q.customer_snapshot ?? {};
-  const seller = q.seller_snapshot ?? {};
-  const vatOn = seller.vat_registered === true;
+  const vatOn = vatRegistered(q.seller_snapshot, q.vat_amount);
 
   return (
     <div className="flex flex-col gap-5">

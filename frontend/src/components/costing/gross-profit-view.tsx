@@ -126,7 +126,29 @@ export function GrossProfitView() {
           {costIncomplete(data.totals.cost_missing_quantity) ? (
             <Banner tone="warning" title={t("profit.missingBanner", { qty: data.totals.cost_missing_quantity })} />
           ) : null}
-          <div className="overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+          {/* Phone layout (UAT U4): one card per row so profit and margin are never off-screen. */}
+          <ul className="flex flex-col gap-2 sm:hidden"
+            aria-label={t("profit.caption", { from: formatDocDate(data.date_from), to: formatDocDate(data.date_to) })}>
+            {data.rows.map((row) => (
+              <li key={row.key} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate font-medium">{label(row)}</span>
+                  <span className="font-semibold"><Profit value={row.gross_profit} /></span>
+                </div>
+                {sub(row) ? <div className="text-[11px] text-[var(--muted)]">{sub(row)}</div> : null}
+                <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-[12px] text-[var(--muted)]">
+                  <span>{t("profit.revenue")} <MoneyDisplay value={row.revenue} /></span>
+                  <span>{t("profit.cogs")} <MoneyDisplay value={row.cogs} /></span>
+                  <span>{t("profit.margin")} <Margin value={row.margin_percent} /></span>
+                </div>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px] font-semibold">
+              <span>{t("profit.total")}</span>
+              <Profit value={data.totals.gross_profit} />
+            </li>
+          </ul>
+          <div className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
             aria-busy={isFetching}>
             <table className="w-full min-w-[820px] border-collapse text-[13px]">
               <caption className="sr-only">

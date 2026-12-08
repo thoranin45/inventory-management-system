@@ -221,7 +221,10 @@ describe("payment vouchers and AP aging", () => {
 
   it("AP aging shows a supplier row and exports with the as-of date", async () => {
     wrap(<ApAgingView />);
-    expect(screen.getByRole("link", { name: "โรงงานผ้า" })).toHaveAttribute("href", expect.stringContaining("/supplier-bills?status=OPEN"));
+    expect(within(screen.getByRole("table")).getByRole("link", { name: "โรงงานผ้า" }))
+      .toHaveAttribute("href", expect.stringContaining("/supplier-bills?status=OPEN"));
+    // Phone cards (UAT U4) carry the same link and the total.
+    expect(within(screen.getByRole("list")).getByRole("link", { name: "โรงงานผ้า" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Export Excel/ }));
     expect(exportRun).toHaveBeenCalledWith("/api/bff/supplier-bills/ap-aging/export", expect.objectContaining({ as_of: expect.any(String) }));
   });

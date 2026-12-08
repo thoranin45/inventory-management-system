@@ -141,6 +141,16 @@ def test_completed_order_and_profile_credit_days(client, admin_headers, make_ord
         db_session.commit()
 
 
+def test_customer_credit_term_wins_over_profile(client, admin_headers, make_order, customer, db_session):
+    """UAT U2 (Owner, 8 Dec): the customer's credit term comes first, the company default second."""
+    customer.credit_term_days = 45
+    db_session.commit()
+    assert _draft(client, admin_headers, make_order())["credit_days"] == 45
+    customer.credit_term_days = 0  # cash customer: 0 is a real term, not "unset"
+    db_session.commit()
+    assert _draft(client, admin_headers, make_order())["credit_days"] == 0
+
+
 def test_quotation_link_is_carried_onto_the_invoice(client, admin_headers, make_order, customer, admin_user,
                                                     db_session):
     order = make_order()

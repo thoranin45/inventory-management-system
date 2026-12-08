@@ -72,7 +72,9 @@ export function formatMoney(value: DecimalString | number | null | undefined, sy
   }
 
   const intGrouped = group(int);
-  return symbol + (neg && intGrouped !== "0" ? "-" : "") + intGrouped + "." + frac;
+  // UAT U10: the sign goes before the symbol ("-฿42.50"), and a value that rounds to zero has none.
+  const negative = neg && /[1-9]/.test(int + frac);
+  return (negative ? "-" : "") + symbol + intGrouped + "." + frac;
 }
 
 /** Whole-number counts (queues, badges) — never decimals. */

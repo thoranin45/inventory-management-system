@@ -106,7 +106,7 @@ describe("InvoicesView", () => {
     expect(card).toHaveTextContent("1,200.00");
     expect(card).toHaveTextContent("1,500.50");
     const net = within(card).getByText("Net").nextElementSibling as HTMLElement;
-    expect(net).toHaveTextContent("-300.50");
+    expect(net).toHaveTextContent("-฿300.50");
     expect(net.className).toContain("danger");
   });
 

@@ -80,3 +80,13 @@ export const TONE_ICON: Record<Tone, LucideIcon> = {
 export function humanizeStatus(status: string): string {
   return status.replace(/_/g, " ").toLowerCase();
 }
+
+/**
+ * Replace status codes inside server-written text (audit descriptions such as
+ * "SO-000012: PACKING -> READY_TO_SHIP") with their translated labels (UAT U12).
+ * Only known canonical statuses are touched; other words stay as written.
+ */
+export function localizeStatusCodes(text: string, translate: (key: (typeof CANONICAL_STATUS)[CanonicalStatus]["labelKey"]) => string): string {
+  return text.replace(/\b[A-Z][A-Z_]{2,}\b/g, (code) =>
+    isCanonicalStatus(code) ? translate(CANONICAL_STATUS[code].labelKey) : code);
+}

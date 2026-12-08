@@ -32,7 +32,7 @@ import {
   useSaveInvoiceDraft,
 } from "@/lib/query/invoices";
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
-import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, PdfButton, Row, Section } from "./doc-parts";
+import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, PdfButton, Row, Section, vatRegistered } from "./doc-parts";
 
 /** Preview of one line after its discount (server is authoritative). */
 export function discountedLinePreview(quantity: string, unitPrice: string, discount: string): string {
@@ -62,6 +62,8 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
     invoice.items.map((item, i) => discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "")),
   );
   const errors = formState.errors;
+  // UAT U9: lines are before VAT; say so instead of presenting them as the invoice total.
+  const vatOn = vatRegistered(invoice.seller_snapshot, invoice.vat_amount);
 
   const onSubmit = (values: InvoiceDraftForm) =>
     save.mutate(
@@ -109,10 +111,10 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
 
       <section aria-label={t("invoices.totalPreview")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
         <div className="flex items-baseline justify-between">
-          <span className="font-semibold">{t("invoices.totalPreview")}</span>
+          <span className="font-semibold">{t(vatOn ? "invoices.totalPreviewExVat" : "invoices.totalPreview")}</span>
           <MoneyDisplay value={total} className="text-[15px] font-semibold" />
         </div>
-        <p className="mt-1 text-[12px] text-[var(--muted)]">{t("invoices.previewNote")}</p>
+        <p className="mt-1 text-[12px] text-[var(--muted)]">{t(vatOn ? "invoices.previewNoteVat" : "invoices.previewNote")}</p>
       </section>
 
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
@@ -238,7 +240,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const inv = query.data;
   const customer = inv.customer_snapshot ?? {};
-  const vatOn = (inv.seller_snapshot ?? {}).vat_registered === true;
+  const vatOn = vatRegistered(inv.seller_snapshot, inv.vat_amount);
   const terms = inv.credit_days === 0 ? t("invoices.cashTerms") : t("invoices.daysTerms", { n: inv.credit_days });
 
   return (
