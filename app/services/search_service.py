@@ -33,6 +33,7 @@ def _products(db, q, limit):
         (Product.barcode.ilike(like_prefix), 6),
         (Product.product_name.ilike(like_prefix), 10),
         (Product.product_name.ilike(like_sub), 20),
+        (Product.sku.ilike(like_sub), 25),
     )
     rows = (
         db.query(Product, rank.label("rank"))
@@ -40,7 +41,7 @@ def _products(db, q, limit):
             Product.is_active.is_(True),
             or_(
                 Product.barcode == q,
-                Product.sku.ilike(like_prefix),
+                Product.sku.ilike(like_sub),  # UAT U5: "RICE" finds TH-RICE-5KG
                 Product.barcode.ilike(like_prefix),
                 Product.product_name.ilike(like_sub),
             ),

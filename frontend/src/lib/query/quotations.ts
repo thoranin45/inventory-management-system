@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { bffBinary, openBlob } from "@/lib/api/binary";
+import { openPdf } from "@/lib/api/binary";
 import { bffJson } from "@/lib/api/browser";
 import {
   quotationDeletedEnvelope,
@@ -117,6 +117,5 @@ export function useQuotationAction() {
 
 /** Open the quotation PDF in a new tab. Returns false when the popup was blocked. */
 export async function openQuotationPdf(id: number): Promise<{ opened: boolean }> {
-  const { blob } = await bffBinary(`/api/bff/quotations/${id}/pdf`);
-  return { opened: openBlob(blob) };
+  return { opened: await openPdf(`/api/bff/quotations/${id}/pdf`) };
 }

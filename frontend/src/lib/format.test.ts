@@ -66,7 +66,9 @@ describe("formatMoney / formatCount", () => {
     expect(formatMoney("1.125")).toBe("฿1.13");
     expect(formatMoney("1.124")).toBe("฿1.12");
     expect(formatMoney("1234567.5")).toBe("฿1,234,567.50");
-    expect(formatMoney("-42.5")).toBe("฿-42.50");
+    expect(formatMoney("-42.5")).toBe("-฿42.50");
+    expect(formatMoney("-1387.89")).toBe("-฿1,387.89");
+    expect(formatMoney("-0.01")).toBe("-฿0.01");
     expect(formatMoney("-0.004")).toBe("฿0.00");
     expect(formatMoney(null)).toBe("—");
   });

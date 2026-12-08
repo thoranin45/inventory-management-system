@@ -25,6 +25,16 @@ def test_exact_barcode_ranked_first(client, admin_headers):
     assert res[0]["type"] == "product" and res[0]["id"] == p["id"]
 
 
+def test_sku_middle_part_matches(client, admin_headers):
+    """UAT U5: typing a word from the middle of the SKU finds the product, after prefix matches."""
+    tag = uuid4().hex[:6].upper()
+    inner = _product(client, admin_headers, sku=f"TH-RICE{tag}-5KG", product_name=f"Jasmine {tag}")
+    prefix = _product(client, admin_headers, sku=f"RICE{tag}-1KG", product_name=f"Other {tag}")
+    res = client.get(f"/api/v1/search?q=RICE{tag}", headers=admin_headers).json()["data"]["results"]
+    ids = [r["id"] for r in res if r["type"] == "product"]
+    assert ids[:2] == [prefix["id"], inner["id"]]
+
+
 def test_sku_lot_customer_supplier_matches(client, admin_headers):
     p = _product(client, admin_headers, track_batch=True, track_expiry=True)
     lot = f"LOT-{uuid4().hex[:8].upper()}"

@@ -53,12 +53,18 @@ export function saveBlob(blob: Blob, filename: string): void {
   }
 }
 
-/** Open a Blob in a new tab (PDF preview / print). Returns false if popup-blocked. */
-export function openBlob(blob: Blob): boolean {
-  const url = URL.createObjectURL(blob);
-  const win = window.open(url, "_blank", "noopener,noreferrer");
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return !!win;
+/**
+ * Open a document PDF in a new tab by its BFF URL (UAT U11). It is fetched first so a server error
+ * shows as a toast; the tab then loads the same URL, so the browser's save dialog uses the
+ * filename from Content-Disposition (e.g. INV-2026-0001.pdf) instead of a blob UUID.
+ */
+export async function openPdf(path: string): Promise<boolean> {
+  await bffBinary(path);
+  // No "noopener" feature: with it, window.open always returns null, so every open looked
+  // popup-blocked. Cut the opener link by hand instead (same-origin URL either way).
+  const win = window.open(path, "_blank");
+  if (win) win.opener = null;
+  return win !== null;
 }
 
 /** GET a BFF route that returns a FileResponse (PNG / PDF / XLSX). */

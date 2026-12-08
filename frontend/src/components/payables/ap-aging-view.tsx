@@ -11,7 +11,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { inputCls } from "@/components/invoices/doc-parts";
-import { BUCKET_LABEL } from "@/components/payments/ar-aging-view";
+import { AgingCards, amountsOf, BUCKET_LABEL } from "@/components/payments/ar-aging-view";
 import { AGING_BUCKETS } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -72,8 +72,20 @@ export function ApAgingView() {
       ) : data.rows.length === 0 ? (
         <EmptyState title={t("apAging.emptyTitle")} message={t("apAging.emptyBody", { date: formatDocDate(data.as_of) })} />
       ) : (
+        <>
+        <AgingCards
+          label={t("apAging.caption", { date: formatDocDate(data.as_of) })}
+          total={data.totals.total}
+          rows={data.rows.map((row) => ({
+            key: row.supplier_id,
+            name: row.supplier_name ?? `#${row.supplier_id}`,
+            href: `/supplier-bills?status=OPEN&search=${encodeURIComponent(row.supplier_name ?? "")}`,
+            total: row.total,
+            amounts: amountsOf(row),
+          }))}
+        />
         <div
-          className="overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+          className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
           aria-busy={isFetching}
         >
           <table className="w-full min-w-[760px] border-collapse text-[13px]">
@@ -123,6 +135,7 @@ export function ApAgingView() {
             </tfoot>
           </table>
         </div>
+        </>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("apAging.note")}</p>
     </div>

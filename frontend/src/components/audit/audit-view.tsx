@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { localizeStatusCodes } from "@/lib/status";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useAuditLogs } from "@/lib/query/audit";
@@ -63,6 +64,7 @@ export function AuditView() {
           auditActionText(t, r.action),
           auditEntityText(t, r.table_name),
           r.description,
+          r.description ? localizeStatusCodes(r.description, t) : null,
           String(r.record_id ?? ""),
         ]
           .some((v) => (v ?? "").toLowerCase().includes(term)),
@@ -84,7 +86,7 @@ export function AuditView() {
         </span>
       ),
     },
-    { key: "desc", header: t("audit.colDescription"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.description ?? "—"}</span> },
+    { key: "desc", header: t("audit.colDescription"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.description ? localizeStatusCodes(r.description, t) : "—"}</span> },
   ];
 
   return (
@@ -129,7 +131,7 @@ export function AuditView() {
                     {auditEntityText(t, r.table_name)}
                     {r.record_id != null ? ` #${r.record_id}` : ""}
                   </span>
-                  {r.description ? <span className="w-full text-[11px] text-[var(--faint)]">{r.description}</span> : null}
+                  {r.description ? <span className="w-full text-[11px] text-[var(--faint)]">{localizeStatusCodes(r.description, t)}</span> : null}
                 </>
               ),
             })}

@@ -60,6 +60,8 @@ export function Field({
   );
 }
 
+export { vatRegistered } from "@/lib/finance-vat";
+
 export function errorText(error: unknown, fallback: string) {
   return isApiError(error) ? { message: error.userMessage, requestId: error.requestId } : { message: fallback };
 }
@@ -131,7 +133,7 @@ function ConfirmBody({ button, danger, needsReason, reasonLabel, busy, error, on
       {error?.message ? <ActionError message={error.message} requestId={error.requestId} className="mt-2" /> : null}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <DialogClose asChild>
-          <Button variant="ghost">{t("orders.cancel")}</Button>
+          <Button variant="ghost">{t("finance.dismiss")}</Button>
         </DialogClose>
         <Button variant={danger ? "danger" : "primary"} disabled={busy || missing} onClick={() => onConfirm(reason.trim())}>
           {busy ? t("invoices.working") : button}

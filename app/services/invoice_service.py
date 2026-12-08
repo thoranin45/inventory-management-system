@@ -9,7 +9,8 @@ audit row):
 
 - An invoice is created FROM a SHIPPED or COMPLETED sales order. Its lines
   copy the order's lines; quantity and unit price are locked. A draft only
-  changes line discounts, descriptions, credit days and notes.
+  changes line discounts, descriptions, credit days and notes. A new draft's
+  credit days are the customer's credit term, else the company default.
 - At most one non-void invoice per sales order (row lock on the order, plus
   the partial unique index ``uq_invoices_active_sales_order``). Creating it
   again returns the existing one.
@@ -130,6 +131,14 @@ def _lock(db: Session, model, record_id: int, kind: str):
 def _profile_credit_days(db: Session) -> int:
     profile = db.get(CompanyProfile, _PROFILE_ID)
     return profile.default_credit_days if profile is not None else DEFAULT_CREDIT_DAYS
+
+
+def _credit_days_for(db: Session, customer_id: int) -> int:
+    """The customer's own credit term, else the company default (Owner, 8 Dec; mirrors supplier bills)."""
+    customer = db.get(Customer, customer_id)
+    if customer is not None and customer.credit_term_days is not None:
+        return min(customer.credit_term_days, 365)  # the invoice column allows 0..365
+    return _profile_credit_days(db)
 
 
 def _vat_from_snapshot(snapshot: dict | None) -> dict:
@@ -447,7 +456,7 @@ def create_invoice_from_order_service(db: Session, sales_order_id: int, user: Us
                 select(Quotation.id).where(Quotation.sales_order_id == order.id)
             ).scalar_one_or_none()
             invoice = Invoice(status="DRAFT", sales_order_id=order.id, customer_id=order.customer_id,
-                              quotation_id=quotation_id, credit_days=_profile_credit_days(db),
+                              quotation_id=quotation_id, credit_days=_credit_days_for(db, order.customer_id),
                               created_by_user_id=user.id)
             db.add(invoice)
             for number, line in enumerate(lines, start=1):

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { bffBinary, openBlob } from "@/lib/api/binary";
+import { openPdf } from "@/lib/api/binary";
 import { bffJson } from "@/lib/api/browser";
 import { deletedEnvelope } from "@/lib/api/schemas/invoices";
 import {
@@ -95,8 +95,7 @@ export function useVoidReceipt() {
 }
 
 export async function openReceiptPdf(id: number): Promise<{ opened: boolean }> {
-  const { blob } = await bffBinary(`/api/bff/payment-receipts/${id}/pdf`);
-  return { opened: openBlob(blob) };
+  return { opened: await openPdf(`/api/bff/payment-receipts/${id}/pdf`) };
 }
 
 /* ---------------------------------------------------------------- billing notes */
@@ -174,8 +173,7 @@ export function useBillingAction() {
 }
 
 export async function openBillingPdf(id: number): Promise<{ opened: boolean }> {
-  const { blob } = await bffBinary(`/api/bff/billing-notes/${id}/pdf`);
-  return { opened: openBlob(blob) };
+  return { opened: await openPdf(`/api/bff/billing-notes/${id}/pdf`) };
 }
 
 /* ---------------------------------------------------------------- AR aging */

@@ -27,6 +27,48 @@ export const BUCKET_LABEL: Record<AgingBucket, MessageKey> = {
   days_over_90: "aging.over90",
 };
 
+export type AgingCardRow = {
+  key: string | number;
+  name: string;
+  href: string;
+  total: string;
+  amounts: Record<AgingBucket, string>;
+};
+
+/**
+ * Phone layout of an aging table (UAT U4): one card per party with the total and only the
+ * buckets that hold money, so nothing important sits off-screen.
+ */
+export function AgingCards({ rows, total, label }: { rows: AgingCardRow[]; total: string; label: string }) {
+  const t = useT();
+  return (
+    <ul className="flex flex-col gap-2 sm:hidden" aria-label={label}>
+      {rows.map((row) => (
+        <li key={row.key} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px]">
+          <div className="flex items-baseline justify-between gap-3">
+            <Link className="min-w-0 truncate font-medium underline" href={row.href}>{row.name}</Link>
+            <MoneyDisplay value={row.total} className="font-semibold" />
+          </div>
+          {AGING_BUCKETS.filter((b) => row.amounts[b] !== "0.00").map((b) => (
+            <div key={b} className="flex items-baseline justify-between gap-3 text-[12px] text-[var(--muted)]">
+              <span className={b === "not_due" ? undefined : "text-[var(--warning)]"}>{t(BUCKET_LABEL[b])}</span>
+              <MoneyDisplay value={row.amounts[b]} />
+            </div>
+          ))}
+        </li>
+      ))}
+      <li className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px] font-semibold">
+        <span>{t("aging.total")}</span>
+        <MoneyDisplay value={total} />
+      </li>
+    </ul>
+  );
+}
+
+export function amountsOf(row: Record<AgingBucket, string>): Record<AgingBucket, string> {
+  return Object.fromEntries(AGING_BUCKETS.map((b) => [b, row[b]])) as Record<AgingBucket, string>;
+}
+
 /** F3b: accounts receivable aging by customer (Admin only), with an xlsx export. */
 export function ArAgingView() {
   const t = useT();
@@ -80,8 +122,20 @@ export function ArAgingView() {
       ) : data.rows.length === 0 ? (
         <EmptyState title={t("aging.emptyTitle")} message={t("aging.emptyBody", { date: formatDocDate(data.as_of) })} />
       ) : (
+        <>
+        <AgingCards
+          label={t("aging.caption", { date: formatDocDate(data.as_of) })}
+          total={data.totals.total}
+          rows={data.rows.map((row) => ({
+            key: row.customer_id,
+            name: row.customer_name ?? `#${row.customer_id}`,
+            href: `/invoices?status=OPEN&search=${encodeURIComponent(row.customer_name ?? "")}`,
+            total: row.total,
+            amounts: amountsOf(row),
+          }))}
+        />
         <div
-          className="overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+          className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
           aria-busy={isFetching}
         >
           <table className="w-full min-w-[760px] border-collapse text-[13px]">
@@ -131,6 +185,7 @@ export function ArAgingView() {
             </tfoot>
           </table>
         </div>
+        </>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("aging.note")}</p>
     </div>

@@ -11,7 +11,7 @@ import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
 import { useT } from "@/lib/i18n/client";
 import { openAdjustmentPdf, useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
-import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "./doc-parts";
+import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section, vatRegistered } from "./doc-parts";
 
 type Pending = "issue" | "void" | "delete" | null;
 
@@ -88,7 +88,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
   if (query.isLoading) return <LoadingState label={t("adjustments.loading")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const note = query.data;
-  const vatOn = (note.seller_snapshot ?? {}).vat_registered === true;
+  const vatOn = vatRegistered(note.seller_snapshot, note.vat_amount);
 
   return (
     <div className="flex flex-col gap-5">

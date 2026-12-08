@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { bffBinary, openBlob } from "@/lib/api/binary";
+import { openPdf } from "@/lib/api/binary";
 import { bffJson } from "@/lib/api/browser";
 import {
   adjustmentDetailEnvelope,
@@ -129,8 +129,7 @@ export function useInvoiceAction() {
 }
 
 export async function openInvoicePdf(id: number): Promise<{ opened: boolean }> {
-  const { blob } = await bffBinary(`/api/bff/invoices/${id}/pdf`);
-  return { opened: openBlob(blob) };
+  return { opened: await openPdf(`/api/bff/invoices/${id}/pdf`) };
 }
 
 /* ---------------------------------------------------------------- adjustment notes */
@@ -215,6 +214,5 @@ export function useAdjustmentAction() {
 }
 
 export async function openAdjustmentPdf(id: number): Promise<{ opened: boolean }> {
-  const { blob } = await bffBinary(`/api/bff/adjustment-notes/${id}/pdf`);
-  return { opened: openBlob(blob) };
+  return { opened: await openPdf(`/api/bff/adjustment-notes/${id}/pdf`) };
 }
