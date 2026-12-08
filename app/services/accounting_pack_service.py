@@ -70,6 +70,18 @@ def _snap(snapshot: dict | None, key: str) -> str | None:
     return (snapshot or {}).get(key)
 
 
+def _split_vat(paid: Decimal, grand_total, vat_amount) -> tuple[Decimal, Decimal]:
+    """Split an amount settled on a document into (before VAT, VAT) in the document's own proportion.
+
+    Withholding tax is computed on the amount before VAT, so the WHT sheet reports that base.
+    """
+    total, vat = Decimal(grand_total), Decimal(vat_amount)
+    if vat <= 0 or total <= 0:
+        return round_money(paid), ZERO
+    vat_part = round_money(paid * vat / total)
+    return round_money(paid - vat_part), vat_part
+
+
 def _counted(status: str, value) -> Decimal:
     return Decimal(value) if status == "ISSUED" else ZERO
 
@@ -109,6 +121,8 @@ def collect(db: Session, date_from: date, date_to: date) -> dict:
     note_invoice_ids = {n.invoice_id for n in notes}
     receipt_invoice_ids = {a.invoice_id for r in receipts for a in r.allocations}
     invoice_numbers = _names(db, Invoice, Invoice.invoice_number, note_invoice_ids | receipt_invoice_ids)
+    invoice_rows = {i.id: i for i in db.execute(select(Invoice).where(
+        Invoice.id.in_(receipt_invoice_ids))).scalars()} if receipt_invoice_ids else {}
     voucher_bill_ids = {a.supplier_bill_id for v in vouchers for a in v.allocations}
     bill_rows = {b.id: b for b in db.execute(select(SupplierBill).where(
         SupplierBill.id.in_(voucher_bill_ids))).scalars()} if voucher_bill_ids else {}
@@ -157,23 +171,25 @@ def collect(db: Session, date_from: date, date_to: date) -> dict:
         } for v in vouchers],
     }
     # Withholding tax: one row per paid document, issued payments only (void ones withheld nothing).
-    sheets["wht_paid"] = [{
-        "date": v.paid_date, "number": v.voucher_number,
-        "party": _name(v.supplier_snapshot, suppliers.get(v.supplier_id)),
-        "tax_id": _snap(v.supplier_snapshot, "tax_id"), "branch": _snap(v.supplier_snapshot, "branch_code"),
-        "document": (bill_rows[a.supplier_bill_id].bill_number if a.supplier_bill_id in bill_rows else None),
-        "their_no": (bill_rows[a.supplier_bill_id].supplier_invoice_no if a.supplier_bill_id in bill_rows else None),
-        "base": Decimal(a.amount) + Decimal(a.wht_amount), "wht": Decimal(a.wht_amount),
-        "certificate": a.wht_certificate_no,
-    } for v in vouchers if v.status == "ISSUED" for a in v.allocations if Decimal(a.wht_amount) > 0]
-    sheets["wht_received"] = [{
-        "date": r.received_date, "number": r.receipt_number,
-        "party": _name(r.customer_snapshot, customers.get(r.customer_id)),
-        "tax_id": _snap(r.customer_snapshot, "tax_id"), "branch": _snap(r.customer_snapshot, "branch_code"),
-        "document": invoice_numbers.get(a.invoice_id), "their_no": None,
-        "base": Decimal(a.amount) + Decimal(a.wht_amount), "wht": Decimal(a.wht_amount),
-        "certificate": a.wht_certificate_no,
-    } for r in receipts if r.status == "ISSUED" for a in r.allocations if Decimal(a.wht_amount) > 0]
+    # The base is the amount settled (cash + WHT) before VAT, split in the paid document's proportion.
+    def wht_row(doc_date, number, snapshot, party, document, their_no, settled, total, vat, a) -> dict:
+        base, vat_part = _split_vat(settled, total, vat)
+        return {"date": doc_date, "number": number, "party": party, "tax_id": _snap(snapshot, "tax_id"),
+                "branch": _snap(snapshot, "branch_code"), "document": document, "their_no": their_no,
+                "base": base, "vat": vat_part, "wht": Decimal(a.wht_amount), "certificate": a.wht_certificate_no}
+
+    sheets["wht_paid"] = [wht_row(
+        v.paid_date, v.voucher_number, v.supplier_snapshot, _name(v.supplier_snapshot, suppliers.get(v.supplier_id)),
+        bill.bill_number if bill else None, bill.supplier_invoice_no if bill else None,
+        Decimal(a.amount) + Decimal(a.wht_amount), bill.grand_total if bill else 0, bill.vat_amount if bill else 0, a)
+        for v in vouchers if v.status == "ISSUED" for a in v.allocations if Decimal(a.wht_amount) > 0
+        for bill in [bill_rows.get(a.supplier_bill_id)]]
+    sheets["wht_received"] = [wht_row(
+        r.received_date, r.receipt_number, r.customer_snapshot, _name(r.customer_snapshot, customers.get(r.customer_id)),
+        invoice_numbers.get(a.invoice_id), None, Decimal(a.amount) + Decimal(a.wht_amount),
+        inv.grand_total if inv else 0, inv.vat_amount if inv else 0, a)
+        for r in receipts if r.status == "ISSUED" for a in r.allocations if Decimal(a.wht_amount) > 0
+        for inv in [invoice_rows.get(a.invoice_id)]]
     sheets["profit"] = cost_service.gross_profit_service(db, date_from, date_to, "invoice")
     sheets["inventory"] = inventory_value(db)
     return sheets
@@ -315,7 +331,8 @@ WHT_COLS = [
     Col("date", "Date", "วันที่", "date"), Col("number", "Document", "เอกสาร"), Col("party", "Name", "ชื่อ"),
     Col("tax_id", "Tax ID", "เลขผู้เสียภาษี"), Col("branch", "Branch", "สาขา"),
     Col("document", "For", "สำหรับ"), Col("their_no", "Their invoice", "เลขที่ใบแจ้งหนี้ผู้จำหน่าย"),
-    Col("base", "Amount paid (base)", "จำนวนเงินที่จ่าย", "money"), Col("wht", "Tax withheld", "ภาษีที่หัก", "money"),
+    Col("base", "Amount before VAT (WHT base)", "เงินได้ก่อน VAT (ฐานภาษี)", "money"),
+    Col("vat", "VAT in amount", "VAT ในยอดที่ชำระ", "money"), Col("wht", "Tax withheld", "ภาษีที่หัก", "money"),
     Col("certificate", "Certificate no.", "เลขที่หนังสือรับรอง"),
 ]
 PROFIT_COLS = [

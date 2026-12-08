@@ -56,14 +56,21 @@ def test_pack_lists_documents_counts_only_issued_and_splits_wht(client, admin_he
     voucher = payables._pay(client, admin_headers, supplier, [
         {"supplier_bill_id": bill["id"], "amount": "194.00", "wht_amount": "6.00", "wht_certificate_no": "PW-1"}])
     assert voucher.status_code == 201, voucher.text
+    # A VAT-registered supplier: 100 + 7 VAT; WHT 3% is on the 100 before VAT.
+    vat_bill = payables._bill(client, admin_headers, supplier, [{"description": "ค่าบริการ", "quantity": "1",
+                                                                  "unit_price": "100.00"}], vat_amount="7.00")
+    assert vat_bill["grand_total"] == "107.00"
+    vat_voucher = payables._pay(client, admin_headers, supplier, [
+        {"supplier_bill_id": vat_bill["id"], "amount": "104.00", "wht_amount": "3.00", "wht_certificate_no": "PW-2"}])
+    assert vat_voucher.status_code == 201, vat_voucher.text
 
     after = _summary(client, admin_headers, day)
     assert _delta(after, before, "invoices", "issued") == 1 and _delta(after, before, "invoices", "void") == 1
     assert _delta(after, before, "invoices", "total") == Decimal(kept["grand_total"])  # the void one never counts
     assert (_delta(after, before, "receipts", "total"), _delta(after, before, "receipts", "wht")) == (97, 3)
-    assert _delta(after, before, "bills", "total") == 200
-    assert (_delta(after, before, "vouchers", "total"), _delta(after, before, "vouchers", "wht")) == (194, 6)
-    assert Decimal(after["wht_withheld_by_us"]) - Decimal(before["wht_withheld_by_us"]) == 6
+    assert _delta(after, before, "bills", "total") == 307
+    assert (_delta(after, before, "vouchers", "total"), _delta(after, before, "vouchers", "wht")) == (298, 9)
+    assert Decimal(after["wht_withheld_by_us"]) - Decimal(before["wht_withheld_by_us"]) == 9
     assert Decimal(after["wht_withheld_from_us"]) - Decimal(before["wht_withheld_from_us"]) == 3
     assert Decimal(after["inventory_value"]) >= Decimal("140.00")  # 7 left at 20.00
 
@@ -88,9 +95,12 @@ def test_pack_lists_documents_counts_only_issued_and_splits_wht(client, admin_he
     assert abs(total_row[9] - issued_sum) < 0.005  # totals skip voided rows
 
     wht = _rows(wb["WHT"])
-    paid = next(r for r in wht if r[9] == "PW-1")
-    assert (paid[3], paid[7], paid[8]) == ("0105536092641", 200.0, 6.0)
-    assert any(r[9] == "CW-1" and r[8] == 3.0 for r in wht)
+    assert any(r[7:10] == ["Amount before VAT (WHT base)", "VAT in amount", "Tax withheld"] for r in wht)
+    paid = next(r for r in wht if r[10] == "PW-1")
+    assert (paid[3], paid[7], paid[8], paid[9]) == ("0105536092641", 200.0, 0.0, 6.0)
+    with_vat = next(r for r in wht if r[10] == "PW-2")
+    assert (with_vat[7], with_vat[8], with_vat[9]) == (100.0, 7.0, 3.0)  # base excludes VAT
+    assert any(r[10] == "CW-1" and r[9] == 3.0 and r[7] == 100.0 for r in wht)
 
     summary = _rows(wb["Summary"])
     assert summary[0][0] == "Accounting pack"
@@ -124,3 +134,10 @@ def test_period_rules_and_admin_only(client, admin_headers, warehouse_headers):
     for path in (PACK, f"{PACK}/export"):
         assert client.get(path, headers=warehouse_headers).status_code == 403
         assert client.get(path).status_code == 401
+
+
+def test_split_vat_keeps_the_sum():
+    from app.services.accounting_pack_service import _split_vat
+    assert _split_vat(Decimal("107.00"), "107.00", "7.00") == (Decimal("100.00"), Decimal("7.00"))
+    assert _split_vat(Decimal("50.00"), "107.00", "7.00") == (Decimal("46.73"), Decimal("3.27"))
+    assert _split_vat(Decimal("200.00"), "200.00", "0.00") == (Decimal("200.00"), Decimal("0.00"))

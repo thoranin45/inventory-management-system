@@ -40,7 +40,7 @@ A document is in the period by its business date: invoice and adjustment note
 | 4 | Receipts | ใบเสร็จรับเงิน | Cash received, WHT by customer, amount settled, certificates, invoices |
 | 5 | Supplier bills | บิลผู้จำหน่าย | Supplier, tax ID, supplier's invoice no./date, PO, totals |
 | 6 | Payment vouchers | ใบสำคัญจ่าย | Cash paid, WHT withheld, settled, certificates, bills |
-| 7 | WHT | หัก ณ ที่จ่าย | Two tables: tax **we withheld** from suppliers (for filing ภ.ง.ด.3/53) and tax **customers withheld from us**. One row per issued allocation with WHT; base = cash + WHT |
+| 7 | WHT | หัก ณ ที่จ่าย | Two tables: tax **we withheld** from suppliers (for filing ภ.ง.ด.3/53) and tax **customers withheld from us**. One row per issued allocation with WHT. Base = amount settled (cash + WHT) **before VAT**, split in the paid document's VAT proportion; the VAT part is shown next to it |
 | 8 | Gross profit | กำไรขั้นต้น | Per issued invoice, same numbers as `/gross-profit` grouped by invoice |
 | 9 | Inventory value (now) | มูลค่าสต็อก (ปัจจุบัน) | On hand × unit cost per product (see [costing](costing.md)) |
 
