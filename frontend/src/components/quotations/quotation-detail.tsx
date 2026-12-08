@@ -14,17 +14,11 @@ import { ActionError } from "@/components/orders/order-dialog-parts";
 import { isApiError } from "@/lib/api/errors";
 import { quotationActions, type QuotationDetail } from "@/lib/api/schemas/quotations";
 import { vatRegistered } from "@/lib/finance-vat";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { openQuotationPdf, useQuotation, useQuotationAction, useDeleteQuotationDraft, type QuotationAction } from "@/lib/query/quotations";
 import { QuotationStatusBadge } from "./quotation-status";
-
-/** "2026-11-27" -> "27/11/2026" (CE year, Owner decision). Dates are business dates, not instants. */
-export function formatDocDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : value;
-}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -205,7 +199,7 @@ function DetailBody({
   onOpenOther: (id: number, editDraft?: QuotationDetail) => void;
   onDeleted: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useQuotation(id);
   if (query.isLoading) return <LoadingState label={t("quotations.loading")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -224,15 +218,15 @@ function DetailBody({
       </div>
 
       {q.is_expired ? (
-        <Banner tone="warning" title={t("quotations.expiredNote", { date: formatDocDate(q.valid_until) })} />
+        <Banner tone="warning" title={t("quotations.expiredNote", { date: formatDocDate(q.valid_until, locale) })} />
       ) : null}
       {q.status === "VOID" && q.void_reason ? <Banner tone="info" title={t("quotations.voidedBecause", { reason: q.void_reason })} /> : null}
 
       <QuotationActions q={q} onEdit={onEdit} onOpenOther={onOpenOther} onDeleted={onDeleted} />
 
       <Section title={t("sales.summary")}>
-        <Row label={t("quotations.issueDate")}>{formatDocDate(q.issue_date)}</Row>
-        <Row label={t("quotations.validUntil")}>{formatDocDate(q.valid_until)}</Row>
+        <Row label={t("quotations.issueDate")}>{formatDocDate(q.issue_date, locale)}</Row>
+        <Row label={t("quotations.validUntil")}>{formatDocDate(q.valid_until, locale)}</Row>
         <Row label={t("quotations.customer")}>{String(customer.name ?? q.customer_name ?? "—")}</Row>
         {customer.tax_id ? <Row label={t("finance.taxId")}><span className="mono">{String(customer.tax_id)}</span></Row> : null}
         {q.sales_order_id ? (

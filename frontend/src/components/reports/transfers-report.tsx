@@ -13,13 +13,13 @@ import { useWarehouseNames } from "@/lib/query/transfers";
 import { useReportParams } from "@/lib/reports/use-report-params";
 import { TRANSFER_STATUSES, TRANSFER_STATUS_LABEL, type TransferRow } from "@/lib/api/schemas/transfers";
 import { formatIsoDate } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
 const CONTROLS = ["search", "status", "page", "page_size"] as const;
 
 export function TransfersReport() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const rp = useReportParams([...CONTROLS], { page_size: 25 });
   const q = useTransfersReport({
     page: rp.page,
@@ -51,8 +51,8 @@ export function TransfersReport() {
     { key: "recv", header: t("reports.colReceived"), align: "right", cell: (r) => <QuantityDisplay value={r.received_quantity} /> },
     { key: "out", header: t("reports.colOutstanding"), align: "right", secondary: true, cell: (r) => <QuantityDisplay value={r.outstanding_quantity} className="text-[var(--muted)]" /> },
     { key: "progress", header: t("reports.colProgress"), cell: (r) => <ProgressRing done={r.received_quantity} total={r.total_quantity} size={26} label={t("reports.pctReceived", { pct: r.progress_pct })} /> },
-    { key: "dispat", header: t("reports.colDispatchedAt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.dispatched_at ? formatIsoDate(r.dispatched_at) : "—"}</span> },
-    { key: "latest", header: t("reports.colLatestReceipt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.latest_receipt_at ? formatIsoDate(r.latest_receipt_at) : "—"}</span> },
+    { key: "dispat", header: t("reports.colDispatchedAt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.dispatched_at ? formatIsoDate(r.dispatched_at, locale) : "—"}</span> },
+    { key: "latest", header: t("reports.colLatestReceipt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.latest_receipt_at ? formatIsoDate(r.latest_receipt_at, locale) : "—"}</span> },
   ];
 
   return (

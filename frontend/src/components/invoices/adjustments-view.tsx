@@ -10,10 +10,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { ADJUSTMENT_FILTER_TABS, type AdjustmentRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useAdjustments } from "@/lib/query/invoices";
@@ -29,7 +29,7 @@ const TAB_LABEL: Record<(typeof ADJUSTMENT_FILTER_TABS)[number], MessageKey> = {
 
 /** F2b: internal adjustment notes (Admin only). New notes start from an issued invoice. */
 export function AdjustmentsView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -83,7 +83,7 @@ export function AdjustmentsView() {
       header: t("invoices.issueDate"),
       sortField: "issue_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date, locale)}</span>,
     },
     {
       key: "total",

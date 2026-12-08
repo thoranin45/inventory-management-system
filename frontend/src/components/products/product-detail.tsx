@@ -14,7 +14,7 @@ import { StockTriad } from "@/components/ui/stock-triad";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useAllCategories } from "@/lib/query/master-data";
 import { useDeactivateProduct, useProduct, useRestoreProduct } from "@/lib/query/products";
 import { canShowAction } from "@/lib/auth/permissions";
@@ -118,7 +118,7 @@ function ActivationDialog({
 /* ---------------------------------------------------------------- body ==== */
 
 function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose: () => void }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const canWrite = canShowAction(user.role, "product:update");
   const categoriesQ = useAllCategories();
@@ -229,7 +229,7 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
           <QuantityDisplay value={product.near_expiry_quantity} className={cn(!isZero(product.near_expiry_quantity) && "text-[var(--warning)]")} />
         </Row>
         <Row label={t("stock.inTransit")}><QuantityDisplay value={product.transit_quantity} /></Row>
-        <Row label={t("product.asOf")}><span className="mono">{formatIsoDate(product.as_of_date)}</span></Row>
+        <Row label={t("product.asOf")}><span className="mono">{formatIsoDate(product.as_of_date, locale)}</span></Row>
       </Section>
 
       <Section title={t("product.tracking")}>

@@ -18,7 +18,7 @@ import { TRANSFER_STATUS_LABEL, type TransferDetail, type TransferRow } from "@/
 import { TransferLifecycle } from "./transfer-lifecycle";
 import { TransferRoute } from "./transfer-route";
 import { TransferActions } from "./transfer-actions";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -47,7 +47,7 @@ function lineFigures(it: TransferDetail["items"][number]) {
 }
 
 function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => void }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const q = useTransfer(row.id);
   const detail = q.data;
   const status = (detail?.status ?? row.status).toUpperCase();
@@ -109,17 +109,17 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
         <Row label={t("transfers.colSource")}>{sourceLabel}</Row>
         <Row label={t("transfers.colDestination")}>{destLabel}</Row>
         <Row label={t("reports.colCreated")}>
-          <span className="mono">{formatIsoDate(detail?.created_at ?? undefined)}</span>
+          <span className="mono">{formatIsoDate(detail?.created_at ?? undefined, locale)}</span>
         </Row>
         <Row label={t("reports.colDispatchedAt")}>
-          <span className="mono">{formatIsoDate(detail?.dispatched_at ?? row.dispatched_at)}</span>
+          <span className="mono">{formatIsoDate(detail?.dispatched_at ?? row.dispatched_at, locale)}</span>
         </Row>
         <Row label={t("reports.colLatestReceipt")}>
-          <span className="mono">{formatIsoDate(row.latest_receipt_at)}</span>
+          <span className="mono">{formatIsoDate(row.latest_receipt_at, locale)}</span>
         </Row>
         {detail?.completed_at ? (
           <Row label={t("transfers.completedAt")}>
-            <span className="mono">{formatIsoDate(detail.completed_at)}</span>
+            <span className="mono">{formatIsoDate(detail.completed_at, locale)}</span>
           </Row>
         ) : null}
         {detail?.remark ? <Row label={t("transfers.remark")}>{detail.remark}</Row> : null}
@@ -213,7 +213,7 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
 
             <Section title={t("transfers.secDispatch")}>
               <Row label={t("reports.colDispatchedAt")}>
-                <span className="mono">{detail.dispatched_at ? formatIsoDate(detail.dispatched_at) : "—"}</span>
+                <span className="mono">{detail.dispatched_at ? formatIsoDate(detail.dispatched_at, locale) : "—"}</span>
               </Row>
               <Row label={t("transfers.dispatchedBy")}>
                 <span className="mono">
@@ -224,7 +224,7 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
 
             <Section title={t("transfers.secReceipts")}>
               <Row label={t("transfers.latestReceiptAt")}>
-                <span className="mono">{formatIsoDate(row.latest_receipt_at)}</span>
+                <span className="mono">{formatIsoDate(row.latest_receipt_at, locale)}</span>
               </Row>
               <p className="pb-2 pt-1 text-[11px] text-[var(--faint)]">{t("transfers.receiptsNote")}</p>
               {receivable ? (

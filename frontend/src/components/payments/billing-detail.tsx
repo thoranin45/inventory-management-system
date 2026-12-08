@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
 import { billingActions, type BillingDetail } from "@/lib/api/schemas/payments";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { openBillingPdf, useBillingAction, useBillingNote, useDeleteBillingDraft } from "@/lib/query/payments";
 
 type Pending = "issue" | "void" | "delete" | null;
@@ -79,7 +79,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
   onOpenInvoice: (invoiceId: number) => void;
   onDeleted: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useBillingNote(id);
   if (query.isLoading) return <LoadingState label={t("billing.loading")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -99,8 +99,8 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
       <BillingActions note={note} onEdit={onEdit} onDeleted={onDeleted} />
 
       <Section title={t("sales.summary")}>
-        <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date)}</Row>
-        <Row label={t("billing.paymentDueDate")}>{formatDocDate(note.payment_due_date)}</Row>
+        <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date, locale)}</Row>
+        <Row label={t("billing.paymentDueDate")}>{formatDocDate(note.payment_due_date, locale)}</Row>
       </Section>
 
       <Section title={t("billing.invoices")}>
@@ -113,7 +113,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
               <MoneyDisplay value={item.amount} className="font-semibold" />
             </div>
             <div className="flex items-baseline justify-between gap-3 text-[12px] text-[var(--muted)]">
-              <span>{t("payments.dueOn", { date: formatDocDate(item.due_date) })}</span>
+              <span>{t("payments.dueOn", { date: formatDocDate(item.due_date, locale) })}</span>
               {item.current_balance != null && item.current_balance !== item.amount ? (
                 <span>{t("billing.balanceNow")} <MoneyDisplay value={item.current_balance} /></span>
               ) : null}

@@ -16,7 +16,7 @@ import { formatIsoDate } from "@/lib/format";
 import { TRANSFER_FILTER_TABS, TRANSFER_STATUS_LABEL, type TransferDetail, type TransferRow } from "@/lib/api/schemas/transfers";
 import { TransferDetailDrawer } from "./transfer-detail";
 import { CreateTransferDrawer } from "./create-transfer";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
 function pct(n: number): string {
@@ -25,7 +25,7 @@ function pct(n: number): string {
 }
 
 export function TransfersView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -155,12 +155,12 @@ export function TransfersView() {
       header: t("reports.colDispatchedAt"),
       sortField: "dispatched_at",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.dispatched_at)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.dispatched_at, locale)}</span>,
     },
     {
       key: "latest_receipt",
       header: t("reports.colLatestReceipt"),
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.latest_receipt_at)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.latest_receipt_at, locale)}</span>,
     },
   ];
 

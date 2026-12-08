@@ -10,12 +10,12 @@ import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { costIncomplete, PROFIT_GROUPS, type ProfitGroup, type ProfitRow } from "@/lib/api/schemas/costing";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useGrossProfit } from "@/lib/query/costing";
 import { useReportExport } from "@/lib/query/reports";
@@ -44,7 +44,7 @@ function Profit({ value }: { value: string }) {
 
 /** F4a: gross profit of issued invoices by month, customer, product or invoice (Admin only). */
 export function GrossProfitView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const today = React.useMemo(() => businessToday(), []);
@@ -77,7 +77,7 @@ export function GrossProfitView() {
     return row.label ?? `#${row.key}`;
   };
   const sub = (row: ProfitRow) =>
-    group === "product" ? row.sku : group === "invoice" ? `${formatDocDate(row.issue_date)} · ${row.customer_name ?? "—"}` : null;
+    group === "product" ? row.sku : group === "invoice" ? `${formatDocDate(row.issue_date, locale)} · ${row.customer_name ?? "—"}` : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -120,7 +120,7 @@ export function GrossProfitView() {
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : data.rows.length === 0 ? (
         <EmptyState title={t("profit.emptyTitle")}
-          message={t("profit.emptyBody", { from: formatDocDate(data.date_from), to: formatDocDate(data.date_to) })} />
+          message={t("profit.emptyBody", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })} />
       ) : (
         <>
           {costIncomplete(data.totals.cost_missing_quantity) ? (
@@ -128,7 +128,7 @@ export function GrossProfitView() {
           ) : null}
           {/* Phone layout (UAT U4): one card per row so profit and margin are never off-screen. */}
           <ul className="flex flex-col gap-2 sm:hidden"
-            aria-label={t("profit.caption", { from: formatDocDate(data.date_from), to: formatDocDate(data.date_to) })}>
+            aria-label={t("profit.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}>
             {data.rows.map((row) => (
               <li key={row.key} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px]">
                 <div className="flex items-baseline justify-between gap-3">
@@ -152,7 +152,7 @@ export function GrossProfitView() {
             aria-busy={isFetching}>
             <table className="w-full min-w-[820px] border-collapse text-[13px]">
               <caption className="sr-only">
-                {t("profit.caption", { from: formatDocDate(data.date_from), to: formatDocDate(data.date_to) })}
+                {t("profit.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}
               </caption>
               <thead>
                 <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">

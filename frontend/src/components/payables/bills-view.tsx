@@ -11,13 +11,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { BILL_FILTER_TABS, billTabQuery, type BillRow } from "@/lib/api/schemas/payables";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useBills } from "@/lib/query/payables";
@@ -35,7 +35,7 @@ const TAB_LABEL: Record<(typeof BILL_FILTER_TABS)[number], MessageKey> = {
 
 /** F4b: supplier bills (Admin only). */
 export function BillsView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -88,7 +88,7 @@ export function BillsView() {
       header: t("payables.dueDate"),
       sortField: "due_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date, locale)}</span>,
     },
     { key: "status", header: t("sales.colStatus"), sortField: "status", cell: (r) => <FinanceStatusBadge status={r.status} overdue={r.is_overdue} /> },
     { key: "payment", header: t("payables.colPayment"), secondary: true, cell: (r) => <PaymentStatusBadge status={r.payment_status} /> },
@@ -161,7 +161,7 @@ export function BillsView() {
               <span>
                 <MoneyDisplay value={r.status === "ISSUED" ? r.balance : r.grand_total} className="font-medium" />
               </span>
-              <span>{formatDocDate(r.due_date)}</span>
+              <span>{formatDocDate(r.due_date, locale)}</span>
             </>
           ),
         })}

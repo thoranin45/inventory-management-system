@@ -12,13 +12,13 @@ import { useSalesChart, useSalesReport, useSalesSummary } from "@/lib/query/repo
 import { useReportParams } from "@/lib/reports/use-report-params";
 import { SO_STATUSES, SO_STATUS_LABEL, type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { formatIsoDate, formatMoney } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
 const CONTROLS = ["search", "status", "page", "page_size"] as const;
 
 export function SalesReport() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const rp = useReportParams([...CONTROLS], { page_size: 25 });
   const query = {
     page: rp.page,
@@ -40,7 +40,7 @@ export function SalesReport() {
     { key: "items", header: t("reports.colLines"), align: "right", secondary: true, cell: (r) => <span className="tnum">{r.item_count}</span> },
     { key: "qty", header: t("reports.colTotalQty"), align: "right", cell: (r) => <QuantityDisplay value={r.total_quantity} /> },
     { key: "amount", header: t("reports.colTotalAmount"), align: "right", cell: (r) => <MoneyDisplay value={r.total_amount} className="font-semibold" /> },
-    { key: "created", header: t("reports.colCreated"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.created_at)}</span> },
+    { key: "created", header: t("reports.colCreated"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.created_at, locale)}</span> },
   ];
 
   return (
@@ -103,7 +103,7 @@ export function SalesReport() {
                 <span>
                   <MoneyDisplay value={r.total_amount} className="font-medium" />
                 </span>
-                <span className="mono text-[var(--faint)]">{formatIsoDate(r.created_at)}</span>
+                <span className="mono text-[var(--faint)]">{formatIsoDate(r.created_at, locale)}</span>
               </>
             ),
           })}

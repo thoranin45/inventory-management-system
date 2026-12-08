@@ -11,7 +11,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { lineTotalPreview } from "@/components/quotations/quotation-form";
 import { isApiError } from "@/lib/api/errors";
 import {
@@ -23,8 +22,8 @@ import {
   type InvoiceItem,
 } from "@/lib/api/schemas/invoices";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
-import { formatMoney, formatQty } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate, formatMoney, formatQty } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useInvoice, useSaveAdjustmentDraft } from "@/lib/query/invoices";
 import { errorText, Field, inputCls } from "./doc-parts";
 
@@ -74,7 +73,7 @@ function AdjustmentForm({
   onClose: () => void;
   onSaved: (note: AdjustmentDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const save = useSaveAdjustmentDraft();
   const hasReturns = invoice.return_receipts.length > 0;
   const firstReceipt = hasReturns ? invoice.return_receipts[0].id : null;
@@ -180,7 +179,7 @@ function AdjustmentForm({
             {invoice.return_receipts.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.receipt_number}
-                {r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10))}` : ""}
+                {r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}
               </option>
             ))}
           </select>

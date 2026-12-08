@@ -11,7 +11,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
 import type { InvoiceRow } from "@/lib/api/schemas/invoices";
@@ -24,9 +23,10 @@ import {
   type ReceiptDetail,
   type ReceiptForm,
 } from "@/lib/api/schemas/payments";
-import { businessToday } from "@/lib/business-date";
+import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { sumDecimals } from "@/lib/decimal";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useRecordPayment } from "@/lib/query/payments";
 import { CustomerPicker, METHOD_LABEL, useOpenInvoices } from "./payment-parts";
 
@@ -42,7 +42,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
   onCancel: () => void;
   onSaved: (receipt: ReceiptDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const record = useRecordPayment();
   // One key per opened form: a double click or a retry after a lost response returns the same receipt.
   const [requestId] = React.useState(newClientRequestId);
@@ -65,6 +65,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
   });
   const { fields } = useFieldArray({ control, name: "lines" });
   const watched = useWatch({ control, name: "lines" }) ?? [];
+  const receivedDate = useWatch({ control, name: "received_date" });
   const cash = sumDecimals(watched.map((l) => asMoney(l?.amount)), 2);
   const wht = sumDecimals(watched.map((l) => asMoney(l?.wht_amount)), 2);
   const errors = formState.errors;
@@ -83,7 +84,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payments.newTitle")}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("payments.receivedDate")} error={errors.received_date?.message} htmlFor="rc-date">
+        <Field label={t("payments.receivedDate")} hint={thaiDateHint(receivedDate, locale)} error={errors.received_date?.message} htmlFor="rc-date">
           <input id="rc-date" type="date" max={businessToday()} className={inputCls} {...register("received_date")} />
         </Field>
         <Field label={t("payments.method")} htmlFor="rc-method">
@@ -110,7 +111,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
                 <span className="mono">{inv.invoice_number ?? `#${inv.id}`}</span>
               </legend>
               <div className="flex flex-wrap justify-between gap-2 text-[12px] text-[var(--muted)]">
-                <span>{t("payments.dueOn", { date: formatDocDate(inv.due_date) })}</span>
+                <span>{t("payments.dueOn", { date: formatDocDate(inv.due_date, locale) })}</span>
                 <span>
                   {t("payments.balanceLabel")} <MoneyDisplay value={inv.balance} className="font-semibold text-[var(--foreground)]" />
                 </span>

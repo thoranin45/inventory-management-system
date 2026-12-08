@@ -7,7 +7,7 @@ import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useStatusLabel } from "@/components/orders/lifecycle-steps";
 import { formatBusinessDateTime } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { usePackingSlipData, useShippingLabelData } from "@/lib/query/sales";
 import type { PackingSlipData, ShippingLabelData } from "@/lib/api/schemas/sales";
 
@@ -31,9 +31,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : "—");
 
 function When({ iso }: { iso: string | null | undefined }) {
+  const { locale } = useI18n();
   if (!iso) return <>—</>;
   const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(iso);
-  return <span className="mono">{zoned ? formatBusinessDateTime(iso) : <LocalDate iso={iso} isoInEnglish />}</span>;
+  return <span className="mono">{zoned ? formatBusinessDateTime(iso, locale) : <LocalDate iso={iso} isoInEnglish />}</span>;
 }
 
 function SlipDoc({ data, productName }: { data: PackingSlipData; productName: (id: number) => string }) {

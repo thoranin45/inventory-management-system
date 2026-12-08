@@ -60,6 +60,11 @@ const MONTHS_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.�
 /** Buddhist-era years are Gregorian + 543. */
 export const BUDDHIST_ERA_OFFSET = 543;
 
+/** A Gregorian year in the UI language: Thai shows the Buddhist-era year (2026 → 2569). */
+export function displayYear(year: number, locale: "th" | "en"): number {
+  return locale === "th" ? year + BUDDHIST_ERA_OFFSET : year;
+}
+
 /**
  * A real calendar date in strict `YYYY-MM-DD` form (leap days checked).
  * Pure arithmetic on the parts: no time zone is involved, so a date-only value
@@ -91,6 +96,15 @@ export function formatDisplayDate(iso: string | null | undefined, locale: "th" |
   return locale === "th"
     ? `${d} ${MONTHS_TH[m - 1]} ${y + BUDDHIST_ERA_OFFSET}`
     : `${String(d).padStart(2, "0")} ${MONTHS_EN[m - 1]} ${y}`;
+}
+
+/**
+ * UAT U7: the hint under a native date input. The browser shows the picked
+ * date in its own (Gregorian) format, so the Thai UI repeats it with the
+ * Buddhist-era year ("8 ธ.ค. 2569"). English needs no hint (undefined).
+ */
+export function thaiDateHint(value: string | null | undefined, locale: "th" | "en"): string | undefined {
+  return locale === "th" && isIsoDate(value) ? formatDisplayDate(value, "th") : undefined;
 }
 
 /**

@@ -11,7 +11,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
 import {
@@ -22,9 +21,10 @@ import {
   type VoucherForm,
 } from "@/lib/api/schemas/payables";
 import { addMoney, newClientRequestId, PAYMENT_METHODS } from "@/lib/api/schemas/payments";
-import { businessToday } from "@/lib/business-date";
+import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { sumDecimals } from "@/lib/decimal";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useRecordVoucher } from "@/lib/query/payables";
 import { METHOD_LABEL } from "@/components/payments/payment-parts";
 import { billRef, SupplierPicker, useOpenBills } from "./payables-parts";
@@ -41,7 +41,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
   onCancel: () => void;
   onSaved: (voucher: VoucherDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const record = useRecordVoucher();
   // One key per opened form: a double click or a retry after a lost response returns the same voucher.
   const [requestId] = React.useState(newClientRequestId);
@@ -64,6 +64,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
   });
   const { fields } = useFieldArray({ control, name: "lines" });
   const watched = useWatch({ control, name: "lines" }) ?? [];
+  const paidDate = useWatch({ control, name: "paid_date" });
   const cash = sumDecimals(watched.map((l) => asMoney(l?.amount)), 2);
   const wht = sumDecimals(watched.map((l) => asMoney(l?.wht_amount)), 2);
   const errors = formState.errors;
@@ -82,7 +83,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payables.newVoucherTitle")}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("payables.paidDate")} error={errors.paid_date?.message} htmlFor="pv-date">
+        <Field label={t("payables.paidDate")} hint={thaiDateHint(paidDate, locale)} error={errors.paid_date?.message} htmlFor="pv-date">
           <input id="pv-date" type="date" max={businessToday()} className={inputCls} {...register("paid_date")} />
         </Field>
         <Field label={t("payments.method")} htmlFor="pv-method">
@@ -110,7 +111,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
                 {bill.supplier_invoice_no ? <span className="ml-2 font-normal text-[var(--muted)]">{t("payables.theirRef", { ref: bill.supplier_invoice_no })}</span> : null}
               </legend>
               <div className="flex flex-wrap justify-between gap-2 text-[12px] text-[var(--muted)]">
-                <span>{t("payments.dueOn", { date: formatDocDate(bill.due_date) })}</span>
+                <span>{t("payments.dueOn", { date: formatDocDate(bill.due_date, locale) })}</span>
                 <span>
                   {t("payments.balanceLabel")} <MoneyDisplay value={bill.balance} className="font-semibold text-[var(--foreground)]" />
                 </span>

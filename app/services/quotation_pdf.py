@@ -70,8 +70,14 @@ def _qty(value) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
+# Printed dates use the Buddhist-era year, like the Thai screens (Owner decision,
+# UAT U7, 2026-12-08). Document numbers keep their Gregorian year (INV-2026-0001).
+BUDDHIST_ERA_OFFSET = 543
+
+
 def _date(value: date | None) -> str:
-    return value.strftime("%d/%m/%Y") if value else "-"
+    """A printed document date: DD/MM/YYYY with the Buddhist-era year (2026-12-08 -> 08/12/2569)."""
+    return f"{value.day:02d}/{value.month:02d}/{value.year + BUDDHIST_ERA_OFFSET}" if value else "-"
 
 
 def _p(text, style) -> Paragraph:

@@ -9,19 +9,19 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { AgingCards, amountsOf, BUCKET_LABEL } from "@/components/payments/ar-aging-view";
 import { AGING_BUCKETS } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import { useApAging } from "@/lib/query/payables";
 import { useReportExport } from "@/lib/query/reports";
 
 /** F4b: accounts payable aging by supplier (Admin only), with an xlsx export. */
 export function ApAgingView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const [asOf, setAsOf] = React.useState(businessToday);
@@ -70,11 +70,11 @@ export function ApAgingView() {
       ) : isError || !data ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : data.rows.length === 0 ? (
-        <EmptyState title={t("apAging.emptyTitle")} message={t("apAging.emptyBody", { date: formatDocDate(data.as_of) })} />
+        <EmptyState title={t("apAging.emptyTitle")} message={t("apAging.emptyBody", { date: formatDocDate(data.as_of, locale) })} />
       ) : (
         <>
         <AgingCards
-          label={t("apAging.caption", { date: formatDocDate(data.as_of) })}
+          label={t("apAging.caption", { date: formatDocDate(data.as_of, locale) })}
           total={data.totals.total}
           rows={data.rows.map((row) => ({
             key: row.supplier_id,
@@ -89,7 +89,7 @@ export function ApAgingView() {
           aria-busy={isFetching}
         >
           <table className="w-full min-w-[760px] border-collapse text-[13px]">
-            <caption className="sr-only">{t("apAging.caption", { date: formatDocDate(data.as_of) })}</caption>
+            <caption className="sr-only">{t("apAging.caption", { date: formatDocDate(data.as_of, locale) })}</caption>
             <thead>
               <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">
                 <th scope="col" className="px-3 py-2 text-left font-semibold">{t("payables.supplier")}</th>
@@ -109,7 +109,7 @@ export function ApAgingView() {
                     </Link>
                     {row.oldest_due_date ? (
                       <div className="text-[11px] font-normal text-[var(--muted)]">
-                        {t("aging.oldestDue", { date: formatDocDate(row.oldest_due_date) })}
+                        {t("aging.oldestDue", { date: formatDocDate(row.oldest_due_date, locale) })}
                       </div>
                     ) : null}
                   </th>

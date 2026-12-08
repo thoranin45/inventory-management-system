@@ -92,6 +92,7 @@ vi.mock("@/lib/query/sales", () => ({
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
 import { InvoicesView } from "@/components/invoices/invoices-view";
+import { LanguageProvider } from "@/lib/i18n/client";
 import { ArAgingView } from "./ar-aging-view";
 import { BillingView } from "./billing-view";
 import { ReceiptsView } from "./receipts-view";
@@ -218,5 +219,27 @@ describe("receipts, billing notes and AR aging", () => {
     expect(within(table).getAllByText(/950\.00/).length).toBe(2);
     await userEvent.click(screen.getByRole("button", { name: "Export Excel" }));
     expect(exportRun).toHaveBeenCalledWith("/api/bff/invoices/ar-aging/export", { as_of: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  });
+});
+
+describe("UAT U7: the Thai UI shows Buddhist-era dates", () => {
+  const wrapThai = (ui: React.ReactNode) =>
+    wrap(<LanguageProvider initialLocale="th">{ui}</LanguageProvider>);
+
+  it("in the receipt list and the receipt drawer", async () => {
+    wrapThai(<ReceiptsView />);
+    expect(screen.getAllByText("27 พ.ย. 2569").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/27\/11\/2026|2026-11-27/);
+    await userEvent.click(screen.getAllByText("RC-2026-0001")[0]);
+    const drawer = await screen.findByRole("dialog", { name: "ใบเสร็จรับเงิน" });
+    expect(within(drawer).getAllByText("27 พ.ย. 2569").length).toBeGreaterThan(0);
+  });
+
+  it("in the AR aging caption and the oldest due date", () => {
+    wrapThai(<ArAgingView />);
+    const table = screen.getByRole("table");
+    expect(within(table).getByText(/1 พ\.ย\. 2569/)).toBeInTheDocument();
+    expect(document.body.textContent).toContain("27\u00a0พ.ย.\u00a02569");
+    expect(document.body.textContent).not.toMatch(/\/2026|2026-11/);
   });
 });

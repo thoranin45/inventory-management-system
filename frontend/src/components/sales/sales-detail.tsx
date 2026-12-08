@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { attentionMessage } from "@/lib/order-copy";
 import { useProductLookup, useSalesOrder } from "@/lib/query/sales";
 import { type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
@@ -40,9 +40,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** A backend timestamp: Bangkok business time when it carries a zone, the stored wall-clock otherwise. */
 function When({ iso }: { iso: string | null | undefined }) {
+  const { locale } = useI18n();
   if (!iso) return <span className="mono">—</span>;
   const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(iso);
-  return <span className="mono">{zoned ? formatBusinessDateTime(iso) : formatStoredWallClock(iso)}</span>;
+  return <span className="mono">{zoned ? formatBusinessDateTime(iso, locale) : formatStoredWallClock(iso, locale)}</span>;
 }
 
 function AttentionBanner({ reason }: { reason: string }) {

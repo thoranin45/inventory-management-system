@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
 import { receiptActions, type ReceiptDetail } from "@/lib/api/schemas/payments";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { openReceiptPdf, useReceipt, useVoidReceipt } from "@/lib/query/payments";
 import { methodLabel } from "./payment-parts";
 
@@ -54,7 +54,7 @@ function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
 }
 
 function DetailBody({ id, onOpenInvoice }: { id: number; onOpenInvoice: (invoiceId: number) => void }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useReceipt(id);
   if (query.isLoading) return <LoadingState label={t("payments.loading")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -75,7 +75,7 @@ function DetailBody({ id, onOpenInvoice }: { id: number; onOpenInvoice: (invoice
       <ReceiptActions receipt={rc} />
 
       <Section title={t("sales.summary")}>
-        <Row label={t("payments.receivedDate")}>{formatDocDate(rc.received_date)}</Row>
+        <Row label={t("payments.receivedDate")}>{formatDocDate(rc.received_date, locale)}</Row>
         <Row label={t("payments.method")}>{methodLabel(t, rc.method)}</Row>
         {rc.reference ? <Row label={t("payments.reference")}><span className="mono">{rc.reference}</span></Row> : null}
       </Section>

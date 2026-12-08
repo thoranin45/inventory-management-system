@@ -11,7 +11,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
 import type { InvoiceRow } from "@/lib/api/schemas/invoices";
@@ -21,9 +20,10 @@ import {
   type BillingDetail,
   type BillingForm,
 } from "@/lib/api/schemas/payments";
-import { businessToday } from "@/lib/business-date";
+import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { sumDecimals } from "@/lib/decimal";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useSaveBillingDraft } from "@/lib/query/payments";
 import { CustomerPicker, useOpenInvoices } from "./payment-parts";
 
@@ -34,7 +34,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
   onCancel: () => void;
   onSaved: (note: BillingDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const save = useSaveBillingDraft();
   const open = new Set(invoices.map((i) => i.id));
   const { control, register, handleSubmit, formState } = useForm<BillingForm>({
@@ -46,6 +46,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
       notes: draft?.notes ?? "",
     },
   });
+  const dueDate = useWatch({ control, name: "payment_due_date" });
   const chosen = useWatch({ control, name: "invoice_ids" }) ?? [];
   const total = sumDecimals(invoices.filter((i) => chosen.includes(i.id)).map((i) => i.balance), 2);
   const errors = formState.errors;
@@ -82,7 +83,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
                     onChange={() => field.onChange(checked ? field.value.filter((v) => v !== inv.id) : [...field.value, inv.id])}
                   />
                   <span className="mono flex-1">{inv.invoice_number ?? `#${inv.id}`}</span>
-                  <span className="text-[12px] text-[var(--muted)]">{t("payments.dueOn", { date: formatDocDate(inv.due_date) })}</span>
+                  <span className="text-[12px] text-[var(--muted)]">{t("payments.dueOn", { date: formatDocDate(inv.due_date, locale) })}</span>
                   <MoneyDisplay value={inv.balance} className="font-medium" />
                 </label>
               );
@@ -91,7 +92,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
           </fieldset>
         )}
       />
-      <Field label={t("billing.paymentDueDate")} hint={t("billing.paymentDueHint")} error={errors.payment_due_date?.message} htmlFor="bn-due">
+      <Field label={t("billing.paymentDueDate")} hint={thaiDateHint(dueDate, locale) ?? t("billing.paymentDueHint")} error={errors.payment_due_date?.message} htmlFor="bn-due">
         <input id="bn-due" type="date" min={businessToday()} className={inputCls} {...register("payment_due_date")} />
       </Field>
       <Field label={t("payments.notes")} error={errors.notes?.message} htmlFor="bn-notes">
