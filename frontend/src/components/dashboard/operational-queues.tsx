@@ -11,6 +11,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { formatCount } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { DashboardSummary } from "@/lib/api/schemas/dashboard";
@@ -60,7 +61,7 @@ export function OperationalQueues({ data }: { data: DashboardSummary }) {
   return (
     <Panel className="wc-queues">
       <PanelHead title={t("dashboard.queuesTitle")} aside={t("dashboard.activeAside", { n: active })} />
-      <div className="wc-panel-scroll flex flex-col">
+      <PanelScroll label={t("dashboard.queuesTitle")} className="flex flex-col">
         <QueueRow icon={PackageSearch} name={t("dashboard.picking")} desc={t("dashboard.pickingDesc")} count={s.PICKING} href="/picking" />
         <QueueRow icon={ClipboardCheck} name={t("dashboard.packing")} desc={t("dashboard.packingDesc")} count={s.PACKING} href="/packing" />
         <QueueRow icon={Truck} name={t("dashboard.readyToShip")} desc={t("dashboard.readyToShipDesc")} count={s.READY_TO_SHIP} href="/sales" />
@@ -78,7 +79,7 @@ export function OperationalQueues({ data }: { data: DashboardSummary }) {
           count={openTransfers}
           href="/transfers"
         />
-      </div>
+      </PanelScroll>
     </Panel>
   );
 }

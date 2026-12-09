@@ -3,6 +3,7 @@
 import { CircleCheck, CircleX, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { ErrorState, Skeleton } from "@/components/ui/states";
 import { bucketWidth, type ExpiryBuckets } from "@/lib/dashboard-metrics";
 import { formatCount } from "@/lib/format";
@@ -38,7 +39,7 @@ export function ExpiryHorizon() {
         title={t("dashboard.expTitle")}
         aside={buckets ? t("dashboard.lotsCount", { n: formatCount(total) }) : undefined}
       />
-      <div className="wc-panel-scroll px-[18px] py-[10px]">
+      <PanelScroll label={t("dashboard.expTitle")} className="px-[18px] py-[10px]">
         {buckets ? (
           <ul aria-label={t("dashboard.expTitle")} className="flex flex-col">
             {BUCKETS.map(({ key, label, tone, icon: Icon }) => (
@@ -63,7 +64,7 @@ export function ExpiryHorizon() {
             ))}
           </div>
         )}
-      </div>
+      </PanelScroll>
     </Panel>
   );
 }

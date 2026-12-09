@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { isZero } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -66,7 +67,7 @@ export function NeedsAttention({
   return (
     <Panel className="wc-attention flex flex-col">
       <PanelHead title={t("dashboard.attentionTitle")} />
-      <div className="wc-panel-scroll flex flex-1 flex-col justify-between">
+      <PanelScroll label={t("dashboard.attentionTitle")} className="flex flex-1 flex-col justify-between">
         <AttnRow
           severity={lowStock ? "warning" : "ok"}
           name={t("dashboard.lowStock")}
@@ -95,7 +96,7 @@ export function NeedsAttention({
           sub={blocked ? t("dashboard.blockedSub") : t("dashboard.blockedOk")}
           href="/sales"
         />
-      </div>
+      </PanelScroll>
     </Panel>
   );
 }

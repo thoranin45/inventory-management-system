@@ -29,28 +29,97 @@ describe("DataTable — internal three-state sort", () => {
 
     expect(bodyKeys()).toEqual(["B", "A", "C"]); // as provided
 
-    const qtyHeader = screen.getByRole("button", { name: /qty/i });
-    await user.click(qtyHeader); // DESC
+    // aria-sort lives on the column header; the sort control is a button inside it.
+    const qtyHeader = screen.getByRole("columnheader", { name: /qty/i });
+    const qtySort = within(qtyHeader).getByRole("button", { name: /qty/i });
+    await user.click(qtySort); // DESC
     expect(qtyHeader).toHaveAttribute("aria-sort", "descending");
     expect(bodyKeys()).toEqual(["B", "C", "A"]); // 30,20,10
 
-    await user.click(qtyHeader); // ASC
+    await user.click(qtySort); // ASC
     expect(qtyHeader).toHaveAttribute("aria-sort", "ascending");
     expect(bodyKeys()).toEqual(["A", "C", "B"]); // 10,20,30
 
-    await user.click(qtyHeader); // DEFAULT
+    await user.click(qtySort); // DEFAULT
     expect(qtyHeader).toHaveAttribute("aria-sort", "none");
     expect(bodyKeys()).toEqual(["B", "A", "C"]);
   });
 
-  it("keyboard (Enter) drives the same cycle", async () => {
+  it("keyboard (Enter, then Space) drives the same cycle", async () => {
     const user = userEvent.setup();
     render(<DataTable columns={columns} rows={rows} getRowKey={(r) => String(r.id)} />);
-    const skuHeader = screen.getByRole("button", { name: /sku/i });
-    skuHeader.focus();
+    const skuHeader = screen.getByRole("columnheader", { name: /sku/i });
+    const skuSort = within(skuHeader).getByRole("button", { name: /sku/i });
+    skuSort.focus();
     await user.keyboard("{Enter}");
     expect(skuHeader).toHaveAttribute("aria-sort", "descending");
     expect(bodyKeys()).toEqual(["C", "B", "A"]);
+    await user.keyboard(" ");
+    expect(skuHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(bodyKeys()).toEqual(["A", "B", "C"]);
+  });
+
+  it("does not put a button role on the header cell itself (axe aria-allowed-attr)", () => {
+    render(<DataTable columns={columns} rows={rows} getRowKey={(r) => String(r.id)} />);
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header).not.toHaveAttribute("role");
+      expect(header).not.toHaveAttribute("tabindex");
+    }
+  });
+});
+
+describe("DataTable — clickable rows (onRowActivate)", () => {
+  type ActionRow = Row & { label: string };
+  const actionRows: ActionRow[] = rows.map((r) => ({ ...r, label: `Item ${r.sku}` }));
+  const withControl = (onEdit: (r: ActionRow) => void): Column<ActionRow>[] => [
+    { key: "label", header: "Item", cell: (r) => r.label },
+    {
+      key: "edit",
+      header: "",
+      cell: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(r);
+          }}
+        >
+          Edit {r.sku}
+        </button>
+      ),
+    },
+  ];
+
+  it("keeps table row semantics: no role=button wrapping the row's own controls", () => {
+    render(
+      <DataTable columns={withControl(vi.fn())} rows={actionRows} getRowKey={(r) => String(r.id)} onRowActivate={vi.fn()} />,
+    );
+    const row = screen.getByRole("row", { name: /Item B/ });
+    expect(row).not.toHaveAttribute("role");
+    expect(row).toHaveAttribute("tabindex", "0");
+    expect(within(row).getByRole("button", { name: "Edit B" })).toBeInTheDocument();
+  });
+
+  it("opens the row on click and on Enter, but Enter on a control inside it only runs that control", async () => {
+    const user = userEvent.setup();
+    const onActivate = vi.fn();
+    const onEdit = vi.fn();
+    render(
+      <DataTable columns={withControl(onEdit)} rows={actionRows} getRowKey={(r) => String(r.id)} onRowActivate={onActivate} />,
+    );
+    const row = screen.getByRole("row", { name: /Item A/ });
+
+    await user.click(within(row).getByText("Item A"));
+    expect(onActivate).toHaveBeenLastCalledWith(actionRows[1]);
+
+    row.focus();
+    await user.keyboard("{Enter}");
+    expect(onActivate).toHaveBeenCalledTimes(2);
+
+    within(row).getByRole("button", { name: "Edit A" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onEdit).toHaveBeenCalledWith(actionRows[1]);
+    expect(onActivate).toHaveBeenCalledTimes(2); // not opened again
   });
 });
 
@@ -78,6 +147,40 @@ describe("DataTable — mobile card fallback", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("Card B")).toBeInTheDocument();
     expect(screen.getByText("qty 10")).toBeInTheDocument();
+    // No onRowActivate: a card is not a button that does nothing.
+    expect(screen.queryByRole("button")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("opens a card from its title button without nesting the card's links inside a button", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((q: string) => ({
+      matches: q.includes("1023.98"), // mobile
+      media: q,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const user = userEvent.setup();
+    const onActivate = vi.fn();
+    render(
+      <DataTable
+        columns={columns}
+        rows={rows}
+        getRowKey={(r) => String(r.id)}
+        onRowActivate={onActivate}
+        renderCard={(r) => ({ title: `Card ${r.sku}`, meta: <a href={`/doc/${r.id}`}>Doc {r.sku}</a> })}
+      />,
+    );
+    const open = screen.getByRole("button", { name: "Card B" });
+    const link = screen.getByRole("link", { name: "Doc B" });
+    expect(open).not.toContainElement(link);
+    expect(link.closest("button")).toBeNull();
+
+    await user.click(open);
+    expect(onActivate).toHaveBeenCalledWith(rows[0]);
     vi.restoreAllMocks();
   });
 });

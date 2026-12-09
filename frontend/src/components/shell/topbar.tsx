@@ -44,16 +44,21 @@ export function Topbar() {
 
       <span className="flex-1" />
 
-      {/* Desktop command search (>= 1200px); below that an icon opens the same palette. */}
+      {/* Desktop command search (>= 1200px); below that an icon opens the same palette.
+          Its accessible name is the visible text, so voice control users can say what
+          they see; the shortcut is announced through aria-keyshortcuts. */}
       <button
         type="button"
         onClick={openPalette}
-        aria-label={t("shell.openPalette")}
+        aria-keyshortcuts="Control+K"
         className="hidden min-[1200px]:flex h-8 w-[300px] flex-none items-center gap-[9px] rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--bg)] px-[10px] text-[13px] text-[var(--faint)] transition-colors duration-[var(--dur-1)] hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
       >
         <Search aria-hidden className="h-[14px] w-[14px] flex-none" />
         <span className="truncate">{t("shell.searchPlaceholder")}</span>
-        <kbd className="ml-auto rounded-[var(--r-sm)] border border-[var(--border-strong)] px-[6px] text-[11px] text-[var(--muted)]">
+        <kbd
+          aria-hidden
+          className="ml-auto rounded-[var(--r-sm)] border border-[var(--border-strong)] px-[6px] text-[11px] text-[var(--muted)]"
+        >
           Ctrl K
         </kbd>
       </button>
@@ -75,9 +80,14 @@ export function Topbar() {
         className="flex h-8 flex-none items-center gap-2 rounded-[var(--r-sm)] px-2 text-[13px] text-[var(--foreground)] hover:bg-[var(--surface-sunken)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] max-[1023.98px]:h-11"
         aria-label={t("shell.signedInAs", { name: user.username ?? t("shell.user") })}
       >
-        <span className="grid h-[22px] w-[22px] flex-none place-items-center rounded-[var(--r-full)] bg-[var(--accent-subtle)] text-[10px] font-bold text-[var(--accent)]">
-          {initials}
-        </span>
+        {/* Avatar: decorative, like a picture. The initials are drawn by CSS (::after)
+            instead of being text, because visible text inside a button must be part of
+            its accessible name (WCAG 2.5.3), and "WA" is not a label. */}
+        <span
+          aria-hidden
+          data-initials={initials}
+          className="grid h-[22px] w-[22px] flex-none place-items-center rounded-[var(--r-full)] bg-[var(--accent-subtle)] text-[10px] font-bold text-[var(--accent)] after:content-[attr(data-initials)]"
+        />
         <span className="max-[1199.98px]:hidden">{user.username ?? t("shell.account")}</span>
       </button>
     </header>

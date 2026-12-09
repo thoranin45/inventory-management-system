@@ -45,7 +45,11 @@ export interface DataTablePagination {
  *    internal sorting when `onSort` is absent; internal sort tiebreaks on the
  *    row key for determinism.
  *  - Loading / empty / error states, server pagination footer.
- *  - Keyboard-sortable headers (Enter/Space), `aria-sort`.
+ *  - Sortable headers are buttons inside the `<th>` (Enter/Space), `aria-sort`
+ *    on the `<th>`.
+ *  - `onRowActivate`: rows are focusable and open on click or Enter; cards open
+ *    from a title button stretched over the card. Neither is a button wrapping
+ *    the row's own links or buttons (UI-QA-1 axe `nested-interactive`).
  */
 export function DataTable<Row>({
   columns,
@@ -139,19 +143,33 @@ export function DataTable<Row>({
         <div className="grid grid-cols-1 gap-[10px] min-[640px]:grid-cols-2">
           {displayRows.map((row, i) => {
             const c = renderCard(row);
+            // The card is a plain box whose title is the button. The title button's
+            // ::after stretches over the whole card, so a tap anywhere opens the row,
+            // while links or buttons in `meta` (positioned, so they sit above it) stay
+            // separate controls instead of being nested inside a button.
             return (
-              <button
+              <div
                 key={getRowKey(row, i)}
-                type="button"
-                onClick={() => onRowActivate?.(row)}
-                className="flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="relative flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left"
               >
                 <div className="flex items-start justify-between gap-[10px]">
-                  <div className="text-[14px] font-semibold">{c.title}</div>
+                  {onRowActivate ? (
+                    <button
+                      type="button"
+                      onClick={() => onRowActivate(row)}
+                      className="text-left text-[14px] font-semibold after:absolute after:inset-0 after:rounded-[var(--r-md)] after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-[var(--accent)]"
+                    >
+                      {c.title}
+                    </button>
+                  ) : (
+                    <div className="text-[14px] font-semibold">{c.title}</div>
+                  )}
                   {c.badge}
                 </div>
-                <div className="flex flex-wrap gap-x-[14px] gap-y-[6px] text-[12px] text-[var(--muted)]">{c.meta}</div>
-              </button>
+                <div className="flex flex-wrap gap-x-[14px] gap-y-[6px] text-[12px] text-[var(--muted)] [&_a]:relative [&_button]:relative">
+                  {c.meta}
+                </div>
+              </div>
             );
           })}
         </div>
@@ -172,30 +190,30 @@ export function DataTable<Row>({
                     key={col.key}
                     scope="col"
                     aria-sort={isActive ? (activeOrder === "asc" ? "ascending" : "descending") : "none"}
-                    {...(sortable
-                      ? {
-                          tabIndex: 0,
-                          role: "button" as const,
-                          onClick: () => activate(col),
-                          onKeyDown: (e: React.KeyboardEvent) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              activate(col);
-                            }
-                          },
-                        }
-                      : {})}
                     className={cn(
                       "sticky top-0 z-[1] whitespace-nowrap border-b border-[var(--border)] bg-[var(--surface)] px-3 py-[10px] text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]",
                       col.align === "right" ? "text-right" : "text-left",
-                      sortable &&
-                        "cursor-pointer select-none hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]",
                     )}
                   >
-                    <span className={cn("inline-flex items-center gap-1", col.align === "right" && "flex-row-reverse")}>
-                      {col.header}
-                      {sortable ? <Icon aria-hidden className="h-3 w-3" /> : null}
-                    </span>
+                    {sortable ? (
+                      // A real button inside the header cell: `aria-sort` stays on the
+                      // <th>, where it is allowed, and the button brings Enter/Space.
+                      <button
+                        type="button"
+                        onClick={() => activate(col)}
+                        className={cn(
+                          "inline-flex cursor-pointer select-none items-center gap-1 rounded-[var(--r-sm)] uppercase hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]",
+                          col.align === "right" && "flex-row-reverse",
+                        )}
+                      >
+                        {col.header}
+                        <Icon aria-hidden className="h-3 w-3" />
+                      </button>
+                    ) : (
+                      <span className={cn("inline-flex items-center gap-1", col.align === "right" && "flex-row-reverse")}>
+                        {col.header}
+                      </span>
+                    )}
                   </th>
                 );
               })}
@@ -205,13 +223,16 @@ export function DataTable<Row>({
             {displayRows.map((row, i) => (
               <tr
                 key={getRowKey(row, i)}
+                // Clickable rows keep their table semantics (no role="button": a button
+                // cannot contain the links and buttons some rows have). The row itself
+                // is focusable and Enter opens it; Enter on a control inside the row
+                // belongs to that control only.
                 {...(onRowActivate
                   ? {
                       tabIndex: 0,
-                      role: "button" as const,
                       onClick: () => onRowActivate(row),
                       onKeyDown: (e: React.KeyboardEvent) => {
-                        if (e.key === "Enter") onRowActivate(row);
+                        if (e.key === "Enter" && e.target === e.currentTarget) onRowActivate(row);
                       },
                     }
                   : {})}
