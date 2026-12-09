@@ -12,13 +12,13 @@ import { useReportParams } from "@/lib/reports/use-report-params";
 import type { MovementRow } from "@/lib/api/schemas/reports";
 import { useProductLookup } from "@/lib/query/sales";
 import { formatIsoDate } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { movementTypeText } from "@/lib/reports/report-copy";
 
 const CONTROLS = ["transaction_type", "date_from", "date_to", "page", "page_size"] as const;
 
 export function MovementHistoryReport() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const rp = useReportParams([...CONTROLS], { page_size: 25 });
   const query = {
     page: rp.page,
@@ -36,7 +36,7 @@ export function MovementHistoryReport() {
   const sku = (id: number | null) => (id == null ? "" : lookup.data?.[id]?.sku ?? "");
 
   const columns: Column<MovementRow>[] = [
-    { key: "when", header: t("reports.colWhen"), cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.created_at)}</span> },
+    { key: "when", header: t("reports.colWhen"), cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.created_at, locale)}</span> },
     {
       key: "type",
       header: t("reports.colType"),
@@ -93,7 +93,7 @@ export function MovementHistoryReport() {
           badge: <StatusBadge tone="neutral" label={r.transaction_type ? movementTypeText(t, r.transaction_type) : "—"} />,
           meta: (
             <>
-              <span className="mono">{formatIsoDate(r.created_at)}</span>
+              <span className="mono">{formatIsoDate(r.created_at, locale)}</span>
               <span>
                 {t("reports.qty")} <QuantityDisplay value={r.quantity} className="font-medium" />
               </span>

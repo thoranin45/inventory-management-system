@@ -15,20 +15,20 @@ import { useAuditLogs } from "@/lib/query/audit";
 import type { AuditLog } from "@/lib/api/schemas/audit";
 import { auditActionText, auditEntityText } from "@/lib/audit-copy";
 import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 
 const PAGE_LOCAL_CAP = 200;
 
 /** Bangkok time for rows the DB stamped with an instant; older rows show
  * their stored wall clock, labelled, never converted (zone unproven). */
 function AuditTime({ row }: { row: AuditLog }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   if (row.recorded_at_utc) {
-    return <span className="mono whitespace-nowrap text-[var(--muted)]">{formatBusinessDateTime(row.recorded_at_utc)}</span>;
+    return <span className="mono whitespace-nowrap text-[var(--muted)]">{formatBusinessDateTime(row.recorded_at_utc, locale)}</span>;
   }
   return (
     <span className="mono whitespace-nowrap text-[var(--muted)]" title={t("adjust.storedTimeTitle")}>
-      {formatStoredWallClock(row.created_at)} <span className="text-[var(--warning)]">{t("adjust.storedTime")}</span>
+      {formatStoredWallClock(row.created_at, locale)} <span className="text-[var(--warning)]">{t("adjust.storedTime")}</span>
     </span>
   );
 }

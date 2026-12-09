@@ -11,12 +11,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { BILLING_FILTER_TABS, type BillingRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useBillingNotes } from "@/lib/query/payments";
@@ -30,7 +30,7 @@ const TAB_LABEL: Record<(typeof BILLING_FILTER_TABS)[number], MessageKey> = {
 
 /** F3b: billing notes (Admin only). Informational: they never change invoice balances. */
 export function BillingView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -78,7 +78,7 @@ export function BillingView() {
       header: t("invoices.issueDate"),
       sortField: "issue_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date, locale)}</span>,
     },
     { key: "count", header: t("billing.colInvoices"), secondary: true, align: "right", cell: (r) => <span>{r.invoice_count}</span> },
     { key: "status", header: t("sales.colStatus"), sortField: "status", cell: (r) => <FinanceStatusBadge status={r.status} /> },

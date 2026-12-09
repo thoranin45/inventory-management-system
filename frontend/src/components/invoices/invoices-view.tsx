@@ -11,10 +11,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { INVOICE_FILTER_TABS, type InvoiceRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useInvoices } from "@/lib/query/invoices";
@@ -35,7 +35,7 @@ const TAB_LABEL: Record<(typeof INVOICE_FILTER_TABS)[number], MessageKey> = {
 
 /** F2b: invoice list (Admin only). Invoices are created from a shipped sales order. */
 export function InvoicesView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -101,7 +101,7 @@ export function InvoicesView() {
       header: t("invoices.dueDate"),
       sortField: "due_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date, locale)}</span>,
     },
     {
       key: "total",
@@ -185,7 +185,7 @@ export function InvoicesView() {
               <span>
                 <MoneyDisplay value={r.grand_total} className="font-medium" />
               </span>
-              {r.due_date ? <span>{t("invoices.cardDue", { date: formatDocDate(r.due_date) })}</span> : null}
+              {r.due_date ? <span>{t("invoices.cardDue", { date: formatDocDate(r.due_date, locale) })}</span> : null}
             </>
           ),
         })}

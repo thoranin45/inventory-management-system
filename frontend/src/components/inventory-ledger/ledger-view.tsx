@@ -25,7 +25,7 @@ import {
   type LedgerItem,
 } from "@/lib/api/schemas/inventory-movements";
 import { LedgerFilters, activeFilterCount } from "./ledger-filters";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
 import { ledgerTypeText, sourceLabelText } from "@/lib/ledger-copy";
 
@@ -53,16 +53,16 @@ export const LEDGER_KEYS: readonly ReportParamKey[] = [
  * value as-is, labelled, because no conversion of it would be honest.
  */
 export function When({ row }: { row: LedgerItem }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   if (row.timestamp_verified && row.occurred_at) {
-    return <span className="mono whitespace-nowrap text-[var(--muted)]">{formatBusinessDateTime(row.occurred_at)}</span>;
+    return <span className="mono whitespace-nowrap text-[var(--muted)]">{formatBusinessDateTime(row.occurred_at, locale)}</span>;
   }
   return (
     <span
       className="mono whitespace-nowrap text-[var(--muted)]"
       title={t("ledger.zoneUnverifiedTitle")}
     >
-      {formatStoredWallClock(row.created_at)}
+      {formatStoredWallClock(row.created_at, locale)}
       <span className="ml-1 text-[10.5px] font-semibold uppercase text-[var(--warning)]">{t("ledger.zoneUnverified")}</span>
     </span>
   );

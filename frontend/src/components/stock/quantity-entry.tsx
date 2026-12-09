@@ -11,7 +11,7 @@ import { Banner } from "@/components/ui/states";
 import { DEFAULT_SCANNER_TIMING, type ScannerTiming } from "@/components/work/use-scanner";
 import { sessionStore } from "@/lib/idempotent-draft";
 import { formatBusinessDateTime } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import {
@@ -127,7 +127,7 @@ export function AbandonAttemptDialog<Body>({
   productId: number | null;
   onConfirm: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t("qtyEntry.abandonTitle")} description={t("qtyEntry.abandonDescription")}>
@@ -151,7 +151,7 @@ export function AbandonAttemptDialog<Body>({
               )}
             </dd>
             <dt className="text-[var(--muted)]">{t("qtyEntry.sentAt")}</dt>
-            <dd className="mono">{attempt.at ? formatBusinessDateTime(attempt.at) : "—"}</dd>
+            <dd className="mono">{attempt.at ? formatBusinessDateTime(attempt.at, locale) : "—"}</dd>
             <dt className="text-[var(--muted)]">{t("qtyEntry.lastResponse")}</dt>
             <dd>
               {attempt.lastError ? (

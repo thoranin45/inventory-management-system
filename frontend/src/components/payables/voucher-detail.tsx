@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
 import { voucherActions, type VoucherDetail } from "@/lib/api/schemas/payables";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { openVoucherPdf, useVoidVoucher, useVoucher } from "@/lib/query/payables";
 import { methodLabel } from "@/components/payments/payment-parts";
 import { billRef } from "./payables-parts";
@@ -55,7 +55,7 @@ function VoucherActions({ voucher }: { voucher: VoucherDetail }) {
 }
 
 function DetailBody({ id, onOpenBill }: { id: number; onOpenBill: (billId: number) => void }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useVoucher(id);
   if (query.isLoading) return <LoadingState label={t("payables.loadingVoucher")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -76,7 +76,7 @@ function DetailBody({ id, onOpenBill }: { id: number; onOpenBill: (billId: numbe
       <VoucherActions voucher={pv} />
 
       <Section title={t("sales.summary")}>
-        <Row label={t("payables.paidDate")}>{formatDocDate(pv.paid_date)}</Row>
+        <Row label={t("payables.paidDate")}>{formatDocDate(pv.paid_date, locale)}</Row>
         <Row label={t("payments.method")}>{methodLabel(t, pv.method)}</Row>
         {pv.reference ? <Row label={t("payments.reference")}><span className="mono">{pv.reference}</span></Row> : null}
       </Section>

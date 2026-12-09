@@ -1,3 +1,4 @@
+import { formatDisplayDate, isIsoDate } from "./business-date";
 import { isDecimalString, type DecimalString } from "./decimal";
 
 /** The real minus sign (U+2212) the frozen Concept B spec uses for quantities. */
@@ -83,10 +84,40 @@ export function formatCount(n: number | null | undefined): string {
   return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-export function formatIsoDate(iso: string | null | undefined): string {
+/** The UI language a date is shown in. */
+export type DateLocale = "th" | "en";
+
+const NBSP = "\u00a0";
+
+/**
+ * UAT U7: the Thai UI shows every date with its Buddhist-era year
+ * ("8 ธ.ค. 2569"); English keeps each screen's Gregorian format. The spaces
+ * are non-breaking, so a date never splits over two lines in a narrow table
+ * cell. Returns null when `day` is not a real `YYYY-MM-DD` date (callers then
+ * show it as-is).
+ */
+function thaiDay(day: string): string | null {
+  return isIsoDate(day) ? formatDisplayDate(day, "th").replace(/ /g, NBSP) : null;
+}
+
+/**
+ * A finance document date ("2026-12-08"): English "08/12/2026", Thai
+ * "8 ธ.ค. 2569". Display only; anything that is not a date is shown as-is.
+ */
+export function formatDocDate(value: string | null | undefined, locale: DateLocale = "en"): string {
+  if (!value) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return value;
+  if (locale === "th") return thaiDay(value.slice(0, 10)) ?? value;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/** The date part of an ISO value: English "2026-09-07", Thai "7 ก.ย. 2569". */
+export function formatIsoDate(iso: string | null | undefined, locale: DateLocale = "en"): string {
   if (!iso) return "—";
   // "2026-09-07" or full ISO — show the date part only
-  return iso.slice(0, 10);
+  const day = iso.slice(0, 10);
+  return locale === "th" ? thaiDay(day) ?? day : day;
 }
 
 /**
@@ -121,9 +152,14 @@ const BUSINESS_DATE_TIME = new Intl.DateTimeFormat("en-CA", {
  * ("2026-10-09T17:30:00" → "2026-10-09 17:30"). Shown as-is, never converted:
  * its zone is unproven, so no Bangkok conversion would be honest.
  */
-export function formatStoredWallClock(naive: string | null | undefined): string {
+export function formatStoredWallClock(naive: string | null | undefined, locale: DateLocale = "en"): string {
   if (!naive || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(naive)) return "—";
-  return `${naive.slice(0, 10)} ${naive.slice(11, 16)}`;
+  return withTime(naive.slice(0, 10), naive.slice(11, 16), locale);
+}
+
+/** "YYYY-MM-DD HH:mm" in English; "8 ธ.ค. 2569 14:30" in Thai. */
+function withTime(day: string, time: string, locale: DateLocale): string {
+  return `${locale === "th" ? thaiDay(day) ?? day : day} ${time}`;
 }
 
 /**
@@ -131,12 +167,12 @@ export function formatStoredWallClock(naive: string | null | undefined): string 
  * the Asia/Bangkok business clock as "YYYY-MM-DD HH:mm". A timestamp without
  * an offset is ambiguous, so it is refused ("—") rather than guessed.
  */
-export function formatBusinessDateTime(iso: string | null | undefined): string {
+export function formatBusinessDateTime(iso: string | null | undefined, locale: DateLocale = "en"): string {
   if (!iso || !/(Z|[+-]\d{2}:?\d{2})$/.test(iso)) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
   const parts = Object.fromEntries(BUSINESS_DATE_TIME.formatToParts(date).map((p) => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  return withTime(`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`, locale);
 }
 
 /**

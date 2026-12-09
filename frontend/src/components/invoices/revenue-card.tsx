@@ -2,8 +2,9 @@
 
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner } from "@/components/ui/states";
+import { displayYear } from "@/lib/business-date";
 import { formatMoney } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { useRevenueSummary } from "@/lib/query/invoices";
 
 /** Business year in Asia/Bangkok (the backend's business_today()). */
@@ -13,7 +14,7 @@ export function businessYear(now = new Date()): number {
 
 /** F2b: net revenue this year against the 1.8M THB VAT registration threshold. */
 export function RevenueCard() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const year = businessYear();
   const { data } = useRevenueSummary(year);
   if (!data) return null;
@@ -45,7 +46,7 @@ export function RevenueCard() {
           percent: data.threshold_percent,
         })}
       </p>
-      <p className="text-[12px] text-[var(--muted)]">{t("invoices.revenueNote", { year: data.year })}</p>
+      <p className="text-[12px] text-[var(--muted)]">{t("invoices.revenueNote", { year: displayYear(data.year, locale) })}</p>
       {data.received_total ? (
         <p className="text-[13px]">{t("invoices.receivedThisYear", { amount: formatMoney(data.received_total) })}</p>
       ) : null}
@@ -57,7 +58,7 @@ export function RevenueCard() {
 
 /** F4b: money in (receipts) against money out (payment vouchers) this year, cash only. */
 export function CashFlowCard() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const year = businessYear();
   const { data } = useRevenueSummary(year);
   if (!data || data.cash_in_total === undefined || data.cash_out_total === undefined) return null;
@@ -83,7 +84,7 @@ export function CashFlowCard() {
           <dd className={negative ? "text-[var(--danger)]" : undefined}><MoneyDisplay value={net} className="text-[18px]" /></dd>
         </div>
       </dl>
-      <p className="text-[12px] text-[var(--muted)]">{t("invoices.cashNote", { year: data.year })}</p>
+      <p className="text-[12px] text-[var(--muted)]">{t("invoices.cashNote", { year: displayYear(data.year, locale) })}</p>
     </section>
   );
 }

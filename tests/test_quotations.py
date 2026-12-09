@@ -1,6 +1,6 @@
 """F1a: quotations API (/api/v1/quotations) and conversion to a sales order."""
 import threading
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 import app.services.quotation_service as quotation_service
 from app.models import Customer, Product, Quotation, SalesOrder, User
-from app.services.quotation_pdf import baht_text
+from app.services.quotation_pdf import _date, baht_text
 from tests.conftest import TestingSessionLocal
 
 URL = "/api/v1/quotations"
@@ -389,3 +389,11 @@ def test_database_enforces_number_and_order_link_rules(db_session, customer, adm
 ])
 def test_baht_text(amount, words):
     assert baht_text(Decimal(amount)) == words
+
+
+def test_printed_dates_use_the_buddhist_era_year():
+    """UAT U7 (Owner decision 2026-12-08): every PDF prints DD/MM/YYYY with the Buddhist-era year."""
+    assert _date(date(2026, 12, 8)) == "08/12/2569"
+    assert _date(date(2027, 1, 31)) == "31/01/2570"
+    assert _date(date(2028, 2, 29)) == "29/02/2571"
+    assert _date(None) == "-"

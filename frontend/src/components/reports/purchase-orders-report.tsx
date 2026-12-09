@@ -12,13 +12,13 @@ import { usePurchaseOrdersReport } from "@/lib/query/reports";
 import { useReportParams } from "@/lib/reports/use-report-params";
 import { PO_STATUSES, PO_STATUS_LABEL, type PurchaseOrderRow } from "@/lib/api/schemas/purchase-orders";
 import { formatIsoDate } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
 const CONTROLS = ["search", "status", "page", "page_size"] as const;
 
 export function PurchaseOrdersReport() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const rp = useReportParams([...CONTROLS], { page_size: 25 });
   const q = usePurchaseOrdersReport({
     page: rp.page,
@@ -38,7 +38,7 @@ export function PurchaseOrdersReport() {
     { key: "remaining", header: t("reports.colRemaining"), align: "right", cell: (r) => <QuantityDisplay value={r.remaining_quantity} className="text-[var(--muted)]" /> },
     { key: "total", header: t("reports.colTotal"), align: "right", secondary: true, cell: (r) => <MoneyDisplay value={r.total_amount} /> },
     { key: "progress", header: t("reports.colProgress"), cell: (r) => <ProgressRing done={r.received_quantity} total={r.ordered_quantity} size={26} label={t("reports.pctReceived", { pct: r.receiving_pct })} /> },
-    { key: "last", header: t("reports.colLastReceipt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.last_receipt_at ? formatIsoDate(r.last_receipt_at) : "—"}</span> },
+    { key: "last", header: t("reports.colLastReceipt"), secondary: true, cell: (r) => <span className="mono text-[var(--muted)]">{r.last_receipt_at ? formatIsoDate(r.last_receipt_at, locale) : "—"}</span> },
   ];
 
   return (

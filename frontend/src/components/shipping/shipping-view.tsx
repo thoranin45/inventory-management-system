@@ -13,7 +13,7 @@ import { useSalesOrders } from "@/lib/query/sales";
 import { useListParams } from "@/lib/list-params";
 import { formatIsoDate } from "@/lib/format";
 import { formatProgressPercent, soPackingComplete } from "@/lib/format-percent";
-import { useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 import { type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { SalesDetailDrawer } from "@/components/sales/sales-detail";
 
@@ -24,7 +24,7 @@ import { SalesDetailDrawer } from "@/components/sales/sales-detail";
  * `require_warehouse` on ship).
  */
 export function ShippingView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const { state, setSearch, setPage, cycleSort } = useListParams({ sortOrder: "desc" });
 
@@ -65,7 +65,7 @@ export function ShippingView() {
       header: t("sales.lastActivity"),
       sortField: "created_at",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.last_activity_at)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatIsoDate(r.last_activity_at, locale)}</span>,
     },
     {
       key: "attention",

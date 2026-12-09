@@ -11,13 +11,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { methodLabel } from "@/components/payments/payment-parts";
 import { VOUCHER_FILTER_TABS, type VoucherRow } from "@/lib/api/schemas/payables";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useVouchers } from "@/lib/query/payables";
@@ -31,7 +31,7 @@ const TAB_LABEL: Record<(typeof VOUCHER_FILTER_TABS)[number], MessageKey> = {
 
 /** F4b: payment vouchers (Admin only). A voucher is issued as soon as it is recorded. */
 export function VouchersView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -78,7 +78,7 @@ export function VouchersView() {
       header: t("payables.paidDate"),
       sortField: "paid_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.paid_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.paid_date, locale)}</span>,
     },
     { key: "method", header: t("payments.method"), secondary: true, cell: (r) => <span>{methodLabel(t, r.method)}</span> },
     { key: "status", header: t("sales.colStatus"), sortField: "status", cell: (r) => <FinanceStatusBadge status={r.status} /> },
@@ -146,7 +146,7 @@ export function VouchersView() {
               <span>
                 <MoneyDisplay value={r.amount_total} className="font-medium" />
               </span>
-              <span>{formatDocDate(r.paid_date)}</span>
+              <span>{formatDocDate(r.paid_date, locale)}</span>
             </>
           ),
         })}

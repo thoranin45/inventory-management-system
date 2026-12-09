@@ -11,7 +11,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { lineTotalPreview } from "@/components/quotations/quotation-form";
 import { isApiError } from "@/lib/api/errors";
 import {
@@ -23,7 +22,8 @@ import {
 } from "@/lib/api/schemas/invoices";
 import { subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import {
   openInvoicePdf,
   useDeleteInvoiceDraft,
@@ -233,7 +233,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
   onOpenReceipt: (id: number) => void;
   onDeleted: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useInvoice(id);
   const [editing, setEditing] = React.useState(false);
   if (query.isLoading) return <LoadingState label={t("invoices.loading")} />;
@@ -256,7 +256,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
         </div>
       </div>
 
-      {inv.is_overdue ? <Banner tone="warning" title={t("invoices.overdueNote", { date: formatDocDate(inv.due_date) })} /> : null}
+      {inv.is_overdue ? <Banner tone="warning" title={t("invoices.overdueNote", { date: formatDocDate(inv.due_date, locale) })} /> : null}
       {inv.status === "VOID" && inv.void_reason ? <Banner tone="info" title={t("invoices.voidedBecause", { reason: inv.void_reason })} /> : null}
 
       {editing && inv.status === "DRAFT" ? (
@@ -266,8 +266,8 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
           <InvoiceActions invoice={inv} onEdit={() => setEditing(true)} onAdjust={onAdjust} onRecordPayment={onRecordPayment} onDeleted={onDeleted} />
 
           <Section title={t("sales.summary")}>
-            <Row label={t("invoices.issueDate")}>{formatDocDate(inv.issue_date)}</Row>
-            <Row label={t("invoices.dueDate")}>{inv.due_date ? `${formatDocDate(inv.due_date)} (${terms})` : terms}</Row>
+            <Row label={t("invoices.issueDate")}>{formatDocDate(inv.issue_date, locale)}</Row>
+            <Row label={t("invoices.dueDate")}>{inv.due_date ? `${formatDocDate(inv.due_date, locale)} (${terms})` : terms}</Row>
             <Row label={t("invoices.customer")}>{String(customer.name ?? inv.customer_name ?? "—")}</Row>
             <Row label={t("invoices.salesOrder")}>
               <Link className="mono underline" href={`/sales?search=${encodeURIComponent(inv.sales_order_number ?? "")}`}>
@@ -344,7 +344,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                 <p className="py-2 text-[13px] text-[var(--muted)]">{t("invoices.noPayments")}</p>
               ) : (
                 (inv.payments ?? []).map((p) => (
-                  <Row key={`${p.id}`} label={`${formatDocDate(p.received_date)} · ${methodLabel(t, p.method)}`}>
+                  <Row key={`${p.id}`} label={`${formatDocDate(p.received_date, locale)} · ${methodLabel(t, p.method)}`}>
                     <button type="button" className="inline-flex items-center gap-2 underline" onClick={() => onOpenReceipt(p.id)}>
                       <span className="mono">{p.receipt_number}</span>
                       <MoneyDisplay value={p.amount} />

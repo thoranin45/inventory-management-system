@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { openAdjustmentPdf, useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
 import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section, vatRegistered } from "./doc-parts";
 
@@ -83,7 +83,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
   onOpenInvoice: (invoiceId: number) => void;
   onDeleted: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useAdjustment(id);
   if (query.isLoading) return <LoadingState label={t("adjustments.loading")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -111,7 +111,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
             {note.invoice_number ?? `#${note.invoice_id}`}
           </button>
         </Row>
-        <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date)}</Row>
+        <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date, locale)}</Row>
         {note.sales_return_receipt_number ? (
           <Row label={t("adjustments.returnReceipt")}>
             <span className="mono">{note.sales_return_receipt_number}</span>

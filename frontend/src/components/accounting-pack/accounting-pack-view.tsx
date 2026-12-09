@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth, type PackSheet } from "@/lib/api/schemas/accounting-pack";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useAccountingPack } from "@/lib/query/accounting-pack";
 import { useReportExport } from "@/lib/query/reports";
@@ -37,7 +37,7 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 
 /** F5: preview a period's finance documents and download them as one workbook (Admin only). */
 export function AccountingPackView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const lastMonth = React.useMemo(() => previousMonth(businessToday()), []);
@@ -105,7 +105,7 @@ export function AccountingPackView() {
             aria-busy={isFetching}>
             <table className="w-full min-w-[560px] border-collapse text-[13px]">
               <caption className="sr-only">
-                {t("accountingPack.caption", { from: formatDocDate(data.date_from), to: formatDocDate(data.date_to) })}
+                {t("accountingPack.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}
               </caption>
               <thead>
                 <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">

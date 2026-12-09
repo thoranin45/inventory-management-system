@@ -12,11 +12,12 @@ import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { QUOTATION_FILTER_TABS, type QuotationDetail, type QuotationRow } from "@/lib/api/schemas/quotations";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useQuotations } from "@/lib/query/quotations";
-import { formatDocDate, QuotationDetailDrawer } from "./quotation-detail";
+import { QuotationDetailDrawer } from "./quotation-detail";
 import { QuotationFormDrawer } from "./quotation-form";
 import { QuotationStatusBadge } from "./quotation-status";
 
@@ -33,7 +34,7 @@ const TAB_LABEL: Record<(typeof QUOTATION_FILTER_TABS)[number], MessageKey> = {
 
 /** F1b: quotation list (Admin only: finance is Admin-only, Owner 26 Nov). */
 export function QuotationsView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
@@ -108,13 +109,13 @@ export function QuotationsView() {
       header: t("quotations.issueDate"),
       sortField: "issue_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.issue_date, locale)}</span>,
     },
     {
       key: "valid_until",
       header: t("quotations.validUntil"),
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.valid_until)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.valid_until, locale)}</span>,
     },
     {
       key: "total",
@@ -186,7 +187,7 @@ export function QuotationsView() {
               <span>
                 <MoneyDisplay value={r.grand_total} className="font-medium" />
               </span>
-              <span>{t("quotations.cardValidUntil", { date: formatDocDate(r.valid_until) })}</span>
+              <span>{t("quotations.cardValidUntil", { date: formatDocDate(r.valid_until, locale) })}</span>
             </>
           ),
         })}

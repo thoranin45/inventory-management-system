@@ -23,7 +23,8 @@ import {
   type QuotationDraftForm,
 } from "@/lib/api/schemas/quotations";
 import { multiplyDecimals, roundHalfUp, sumDecimals } from "@/lib/decimal";
-import { useT } from "@/lib/i18n/client";
+import { thaiDateHint } from "@/lib/business-date";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { formMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
@@ -222,7 +223,7 @@ function DraftForm({
   onClose: () => void;
   onSaved: (d: QuotationDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const copy = useOrderCopy();
   const qc = useQueryClient();
   const save = useSaveQuotationDraft();
@@ -248,6 +249,7 @@ function DraftForm({
   );
 
   const items = useWatch({ control, name: "items" });
+  const validUntil = useWatch({ control, name: "valid_until" });
   const total = sumDecimals(
     (items ?? []).map((it) => lineTotalPreview(it?.quantity, it?.unit_price)),
     2,
@@ -339,7 +341,7 @@ function DraftForm({
       </div>
 
       <div className="grid gap-3 min-[768px]:grid-cols-2">
-        <Field label={t("quotations.validUntil")} hint={t("quotations.validUntilHint")} error={errors.valid_until?.message} htmlFor="qt-valid-until">
+        <Field label={t("quotations.validUntil")} hint={thaiDateHint(validUntil, locale) ?? t("quotations.validUntilHint")} error={errors.valid_until?.message} htmlFor="qt-valid-until">
           <input id="qt-valid-until" type="date" className={inputCls} {...register("valid_until")} />
         </Field>
       </div>

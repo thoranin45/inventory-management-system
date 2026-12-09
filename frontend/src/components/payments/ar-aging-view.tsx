@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { AGING_BUCKETS, type AgingBucket } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useArAging } from "@/lib/query/payments";
 import { useReportExport } from "@/lib/query/reports";
@@ -71,7 +71,7 @@ export function amountsOf(row: Record<AgingBucket, string>): Record<AgingBucket,
 
 /** F3b: accounts receivable aging by customer (Admin only), with an xlsx export. */
 export function ArAgingView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const [asOf, setAsOf] = React.useState(businessToday);
@@ -120,11 +120,11 @@ export function ArAgingView() {
       ) : isError || !data ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : data.rows.length === 0 ? (
-        <EmptyState title={t("aging.emptyTitle")} message={t("aging.emptyBody", { date: formatDocDate(data.as_of) })} />
+        <EmptyState title={t("aging.emptyTitle")} message={t("aging.emptyBody", { date: formatDocDate(data.as_of, locale) })} />
       ) : (
         <>
         <AgingCards
-          label={t("aging.caption", { date: formatDocDate(data.as_of) })}
+          label={t("aging.caption", { date: formatDocDate(data.as_of, locale) })}
           total={data.totals.total}
           rows={data.rows.map((row) => ({
             key: row.customer_id,
@@ -139,7 +139,7 @@ export function ArAgingView() {
           aria-busy={isFetching}
         >
           <table className="w-full min-w-[760px] border-collapse text-[13px]">
-            <caption className="sr-only">{t("aging.caption", { date: formatDocDate(data.as_of) })}</caption>
+            <caption className="sr-only">{t("aging.caption", { date: formatDocDate(data.as_of, locale) })}</caption>
             <thead>
               <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">
                 <th scope="col" className="px-3 py-2 text-left font-semibold">{t("payments.customer")}</th>
@@ -159,7 +159,7 @@ export function ArAgingView() {
                     </Link>
                     {row.oldest_due_date ? (
                       <div className="text-[11px] font-normal text-[var(--muted)]">
-                        {t("aging.oldestDue", { date: formatDocDate(row.oldest_due_date) })}
+                        {t("aging.oldestDue", { date: formatDocDate(row.oldest_due_date, locale) })}
                       </div>
                     ) : null}
                   </th>

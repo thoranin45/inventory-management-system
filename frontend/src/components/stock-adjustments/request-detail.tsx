@@ -60,12 +60,12 @@ const HISTORY_ACTION_KEY: Record<string, MessageKey> = {
 /** A history instant: converted to Bangkok business time only when it carries a
  *  zone; a naive stored value is shown as recorded and labelled, never guessed. */
 function HistoryTime({ at }: { at: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(at);
-  if (zoned) return <span className="mono">{formatBusinessDateTime(at)}</span>;
+  if (zoned) return <span className="mono">{formatBusinessDateTime(at, locale)}</span>;
   return (
     <span className="mono" title={t("adjust.storedTimeTitle")}>
-      {formatStoredWallClock(at)} <span className="text-[var(--warning)]">{t("adjust.storedTime")}</span>
+      {formatStoredWallClock(at, locale)} <span className="text-[var(--warning)]">{t("adjust.storedTime")}</span>
     </span>
   );
 }

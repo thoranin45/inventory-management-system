@@ -23,8 +23,8 @@ import {
   type BillForm,
   type PoLines,
 } from "@/lib/api/schemas/payables";
-import { businessToday } from "@/lib/business-date";
-import { useT } from "@/lib/i18n/client";
+import { businessToday, thaiDateHint } from "@/lib/business-date";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useBillablePos, usePoLines, useSaveBillDraft } from "@/lib/query/payables";
 import { SupplierPicker } from "./payables-parts";
 
@@ -75,7 +75,7 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
   onCancel: () => void;
   onSaved: (bill: BillDetail) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const save = useSaveBillDraft();
   const { control, register, handleSubmit, formState } = useForm<BillForm>({
     resolver: zodResolver(billFormInput),
@@ -120,7 +120,7 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
         <Field label={t("payables.supplierInvoiceNo")} hint={t("payables.supplierInvoiceNoHint")} error={errors.supplier_invoice_no?.message} htmlFor="bl-inv-no">
           <input id="bl-inv-no" className={inputCls} maxLength={50} autoComplete="off" {...register("supplier_invoice_no")} />
         </Field>
-        <Field label={t("payables.supplierInvoiceDate")} error={errors.supplier_invoice_date?.message} htmlFor="bl-inv-date">
+        <Field label={t("payables.supplierInvoiceDate")} hint={thaiDateHint(watched.supplier_invoice_date, locale)} error={errors.supplier_invoice_date?.message} htmlFor="bl-inv-date">
           <input id="bl-inv-date" type="date" max={businessToday()} className={inputCls} {...register("supplier_invoice_date")} />
         </Field>
       </div>

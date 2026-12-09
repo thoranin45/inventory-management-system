@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { billActions, type BillDetail } from "@/lib/api/schemas/payables";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { useBill, useBillAction, useDeleteBillDraft } from "@/lib/query/payables";
 import { billRef } from "./payables-parts";
 
@@ -87,7 +87,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
   onOpenVoucher: (voucherId: number) => void;
   onDeleted: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const query = useBill(id);
   if (query.isLoading) return <LoadingState label={t("payables.loadingBill")} />;
   if (query.isError || !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -114,11 +114,11 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
         <Row label={t("payables.supplierInvoiceNo")}>
           {bill.supplier_invoice_no ? <span className="mono">{bill.supplier_invoice_no}</span> : "—"}
         </Row>
-        <Row label={t("payables.supplierInvoiceDate")}>{formatDocDate(bill.supplier_invoice_date)}</Row>
+        <Row label={t("payables.supplierInvoiceDate")}>{formatDocDate(bill.supplier_invoice_date, locale)}</Row>
         {bill.po_number ? <Row label={t("payables.purchaseOrder")}><span className="mono">{bill.po_number}</span></Row> : null}
         <Row label={t("payables.creditDays")}>{t("payables.daysN", { n: bill.credit_days })}</Row>
-        {issued ? <Row label={t("payables.billDate")}>{formatDocDate(bill.bill_date)}</Row> : null}
-        {issued ? <Row label={t("payables.dueDate")}>{formatDocDate(bill.due_date)}</Row> : null}
+        {issued ? <Row label={t("payables.billDate")}>{formatDocDate(bill.bill_date, locale)}</Row> : null}
+        {issued ? <Row label={t("payables.dueDate")}>{formatDocDate(bill.due_date, locale)}</Row> : null}
       </Section>
 
       <Section title={t("payables.lines")}>
@@ -159,7 +159,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
                 <MoneyDisplay value={p.amount} className={p.status === "VOID" ? "line-through text-[var(--muted)]" : "font-semibold"} />
               </div>
               <div className="flex items-baseline justify-between gap-3 text-[12px] text-[var(--muted)]">
-                <span>{formatDocDate(p.paid_date)} · {methodLabel(t, p.method)}</span>
+                <span>{formatDocDate(p.paid_date, locale)} · {methodLabel(t, p.method)}</span>
                 {p.status === "VOID" ? <FinanceStatusBadge status="VOID" /> : p.wht_amount !== "0.00" ? (
                   <span>{t("payments.wht")} <MoneyDisplay value={p.wht_amount} /></span>
                 ) : null}

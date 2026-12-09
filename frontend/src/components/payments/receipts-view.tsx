@@ -11,12 +11,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { formatDocDate } from "@/components/quotations/quotation-detail";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { RECEIPT_FILTER_TABS, type ReceiptRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import { formatDocDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useReceipts } from "@/lib/query/payments";
@@ -30,7 +30,7 @@ const TAB_LABEL: Record<(typeof RECEIPT_FILTER_TABS)[number], MessageKey> = {
 
 /** F3b: payment receipts (Admin only). A receipt is issued as soon as it is recorded. */
 export function ReceiptsView() {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const sp = useSearchParams();
@@ -77,7 +77,7 @@ export function ReceiptsView() {
       header: t("payments.receivedDate"),
       sortField: "received_date",
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.received_date)}</span>,
+      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.received_date, locale)}</span>,
     },
     { key: "method", header: t("payments.method"), secondary: true, cell: (r) => <span>{methodLabel(t, r.method)}</span> },
     { key: "status", header: t("sales.colStatus"), sortField: "status", cell: (r) => <FinanceStatusBadge status={r.status} /> },
@@ -145,7 +145,7 @@ export function ReceiptsView() {
               <span>
                 <MoneyDisplay value={r.amount_total} className="font-medium" />
               </span>
-              <span>{formatDocDate(r.received_date)}</span>
+              <span>{formatDocDate(r.received_date, locale)}</span>
             </>
           ),
         })}

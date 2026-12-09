@@ -15,7 +15,7 @@ import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
 import { compareDecimals, sumDecimals } from "@/lib/decimal";
 import { formatBusinessDateTime, formatQty } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { attentionMessage, scanErrorKey } from "@/lib/order-copy";
 import { queryKeys } from "@/lib/query/keys";
@@ -100,7 +100,7 @@ const backendSettled = (err: unknown): boolean => isApiError(err) && err.kind !=
 
 export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: Mode }) {
   const cfg = MODES[mode];
-  const t = useT();
+  const { t, locale } = useI18n();
   const copy = useOrderCopy();
   /** this mode's variant of a message key, e.g. mk("fulfil.complete") → "fulfil.completePick" */
   const mk = React.useCallback((base: string) => `${base}${cfg.k}` as MessageKey, [cfg.k]);
@@ -587,7 +587,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
       </Banner>
     ) : resync.status === "done" ? (
       <Banner tone="warning" title={t("fulfil.refreshedTitle")}>
-        {t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at) })}
+        {t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at, locale) })}
       </Banner>
     ) : resync.status === "unconfirmed" ? (
       <Banner
@@ -600,7 +600,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           </Button>
         }
       >
-        <p>{t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at) })}</p>
+        <p>{t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at, locale) })}</p>
         <p className="mt-1">{t("fulfil.refreshFailedBody")}</p>
       </Banner>
     ) : resync.status === "failed" ? (
