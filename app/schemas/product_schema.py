@@ -32,6 +32,8 @@ class ProductCreate(BaseModel):
     price: Decimal = Field(
         ...,
         gt=0,
+        max_digits=10,  # UAT U6: Numeric(10, 2) column; refuse, never round
+        decimal_places=2,
     )
 
     stock_qty: Decimal = Field(
@@ -84,6 +86,8 @@ class ProductUpdate(BaseModel):
     price: Decimal | None = Field(
         default=None,
         gt=0,
+        max_digits=10,  # UAT U6: Numeric(10, 2) column; refuse, never round
+        decimal_places=2,
     )
 
     stock_qty: Decimal | None = Field(

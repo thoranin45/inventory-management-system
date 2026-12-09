@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.money import round_money
 from app.core.exceptions import (
     AppException, DuplicateLotNumberException,
     InvalidBatchDateException,
@@ -63,7 +64,9 @@ def _calculate_item_total(
     quantity: Decimal,
     unit_price: Decimal,
 ) -> Decimal:
-    return quantity * unit_price
+    # UAT U6: quantity (3 dp) x price (2 dp) has 5 decimals; the API showed "5895.60000".
+    # Round each line to 0.01 half up, then sum, like app.core.money and the PO list.
+    return round_money(quantity * unit_price)
 
 
 def _build_po_response(

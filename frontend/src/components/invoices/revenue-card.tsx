@@ -12,7 +12,10 @@ export function businessYear(now = new Date()): number {
   return Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric" }).format(now));
 }
 
-/** F2b: net revenue this year against the 1.8M THB VAT registration threshold. */
+/**
+ * F2b: net revenue this year (before VAT) against the 1.8M THB VAT registration
+ * threshold. UAT U8: a VAT-registered company sees the revenue only, no threshold.
+ */
 export function RevenueCard() {
   const { t, locale } = useI18n();
   const year = businessYear();
@@ -20,6 +23,7 @@ export function RevenueCard() {
   if (!data) return null;
   const pct = Math.min(Number(data.threshold_percent), 100);
   const bar = data.level === "over" ? "var(--danger)" : data.level === "warning" ? "var(--warning)" : "var(--accent)";
+  const threshold = data.vat_registered !== true;
   return (
     <section
       aria-label={t("invoices.revenueTitle")}
@@ -29,29 +33,33 @@ export function RevenueCard() {
         <h2 className="wc-section-label">{t("invoices.revenueTitle")}</h2>
         <MoneyDisplay value={data.net_revenue} className="text-[18px] font-semibold" />
       </div>
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(pct)}
-        aria-label={t("invoices.revenueTitle")}
-        className="h-2 overflow-hidden rounded-full bg-[var(--surface-sunken)]"
-      >
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: bar }} />
-      </div>
-      <p className="text-[13px]">
-        {t("invoices.revenueBody", {
-          net: formatMoney(data.net_revenue),
-          limit: formatMoney(data.vat_threshold),
-          percent: data.threshold_percent,
-        })}
-      </p>
+      {threshold ? (
+        <>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(pct)}
+            aria-label={t("invoices.revenueTitle")}
+            className="h-2 overflow-hidden rounded-full bg-[var(--surface-sunken)]"
+          >
+            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: bar }} />
+          </div>
+          <p className="text-[13px]">
+            {t("invoices.revenueBody", {
+              net: formatMoney(data.net_revenue),
+              limit: formatMoney(data.vat_threshold),
+              percent: data.threshold_percent,
+            })}
+          </p>
+        </>
+      ) : null}
       <p className="text-[12px] text-[var(--muted)]">{t("invoices.revenueNote", { year: displayYear(data.year, locale) })}</p>
       {data.received_total ? (
         <p className="text-[13px]">{t("invoices.receivedThisYear", { amount: formatMoney(data.received_total) })}</p>
       ) : null}
-      {data.level === "warning" ? <Banner tone="warning" title={t("invoices.revenueWarning")} /> : null}
-      {data.level === "over" ? <Banner tone="danger" title={t("invoices.revenueOver")} /> : null}
+      {threshold && data.level === "warning" ? <Banner tone="warning" title={t("invoices.revenueWarning")} /> : null}
+      {threshold && data.level === "over" ? <Banner tone="danger" title={t("invoices.revenueOver")} /> : null}
     </section>
   );
 }

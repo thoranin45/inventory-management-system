@@ -66,8 +66,8 @@ def _money(value) -> str:
 
 
 def _qty(value) -> str:
-    text = format(Decimal(value).quantize(Decimal("0.001")), ",f")
-    return text.rstrip("0").rstrip(".") if "." in text else text
+    """A printed quantity with 3 decimals and thousands separators, like the app (UAT U13): 5182 -> 5,182.000."""
+    return format(Decimal(value).quantize(Decimal("0.001")), ",f")
 
 
 # Printed dates use the Buddhist-era year, like the Thai screens (Owner decision,

@@ -377,6 +377,44 @@ def test_get_purchase_orders_and_detail(
     assert len(detail["items"]) == 1
 
 
+def test_po_unit_price_refuses_more_than_two_decimals_and_totals_are_rounded(
+    warehouse_client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    """UAT U6: 14.125 was stored as 14.13 without a word, and totals came back as "5895.60000"."""
+    supplier = _create_supplier(warehouse_client, admin_headers)
+    product = _create_product(warehouse_client, admin_headers)
+
+    for bad in ("14.125", "123456789.00", "NaN"):
+        response = warehouse_client.post(
+            "/api/v1/purchase-orders",
+            headers={**admin_headers, "Idempotency-Key": uuid4().hex},
+            json={
+                "supplier_id": supplier["id"],
+                "items": [{"product_id": product["id"], "quantity": "1", "unit_price": bad}],
+            },
+        )
+        assert response.status_code == 422, bad
+
+    created = _create_purchase_order(
+        warehouse_client,
+        admin_headers,
+        supplier["id"],
+        product["id"],
+        quantity="3.333",
+        unit_price="14.13",
+    )
+    # 3.333 x 14.13 = 47.09529: each line is rounded half up to 0.01, then summed
+    assert created["items"][0]["total_price"] == "47.10"
+    assert created["total_amount"] == "47.10"
+    detail = warehouse_client.get(f"/api/v1/purchase-orders/{created['id']}").json()["data"]
+    assert detail["total_amount"] == "47.10"
+    rows = warehouse_client.get(
+        "/api/v1/purchase-orders", params={"search": created["po_number"]}
+    ).json()["data"]["items"]
+    assert [_decimal(r["total_amount"]) for r in rows if r["id"] == created["id"]] == [Decimal("47.10")]
+
+
 def test_get_missing_purchase_order(
     warehouse_client: TestClient,
 ) -> None:

@@ -583,7 +583,7 @@ export const en = {
     revenueBody: "{net} of the {limit} VAT registration threshold ({percent}%).",
     revenueWarning: "Getting close to the VAT threshold. Talk to your accountant about registering.",
     revenueOver: "Over the VAT threshold. VAT registration is required within 30 days.",
-    revenueNote: "Issued invoices minus issued adjustment notes, {year}.",
+    revenueNote: "Issued invoices minus issued adjustment notes, {year}, before VAT.",
     tabOpen: "Unpaid",
     colPayment: "Payment",
     voidBlockedByReceipt: "Void its receipts first.",

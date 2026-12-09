@@ -12,7 +12,7 @@ import { inputCls } from "@/components/invoices/doc-parts";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth, type PackSheet } from "@/lib/api/schemas/accounting-pack";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
-import { formatDocDate } from "@/lib/format";
+import { formatDocDate, formatQty } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useAccountingPack } from "@/lib/query/accounting-pack";
@@ -145,7 +145,7 @@ export function AccountingPackView() {
             </section>
           </div>
           {Number(data.inventory_unknown_quantity) > 0 ? (
-            <Banner tone="warning" title={t("accountingPack.unknownCost", { qty: data.inventory_unknown_quantity })} />
+            <Banner tone="warning" title={t("accountingPack.unknownCost", { qty: formatQty(data.inventory_unknown_quantity) })} />
           ) : null}
         </>
       )}

@@ -564,15 +564,20 @@ def void_invoice_service(db: Session, invoice_id: int, reason: str, user: User) 
 
 
 def revenue_summary_service(db: Session, year: int | None = None) -> dict:
-    """Issued invoices minus issued adjustments in one calendar year, against the VAT threshold."""
+    """Issued invoices minus issued adjustments in one calendar year, against the VAT threshold.
+
+    UAT U8: revenue is the amount before VAT (vat_base), the same basis as the gross-profit
+    report and the accounting pack. When the business is not VAT-registered vat_base equals
+    grand_total, so the figure only changes for VAT-registered companies.
+    """
     year = year or _today().year
     start, end = date(year, 1, 1), date(year + 1, 1, 1)
     invoiced = Decimal(db.execute(
-        select(func.coalesce(func.sum(Invoice.grand_total), 0))
+        select(func.coalesce(func.sum(Invoice.vat_base), 0))
         .where(Invoice.status == "ISSUED", Invoice.issue_date >= start, Invoice.issue_date < end)
     ).scalar_one())
     adjusted = Decimal(db.execute(
-        select(func.coalesce(func.sum(AdjustmentNote.grand_total), 0))
+        select(func.coalesce(func.sum(AdjustmentNote.vat_base), 0))
         .where(AdjustmentNote.status == "ISSUED", AdjustmentNote.issue_date >= start, AdjustmentNote.issue_date < end)
     ).scalar_one())
     received = Decimal(db.execute(
@@ -591,6 +596,7 @@ def revenue_summary_service(db: Session, year: int | None = None) -> dict:
         .where(PaymentVoucher.status == "ISSUED", PaymentVoucher.paid_date >= start, PaymentVoucher.paid_date < end)
     ).scalar_one())
     net = round_money(invoiced - adjusted)
+    profile = db.get(CompanyProfile, _PROFILE_ID)
     share = net / VAT_THRESHOLD
     level = "over" if share >= 1 else "warning" if share >= VAT_WARNING_SHARE else "ok"
     return phase8_json({
@@ -605,6 +611,8 @@ def revenue_summary_service(db: Session, year: int | None = None) -> dict:
         "vat_threshold": VAT_THRESHOLD,
         "threshold_percent": (share * 100).quantize(Decimal("0.01")),
         "level": level,
+        # The registration threshold only matters while the business is not registered.
+        "vat_registered": bool(profile is not None and profile.vat_registered),
     })
 
 

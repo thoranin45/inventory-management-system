@@ -458,6 +458,35 @@ def test_revenue_summary_counts_issued_documents(client, admin_headers, make_ord
     assert other_year["net_revenue"] == "0.00" and other_year["level"] == "ok"
 
 
+def test_revenue_summary_is_before_vat_for_a_vat_registered_company(client, admin_headers, make_order, db_session,
+                                                                     business_date):
+    """UAT U8: the card counted VAT (grand total); the gross-profit report and accounting pack do not."""
+    existing = db_session.get(CompanyProfile, 1)
+    saved = (existing.vat_registered, existing.vat_rate, existing.prices_include_vat) if existing else None
+    profile = existing or CompanyProfile(id=1)
+    profile.vat_registered, profile.vat_rate, profile.prices_include_vat = True, Decimal("7.00"), False
+    db_session.merge(profile)
+    db_session.commit()
+    try:
+        year = business_date.get().year
+        before = client.get(f"{URL}/revenue-summary", params={"year": year}, headers=admin_headers).json()["data"]
+        invoice = _issued(client, admin_headers, make_order())
+        assert Decimal(invoice["vat_amount"]) > 0
+        after = client.get(f"{URL}/revenue-summary", params={"year": year}, headers=admin_headers).json()["data"]
+        assert Decimal(after["net_revenue"]) - Decimal(before["net_revenue"]) == Decimal(invoice["vat_base"])
+        assert Decimal(after["invoiced_total"]) - Decimal(before["invoiced_total"]) == Decimal(invoice["vat_base"])
+        assert after["vat_registered"] is True
+    finally:
+        profile = db_session.get(CompanyProfile, 1)
+        if saved is None:
+            db_session.delete(profile)
+        else:
+            profile.vat_registered, profile.vat_rate, profile.prices_include_vat = saved
+        db_session.commit()
+    assert client.get(f"{URL}/revenue-summary", headers=admin_headers).json()["data"]["vat_registered"] is (
+        bool(saved and saved[0]))
+
+
 def test_every_transition_is_audited(client, admin_headers, make_order, db_session):
     invoice = _issued(client, admin_headers, make_order())
     note = client.post(ADJ, json=_note(invoice, [(invoice["items"][1]["id"], "1", "5.00")]),

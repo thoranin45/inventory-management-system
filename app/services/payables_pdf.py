@@ -8,7 +8,7 @@ from reportlab.platypus import Table
 
 from app.models import PaymentVoucher
 from app.services.invoice_pdf import _LINE_STYLE, _build, _styles
-from app.services.payment_pdf import METHOD_LABELS
+from app.services.payment_pdf import METHOD_LABELS, wht_cell
 from app.services.quotation_pdf import _money, _date, _p
 
 
@@ -35,8 +35,7 @@ def render_voucher_pdf(voucher: PaymentVoucher, bills: dict[int, object]) -> byt
                _p(getattr(bill, "bill_number", None) or f"#{a.supplier_bill_id}", s["body"]),
                _p(getattr(bill, "supplier_invoice_no", None) or "-", s["body"])]
         if has_wht:
-            certificate = f" ({a.wht_certificate_no})" if a.wht_certificate_no else ""
-            row += [_p(_money(a.amount), s["right"]), _p(_money(a.wht_amount) + certificate, s["right"])]
+            row += [_p(_money(a.amount), s["right"]), wht_cell(a.wht_amount, a.wht_certificate_no, s)]
         row.append(_p(_money(a.amount + a.wht_amount), s["right"]))
         rows.append(row)
     lines = Table(rows, colWidths=widths, repeatRows=1)

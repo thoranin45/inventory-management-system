@@ -85,9 +85,10 @@ describe("accounting pack", () => {
   });
 
   it("warns about stock without cost and hides the page from warehouse users", () => {
-    data = pack("4.000");
+    data = pack("5182.000");
     const { unmount } = render(<AccountingPackView />);
-    expect(screen.getByText(/4.000 units on hand have no known cost/)).toBeInTheDocument();
+    // UAT U14: grouped like every other quantity, not the raw "5182.000"
+    expect(screen.getByText(/^5,182\.000 units on hand have no known cost/)).toBeInTheDocument();
     unmount();
     role = "warehouse";
     render(<AccountingPackView />);

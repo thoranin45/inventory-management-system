@@ -17,6 +17,17 @@ METHOD_LABELS = {
 }
 
 
+def wht_cell(amount, certificate_no: str | None, s: dict) -> list:
+    """The WHT amount with the certificate number on a line of its own (UAT U14).
+
+    Inline, "19.50 (WHT-2026-0118)" did not fit the 30 mm column and broke in the middle of the number.
+    """
+    cell = [_p(_money(amount), s["right"])]
+    if certificate_no:
+        cell.append(_p(certificate_no, s["right_small"]))
+    return cell
+
+
 def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str | None],
                        invoice_dates: dict[int, object]) -> bytes:
     s = _styles("rc")
@@ -39,8 +50,7 @@ def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str |
         row = [_p(a.line_no, s["body"]), _p(invoice_numbers.get(a.invoice_id) or f"#{a.invoice_id}", s["body"]),
                _p(_date(invoice_dates.get(a.invoice_id)), s["body"])]
         if has_wht:
-            certificate = f" ({a.wht_certificate_no})" if a.wht_certificate_no else ""
-            row += [_p(_money(a.amount), s["right"]), _p(_money(a.wht_amount) + certificate, s["right"])]
+            row += [_p(_money(a.amount), s["right"]), wht_cell(a.wht_amount, a.wht_certificate_no, s)]
         row.append(_p(_money(a.amount + a.wht_amount), s["right"]))
         rows.append(row)
     lines = Table(rows, colWidths=widths, repeatRows=1)

@@ -155,7 +155,8 @@ class PurchaseOrderRepository:
                 func.coalesce(func.sum(PurchaseOrderItem.quantity), 0),
                 func.coalesce(func.sum(PurchaseOrderItem.received_quantity), 0),
                 func.coalesce(
-                    func.sum(PurchaseOrderItem.quantity * PurchaseOrderItem.unit_price), 0
+                    # UAT U6: round each line to 0.01 (half up) before summing, like the PO detail.
+                    func.sum(func.round(PurchaseOrderItem.quantity * PurchaseOrderItem.unit_price, 2)), 0
                 ),
             )
             .filter(PurchaseOrderItem.po_id.in_(po_ids))

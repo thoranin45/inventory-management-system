@@ -585,7 +585,7 @@ export const th: Dictionary = {
     revenueBody: "{net} จากเพดานจด VAT {limit} ({percent}%)",
     revenueWarning: "รายได้ใกล้ถึงเพดานจด VAT แล้ว ควรปรึกษานักบัญชีเรื่องการจดทะเบียน",
     revenueOver: "รายได้เกินเพดานจด VAT แล้ว ต้องจดทะเบียน VAT ภายใน 30 วัน",
-    revenueNote: "ใบแจ้งหนี้ที่ออกแล้ว หักใบลดหนี้ที่ออกแล้ว ปี {year}",
+    revenueNote: "ใบแจ้งหนี้ที่ออกแล้ว หักใบลดหนี้ที่ออกแล้ว ปี {year} (ยอดก่อน VAT)",
     tabOpen: "ค้างชำระ",
     colPayment: "การชำระ",
     voidBlockedByReceipt: "ต้องยกเลิกใบเสร็จของใบนี้ก่อน",

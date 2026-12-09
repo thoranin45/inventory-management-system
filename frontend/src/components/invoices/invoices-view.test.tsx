@@ -39,6 +39,12 @@ const detail = (over: Record<string, unknown> = {}) => ({
 });
 
 let current = detail();
+const revenueBase = {
+  year: 2026, invoiced_total: "1500000.00", adjusted_total: "0.00", net_revenue: "1500000.00",
+  vat_threshold: "1800000.00", threshold_percent: "83.33", level: "warning",
+  cash_in_total: "1200.00", cash_out_total: "1500.50", net_cash: "-300.50",
+};
+let revenue: Record<string, unknown> = revenueBase;
 const listQuery = {
   data: { items: [row, overdueRow], pagination: { page: 1, page_size: 20, total_items: 2, total_pages: 1 } },
   isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn(),
@@ -54,11 +60,7 @@ const openPdf = vi.fn();
 vi.mock("@/lib/query/invoices", () => ({
   useInvoices: (_q: unknown, enabled: boolean) => (enabled ? listQuery : { ...listQuery, data: undefined }),
   useInvoice: () => ({ data: current, isLoading: false, isError: false, refetch: vi.fn() }),
-  useRevenueSummary: () => ({
-    data: { year: 2026, invoiced_total: "1500000.00", adjusted_total: "0.00", net_revenue: "1500000.00",
-      vat_threshold: "1800000.00", threshold_percent: "83.33", level: "warning",
-      cash_in_total: "1200.00", cash_out_total: "1500.50", net_cash: "-300.50" },
-  }),
+  useRevenueSummary: () => ({ data: revenue }),
   useInvoiceAction: () => actionMut,
   useDeleteInvoiceDraft: () => deleteMut,
   useSaveInvoiceDraft: () => saveMut,
@@ -85,6 +87,7 @@ beforeEach(() => {
   role = "admin";
   search = "";
   current = detail();
+  revenue = revenueBase;
   for (const m of [actionMut, deleteMut, saveMut, saveAdjMut, createMut]) m.mutate.mockReset();
   push.mockReset();
   openPdf.mockReset().mockResolvedValue({ opened: true });
@@ -97,6 +100,18 @@ describe("InvoicesView", () => {
     expect(screen.getAllByText("Overdue").length).toBeGreaterThan(0);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "83");
     expect(screen.getByText(/Getting close to the VAT threshold/)).toBeInTheDocument();
+    expect(screen.getByText("Issued invoices minus issued adjustment notes, 2026, before VAT.")).toBeInTheDocument();
+  });
+
+  it("UAT U8: a VAT-registered company sees revenue before VAT, without the registration threshold", () => {
+    revenue = { ...revenueBase, net_revenue: "1250000.00", vat_registered: true };
+    wrap(<InvoicesView />);
+    const card = screen.getByRole("region", { name: "Revenue this year" });
+    expect(within(card).getByText("฿1,250,000.00")).toBeInTheDocument();
+    expect(within(card).getByText(/before VAT/)).toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(within(card).queryByText(/VAT registration threshold/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Getting close to the VAT threshold/)).not.toBeInTheDocument();
   });
 
   it("shows money in against money out, with a negative net in red", () => {

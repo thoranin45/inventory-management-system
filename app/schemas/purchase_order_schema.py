@@ -18,7 +18,9 @@ class PurchaseOrderItemCreate(BaseModel):
         decimal_places=3,
         allow_inf_nan=False,
     )
-    unit_price: Decimal = Field(..., ge=0)
+    # UAT U6: the column is Numeric(10, 2). Without these limits 14.125 was stored
+    # as 14.13 without a word, and more than 8 whole digits overflowed the column.
+    unit_price: Decimal = Field(..., ge=0, max_digits=10, decimal_places=2, allow_inf_nan=False)
 
 
 class PurchaseOrderCreate(BaseModel):

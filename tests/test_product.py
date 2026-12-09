@@ -228,6 +228,27 @@ def test_update_product(
     ) == Decimal("0.000")
 
 
+def test_product_price_refuses_more_than_two_decimals(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    """UAT U6: prices live in Numeric(10, 2); the API rounded 12.345 to 12.35 without a word."""
+    for bad in ("12.345", "123456789.00"):
+        payload = {**_product_payload(), "price": bad}
+        assert client.post("/api/v1/products", headers=admin_headers, json=payload).status_code == 422, bad
+
+    payload = _product_payload()
+    created = client.post("/api/v1/products", headers=admin_headers, json=payload)
+    assert created.status_code in {200, 201}
+    update = {key: value for key, value in payload.items() if key != "stock_qty"}
+    response = client.put(
+        f"/api/v1/products/{created.json()['data']['id']}",
+        headers=admin_headers,
+        json={**update, "price": "12.345"},
+    )
+    assert response.status_code == 422
+
+
 def test_soft_delete_product(
     client: TestClient,
     admin_headers: dict[str, str],
