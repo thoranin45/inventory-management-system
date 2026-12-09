@@ -1,6 +1,7 @@
 "use client";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { formatCount } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { DashboardSummary } from "@/lib/api/schemas/dashboard";
@@ -21,7 +22,7 @@ export function TodaySummary({ data }: { data: DashboardSummary }) {
   return (
     <Panel className="wc-summary">
       <PanelHead title={t("dashboard.summaryTitle")} />
-      <div className="wc-panel-scroll p-[18px]">
+      <PanelScroll label={t("dashboard.summaryTitle")} className="p-[18px]">
         <div className="flex flex-col">
           {rows.map(([label, value]) => (
             <div
@@ -33,7 +34,7 @@ export function TodaySummary({ data }: { data: DashboardSummary }) {
             </div>
           ))}
         </div>
-      </div>
+      </PanelScroll>
     </Panel>
   );
 }

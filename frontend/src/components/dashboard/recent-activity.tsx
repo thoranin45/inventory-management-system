@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Activity, ArrowDownToLine, ArrowRight, ArrowUpFromLine, SlidersHorizontal } from "lucide-react";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { ErrorState, Skeleton } from "@/components/ui/states";
 import { SignedQuantity } from "@/components/ui/signed-quantity";
 import { formatDisplayDate } from "@/lib/business-date";
@@ -108,7 +109,7 @@ export function RecentActivity() {
           {t("dashboard.activityEmpty")}
         </div>
       ) : (
-        <div className="wc-panel-scroll">
+        <PanelScroll label={t("dashboard.activityTitle")}>
           <table className="wc-act-table">
             <thead>
               <tr>
@@ -184,7 +185,7 @@ export function RecentActivity() {
               );
             })}
           </ul>
-        </div>
+        </PanelScroll>
       )}
     </Panel>
   );

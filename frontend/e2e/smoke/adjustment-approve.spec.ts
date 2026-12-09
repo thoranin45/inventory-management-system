@@ -31,7 +31,8 @@ test("warehouse requests an adjustment, nothing moves until the admin approves i
   const adminContext = await browser.newContext({ storageState: STATE.admin });
   const ad = await adminContext.newPage();
   await ad.goto("/stock-adjustments/approvals");
-  await ad.getByRole("button", { name: new RegExp(`^${reference} Pending`) }).click();
+  // Clickable table rows keep the row role (UI-QA-1): open the request by its row.
+  await ad.getByRole("row", { name: new RegExp(`^${reference} Pending`) }).click();
   const detail = ad.getByRole("dialog", { name: reference });
   await expect(detail).toContainText(product.sku);
   await expect(detail).toContainText(/10\.000\s*becomes\s*7\.500\s*\(−2\.500\)/);

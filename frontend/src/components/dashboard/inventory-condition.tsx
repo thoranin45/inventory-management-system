@@ -1,6 +1,7 @@
 "use client";
 
 import { Panel, PanelHead } from "@/components/ui/panel";
+import { PanelScroll } from "@/components/ui/panel-scroll";
 import { compareDecimals, ratio, sumDecimals } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
@@ -33,7 +34,7 @@ export function InventoryCondition({ data }: { data: DashboardSummary }) {
   return (
     <Panel className="wc-condition">
       <PanelHead title={t("dashboard.conditionTitle")} aside={t("dashboard.ownedAside", { qty: formatQty(owned) })} />
-      <div className="wc-panel-scroll p-[18px]">
+      <PanelScroll label={t("dashboard.conditionTitle")} className="p-[18px]">
         {hasStock ? (
           <>
             <div className="flex h-7 overflow-hidden rounded-[var(--r-sm)] border border-[var(--border)]">
@@ -71,7 +72,7 @@ export function InventoryCondition({ data }: { data: DashboardSummary }) {
         ) : (
           <p className="py-2 text-[12px] text-[var(--muted)]">{t("dashboard.noStock")}</p>
         )}
-      </div>
+      </PanelScroll>
     </Panel>
   );
 }
