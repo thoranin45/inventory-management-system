@@ -115,6 +115,11 @@ describe("Movement history report", () => {
     await userEvent.selectOptions(screen.getByLabelText("Type"), "OUT_FEFO");
     expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/transaction_type=OUT_FEFO/);
   });
+  it("shows an adjustment's reason as a label, not the raw code (UI-QA-1)", () => {
+    render(<MovementHistoryReport />);
+    expect(screen.getAllByText("ADJ-000005: Cycle count variance").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/CYCLE_COUNT_VARIANCE/)).not.toBeInTheDocument();
+  });
   it("does not offer search/status/sort controls the endpoint ignores", () => {
     render(<MovementHistoryReport />);
     expect(screen.queryByLabelText(/search report/i)).not.toBeInTheDocument();

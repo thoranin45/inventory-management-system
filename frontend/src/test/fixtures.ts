@@ -648,6 +648,7 @@ export const movementReportResponse = {
     items: [
       { id: 34, product_id: 3, transaction_type: "IN_PO", quantity: "1.000", remark: "Receive from PO-000033", created_at: "2026-09-08T17:18:28.797889" },
       { id: 33, product_id: 1, transaction_type: "OUT_FEFO", quantity: "2.000", remark: null, created_at: "2026-09-08T17:00:00" },
+      { id: 32, product_id: 1, transaction_type: "ADJUST", quantity: "2.500", remark: "ADJ-000005: CYCLE_COUNT_VARIANCE", created_at: "2026-09-08T16:00:00" },
     ],
     pagination: { page: 1, page_size: 25, total_items: 34, total_pages: 2 },
   },

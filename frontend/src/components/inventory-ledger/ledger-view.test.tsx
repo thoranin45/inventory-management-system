@@ -96,7 +96,7 @@ vi.mock("@/lib/query/inventory-movements", () => ({
   },
 }));
 
-import { InventoryLedgerView } from "./ledger-view";
+import { InventoryLedgerView, LedgerRowDetail } from "./ledger-view";
 
 function setViewport(width: number) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => {
@@ -200,6 +200,10 @@ describe("InventoryLedgerView — desktop", () => {
     search = "actor=alice";
     render(<InventoryLedgerView />);
     expect(screen.getByLabelText(/operator username/i)).toBeInTheDocument();
+    // UI-QA-1: the box fits its 180px column instead of covering the in-transit checkbox.
+    const box = screen.getByLabelText(/operator username/i).closest("label");
+    expect(box).toHaveClass("min-w-0");
+    expect(box).not.toHaveClass("min-w-[200px]");
     expect(ledgerQueries.at(-1)?.actor).toBe("alice");
   });
 
@@ -256,6 +260,15 @@ describe("InventoryLedgerView — unverified history and sort order", () => {
     render(<InventoryLedgerView />);
     fireEvent.change(screen.getAllByLabelText("Order").at(-1)!, { target: { value: "desc" } });
     expect(lastReplaceQuery().get("sort_order")).toBeNull();
+  });
+});
+
+describe("LedgerRowDetail", () => {
+  it("shows an adjustment's reason and remark as labels, not raw codes (UI-QA-1)", () => {
+    render(<LedgerRowDetail row={ROWS[3] as never} onFilter={vi.fn()} onOpenRequest={vi.fn()} />);
+    expect(screen.getByText("Damage")).toBeInTheDocument();
+    expect(screen.getByText("ADJ-000042: Damage")).toBeInTheDocument();
+    expect(screen.queryByText(/\bDAMAGE\b/)).not.toBeInTheDocument();
   });
 });
 

@@ -134,11 +134,13 @@ export function ArAgingView() {
             amounts: amountsOf(row),
           }))}
         />
+        {/* No fixed min-width, so Total stays on screen on a tablet (UI-QA-1); very wide amounts
+            still scroll sideways. */}
         <div
           className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
           aria-busy={isFetching}
         >
-          <table className="w-full min-w-[760px] border-collapse text-[13px]">
+          <table className="w-full border-collapse text-[13px]">
             <caption className="sr-only">{t("aging.caption", { date: formatDocDate(data.as_of, locale) })}</caption>
             <thead>
               <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">

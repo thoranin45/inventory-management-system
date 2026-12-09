@@ -203,7 +203,10 @@ export function LedgerFilters({
       {admin ? (
         <div className="min-w-[140px] sm:max-w-[180px]">
           <Labeled label={t("ledger.performedBy")}>
+            {/* min-w-0: the search box's default 200px minimum overflowed this 180px column
+                and covered the "show in-transit" checkbox next to it (UI-QA-1 target-size). */}
             <SearchInput
+              className="min-w-0"
               value={values.actor ?? ""}
               onCommit={(val) => onChange({ actor: val.trim() || null })}
               placeholder={t("ledger.exactUsername")}
