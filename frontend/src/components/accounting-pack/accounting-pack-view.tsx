@@ -7,6 +7,7 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth, type PackSheet } from "@/lib/api/schemas/accounting-pack";
@@ -47,6 +48,9 @@ export function AccountingPackView() {
   const rangeOk = span >= 0 && span < MAX_RANGE_DAYS;
   const { data, isLoading, isError, error, refetch, isFetching } = useAccountingPack(from, to, admin && rangeOk);
   const exporter = useReportExport();
+  const caption = data
+    ? t("accountingPack.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })
+    : "";
 
   if (!admin) {
     return (
@@ -101,12 +105,30 @@ export function AccountingPackView() {
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+          {/* Phone layout (like UAT U4): one card per document type, so the total and the WHT
+              are never off-screen (UI-QA-1). */}
+          <ul className="flex flex-col gap-2 sm:hidden" aria-label={caption}>
+            {data.documents.map((doc) => (
+              <li key={doc.sheet} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 font-medium">{t(SHEET_LABEL[doc.sheet])}</span>
+                  <MoneyDisplay value={doc.total} className="font-semibold" />
+                </div>
+                <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-[12px] text-[var(--muted)]">
+                  <span>
+                    {t("accountingPack.issued")} {doc.issued}
+                    {doc.void > 0 ? <> · {t("accountingPack.void")} {doc.void}</> : null}
+                  </span>
+                  {doc.wht != null ? <span>{t("accountingPack.wht")} <MoneyDisplay value={doc.wht} /></span> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <ScrollRegion label={caption}
+            className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
             aria-busy={isFetching}>
-            <table className="w-full min-w-[560px] border-collapse text-[13px]">
-              <caption className="sr-only">
-                {t("accountingPack.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}
-              </caption>
+            <table className="w-full border-collapse text-[13px]">
+              <caption className="sr-only">{caption}</caption>
               <thead>
                 <tr className="border-b border-[var(--border)] text-[12px] text-[var(--muted)]">
                   <th scope="col" className="px-3 py-2 text-left font-semibold">{t("accountingPack.document")}</th>
@@ -130,7 +152,7 @@ export function AccountingPackView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
 
           <div className="grid gap-4 md:grid-cols-2">
             <section className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">

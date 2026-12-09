@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { inputCls } from "@/components/invoices/doc-parts";
 import { costIncomplete, PROFIT_GROUPS, type ProfitGroup, type ProfitRow } from "@/lib/api/schemas/costing";
@@ -148,9 +149,13 @@ export function GrossProfitView() {
               <Profit value={data.totals.gross_profit} />
             </li>
           </ul>
-          <div className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
+          {/* No fixed min-width, so the table fits a tablet (UI-QA-1). Very wide amounts still
+              scroll sideways, and then the box takes keyboard focus. */}
+          <ScrollRegion
+            label={t("profit.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}
+            className="hidden overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] sm:block"
             aria-busy={isFetching}>
-            <table className="w-full min-w-[820px] border-collapse text-[13px]">
+            <table className="w-full border-collapse text-[13px]">
               <caption className="sr-only">
                 {t("profit.caption", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })}
               </caption>
@@ -203,7 +208,7 @@ export function GrossProfitView() {
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </ScrollRegion>
         </>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("profit.note")}</p>

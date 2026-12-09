@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { Locale } from "@/lib/i18n/config";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /**
@@ -34,6 +35,26 @@ export const REASON_LABELS: Record<ReasonCode, { labelTh: string; label: string 
   OTHER: { labelTh: "อื่นๆ", label: "Other (note required)" },
   EXPIRY_WRITE_OFF: { labelTh: "ตัดจำหน่ายสินค้าหมดอายุ", label: "Expiry write-off (expired lot)" },
 };
+
+/** The reason in the UI language (the frozen labels above); an unknown code comes back unchanged. */
+export function reasonLabel(code: string, locale: Locale): string {
+  if (!Object.prototype.hasOwnProperty.call(REASON_LABELS, code)) return code;
+  const r = REASON_LABELS[code as ReasonCode];
+  return locale === "th" ? r.labelTh : r.label;
+}
+
+// A reason code where the backend writes one into text: after "reason=" in audit
+// descriptions, and after the request number in the public remark ("ADJ-000001: DAMAGE").
+const REASON_IN_TEXT = new RegExp(`(\\breason=|\\bADJ-\\d+: )(${BATCH_REASON_CODES.join("|")})(?![A-Z_])`, "g");
+
+/**
+ * Server-written text (audit descriptions, stock-movement remarks) keeps the raw reason
+ * code, e.g. "ADJ-000001: CYCLE_COUNT_VARIANCE". Shows the reason's label there instead
+ * (UI-QA-1); everything else stays exactly as written, including words a person typed.
+ */
+export function localizeReasonCodes(text: string, locale: Locale): string {
+  return text.replace(REASON_IN_TEXT, (_match, lead: string, code: string) => lead + reasonLabel(code, locale));
+}
 
 /**
  * Phase 14D (D4/D5) — the backend's batch-only reason rules, mirrored for

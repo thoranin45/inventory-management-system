@@ -50,6 +50,8 @@ export interface DataTablePagination {
  *  - `onRowActivate`: rows are focusable and open on click or Enter; cards open
  *    from a title button stretched over the card. Neither is a button wrapping
  *    the row's own links or buttons (UI-QA-1 axe `nested-interactive`).
+ *  - `fitColumns`: also hides `secondary` columns whenever all the columns do not
+ *    fit the table's box, so no primary column is cut off on a mid-size desktop.
  */
 export function DataTable<Row>({
   columns,
@@ -67,6 +69,7 @@ export function DataTable<Row>({
   pagination,
   className,
   tabletLayout = "cards",
+  fitColumns = false,
 }: {
   columns: Column<Row>[];
   rows: Row[];
@@ -88,6 +91,12 @@ export function DataTable<Row>({
    * default keeps the existing ≤1023 px card layout for every other screen.
    */
   tabletLayout?: "cards" | "table";
+  /**
+   * UI-QA-1: hide `secondary` columns not only on ≤1199.98px screens but whenever all
+   * the columns are wider than the table's box (the box hides its scrollbar, so cut-off
+   * columns are easy to miss). For tables with many columns, e.g. transfers.
+   */
+  fitColumns?: boolean;
 }) {
   const t = useT();
   const belowDesktop = useMediaQuery("(max-width: 1023.98px)");
@@ -95,10 +104,16 @@ export function DataTable<Row>({
   const isMobile = tabletLayout === "table" ? phone : belowDesktop;
   const compact = useMediaQuery("(max-width: 1199.98px)");
   const [internalSort, setInternalSort] = React.useState<{ key: string; order: "asc" | "desc" } | null>(null);
+  // fitColumns: the table's scroll box, the width all the columns needed when last
+  // shown (0 = not measured yet), and whether that was wider than the box.
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  const fullWidth = React.useRef(0);
+  const [tooWide, setTooWide] = React.useState(false);
+  const hideSecondary = (compact || (fitColumns && tooWide)) && !isMobile;
 
   const visibleColumns = React.useMemo(
-    () => (compact && !isMobile ? columns.filter((c) => !c.secondary) : columns),
-    [columns, compact, isMobile],
+    () => (hideSecondary ? columns.filter((c) => !c.secondary) : columns),
+    [columns, hideSecondary],
   );
 
   const activeField = onSort ? (sort?.field ?? null) : internalSort?.key ?? null;
@@ -132,6 +147,27 @@ export function DataTable<Row>({
       })
       .map((x) => x.r);
   }, [rows, internalSort, onSort, columns, getRowKey]);
+
+  // fitColumns: with every column shown, measure what they need; while the secondary
+  // ones are hidden, show them again once the box is wide enough for that width.
+  // A layout effect, so a table that does not fit never paints cut off first.
+  React.useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!fitColumns || compact || !box) return;
+    const check = () => {
+      if (!tooWide) {
+        fullWidth.current = box.scrollWidth;
+        if (box.scrollWidth > box.clientWidth + 1) setTooWide(true);
+      } else if (box.clientWidth >= fullWidth.current) {
+        setTooWide(false);
+      }
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [fitColumns, compact, tooWide, displayRows, visibleColumns, isLoading, error]);
 
   const body = (() => {
     if (isLoading) return <LoadingState />;
@@ -177,7 +213,7 @@ export function DataTable<Row>({
     }
 
     return (
-      <div className="wc-scrollbar-none overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]">
+      <div ref={boxRef} className="wc-scrollbar-none overflow-x-auto rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]">
         <table className="w-full border-separate border-spacing-0 text-[12.5px]">
           <thead>
             <tr>

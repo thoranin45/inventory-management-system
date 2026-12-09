@@ -9,13 +9,14 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { localizeStatusCodes } from "@/lib/status";
+import { localizeReasonCodes } from "@/lib/api/schemas/stock-adjustment-requests";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useAuditLogs } from "@/lib/query/audit";
 import type { AuditLog } from "@/lib/api/schemas/audit";
 import { auditActionText, auditEntityText } from "@/lib/audit-copy";
 import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
-import { useI18n, useT } from "@/lib/i18n/client";
+import { useI18n } from "@/lib/i18n/client";
 
 const PAGE_LOCAL_CAP = 200;
 
@@ -35,8 +36,10 @@ function AuditTime({ row }: { row: AuditLog }) {
 
 export function AuditView() {
   const { user } = useSession();
-  const t = useT();
+  const { t, locale } = useI18n();
   const admin = isAdmin(user.role);
+  // Server-written descriptions keep raw codes: statuses (UAT U12) and adjustment reasons (UI-QA-1).
+  const describe = (text: string) => localizeReasonCodes(localizeStatusCodes(text, t), locale);
   const q = useAuditLogs(admin);
   const [search, setSearch] = React.useState("");
   const [showAll, setShowAll] = React.useState(false);
@@ -64,7 +67,7 @@ export function AuditView() {
           auditActionText(t, r.action),
           auditEntityText(t, r.table_name),
           r.description,
-          r.description ? localizeStatusCodes(r.description, t) : null,
+          r.description ? describe(r.description) : null,
           String(r.record_id ?? ""),
         ]
           .some((v) => (v ?? "").toLowerCase().includes(term)),
@@ -86,7 +89,7 @@ export function AuditView() {
         </span>
       ),
     },
-    { key: "desc", header: t("audit.colDescription"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.description ? localizeStatusCodes(r.description, t) : "—"}</span> },
+    { key: "desc", header: t("audit.colDescription"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.description ? describe(r.description) : "—"}</span> },
   ];
 
   return (
@@ -131,7 +134,7 @@ export function AuditView() {
                     {auditEntityText(t, r.table_name)}
                     {r.record_id != null ? ` #${r.record_id}` : ""}
                   </span>
-                  {r.description ? <span className="w-full text-[11px] text-[var(--faint)]">{localizeStatusCodes(r.description, t)}</span> : null}
+                  {r.description ? <span className="w-full text-[11px] text-[var(--faint)]">{describe(r.description)}</span> : null}
                 </>
               ),
             })}

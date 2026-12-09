@@ -74,6 +74,19 @@ describe("AuditView", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it("shows adjustment reasons in descriptions as labels, not raw codes (UI-QA-1)", () => {
+    useAuditLogs.mockReturnValue({
+      data: [
+        { id: 9, username: "wc_admin", action: "STOCK_ADJUST", table_name: "stock_transactions", record_id: 40,
+          description: "Product 11; actor_id=1; before=10.000; after=7.500; reason=ADJ-000001: CYCLE_COUNT_VARIANCE", created_at: "2026-09-09T10:00:00" },
+      ],
+      isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
+    });
+    render(<AuditView />);
+    expect(screen.getAllByText(/reason=ADJ-000001: Cycle count variance/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/CYCLE_COUNT_VARIANCE/)).not.toBeInTheDocument();
+  });
+
   it("filters rows page-locally by the search box", async () => {
     render(<AuditView />);
     await userEvent.type(screen.getByLabelText(/search audit log/i), "product");
