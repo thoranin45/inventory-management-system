@@ -65,7 +65,7 @@ describe("translate", () => {
   });
 
   it("interpolates placeholders and leaves unknown ones visible", () => {
-    expect(translate(DICTIONARIES.en, "shell.signedInAs", { name: "wc_admin" })).toBe("Signed in as wc_admin — sign out");
+    expect(translate(DICTIONARIES.en, "shell.signedInAs", { name: "wc_admin" })).toBe("Signed in as wc_admin — account menu");
     expect(translate(DICTIONARIES.th, "palette.noMatchesFor", { query: "LOT-1" })).toBe("ไม่พบผลลัพธ์สำหรับ “LOT-1”");
     expect(translate(DICTIONARIES.en, "palette.noMatchesFor")).toBe("No matches for “{query}”.");
   });

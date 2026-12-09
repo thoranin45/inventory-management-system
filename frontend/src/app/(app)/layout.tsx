@@ -12,6 +12,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (!user) {
     redirect("/login");
   }
+  // Go-live G2: an admin-set (temporary) password must be replaced first; the
+  // backend refuses every business route until then.
+  if (user.must_change_password) {
+    redirect("/change-password");
+  }
 
   return (
     <SessionProvider user={user}>

@@ -65,6 +65,7 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("stock-adjustment-approvals");
     expect(wh).not.toContain("audit");
     expect(wh).not.toContain("company-profile");
+    expect(wh).not.toContain("users");
     expect(wh).not.toContain("quotations");
     expect(wh).not.toContain("invoices");
     expect(wh).not.toContain("adjustments");
@@ -73,7 +74,7 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("ar-aging");
     expect(wh).not.toContain("gross-profit");
     expect(wh).not.toContain("accounting-pack");
-    expect(wh).toHaveLength(NAV_ITEMS.length - 14);
+    expect(wh).toHaveLength(NAV_ITEMS.length - 15);
   });
 
   it("active matching is segment-aware", () => {

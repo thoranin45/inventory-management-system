@@ -127,6 +127,10 @@ export const queryKeys = {
   warehouses: {
     all: ["warehouses"] as const,
   },
+  /** Go-live G2: admin user management. */
+  users: {
+    all: ["users"] as const,
+  },
   /** Phase 14C: the viewer id is part of the key — redaction is per user. */
   inventoryLedger: {
     all: ["inventory-movements"] as const,

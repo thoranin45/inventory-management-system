@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { serverConfig } from "@/lib/config";
 import { ApiError } from "./errors";
 import { rawRequest, requestJson } from "./server";
-import { tokenResponseSchema, userMeSchema, type UserMe } from "./schemas/auth";
+import { tokenResponseSchema, userMeSchema, type ChangePasswordInput, type UserMe } from "./schemas/auth";
 
 const EIGHT_HOURS = 60 * 60 * 8;
 
@@ -24,15 +24,33 @@ export async function loginWithPassword(username: string, password: string): Pro
     auth: false,
   });
 
+  await setSessionCookie(token.access_token);
+  return getCurrentUser();
+}
+
+/** Persist a bearer token in the Secure HttpOnly SameSite=Lax session cookie. */
+async function setSessionCookie(accessToken: string): Promise<void> {
   const jar = await cookies();
-  jar.set(serverConfig.sessionCookieName, token.access_token, {
+  jar.set(serverConfig.sessionCookieName, accessToken, {
     httpOnly: true,
     secure: serverConfig.cookieSecure,
     sameSite: "lax",
     path: "/",
     maxAge: EIGHT_HOURS,
   });
+}
 
+/**
+ * Go-live G2: change the signed-in user's own password. FastAPI ends every
+ * other session of the user and returns a fresh token for this one, which
+ * replaces the session cookie, so this browser stays signed in.
+ */
+export async function changePassword(input: ChangePasswordInput): Promise<UserMe> {
+  const token = await requestJson("/api/v1/auth/change-password", tokenResponseSchema, {
+    method: "POST",
+    json: input,
+  });
+  await setSessionCookie(token.access_token);
   return getCurrentUser();
 }
 

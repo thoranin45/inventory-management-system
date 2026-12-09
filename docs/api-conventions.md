@@ -8,16 +8,48 @@ the root.
 - Obtain a token: `POST /api/v1/auth/token` (OAuth2 password form, used by the
   Swagger **Authorize** button) or `POST /api/v1/auth/login` (JSON body).
 - Send it as `Authorization: Bearer <token>` on every other request.
-- Tokens are JWT, `HS256`, with `iat` and `exp`. Default lifetime is
-  **720 minutes (12h)**, configurable via `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- Tokens are JWT, `HS256`, with `iat`, `exp` and `tv` (the user's
+  `token_version`). Default lifetime is **720 minutes (12h)**, configurable
+  via `ACCESS_TOKEN_EXPIRE_MINUTES`.
 - There are no refresh tokens in V1. Re-authenticate when a token expires.
-- **Current user:** `GET /api/v1/auth/me` → `{ id, username, role, is_active }`.
+- **Current user:** `GET /api/v1/auth/me` →
+  `{ id, username, role, is_active, must_change_password }`.
   Use this to bootstrap the frontend session and drive role-based UI.
 - Authorization reloads the database user on every request. Disabling an
   account (`users.is_active = false`) or changing its role takes effect
   immediately, including for tokens already issued.
 - Roles: `ADMIN` (full), `WAREHOUSE` (operational). A disabled or
   unknown-role account gets `403`.
+
+### Passwords and sessions
+
+- **Change your own password:** `POST /api/v1/auth/change-password`
+  `{ current_password, new_password }` → a new token, like login. A wrong
+  current password is `400` (never `401`, which clients read as an expired
+  session). Throttled like login (5 / 5 min / IP) in a bucket of its own.
+- **Password rules** (`app/core/password_policy.py`), applied whenever a
+  password is set, never at sign-in: at least 10 characters, at most 72
+  UTF-8 bytes (the bcrypt limit), not the username. Policy failures are `422`
+  with the rule in `message`.
+- **Ending sessions:** a password change or reset, or a change of role or
+  status, adds 1 to `users.token_version`. A token whose `tv` differs gets
+  `401`. Tokens issued before `tv` existed count as version 0.
+- **Temporary passwords:** when an admin creates a user or resets a password,
+  `must_change_password` is set by default. Until the user changes it, every
+  route except `GET /auth/me` and `POST /auth/change-password` answers
+  `403 "Password change required"`.
+- **User management (Admin only, audit-logged):** `GET /api/v1/users`,
+  `POST /api/v1/users` `{ username, password, role, must_change_password? }`,
+  `PATCH /api/v1/users/{id}` `{ role?, is_active? }` and
+  `POST /api/v1/users/{id}/reset-password` `{ new_password, must_change_password? }`.
+  New usernames are 3–50 characters of `a-z 0-9 . _ -`, stored lowercase.
+  Admins can't change their own role or status or reset their own password
+  here (`409`); changes run under row locks, so one active admin always
+  remains.
+- **Break-glass** when no admin can sign in:
+  `docker compose -f compose.prod.yml exec api python scripts/set_password.py --username <name>`
+  (prompts twice, never prints the password; `--activate` also re-enables the
+  account).
 
 ## Error envelope
 

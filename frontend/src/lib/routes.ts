@@ -38,6 +38,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/customers$/, "customers"],
   [/^\/suppliers$/, "suppliers"],
   [/^\/company-profile$/, "company-profile"],
+  [/^\/users$/, "users"],
   [/^\/stock$/, "stock"],
   [/^\/inventory\/ledger$/, "inventory-ledger"],
   [/^\/stock-in$/, "stock-in"],

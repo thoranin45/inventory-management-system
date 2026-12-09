@@ -56,6 +56,7 @@ from app.routers.scan_router import router as scan_router
 from app.routers.search_router import router as search_router
 from app.routers.stock_router import router as stock_router
 from app.routers.supplier_router import router as supplier_router
+from app.routers.user_router import router as user_router
 from app.routers.stock_balance_router import (
     router as stock_balance_router,
 )
@@ -219,6 +220,11 @@ API_V1_PREFIX = "/api/v1"
 
 app.include_router(
     auth_router,
+    prefix=API_V1_PREFIX,
+)
+
+app.include_router(
+    user_router,
     prefix=API_V1_PREFIX,
 )
 

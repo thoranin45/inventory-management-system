@@ -127,6 +127,14 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PUT", pattern: /^customers\/\d+$/ },
   { method: "DELETE", pattern: /^customers\/\d+$/ },
 
+  // Go-live G2 — user management (require_admin for every method, reads included).
+  // Changing your own password goes through /api/auth/change-password instead,
+  // because it replaces the session cookie.
+  { method: "GET", pattern: /^users$/ },
+  { method: "POST", pattern: /^users$/ },
+  { method: "PATCH", pattern: /^users\/\d+$/ },
+  { method: "POST", pattern: /^users\/\d+\/reset-password$/ },
+
   // F0b — seller company profile (GET: signed-in; PUT: require_admin).
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },

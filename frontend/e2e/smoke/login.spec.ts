@@ -42,7 +42,9 @@ test("the admin signs in through the BFF, sees the dashboard, and signs out", as
   // The browser only ever talks to the Next.js origin, never to FastAPI.
   expect(new Set(apiCalls)).toEqual(new Set([env.baseURL]));
 
+  // The account button opens a menu (name, role, Change password, Users, Sign out).
   await page.getByRole("button", { name: new RegExp(`Signed in as ${env.admin.username}`) }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login/);

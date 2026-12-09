@@ -80,17 +80,15 @@ def validate_user_role(user: User) -> None:
         )
 
 
-def get_current_user(
-    token: Annotated[
-        str,
-        Depends(oauth2_scheme),
-    ],
-    db: Annotated[
-        Session,
-        Depends(get_db),
-    ],
-    request: Request = None,
+PASSWORD_CHANGE_REQUIRED = "Password change required"
+
+
+def _user_from_token(
+    token: str,
+    db: Session,
+    request: Request | None,
 ) -> User:
+    """Resolve a bearer token to its active user, or raise 401/403."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -137,6 +135,16 @@ def get_current_user(
             detail="Inactive user",
         )
 
+    # Go-live G2: a password change or reset, or a change of role or status,
+    # bumps users.token_version and so ends every token issued before it.
+    # Tokens issued before the "tv" claim existed count as version 0.
+    token_version = payload.get("tv", 0)
+    if (
+        type(token_version) is not int
+        or token_version != int(user.token_version or 0)
+    ):
+        raise credentials_exception
+
     # Make the authenticated id available to the request logger without
     # exposing username/role in bulk log lines.
     if request is not None:
@@ -146,3 +154,49 @@ def get_current_user(
             pass
 
     return user
+
+
+def get_current_user(
+    token: Annotated[
+        str,
+        Depends(oauth2_scheme),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+    request: Request = None,
+) -> User:
+    """The signed-in user, for every route.
+
+    A user whose password was set by an admin (``must_change_password``) is
+    refused here until they choose their own. Only ``GET /auth/me`` and
+    ``POST /auth/change-password`` use
+    ``get_current_user_allow_password_change`` instead.
+    """
+    user = _user_from_token(token, db, request)
+
+    if getattr(user, "must_change_password", False) is True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PASSWORD_CHANGE_REQUIRED,
+        )
+
+    return user
+
+
+def get_current_user_allow_password_change(
+    token: Annotated[
+        str,
+        Depends(oauth2_scheme),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+    request: Request = None,
+) -> User:
+    """Like ``get_current_user``, but lets a user who must change their
+    password through. Use it only for ``/auth/me`` and
+    ``/auth/change-password``."""
+    return _user_from_token(token, db, request)

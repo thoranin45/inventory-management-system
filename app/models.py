@@ -562,6 +562,26 @@ class User(Base):
         server_default=text("true"),
     )
 
+    # Go-live G2 (g01a00000001): password management.
+    # token_version is copied into every JWT ("tv"); bumping it on a password
+    # change or reset, or a change of role or status, ends every session
+    # issued before.
+    token_version = Column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    # Set when an admin creates a user or resets a password: until the user
+    # picks their own, only /auth/me and /auth/change-password are allowed.
+    must_change_password = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+
 
 class ProductBatch(Base):
     __tablename__ = "product_batches"

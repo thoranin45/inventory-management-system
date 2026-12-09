@@ -23,7 +23,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # F3a: f03a00000001 (payment receipts, billing notes)
 # F4a: f04a00000001 (lot/average cost, cost-of-goods-sold snapshot)
 # F4b: f05a00000001 (supplier bills, payment vouchers)
-EXPECTED_ALEMBIC_HEAD = "f05a00000001"
+# Go-live G2: g01a00000001 (users.token_version, must_change_password, password_changed_at)
+EXPECTED_ALEMBIC_HEAD = "g01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:
