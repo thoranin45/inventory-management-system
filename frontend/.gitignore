@@ -45,3 +45,6 @@ next-env.d.ts
 /e2e/.auth/
 /e2e-results/
 /e2e-report/
+
+# UI-QA-1 UI audit report (screenshots may contain staging data)
+/ui-audit-report/
