@@ -10,6 +10,7 @@ import { ReportsFilterBar } from "./reports-filter-bar";
 import { useMovementReport } from "@/lib/query/reports";
 import { useReportParams } from "@/lib/reports/use-report-params";
 import type { MovementRow } from "@/lib/api/schemas/reports";
+import { localizeReasonCodes } from "@/lib/api/schemas/stock-adjustment-requests";
 import { useProductLookup } from "@/lib/query/sales";
 import { formatIsoDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
@@ -53,7 +54,7 @@ export function MovementHistoryReport() {
       ),
     },
     { key: "qty", header: t("reports.colQuantity"), align: "right", cell: (r) => <QuantityDisplay value={r.quantity} className="font-semibold" /> },
-    { key: "ref", header: t("reports.colReference"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.remark || "—"}</span> },
+    { key: "ref", header: t("reports.colReference"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.remark ? localizeReasonCodes(r.remark, locale) : "—"}</span> },
   ];
 
   return (
@@ -97,7 +98,7 @@ export function MovementHistoryReport() {
               <span>
                 {t("reports.qty")} <QuantityDisplay value={r.quantity} className="font-medium" />
               </span>
-              {r.remark ? <span className="w-full text-[11px] text-[var(--faint)]">{r.remark}</span> : null}
+              {r.remark ? <span className="w-full text-[11px] text-[var(--faint)]">{localizeReasonCodes(r.remark, locale)}</span> : null}
             </>
           ),
         })}

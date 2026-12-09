@@ -206,6 +206,9 @@ export function TransfersView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
+        // 12 columns and long transfer numbers: on a mid-size desktop the secondary
+        // columns give way so Latest receipt is not cut off (UI-QA-1).
+        fitColumns
         onRowActivate={openRow}
         isLoading={isLoading}
         isFetching={isFetching}

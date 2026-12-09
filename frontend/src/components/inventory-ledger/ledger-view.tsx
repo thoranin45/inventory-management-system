@@ -24,6 +24,7 @@ import {
   sourceLink,
   type LedgerItem,
 } from "@/lib/api/schemas/inventory-movements";
+import { localizeReasonCodes, reasonLabel } from "@/lib/api/schemas/stock-adjustment-requests";
 import { LedgerFilters, activeFilterCount } from "./ledger-filters";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
@@ -368,7 +369,7 @@ export function LedgerRowDetail({
   onFilter: (patch: Partial<Record<ReportParamKey, string | null>>) => void;
   onOpenRequest: (id: number) => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const link = sourceLink(row);
   const adj = row.adjustment;
   return (
@@ -415,13 +416,15 @@ export function LedgerRowDetail({
         </Row>
         {adj ? (
           <>
-            <Row label={t("ledger.reason")}>{adj.reason_code ?? "—"}</Row>
+            <Row label={t("ledger.reason")}>{adj.reason_code != null ? reasonLabel(adj.reason_code, locale) : "—"}</Row>
             <Row label={t("ledger.requestedBy")}>{adj.requested_by?.username ?? (adj.redacted ? <RedactedIndicator /> : "—")}</Row>
             <Row label={t("ledger.notes")}>{adj.notes ?? (adj.redacted ? <RedactedIndicator /> : "—")}</Row>
           </>
         ) : null}
         <Row label={t("ledger.performedBy")}>{row.created_by?.username ?? t("ledger.system")}</Row>
-        <Row label={t("transfers.remark")}>{row.remark ?? (row.remark_redacted ? <RedactedIndicator /> : "—")}</Row>
+        <Row label={t("transfers.remark")}>
+          {row.remark != null ? localizeReasonCodes(row.remark, locale) : row.remark_redacted ? <RedactedIndicator /> : "—"}
+        </Row>
         {row.is_transit_leg ? <Row label={t("ledger.leg")}>{t("ledger.transitLeg")}</Row> : null}
       </div>
       <div className="flex flex-wrap gap-2">

@@ -24,7 +24,7 @@ import {
   useRejectStockAdjustmentRequest,
   useStockAdjustmentRequest,
 } from "@/lib/query/stock-adjustment-requests";
-import { approveRejectErrorCopy, REASON_LABELS, type ReasonCode } from "@/lib/api/schemas/stock-adjustment-requests";
+import { approveRejectErrorCopy, reasonLabel } from "@/lib/api/schemas/stock-adjustment-requests";
 import { cn } from "@/lib/utils";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -44,10 +44,7 @@ function errLine(error: unknown, fallback: string): { message: string; requestId
 /** The reason in the UI language (frozen labels from the schema; unknown codes shown raw). */
 export function useReasonLabel(): (code: string) => string {
   const { locale } = useI18n();
-  return (code) => {
-    const r = REASON_LABELS[code as ReasonCode];
-    return r ? (locale === "th" ? r.labelTh : r.label) : code;
-  };
+  return (code) => reasonLabel(code, locale);
 }
 
 const HISTORY_ACTION_KEY: Record<string, MessageKey> = {

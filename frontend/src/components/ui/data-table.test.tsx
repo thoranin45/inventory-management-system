@@ -228,3 +228,48 @@ describe("DataTable — Concept B tablet layout (D-R4-5)", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("DataTable — fitColumns (UI-QA-1)", () => {
+  const wide: Column<Row>[] = [
+    { key: "sku", header: "SKU", cell: (r) => r.sku },
+    { key: "note", header: "Note", secondary: true, cell: () => "secondary" },
+    { key: "qty", header: "Qty", align: "right", cell: (r) => String(r.qty) },
+  ];
+  const desktop = () =>
+    vi.spyOn(window, "matchMedia").mockImplementation((q: string) => ({
+      matches: false, // 1440 px: no max-width query matches
+      media: q,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  // jsdom has no layout: the table's box reports the stubbed sizes.
+  const sizes = (scrollWidth: number, clientWidth: number) => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(scrollWidth);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(clientWidth);
+  };
+
+  it("hides secondary columns on a desktop when all the columns do not fit the box", () => {
+    desktop();
+    sizes(1210, 1154);
+    render(<DataTable columns={wide} rows={rows} getRowKey={(r) => String(r.id)} fitColumns />);
+    expect(screen.queryByRole("columnheader", { name: "Note" })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Qty" })).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps every column when they fit, and without the opt-in", () => {
+    desktop();
+    sizes(1100, 1154);
+    const { unmount } = render(<DataTable columns={wide} rows={rows} getRowKey={(r) => String(r.id)} fitColumns />);
+    expect(screen.getByRole("columnheader", { name: "Note" })).toBeInTheDocument();
+    unmount();
+    sizes(1210, 1154);
+    render(<DataTable columns={wide} rows={rows} getRowKey={(r) => String(r.id)} />);
+    expect(screen.getByRole("columnheader", { name: "Note" })).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});

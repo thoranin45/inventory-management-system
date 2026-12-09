@@ -74,6 +74,20 @@ describe("accounting pack", () => {
       { date_from: "2026-02-01", date_to: "2026-02-28" });
   });
 
+  it("shows phones one card per document type with its total, counts and WHT (UI-QA-1)", () => {
+    render(<AccountingPackView />);
+    const cards = within(screen.getByRole("list", { name: /^Documents from/ })).getAllByRole("listitem");
+    expect(cards).toHaveLength(5);
+    expect(cards[0]).toHaveTextContent("Sales invoices");
+    expect(cards[0]).toHaveTextContent("฿1,070.00");
+    expect(cards[0]).toHaveTextContent("Issued 3 · Void 1");
+    expect(cards[0]).not.toHaveTextContent("WHT");
+    expect(cards[2]).toHaveTextContent("Receipts");
+    expect(cards[2]).toHaveTextContent("Issued 2");
+    expect(cards[2]).not.toHaveTextContent("Void");
+    expect(cards[2]).toHaveTextContent("WHT ฿30.00");
+  });
+
   it("blocks a range longer than a year", () => {
     render(<AccountingPackView />);
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-01-01" } });
