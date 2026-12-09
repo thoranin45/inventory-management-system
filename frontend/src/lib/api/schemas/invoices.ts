@@ -131,6 +131,8 @@ export const revenueSummarySchema = z.object({
   vat_threshold: decimalString,
   threshold_percent: decimalString,
   level: z.enum(["ok", "warning", "over"]),
+  // UAT U8: when registered, the 1.8M registration threshold no longer applies
+  vat_registered: z.boolean().optional(),
 });
 export type RevenueSummary = z.infer<typeof revenueSummarySchema>;
 export const revenueSummaryEnvelope = apiEnvelope(revenueSummarySchema);

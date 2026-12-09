@@ -29,6 +29,8 @@ def _styles(prefix: str) -> dict:
     return {
         "body": thai_style(f"{prefix}-body", fontSize=9.5, leading=14),
         "small": thai_style(f"{prefix}-small", fontSize=8.5, leading=12, textColor=colors.HexColor("#555555")),
+        "right_small": thai_style(f"{prefix}-right-small", fontSize=8.5, leading=12, alignment=TA_RIGHT,
+                                  textColor=colors.HexColor("#555555")),
         "bold": thai_style(f"{prefix}-bold", bold=True, fontSize=9.5, leading=14),
         "right": thai_style(f"{prefix}-right", fontSize=9.5, leading=14, alignment=TA_RIGHT),
         "right_bold": thai_style(f"{prefix}-right-bold", bold=True, fontSize=10.5, leading=15, alignment=TA_RIGHT),

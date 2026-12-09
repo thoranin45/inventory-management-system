@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from openpyxl import load_workbook
+from reportlab.lib.units import mm
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
@@ -372,3 +373,16 @@ def test_database_enforces_receipt_totals(db_session, customer, admin_user):
             "VALUES (NULL, 'ISSUED', :c, 0, :u)"
         ), {"c": customer.id, "u": admin_user.id})
     db_session.rollback()
+
+
+def test_wht_certificate_number_prints_on_its_own_line():
+    """UAT U14: "19.50 (WHT-2026-0118)" did not fit the 30 mm WHT column and broke mid-number."""
+    from app.services.invoice_pdf import _styles
+    from app.services.payment_pdf import wht_cell
+
+    s = _styles("u14")
+    cell = wht_cell(Decimal("19.50"), "WHT-2026-0118", s)
+    assert [paragraph.getPlainText() for paragraph in cell] == ["19.50", "WHT-2026-0118"]
+    _, height = cell[1].wrap(30 * mm - 12, 1000)  # the column minus the default 6 pt cell padding each side
+    assert height == s["right_small"].leading  # one line
+    assert [paragraph.getPlainText() for paragraph in wht_cell(Decimal("19.50"), None, s)] == ["19.50"]

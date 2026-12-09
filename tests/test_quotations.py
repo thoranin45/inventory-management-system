@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 import app.services.quotation_service as quotation_service
 from app.models import Customer, Product, Quotation, SalesOrder, User
-from app.services.quotation_pdf import _date, baht_text
+from app.services.quotation_pdf import _date, _qty, baht_text
 from tests.conftest import TestingSessionLocal
 
 URL = "/api/v1/quotations"
@@ -397,3 +397,12 @@ def test_printed_dates_use_the_buddhist_era_year():
     assert _date(date(2027, 1, 31)) == "31/01/2570"
     assert _date(date(2028, 2, 29)) == "29/02/2571"
     assert _date(None) == "-"
+
+
+@pytest.mark.parametrize(("value", "printed"), [
+    (Decimal("45"), "45.000"), (Decimal("20.5"), "20.500"), (Decimal("5182.000"), "5,182.000"),
+    (Decimal("0.125"), "0.125"), ("1234567.250", "1,234,567.250"), (Decimal("0"), "0.000"),
+])
+def test_printed_quantities_keep_three_decimals(value, printed):
+    """UAT U13: PDFs printed 45 and 20.5; quantities show 3 decimals everywhere, like the app."""
+    assert _qty(value) == printed
