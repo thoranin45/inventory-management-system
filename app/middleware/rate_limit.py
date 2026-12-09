@@ -1,9 +1,13 @@
 """In-memory sliding-window rate limiting for a single API instance.
 
-Two independent buckets:
+Independent buckets:
 
 * **auth** — credential endpoints (login / token / register). Strict, to blunt
   brute-force. Default: 5 requests / 5 min / client IP.
+* **password change** — ``/auth/change-password`` re-checks the current
+  password, so it gets the same strict limits, in a bucket of its own: a
+  burst of first sign-ins (each followed by a forced password change) must
+  not use up the sign-in allowance.
 * **general** — everything else. Generous, so barcode scanning and normal
   warehouse traffic are never throttled. Default: 300 requests / 60s / IP.
 
@@ -35,6 +39,10 @@ _AUTH_PATHS = {
     "/api/v1/auth/login",
     "/api/v1/auth/token",
     "/api/v1/auth/register",
+}
+
+_PASSWORD_CHANGE_PATHS = {
+    "/api/v1/auth/change-password",
 }
 
 _MAX_TRACKED_IPS = 10_000
@@ -111,9 +119,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._prune(now)
         client_ip = resolve_client_ip(request)
 
-        if path in _AUTH_PATHS:
+        if path in _AUTH_PATHS or path in _PASSWORD_CHANGE_PATHS:
+            bucket = "auth" if path in _AUTH_PATHS else "pwchange"
             allowed = self._check(
-                f"auth:{client_ip}",
+                f"{bucket}:{client_ip}",
                 self.auth_max_requests,
                 self.auth_window_seconds,
                 now,

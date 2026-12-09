@@ -31,6 +31,7 @@ import {
   ShoppingCart,
   Tags,
   Truck,
+  UserCog,
   Users,
 } from "lucide-react";
 
@@ -94,6 +95,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "suppliers", labelKey: "nav.suppliers", href: "/suppliers", icon: Factory, group: "master" },
   // F0b: finance is Admin-only for now (Owner, 26 Nov); the backend still lets every signed-in user read it.
   { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "master", adminOnly: true },
+  // Go-live G2: accounts, roles and password resets (the backend is require_admin).
+  { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "master", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
   { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "reports", adminOnly: true },

@@ -60,6 +60,10 @@ export function LoginForm({ next }: { next: string }) {
         <input
           id="username"
           autoComplete="username"
+          // Usernames made in the app are lowercase; stop phones capitalising or correcting them.
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           autoFocus
           aria-invalid={!!errors.username}
           className={cn(fieldClass, errors.username && "border-[var(--danger)]")}

@@ -29,6 +29,21 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "company-profile/1")).toBe(false);
   });
 
+  it("G2: allows the user-management routes and nothing wider", () => {
+    expect(isAllowed("GET", "users")).toBe(true);
+    expect(isAllowed("POST", "users")).toBe(true);
+    expect(isAllowed("PATCH", "users/7")).toBe(true);
+    expect(isAllowed("POST", "users/7/reset-password")).toBe(true);
+    expect(isAllowed("GET", "users/7")).toBe(false);
+    expect(isAllowed("PUT", "users/7")).toBe(false);
+    expect(isAllowed("DELETE", "users/7")).toBe(false);
+    expect(isAllowed("PATCH", "users")).toBe(false);
+    expect(isAllowed("PATCH", "users/abc")).toBe(false);
+    expect(isAllowed("GET", "users/7/reset-password")).toBe(false);
+    // Your own password changes through /api/auth/change-password, never the proxy.
+    expect(isAllowed("POST", "auth/change-password")).toBe(false);
+  });
+
   it("F1b: allows the quotation routes and nothing wider", () => {
     expect(isAllowed("GET", "quotations")).toBe(true);
     expect(isAllowed("POST", "quotations")).toBe(true);

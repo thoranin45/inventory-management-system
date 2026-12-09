@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_admin
 from app.core.security import (
-    get_current_user,
+    get_current_user_allow_password_change,
     validate_user_role,
     create_access_token,
     hash_password,
@@ -20,10 +20,12 @@ from app.core.security import (
 from app.database import get_db
 from app.models import User
 from app.schemas.user_schema import (
+    PasswordChange,
     UserLogin,
     UserMe,
     UserRegister,
 )
+from app.services import user_admin_service
 
 
 router = APIRouter(
@@ -104,6 +106,8 @@ def generate_token(
             "sub": str(user.id),
             "username": user.username,
             "role": role,
+            # Go-live G2: checked against users.token_version on every request.
+            "tv": int(getattr(user, "token_version", 0) or 0),
         }
     )
 
@@ -195,12 +199,14 @@ def login_user(
     summary="Current authenticated user",
 )
 def read_current_user(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_allow_password_change),
 ) -> UserMe:
     """Frontend session bootstrap: who am I and what may I do.
 
-    Returns only id / username / role / is_active — never the password hash
-    or any token material.
+    Returns only id / username / role / is_active / must_change_password —
+    never the password hash or any token material. It answers even when the
+    user must change their password, so the frontend can send them to the
+    change-password screen.
     """
     role = getattr(current_user, "role", None)
     if hasattr(role, "value"):
@@ -211,6 +217,35 @@ def read_current_user(
         username=current_user.username,
         role=role,
         is_active=bool(getattr(current_user, "is_active", True)),
+        must_change_password=getattr(current_user, "must_change_password", False) is True,
+    )
+
+
+@router.post(
+    "/change-password",
+    summary="Change your own password",
+)
+def change_own_password(
+    payload: PasswordChange,
+    current_user: User = Depends(get_current_user_allow_password_change),
+    db: Session = Depends(get_db),
+):
+    """Change the signed-in user's password.
+
+    Ends every other session of this user and returns a new token for this
+    one, so the caller stays signed in. Also clears ``must_change_password``.
+    A wrong current password is a 400 (not 401, which the frontend reads as
+    an expired session). Throttled like sign-in, in its own bucket.
+    """
+    user = user_admin_service.change_own_password(
+        db,
+        current_user.id,
+        payload.current_password,
+        payload.new_password,
+    )
+
+    return generate_token(
+        user
     )
 
 

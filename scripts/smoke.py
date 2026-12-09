@@ -59,10 +59,15 @@ def _auth_headers(ctx):
     return {"Authorization": f"Bearer {ctx.get('token', '')}"}
 
 
+_ME_REQUIRED = {"id", "username", "role", "is_active"}
+# Go-live G2 added must_change_password; older APIs (a rollback) omit it.
+_ME_ALLOWED = _ME_REQUIRED | {"must_change_password"}
+
+
 def _check_auth_me(ctx):
     r = _get(ctx["client"], "/api/v1/auth/me", headers=_auth_headers(ctx))
     body = r.json() if r.status_code == 200 else {}
-    return r.status_code == 200 and set(body) == {"id", "username", "role", "is_active"}, \
+    return r.status_code == 200 and _ME_REQUIRED <= set(body) <= _ME_ALLOWED, \
         f"status={r.status_code}"
 
 

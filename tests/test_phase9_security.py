@@ -16,8 +16,9 @@ def test_auth_me_returns_safe_fields_only(client, admin_headers):
     r = client.get("/api/v1/auth/me", headers=admin_headers)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"id", "username", "role", "is_active"}
+    assert set(body) == {"id", "username", "role", "is_active", "must_change_password"}
     assert body["is_active"] is True
+    assert body["must_change_password"] is False
     assert "password_hash" not in body
     assert "token" not in body
     assert "access_token" not in body
