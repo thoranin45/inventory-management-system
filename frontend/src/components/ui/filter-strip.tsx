@@ -16,6 +16,8 @@ export interface FilterOption {
  *  - flex-wrap: nowrap, horizontal-scrolls on narrow screens (only the strip,
  *    never the page)
  *  - ≥44px touch targets, clear active state, labels never overlap or clip
+ *  - UI pack 1: sized to its tabs (w-fit is a definite width, so a flex-column
+ *    parent cannot stretch it), so no empty tail shows after the last tab
  */
 export function FilterStrip({
   options,
@@ -36,7 +38,7 @@ export function FilterStrip({
       role="tablist"
       aria-label={ariaLabel ?? t("common.filter")}
       className={cn(
-        "wc-scrollbar-none flex max-w-full flex-nowrap gap-[2px] overflow-x-auto rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-sunken)] p-[2px]",
+        "wc-scrollbar-none inline-flex w-fit max-w-full flex-nowrap gap-[2px] overflow-x-auto rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-sunken)] p-[2px]",
         className,
       )}
     >

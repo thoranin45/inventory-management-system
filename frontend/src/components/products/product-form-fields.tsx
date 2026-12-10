@@ -111,7 +111,7 @@ export function TrackingFields({
         <input
           type="checkbox"
           id="pf-track-batch"
-          className="mt-[3px] h-4 w-4"
+          className="mt-[2px] h-4 w-4 flex-none accent-[var(--primary)]"
           checked={trackBatch}
           disabled={disabled}
           onChange={(e) => {
@@ -129,7 +129,7 @@ export function TrackingFields({
         <input
           type="checkbox"
           id="pf-track-expiry"
-          className="mt-[3px] h-4 w-4"
+          className="mt-[2px] h-4 w-4 flex-none accent-[var(--primary)]"
           checked={trackExpiry}
           disabled={disabled || !trackBatch}
           onChange={(e) => onChange({ track_batch: trackBatch, track_expiry: e.currentTarget.checked })}

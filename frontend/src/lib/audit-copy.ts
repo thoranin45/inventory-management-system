@@ -72,6 +72,25 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   DELETE_ADJUSTMENT_NOTE: "auditCopy.act_DELETE_ADJUSTMENT_NOTE",
   ISSUE_ADJUSTMENT_NOTE: "auditCopy.act_ISSUE_ADJUSTMENT_NOTE",
   VOID_ADJUSTMENT_NOTE: "auditCopy.act_VOID_ADJUSTMENT_NOTE",
+  CREATE_BILLING_NOTE: "auditCopy.act_CREATE_BILLING_NOTE",
+  UPDATE_BILLING_NOTE: "auditCopy.act_UPDATE_BILLING_NOTE",
+  DELETE_BILLING_NOTE: "auditCopy.act_DELETE_BILLING_NOTE",
+  ISSUE_BILLING_NOTE: "auditCopy.act_ISSUE_BILLING_NOTE",
+  VOID_BILLING_NOTE: "auditCopy.act_VOID_BILLING_NOTE",
+  CREATE_SUPPLIER_BILL: "auditCopy.act_CREATE_SUPPLIER_BILL",
+  UPDATE_SUPPLIER_BILL: "auditCopy.act_UPDATE_SUPPLIER_BILL",
+  DELETE_SUPPLIER_BILL: "auditCopy.act_DELETE_SUPPLIER_BILL",
+  ISSUE_SUPPLIER_BILL: "auditCopy.act_ISSUE_SUPPLIER_BILL",
+  VOID_SUPPLIER_BILL: "auditCopy.act_VOID_SUPPLIER_BILL",
+  CREATE_RECEIPT: "auditCopy.act_CREATE_RECEIPT",
+  VOID_RECEIPT: "auditCopy.act_VOID_RECEIPT",
+  CREATE_PAYMENT_VOUCHER: "auditCopy.act_CREATE_PAYMENT_VOUCHER",
+  VOID_PAYMENT_VOUCHER: "auditCopy.act_VOID_PAYMENT_VOUCHER",
+  USER_CREATE: "auditCopy.act_USER_CREATE",
+  USER_UPDATE: "auditCopy.act_USER_UPDATE",
+  USER_PASSWORD_RESET: "auditCopy.act_USER_PASSWORD_RESET",
+  PASSWORD_CHANGE: "auditCopy.act_PASSWORD_CHANGE",
+  PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
 };
 
 /** Table names the backend writes to audit_logs.table_name. */
@@ -96,6 +115,10 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   quotations: "auditCopy.ent_quotations",
   invoices: "auditCopy.ent_invoices",
   adjustment_notes: "auditCopy.ent_adjustment_notes",
+  billing_notes: "auditCopy.ent_billing_notes",
+  payment_receipts: "auditCopy.ent_payment_receipts",
+  payment_vouchers: "auditCopy.ent_payment_vouchers",
+  supplier_bills: "auditCopy.ent_supplier_bills",
 };
 
 export function auditActionText(t: T, action: string | null): string {

@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PanelLeftClose, RotateCcw } from "lucide-react";
 
 import { NAV_GROUPS, isNavActive, visibleNavItems } from "@/lib/nav";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -16,7 +15,7 @@ import { SidebarSearch } from "./sidebar-search";
  * Sidebar panel content. On desktop it is the persistent left column; on iPad
  * it is the full menu opened from the icon rail, with Search at the top.
  */
-export function SidebarNav({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
+export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useSession();
   const t = useT();
@@ -77,27 +76,9 @@ export function SidebarNav({ onNavigate, onCollapse }: { onNavigate?: () => void
         );
       })}
 
-      <div className="mt-auto flex flex-col gap-[2px] border-t border-[var(--border)] pt-[10px]">
-        <Link
-          href="/reports"
-          onClick={onNavigate}
-          className="flex h-[38px] items-center gap-[11px] rounded-[var(--r-sm)] px-[10px] text-[13px] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)] max-[1023.98px]:h-11"
-        >
-          <RotateCcw aria-hidden className="h-4 w-4 flex-none" />
-          <span className="truncate">{t("nav.reportsExports")}</span>
-        </Link>
-        {onCollapse ? (
-          <button
-            type="button"
-            onClick={onCollapse}
-            aria-expanded
-            className="flex h-[38px] items-center gap-[11px] rounded-[var(--r-sm)] px-[10px] text-left text-[13px] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]"
-          >
-            <PanelLeftClose aria-hidden className="h-4 w-4 flex-none" />
-            <span className="truncate">{t("shell.collapseMenu")}</span>
-          </button>
-        ) : null}
-      </div>
+      {/* UI pack 1: the duplicate "Reports & exports" link (same /reports as the
+          Reports item above) is gone, and the collapse toggle moved to the
+          header beside the logo (SidebarToggle). */}
     </nav>
   );
 }

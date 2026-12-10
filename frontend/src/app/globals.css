@@ -6,7 +6,7 @@
    (tokens validated WCAG AA in both themes). Variable NAMES are
    unchanged so every component keeps working; only the values,
    the type families and the shell frame changed.
-   Type: IBM Plex Sans + IBM Plex Sans Thai; IBM Plex Mono for
+   Type: Inter + Anuphan (UI pack 1, self-hosted); IBM Plex Mono for
    codes (.mono). Plain zero. Tabular numerals for quantities.
    Elevation: flat 1px hairlines; shadows only on overlays.
    ============================================================ */
@@ -43,6 +43,10 @@
   --info-subtle: #e8effd;
   --focus: #1d58d6;
   --focus-ring: rgba(29, 88, 214, 0.2); /* input focus glow */
+  /* UI pack 1 field focus (Owner's canvas note: one soft glow, no hard 3px ring).
+     #6a90e8 is 3.1:1 on the white field surface. */
+  --field-focus-border: #6a90e8;
+  --field-focus-glow: 0 0 0 1px rgba(29, 88, 214, 0.1), 0 0 14px 1px rgba(29, 88, 214, 0.18);
   --row-hover: #f6f8fb;
   --overlay: rgba(13, 22, 36, 0.38);
   --chart-1: #2b66e0;
@@ -72,13 +76,13 @@
   --dur-3: 220ms;
   --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
 
-  /* IBM Plex is self-hosted by next/font (app/layout.tsx). Plex Sans Thai
-     follows Plex Sans so Thai glyphs render in the matching family. */
-  --font-display: var(--font-plex-sans), var(--font-plex-thai), "IBM Plex Sans", "IBM Plex Sans Thai", "Segoe UI",
-    system-ui, -apple-system, sans-serif;
+  /* Inter + Anuphan are self-hosted by next/font/local (app/layout.tsx).
+     Anuphan follows Inter so Thai glyphs render in Anuphan and Latin in Inter. */
+  --font-display: var(--font-inter), var(--font-anuphan), "Inter", "Anuphan", "Segoe UI", system-ui, -apple-system,
+    sans-serif;
   --font-body: var(--font-display);
   /* --font-code (not --font-mono, which Tailwind's own theme defines) */
-  --font-code: var(--font-plex-mono), var(--font-plex-thai), "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas,
+  --font-code: var(--font-plex-mono), var(--font-anuphan), "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas,
     monospace;
 
   /* B fixed metrics: sidebar 236 · header 54 · detail pane 400 · content max 1680 (centred beyond it) */
@@ -120,6 +124,8 @@
     --info-subtle: #16264a;
     --focus: #78a2ff;
     --focus-ring: rgba(120, 162, 255, 0.25);
+    --field-focus-border: #78a2ff;
+    --field-focus-glow: 0 0 0 1px rgba(120, 162, 255, 0.14), 0 0 14px 1px rgba(120, 162, 255, 0.22);
     --row-hover: #141c26;
     --overlay: rgba(0, 0, 0, 0.6);
     --chart-1: #5f8ff5;
@@ -161,6 +167,8 @@
   --info-subtle: #16264a;
   --focus: #78a2ff;
   --focus-ring: rgba(120, 162, 255, 0.25);
+  --field-focus-border: #78a2ff;
+  --field-focus-glow: 0 0 0 1px rgba(120, 162, 255, 0.14), 0 0 14px 1px rgba(120, 162, 255, 0.22);
   --row-hover: #141c26;
   --overlay: rgba(0, 0, 0, 0.6);
   --chart-1: #5f8ff5;
@@ -280,7 +288,8 @@
   }
 }
 
-/* Text-field focus: one calm cue, the accent border plus a soft halo. It
+/* Text-field focus: one calm cue, a lighter accent border plus a soft glow
+   (UI pack 1 token, from the Owner's canvas review). It
    replaces the stacked offset outline + glow (+ per-field outline utilities)
    that drew a double box. Unlayered on purpose so it wins over those
    utilities. Fields whose border belongs to a wrapper (a search icon box)
@@ -290,8 +299,19 @@ select:focus-visible,
 textarea:focus-visible,
 .wc-field:focus-within {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-glow);
+}
+/* The cue eases in and out instead of snapping. */
+@media (prefers-reduced-motion: no-preference) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.wc-bare-input),
+  select,
+  textarea,
+  .wc-field {
+    transition:
+      border-color 160ms var(--ease),
+      box-shadow 200ms var(--ease);
+  }
 }
 .wc-bare-input:focus-visible {
   outline: none;

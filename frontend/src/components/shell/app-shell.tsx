@@ -15,9 +15,9 @@ import { Topbar } from "./topbar";
 
 /**
  * Concept B shell (R2).
- *   ≥1024px   persistent 236 px sidebar; "Collapse menu" folds it to the
- *             icon rail (remembered per browser), the rail's first item
- *             unfolds it again
+ *   ≥1024px   persistent 236 px sidebar; the header toggle beside the logo
+ *             folds it to the icon rail and back (remembered per browser);
+ *             the rail's first item also unfolds it
  *   768–1023  76 px icon rail; its expand item opens the full menu as a
  *             slide-over (Radix Dialog: focus trap, Esc, focus return)
  *   <768      bottom bar; "More" opens the grouped bottom sheet
@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* persistent sidebar (hidden < 1024px via .wc-sidebar-slot) */}
       <aside className="wc-sidebar wc-sidebar-slot">
-        <SidebarNav onCollapse={() => setSidebarCollapsed(true)} />
+        <SidebarNav />
       </aside>
 
       {/* iPad icon rail (shown 768–1023.98px via .wc-rail-slot) */}
