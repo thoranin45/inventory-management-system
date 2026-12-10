@@ -172,6 +172,10 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^invoices\/gross-profit\/export$/ },
   // F5 — accounting pack (require_admin).
   { method: "GET", pattern: /^accounting-pack(\/export)?$/ },
+  // Excel import (require_admin): template download, check-only preview, all-or-nothing
+  // commit (multipart; commit needs an Idempotency-Key, forwarded below).
+  { method: "GET", pattern: /^imports\/(products|customers|suppliers|opening_stock)\/template$/ },
+  { method: "POST", pattern: /^imports\/(products|customers|suppliers|opening_stock)\/(preview|commit)$/ },
   // F4b — supplier bills, payment vouchers and AP aging (require_admin for every method, reads included).
   { method: "GET", pattern: /^supplier-bills$/ },
   { method: "POST", pattern: /^supplier-bills$/ },

@@ -39,6 +39,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/suppliers$/, "suppliers"],
   [/^\/company-profile$/, "company-profile"],
   [/^\/users$/, "users"],
+  [/^\/imports$/, "imports"],
   [/^\/stock$/, "stock"],
   [/^\/inventory\/ledger$/, "inventory-ledger"],
   [/^\/stock-in$/, "stock-in"],
@@ -89,7 +90,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 
 /** Every concrete route the registry covers (used by tests). */
 export const REGISTERED_ROUTE_EXAMPLES = [
-  "/", "/dashboard", "/products", "/categories", "/customers", "/suppliers", "/company-profile", "/stock", "/inventory/ledger",
+  "/", "/dashboard", "/products", "/categories", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments/mine", "/stock-adjustments/new", "/stock-adjustments/approvals",
   "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders",
   "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",

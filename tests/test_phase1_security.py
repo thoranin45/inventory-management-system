@@ -52,7 +52,7 @@ def _admin_only(method: str, path: str) -> bool:
     if path.startswith((
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
-        "/api/v1/accounting-pack", "/api/v1/users",
+        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports",
     )) or path == "/api/v1/auth/register":
         return True
     if method == "GET":
