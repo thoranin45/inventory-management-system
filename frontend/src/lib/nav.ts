@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   FileMinus,
   FileSpreadsheet,
+  FileUp,
   Files,
   Hourglass,
   TrendingUp,
@@ -97,6 +98,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "master", adminOnly: true },
   // Go-live G2: accounts, roles and password resets (the backend is require_admin).
   { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "master", adminOnly: true },
+  // Excel import of products, customers, suppliers and opening stock (the backend is require_admin).
+  { key: "imports", labelKey: "nav.imports", href: "/imports", icon: FileUp, group: "master", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
   { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "reports", adminOnly: true },

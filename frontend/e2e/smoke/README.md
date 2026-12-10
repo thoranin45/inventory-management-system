@@ -9,6 +9,7 @@ simulation harness (`playwright.fulfillment.config.ts`, `e2e/fulfillment-*`).
 | `auth.setup.ts` | Creates the WAREHOUSE user if missing; signs in both roles through the login page and saves their sessions. |
 | `login.spec.ts` | Signed-out redirect, wrong password refused (no cookie), admin login via BFF with an HttpOnly cookie, browser never calls FastAPI directly, sign-out from the account menu. |
 | `users-password.spec.ts` | Admin adds a user with a temporary password on the Users page; that user is held on the change-password page until they choose their own password; afterwards only the new password works. |
+| `excel-import.spec.ts` | Admin downloads the products template, imports products from an .xlsx, then opening stock: a file with one bad row shows the row and saves nothing, the fixed file imports every row and the server balances match it lot by lot; a second opening-stock file for the same product is refused. Warehouse staff get the admins-only page. |
 | `stock-in.spec.ts` | Warehouse receives a new lot with a 3-decimal quantity; server balance matches. |
 | `stock-out.spec.ts` | FEFO issues the earliest-expiring lot first (the later-expiring lot is received first, so "oldest received" would fail). FIFO issues the earliest-**received** lot first and the preview lists lots in that order (P9). The server refuses an over-issue and deducts nothing. |
 | `adjustment-approve.spec.ts` | Warehouse submits an adjustment, stock does not move; admin approves and stock changes once. |

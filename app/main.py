@@ -43,6 +43,7 @@ from app.routers.quotation_router import router as quotation_router
 from app.routers.invoice_router import adjustment_router, router as invoice_router
 from app.routers.payables_router import bill_router, voucher_router
 from app.routers.accounting_pack_router import router as accounting_pack_router
+from app.routers.data_import_router import router as data_import_router
 from app.routers.payment_router import billing_router, receipt_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.health_router import router as health_router
@@ -283,6 +284,8 @@ app.include_router(bill_router, prefix=API_V1_PREFIX)
 app.include_router(voucher_router, prefix=API_V1_PREFIX)
 
 app.include_router(accounting_pack_router, prefix=API_V1_PREFIX)
+
+app.include_router(data_import_router, prefix=API_V1_PREFIX)
 
 app.include_router(
     stock_router,

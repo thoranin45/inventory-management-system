@@ -44,6 +44,19 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "auth/change-password")).toBe(false);
   });
 
+  it("Excel import: allows template, preview and commit for the four kinds only", () => {
+    for (const kind of ["products", "customers", "suppliers", "opening_stock"]) {
+      expect(isAllowed("GET", `imports/${kind}/template`)).toBe(true);
+      expect(isAllowed("POST", `imports/${kind}/preview`)).toBe(true);
+      expect(isAllowed("POST", `imports/${kind}/commit`)).toBe(true);
+      expect(isAllowed("POST", `imports/${kind}/template`)).toBe(false);
+      expect(isAllowed("GET", `imports/${kind}/preview`)).toBe(false);
+    }
+    expect(isAllowed("POST", "imports/orders/commit")).toBe(false);
+    expect(isAllowed("POST", "imports/products/commit/extra")).toBe(false);
+    expect(isAllowed("GET", "imports")).toBe(false);
+  });
+
   it("F1b: allows the quotation routes and nothing wider", () => {
     expect(isAllowed("GET", "quotations")).toBe(true);
     expect(isAllowed("POST", "quotations")).toBe(true);

@@ -93,12 +93,19 @@ export async function bffUpload<S extends z.ZodTypeAny>(
   path: string,
   form: FormData,
   schema: S,
-  init: { signal?: AbortSignal } = {},
+  init: { signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
     // No explicit Content-Type — the browser sets it with the correct boundary.
-    res = await fetch(path, { method: "POST", body: form, credentials: "same-origin", signal: init.signal });
+    // Extra headers (e.g. Idempotency-Key) pass through the BFF's forward allow-list.
+    res = await fetch(path, {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+      signal: init.signal,
+      ...(init.headers ? { headers: init.headers } : {}),
+    });
   } catch (cause) {
     throw ApiError.network(cause);
   }
