@@ -19,7 +19,6 @@ type FormValues = {
   barcode: string;
   product_name: string;
   price: string;
-  stock_qty: string;
   category_id: number | null;
   track_batch: boolean;
   track_expiry: boolean;
@@ -30,7 +29,6 @@ const EMPTY: FormValues = {
   barcode: "",
   product_name: "",
   price: "",
-  stock_qty: "",
   category_id: null,
   track_batch: false,
   track_expiry: false,
@@ -128,14 +126,10 @@ function CreateForm({
         <ProductField label={t("product.unitPrice")} htmlFor="pf-price" required error={fm(errors.price?.message)}>
           <input id="pf-price" inputMode="decimal" className={productInputCls} placeholder="0.00" {...register("price")} />
         </ProductField>
-        <ProductField
-          label={t("product.openingStock")}
-          htmlFor="pf-stock"
-          hint={t("product.openingStockHint")}
-          error={fm(errors.stock_qty?.message)}
-        >
-          <input id="pf-stock" inputMode="decimal" className={productInputCls} placeholder="0.000" {...register("stock_qty")} />
-        </ProductField>
+        {/* UI pack 1: no opening-stock input here. The API only accepts 0 on create
+            (stock moves only through audited stock operations), so a typed value
+            always failed. Opening stock goes through Stock in or the Excel import. */}
+        <p className="self-end pb-1 text-[11.5px] leading-snug text-[var(--faint)]">{t("product.openingStockNote")}</p>
       </div>
 
       <CategoryPicker

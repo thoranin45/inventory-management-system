@@ -3,15 +3,17 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
-vi.mock("./topbar", () => ({ Topbar: () => <header /> }));
-vi.mock("./sidebar", () => ({
-  SidebarNav: ({ onCollapse }: { onCollapse?: () => void }) =>
-    onCollapse ? (
-      <button type="button" onClick={onCollapse}>
-        Collapse menu
-      </button>
-    ) : null,
-}));
+vi.mock("./topbar", async () => {
+  const { SidebarToggle } = await import("./sidebar-toggle");
+  return {
+    Topbar: () => (
+      <header>
+        <SidebarToggle />
+      </header>
+    ),
+  };
+});
+vi.mock("./sidebar", () => ({ SidebarNav: () => null }));
 vi.mock("./icon-rail", () => ({
   IconRail: ({ onExpand }: { onExpand: () => void }) => (
     <button type="button" onClick={onExpand}>
@@ -44,8 +46,25 @@ describe("AppShell — collapsible desktop sidebar", () => {
     expect(app).toHaveAttribute("data-sidebar", "collapsed");
     expect(window.localStorage.getItem("akk_sidebar")).toBe("collapsed");
 
-    await userEvent.click(screen.getByRole("button", { name: "Open full menu" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "Open full menu" })[0]);
     expect(app).not.toHaveAttribute("data-sidebar");
     expect(window.localStorage.getItem("akk_sidebar")).toBeNull();
+  });
+
+  it("the header toggle beside the logo folds and unfolds the menu", async () => {
+    const { container } = render(
+      <AppShell>
+        <h1>Page</h1>
+      </AppShell>,
+    );
+    const app = container.querySelector(".wc-app")!;
+    const toggle = screen.getByRole("button", { name: "Collapse menu" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(toggle);
+    expect(app).toHaveAttribute("data-sidebar", "collapsed");
+    const reopen = screen.getByTitle("Open full menu");
+    expect(reopen).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(reopen);
+    expect(app).not.toHaveAttribute("data-sidebar");
   });
 });

@@ -30,6 +30,10 @@ describe("CreateProductDrawer", () => {
     expect(screen.queryByLabelText(/brand/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/shelf.life/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/safety stock/i)).not.toBeInTheDocument();
+    // UI pack 1: the API refuses any non-zero opening stock on create, so the
+    // form no longer offers the field and points to Stock in / Excel import.
+    expect(screen.queryByLabelText(/opening stock/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/opening stock is added later/i)).toBeInTheDocument();
   });
 
   it("keeps 'Track expiry' disabled until 'Track batches' is on", async () => {
@@ -53,6 +57,7 @@ describe("CreateProductDrawer", () => {
     await waitFor(() => expect(createMut.mutate).toHaveBeenCalled());
     const payload = createMut.mutate.mock.calls[0][0];
     expect(payload).toMatchObject({ sku: "QA-P7-SKU", product_name: "QA Product", price: "12.50", track_batch: false, track_expiry: false });
+    expect(payload).not.toHaveProperty("stock_qty");
     expect(payload.barcode).toBeUndefined();
   });
 

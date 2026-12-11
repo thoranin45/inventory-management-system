@@ -79,10 +79,16 @@ describe("Concept B design tokens", () => {
     expect(darkSystem).toEqual(darkExplicit);
   });
 
-  it("uses IBM Plex (Sans, Sans Thai, Mono) and no longer Sarabun", () => {
-    expect(light["font-display"]).toContain("var(--font-plex-sans)");
-    expect(light["font-display"]).toContain("var(--font-plex-thai)");
+  it("uses Inter + Anuphan for text and IBM Plex Mono for codes", () => {
+    expect(light["font-display"]).toContain("var(--font-inter)");
+    expect(light["font-display"]).toContain("var(--font-anuphan)");
+    // Inter comes first so Latin renders in Inter and Thai falls through to Anuphan
+    expect(light["font-display"].indexOf("var(--font-inter)")).toBeLessThan(
+      light["font-display"].indexOf("var(--font-anuphan)"),
+    );
+    expect(light["font-display"]).not.toContain("plex");
     expect(light["font-code"]).toContain("var(--font-plex-mono)");
+    expect(light["font-code"]).toContain("var(--font-anuphan)");
     expect(css).not.toMatch(/sarabun/i);
   });
 

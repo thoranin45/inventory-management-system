@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "./brand-mark";
 import { Breadcrumbs } from "./breadcrumbs";
 import { LanguageSwitch } from "./language-switch";
+import { SidebarToggle } from "./sidebar-toggle";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 
@@ -26,6 +27,7 @@ export function Topbar() {
 
   return (
     <header className="z-30 flex min-w-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 max-[767.98px]:gap-1 max-[767.98px]:px-3">
+      <SidebarToggle className="-ml-1" />
       <Link href="/dashboard" aria-label={t("shell.homeLink")} className="flex flex-none items-center">
         {/* mark always; wordmark from tablet up */}
         <BrandMark variant="full" className="max-[767.98px]:[&>span:last-child]:hidden" />

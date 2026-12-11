@@ -383,7 +383,7 @@ export function StockView() {
         }
       />
 
-      <FilterStrip ariaLabel={t("stock.viewLabel")} options={tabs} value={tab} onChange={setTab} className="max-w-[320px]" />
+      <FilterStrip ariaLabel={t("stock.viewLabel")} options={tabs} value={tab} onChange={setTab} />
 
       {tab === "in-transit" ? <InTransitTable /> : <StockBalancesTable />}
     </div>

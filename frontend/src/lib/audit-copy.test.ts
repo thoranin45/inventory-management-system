@@ -23,6 +23,21 @@ describe("audit-copy: English is unchanged, Thai is translated", () => {
     }
   });
 
+  it("covers the finance and user-admin codes the backend writes (Thai audit page showed English)", () => {
+    const codes = [
+      "CREATE_BILLING_NOTE", "UPDATE_BILLING_NOTE", "DELETE_BILLING_NOTE", "ISSUE_BILLING_NOTE", "VOID_BILLING_NOTE",
+      "CREATE_SUPPLIER_BILL", "UPDATE_SUPPLIER_BILL", "DELETE_SUPPLIER_BILL", "ISSUE_SUPPLIER_BILL", "VOID_SUPPLIER_BILL",
+      "CREATE_RECEIPT", "VOID_RECEIPT", "CREATE_PAYMENT_VOUCHER", "VOID_PAYMENT_VOUCHER",
+      "USER_CREATE", "USER_UPDATE", "USER_PASSWORD_RESET", "PASSWORD_CHANGE", "PASSWORD_SET_ON_SERVER",
+    ];
+    for (const code of codes) expect(AUDIT_ACTION_KEY[code], code).toBeDefined();
+    for (const table of ["billing_notes", "payment_receipts", "payment_vouchers", "supplier_bills"]) {
+      expect(AUDIT_ENTITY_KEY[table], table).toBeDefined();
+    }
+    expect(auditActionText(th, "VOID_RECEIPT")).toBe("ยกเลิกใบเสร็จรับเงิน");
+    expect(auditEntityText(th, "supplier_bills")).toBe("บิลผู้จำหน่าย");
+  });
+
   it("unknown and empty codes fall back to the English helpers", () => {
     expect(auditActionText(th, "SOMETHING_NEW")).toBe("Something new");
     expect(auditEntityText(th, "weird_table")).toBe("weird table");
