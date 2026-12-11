@@ -12,7 +12,8 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.lib.utils import ImageReader
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.core.pdf_fonts import doc_paragraph, thai_style
 from app.models import Quotation
@@ -84,9 +85,39 @@ def _p(text, style) -> Paragraph:
     return doc_paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
 
 
-def seller_lines(seller: dict, body, small, name_style) -> list:
-    """The seller block (top left), from a document's seller snapshot."""
-    lines = [_p(seller.get("legal_name_th") or seller.get("legal_name_en") or "-", name_style)]
+# UI pack 3b: the company logo sits above the seller name, inside this box.
+LOGO_MAX_WIDTH = 45 * mm
+LOGO_MAX_HEIGHT = 16 * mm
+
+
+def logo_flowable(png: bytes | None) -> Image | None:
+    """The logo scaled to fit the logo box, keeping its proportions, or None.
+
+    A logo that cannot be read is left out rather than failing the document.
+    """
+    if not png:
+        return None
+    try:
+        width, height = ImageReader(BytesIO(png)).getSize()
+        scale = min(LOGO_MAX_WIDTH / width, LOGO_MAX_HEIGHT / height)
+        image = Image(BytesIO(png), width=width * scale, height=height * scale)
+    except Exception:  # noqa: BLE001 - a broken logo must never block printing
+        return None
+    image.hAlign = "LEFT"
+    return image
+
+
+def seller_lines(seller: dict, body, small, name_style, logo: bytes | None = None) -> list:
+    """The seller block (top left), from a document's seller snapshot.
+
+    ``logo`` is the CURRENT company logo (not part of the snapshot): a reprint
+    shows today's logo (Owner decision 2026-12-11).
+    """
+    lines = []
+    image = logo_flowable(logo)
+    if image is not None:
+        lines += [image, Spacer(1, 3)]
+    lines.append(_p(seller.get("legal_name_th") or seller.get("legal_name_en") or "-", name_style))
     if seller.get("legal_name_th") and seller.get("legal_name_en"):
         lines.append(_p(seller["legal_name_en"], body))
     for key in ("address_th", "address_en"):
@@ -122,7 +153,7 @@ def customer_box(customer: dict, body, small, bold, label: str = "ลูกค�
     return box
 
 
-def render_quotation_pdf(quotation: Quotation) -> bytes:
+def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None) -> bytes:
     body = thai_style("qt-body", fontSize=9.5, leading=14)
     small = thai_style("qt-small", fontSize=8.5, leading=12, textColor=colors.HexColor("#555555"))
     bold = thai_style("qt-bold", bold=True, fontSize=9.5, leading=14)
@@ -133,7 +164,7 @@ def render_quotation_pdf(quotation: Quotation) -> bytes:
 
     seller = quotation.seller_snapshot or {}
     customer = quotation.customer_snapshot or {}
-    seller_block = seller_lines(seller, body, small, seller_name_style)
+    seller_block = seller_lines(seller, body, small, seller_name_style, logo)
 
     head_right = [
         _p("ใบเสนอราคา / QUOTATION", title),

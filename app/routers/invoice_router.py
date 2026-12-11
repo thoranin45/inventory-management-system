@@ -12,6 +12,7 @@ from app.models import AdjustmentNote, Invoice, Quotation, SalesOrder, SalesRetu
 from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate, InvoiceFromOrderInput, VoidInput
 from app.services import invoice_service as service
 from app.services import cost_service, payment_service
+from app.services.company_profile_service import get_company_logo_png
 from app.services.invoice_pdf import render_adjustment_pdf, render_invoice_pdf
 
 PRINTABLE = {"ISSUED", "VOID"}
@@ -127,7 +128,8 @@ def invoice_pdf(invoice_id: int, db: DatabaseSession):
     so_number = db.execute(select(SalesOrder.so_number).where(SalesOrder.id == invoice.sales_order_id)).scalar()
     qt_number = db.execute(select(Quotation.quotation_number).where(Quotation.id == invoice.quotation_id)).scalar() \
         if invoice.quotation_id else None
-    return _pdf(render_invoice_pdf(invoice, so_number, qt_number), invoice.invoice_number)
+    return _pdf(render_invoice_pdf(invoice, so_number, qt_number, logo=get_company_logo_png(db)),
+                invoice.invoice_number)
 
 
 # ---------------------------------------------------------------- adjustment notes
@@ -180,4 +182,5 @@ def note_pdf(note_id: int, db: DatabaseSession):
     receipt_number = db.execute(
         select(SalesReturnReceipt.receipt_number).where(SalesReturnReceipt.id == note.sales_return_receipt_id)
     ).scalar() if note.sales_return_receipt_id else None
-    return _pdf(render_adjustment_pdf(note, invoice, receipt_number), note.adjustment_number)
+    return _pdf(render_adjustment_pdf(note, invoice, receipt_number, logo=get_company_logo_png(db)),
+                note.adjustment_number)

@@ -24,7 +24,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # F4a: f04a00000001 (lot/average cost, cost-of-goods-sold snapshot)
 # F4b: f05a00000001 (supplier bills, payment vouchers)
 # Go-live G2: g01a00000001 (users.token_version, must_change_password, password_changed_at)
-EXPECTED_ALEMBIC_HEAD = "g01a00000001"
+# UI pack 3b: h01a00000001 (address parts on customers/suppliers/company_profile, company_logo)
+EXPECTED_ALEMBIC_HEAD = "h01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

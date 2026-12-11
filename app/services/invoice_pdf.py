@@ -41,9 +41,9 @@ def _styles(prefix: str) -> dict:
 
 def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Table, totals: list,
            grand_total, notes: str | None, signatures: tuple[str, str], s: dict, pdf_title: str,
-           party_label: str = "ลูกค้า / Customer", sales_document: bool = True) -> bytes:
+           party_label: str = "ลูกค้า / Customer", sales_document: bool = True, logo: bytes | None = None) -> bytes:
     head_right = [_p(title, s["title"]), Spacer(1, 4)] + [_p(text, s["right"]) for text in head]
-    header = Table([[seller_lines(seller, s["body"], s["small"], s["seller"]), head_right]],
+    header = Table([[seller_lines(seller, s["body"], s["small"], s["seller"], logo), head_right]],
                    colWidths=[105 * mm, 75 * mm])
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
                                 ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
@@ -78,7 +78,8 @@ def _vat_rows(document, seller: dict, s: dict) -> list:
             [_p(f"ภาษีมูลค่าเพิ่ม / VAT {rate}%", s["right"]), _p(_money(document.vat_amount), s["right"])]]
 
 
-def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None) -> bytes:
+def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None,
+                       logo: bytes | None = None) -> bytes:
     s = _styles("inv")
     seller = invoice.seller_snapshot or {}
     head = [f"เลขที่ / No. {invoice.invoice_number}", f"วันที่ / Date {_date(invoice.issue_date)}",
@@ -118,10 +119,11 @@ def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotati
                    _p(_money(invoice.grand_total), s["right_bold"])])
     return _build("ใบแจ้งหนี้ / INVOICE", head, seller, invoice.customer_snapshot or {}, lines, totals,
                   invoice.grand_total, invoice.notes, ("ผู้วางบิล / Issued by", "ผู้รับวางบิล / Received by"),
-                  s, f"Invoice {invoice.invoice_number}")
+                  s, f"Invoice {invoice.invoice_number}", logo=logo)
 
 
-def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number: str | None) -> bytes:
+def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number: str | None,
+                          logo: bytes | None = None) -> bytes:
     s = _styles("adj")
     seller = note.seller_snapshot or {}
     head = [f"เลขที่ / No. {note.adjustment_number}", f"วันที่ / Date {_date(note.issue_date)}",
@@ -145,4 +147,5 @@ def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number
                    _p(_money(note.grand_total), s["right_bold"])])
     return _build("ใบลดหนี้ (เอกสารภายใน) / ADJUSTMENT NOTE", head, seller, note.customer_snapshot or {},
                   lines, totals, note.grand_total, f"เหตุผล / Reason: {note.reason}",
-                  ("ผู้ออกเอกสาร / Issued by", "ผู้รับ / Received by"), s, f"Adjustment {note.adjustment_number}")
+                  ("ผู้ออกเอกสาร / Issued by", "ผู้รับ / Received by"), s, f"Adjustment {note.adjustment_number}",
+                  logo=logo)

@@ -2,7 +2,9 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from app.core.thai_address import AddressParts, AddressPartsOut, check_address_request
 
 
 _THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
@@ -57,9 +59,30 @@ class CompanyProfileUpdate(BaseModel):
     vat_rate: Decimal = Field(default=Decimal("7.00"), ge=0, le=100, max_digits=5, decimal_places=2)
     prices_include_vat: bool = False
     default_credit_days: int = Field(default=30, ge=0, le=365)
+    # UI pack 3b: each address as parts (preferred) or as one string (older
+    # clients). Thai parts print the Thai way, English parts comma-separated.
+    address_th_parts: AddressParts | None = None
+    address_en_parts: AddressParts | None = None
 
     _tax_id = field_validator("tax_id")(normalize_tax_id)
     _branch_code = field_validator("branch_code")(normalize_branch_code)
+
+    @model_validator(mode="after")
+    def _addresses(self):
+        check_address_request(self, "address_th", 1000, "th")
+        check_address_request(self, "address_en", 1000, "en")
+        return self
+
+
+class CompanyLogoInfo(BaseModel):
+    """What the screen needs to show the stored logo (the bytes come from GET /company-profile/logo)."""
+
+    width: int
+    height: int
+    byte_size: int
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CompanyProfileResponse(BaseModel):
@@ -76,5 +99,8 @@ class CompanyProfileResponse(BaseModel):
     prices_include_vat: bool = False
     default_credit_days: int = 30
     updated_at: datetime | None = None
+    address_th_parts: AddressPartsOut | None = None
+    address_en_parts: AddressPartsOut | None = None
+    logo: CompanyLogoInfo | None = None
 
     model_config = ConfigDict(from_attributes=True)

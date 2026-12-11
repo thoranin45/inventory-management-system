@@ -16,11 +16,14 @@ from sqlalchemy import (
     UniqueConstraint,
     PrimaryKeyConstraint,
     Index,
+    LargeBinary,
     Text,
     text,
 )
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import JSONB
+
+from app.core.thai_address import address_parts_of
 
 Base = declarative_base()
 
@@ -647,6 +650,8 @@ class Supplier(Base):
         CheckConstraint("branch_code ~ '^[0-9]{5}$'", name="ck_suppliers_branch_code_format"),
         CheckConstraint("credit_term_days >= 0 AND credit_term_days <= 365",
                         name="ck_suppliers_credit_term_days_range"),
+        # UI pack 3b (h01a00000001): the address as separate parts.
+        CheckConstraint("address_postal_code ~ '^[0-9]{5}$'", name="ck_suppliers_address_postal_code_format"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -669,6 +674,18 @@ class Supplier(Base):
     tax_id = Column(String(13), nullable=True)
     branch_code = Column(String(5), nullable=True)
     credit_term_days = Column(Integer, nullable=True)
+
+    # UI pack 3b (h01a00000001): ``address`` stays the printed text, written
+    # from these parts on every save (app/core/thai_address.py).
+    address_line = Column(Text, nullable=True)
+    address_subdistrict = Column(String(100), nullable=True)
+    address_district = Column(String(100), nullable=True)
+    address_province = Column(String(100), nullable=True)
+    address_postal_code = Column(String(5), nullable=True)
+
+    @property
+    def address_parts(self):
+        return address_parts_of(self, "address")
 
 
 class PurchaseOrder(Base):
@@ -792,6 +809,9 @@ class Customer(Base):
         CheckConstraint("tax_id ~ '^[0-9]{13}$'", name="ck_customers_tax_id_format"),
         CheckConstraint("branch_code ~ '^[0-9]{5}$'", name="ck_customers_branch_code_format"),
         CheckConstraint("credit_term_days >= 0", name="ck_customers_credit_term_days_nonnegative"),
+        # UI pack 3b (h01a00000001): both addresses as separate parts.
+        CheckConstraint("address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_address_postal_code_format"),
+        CheckConstraint("billing_address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_billing_address_postal_code_format"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -804,6 +824,27 @@ class Customer(Base):
     branch_code = Column(String(5), nullable=True)
     billing_address = Column(Text, nullable=True)
     credit_term_days = Column(Integer, nullable=True)
+
+    # UI pack 3b (h01a00000001): ``address`` and ``billing_address`` stay the
+    # printed text, written from these parts on every save.
+    address_line = Column(Text, nullable=True)
+    address_subdistrict = Column(String(100), nullable=True)
+    address_district = Column(String(100), nullable=True)
+    address_province = Column(String(100), nullable=True)
+    address_postal_code = Column(String(5), nullable=True)
+    billing_address_line = Column(Text, nullable=True)
+    billing_address_subdistrict = Column(String(100), nullable=True)
+    billing_address_district = Column(String(100), nullable=True)
+    billing_address_province = Column(String(100), nullable=True)
+    billing_address_postal_code = Column(String(5), nullable=True)
+
+    @property
+    def address_parts(self):
+        return address_parts_of(self, "address")
+
+    @property
+    def billing_address_parts(self):
+        return address_parts_of(self, "billing_address")
 
 class SalesOrder(Base):
     __tablename__ = "sales_orders"
@@ -1889,6 +1930,9 @@ class CompanyProfile(Base):
         CheckConstraint("vat_rate >= 0 AND vat_rate <= 100", name="ck_company_profile_vat_rate_range"),
         CheckConstraint("default_credit_days >= 0 AND default_credit_days <= 365",
                         name="ck_company_profile_default_credit_days_range"),
+        # UI pack 3b (h01a00000001): both addresses as separate parts.
+        CheckConstraint("address_th_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_th_postal_code_format"),
+        CheckConstraint("address_en_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_en_postal_code_format"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=False)
@@ -1909,6 +1953,60 @@ class CompanyProfile(Base):
     updated_by_user_id = Column(
         Integer,
         ForeignKey("users.id", name="fk_company_profile_updated_by_user"),
+        nullable=True,
+    )
+
+    # UI pack 3b (h01a00000001): ``address_th`` / ``address_en`` stay the
+    # printed text, written from these parts on every save.
+    address_th_line = Column(Text, nullable=True)
+    address_th_subdistrict = Column(String(100), nullable=True)
+    address_th_district = Column(String(100), nullable=True)
+    address_th_province = Column(String(100), nullable=True)
+    address_th_postal_code = Column(String(5), nullable=True)
+    address_en_line = Column(Text, nullable=True)
+    address_en_subdistrict = Column(String(100), nullable=True)
+    address_en_district = Column(String(100), nullable=True)
+    address_en_province = Column(String(100), nullable=True)
+    address_en_postal_code = Column(String(5), nullable=True)
+
+    @property
+    def address_th_parts(self):
+        return address_parts_of(self, "address_th")
+
+    @property
+    def address_en_parts(self):
+        return address_parts_of(self, "address_en")
+
+
+class CompanyLogo(Base):
+    """UI pack 3b: the company logo printed at the top of every document.
+
+    Single row (id = 1), kept in the database so the nightly backup covers it
+    (the uploads volume is not backed up). Always stored as a PNG the server
+    re-encoded from the upload. PDFs read the current logo when they are
+    rendered, so a reprint of an old document shows today's logo (Owner
+    decision 2026-12-11).
+    """
+
+    __tablename__ = "company_logo"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_company_logo_singleton"),
+        CheckConstraint("content_type = 'image/png'", name="ck_company_logo_content_type"),
+        CheckConstraint("byte_size > 0 AND byte_size <= 2097152", name="ck_company_logo_byte_size_range"),
+        CheckConstraint("width > 0 AND height > 0", name="ck_company_logo_dimensions_positive"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    content = Column(LargeBinary, nullable=False)
+    content_type = Column(String(32), nullable=False)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    byte_size = Column(Integer, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by_user_id = Column(
+        Integer,
+        ForeignKey("users.id", name="fk_company_logo_updated_by_user"),
         nullable=True,
     )
 
