@@ -5,6 +5,7 @@ from app.core.exceptions import (
     CustomerNotFoundException,
 )
 from app.core.pagination import ListParams, paginate, paginated_body, resolve_ordering
+from app.core.thai_address import address_changes
 from app.core.unit_of_work import UnitOfWork
 from app.models import Customer
 from app.repositories.customer_repository import CustomerRepository
@@ -33,11 +34,11 @@ def create_customer_service(
         customer_name=data.customer_name,
         phone=data.phone,
         email=data.email,
-        address=data.address,
         tax_id=data.tax_id,
         branch_code=data.branch_code,
-        billing_address=data.billing_address,
         credit_term_days=data.credit_term_days,
+        **address_changes(data, "address"),
+        **address_changes(data, "billing_address"),
     )
 
     with UnitOfWork(db) as uow:
@@ -103,8 +104,11 @@ def update_customer_service(
             raise CustomerAlreadyExistsException()
 
     update_data = data.model_dump(
-        exclude_unset=True
+        exclude_unset=True,
+        exclude={"address", "address_parts", "billing_address", "billing_address_parts"},
     )
+    update_data.update(address_changes(data, "address"))
+    update_data.update(address_changes(data, "billing_address"))
 
     for field_name, field_value in update_data.items():
         setattr(

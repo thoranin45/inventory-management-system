@@ -84,7 +84,8 @@ describe("CustomersView tax fields (F0b)", () => {
           customer_name: "Beta",
           tax_id: "0105536092641",
           branch_code: "00000",
-          billing_address: null,
+          address_parts: null,
+          billing_address_parts: null,
           credit_term_days: 45,
         }),
       ),
@@ -98,14 +99,25 @@ describe("CustomersView tax fields (F0b)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/^Tax ID/)).toHaveValue("0105536092641");
     expect(within(dialog).getByLabelText(/^Credit term \(days\)/)).toHaveValue("30");
-    for (const label of ["Tax ID", "Branch code", "Billing address", "Credit term (days)"]) {
+    for (const label of ["Tax ID", "Branch code", "Credit term (days)"]) {
       await userEvent.clear(within(dialog).getByLabelText(new RegExp(`^${label.replace(/[()]/g, "\\$&")}`)));
     }
+    // UI pack 3b: the old one-line billing address shows in the street line of its parts.
+    const billing = within(dialog).getByRole("group", { name: /^Billing address/ });
+    expect(within(billing).getByLabelText(/^House no/)).toHaveValue("Billing St");
+    await userEvent.clear(within(billing).getByLabelText(/^House no/));
     await userEvent.click(within(dialog).getByRole("button", { name: /save changes/i }));
     await waitFor(() =>
       expect(updateMut.mutateAsync).toHaveBeenCalledWith({
         id: 7,
-        patch: expect.objectContaining({ tax_id: null, branch_code: null, billing_address: null, credit_term_days: null }),
+        patch: expect.objectContaining({
+          tax_id: null,
+          branch_code: null,
+          billing_address_parts: null,
+          credit_term_days: null,
+          // the untouched address keeps its text, now sent as parts
+          address_parts: { line: "1 Road", subdistrict: null, district: null, province: null, postal_code: null },
+        }),
       }),
     );
   });

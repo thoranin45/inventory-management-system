@@ -428,6 +428,10 @@ def test_customers_import_normalises_tax_data(client, admin_headers, db_session)
     assert first.email.lower() == "buyer@example.com"
     second = db_session.query(Customer).filter(Customer.customer_name == f"Shop {uid}").one()
     assert second.tax_id is None and second.credit_term_days is None
+    # UI pack 3b: the one-string address from the file becomes the street line of the parts.
+    assert (first.address, first.address_line, first.address_province) == ("กรุงเทพฯ", "กรุงเทพฯ", None)
+    assert first.billing_address is None and first.billing_address_line is None
+    assert second.address is None and second.address_line is None
 
 
 def test_customers_duplicates_and_invalid_tax_data(client, admin_headers):
@@ -458,6 +462,7 @@ def test_suppliers_import(client, admin_headers, db_session):
     assert commit.status_code == 200, commit.text
     supplier = db_session.query(Supplier).filter(Supplier.supplier_name == f"Supplier {uid}").one()
     assert (supplier.contact_name, supplier.branch_code, supplier.credit_term_days) == ("Somchai", "00001", 45)
+    assert (supplier.address, supplier.address_line) == ("BKK", "BKK")  # UI pack 3b
     dup = _preview(client, admin_headers, "suppliers", content).json()
     assert _problems(dup, 2) == [("exists", "supplier_name")]
     audit = db_session.query(AuditLog).filter(

@@ -74,6 +74,9 @@ const FORM_FIXED: Record<string, MessageKey> = {
   // backend 422 wording for the same rules (app/schemas/company_profile_schema.py)
   "Value error, tax_id must be a valid 13-digit Thai tax ID": "finance.errTaxId",
   "Value error, branch_code must be 5 digits (00000 = head office)": "finance.errBranchCode",
+  // UI pack 3b address parts (lib/thai-address.ts and app/core/thai_address.py)
+  "Postal code must be 5 digits": "address.errPostalCode",
+  "Value error, postal_code must be 5 digits": "address.errPostalCode",
 };
 
 /** zod field label → key, so "{field}" is translated too */
@@ -94,6 +97,9 @@ const FIELD: Record<string, MessageKey> = {
   "Legal name (English)": "finance.legalNameEn",
   "Address (Thai)": "finance.addressTh",
   "Address (English)": "finance.addressEn",
+  Subdistrict: "address.subdistrict",
+  District: "address.district",
+  Province: "address.province",
 };
 
 const FIELD_ALT = Object.keys(FIELD)

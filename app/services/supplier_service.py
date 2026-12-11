@@ -5,6 +5,7 @@ from app.core.exceptions import (
     SupplierNotFoundException,
 )
 from app.core.pagination import ListParams, paginate, paginated_body, resolve_ordering
+from app.core.thai_address import address_changes
 from app.core.unit_of_work import UnitOfWork
 from app.models import Supplier
 from app.repositories.supplier_repository import SupplierRepository
@@ -38,10 +39,10 @@ def create_supplier_service(
         contact_name=data.contact_name,
         phone=data.phone,
         email=data.email,
-        address=data.address,
         tax_id=data.tax_id,
         branch_code=data.branch_code,
         credit_term_days=data.credit_term_days,
+        **address_changes(data, "address"),
     )
 
     with UnitOfWork(db) as uow:
@@ -115,8 +116,10 @@ def update_supplier_service(
             raise SupplierAlreadyExistsException()
 
     update_data = data.model_dump(
-        exclude_unset=True
+        exclude_unset=True,
+        exclude={"address", "address_parts"},
     )
+    update_data.update(address_changes(data, "address"))
 
     for field_name, field_value in update_data.items():
         setattr(

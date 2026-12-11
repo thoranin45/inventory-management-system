@@ -65,10 +65,15 @@ describe("finance form fields", () => {
       customer_name: " Acme ",
       phone: "",
       email: "",
-      address: "",
+      // UI pack 3b: the form keeps address parts under flat keys
+      "address_parts.line": "",
+      "address_parts.subdistrict": "",
+      "address_parts.district": "",
+      "address_parts.province": "",
+      "address_parts.postal_code": "",
       tax_id: "0-1055-36092-64-1",
       branch_code: "00000",
-      billing_address: "",
+      "billing_address_parts.line": "",
       credit_term_days: "30",
     };
     const once = customerInput.parse(form);
@@ -76,20 +81,26 @@ describe("finance form fields", () => {
       customer_name: "Acme",
       phone: undefined,
       email: undefined,
-      address: undefined,
+      address_parts: null,
       tax_id: VALID,
       branch_code: "00000",
-      billing_address: null,
+      billing_address_parts: null,
       credit_term_days: 30,
     });
     expect(customerInput.parse(once)).toEqual(once);
   });
 
   it("a blank tax field is sent as null so an edit can clear it", () => {
-    const out = customerInput.parse({ customer_name: "Acme", tax_id: "", branch_code: "", billing_address: "", credit_term_days: "" });
+    const out = customerInput.parse({
+      customer_name: "Acme",
+      tax_id: "",
+      branch_code: "",
+      "billing_address_parts.line": "",
+      credit_term_days: "",
+    });
     expect(out.tax_id).toBeNull();
     expect(out.branch_code).toBeNull();
-    expect(out.billing_address).toBeNull();
+    expect(out.billing_address_parts).toBeNull();
     expect(out.credit_term_days).toBeNull();
     expect(JSON.parse(JSON.stringify(out))).toMatchObject({ tax_id: null, credit_term_days: null });
   });
@@ -100,8 +111,8 @@ describe("finance form fields", () => {
       legal_name_en: "",
       tax_id: VALID,
       branch_code: "00000",
-      address_th: "",
-      address_en: "",
+      address_th_parts: { line: "", subdistrict: "", district: "", province: "", postal_code: "" },
+      address_en_parts: { line: "", subdistrict: "", district: "", province: "", postal_code: "" },
       phone: "",
       email: "",
       vat_registered: false,
@@ -112,8 +123,8 @@ describe("finance form fields", () => {
     expect(companyProfileInput.parse(base)).toEqual({
       ...base,
       legal_name_en: null,
-      address_th: null,
-      address_en: null,
+      address_th_parts: null,
+      address_en_parts: null,
       phone: null,
       email: null,
       default_credit_days: 30,

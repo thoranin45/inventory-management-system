@@ -138,6 +138,10 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // F0b — seller company profile (GET: signed-in; PUT: require_admin).
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },
+  // UI pack 3b — company logo: GET = signed-in (PNG bytes), PUT (multipart) / DELETE = require_admin.
+  { method: "GET", pattern: /^company-profile\/logo$/ },
+  { method: "PUT", pattern: /^company-profile\/logo$/ },
+  { method: "DELETE", pattern: /^company-profile\/logo$/ },
 
   // F1b — quotations (require_admin for every method, reads included).
   { method: "GET", pattern: /^quotations$/ },

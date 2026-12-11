@@ -13,6 +13,7 @@ from app.models import BillingNote, Invoice, PaymentReceipt, User
 from app.schemas.invoice_schema import VoidInput
 from app.schemas.payment_schema import BillingNoteInput, PaymentReceiptInput
 from app.services import payment_service as service
+from app.services.company_profile_service import get_company_logo_png
 from app.services.payment_pdf import render_billing_pdf, render_receipt_pdf
 
 receipt_router = APIRouter(dependencies=[Depends(require_admin)], prefix="/payment-receipts",
@@ -65,7 +66,8 @@ def receipt_pdf(receipt_id: int, db: DatabaseSession):
     rows = db.execute(select(Invoice.id, Invoice.invoice_number, Invoice.issue_date)
                       .where(Invoice.id.in_(ids))).all() if ids else []
     return _pdf(render_receipt_pdf(receipt, {r.id: r.invoice_number for r in rows},
-                                   {r.id: r.issue_date for r in rows}), receipt.receipt_number)
+                                   {r.id: r.issue_date for r in rows}, logo=get_company_logo_png(db)),
+                receipt.receipt_number)
 
 
 # ---------------------------------------------------------------- billing notes
@@ -116,4 +118,4 @@ def billing_pdf(note_id: int, db: DatabaseSession):
         raise AppException("Issue the billing note before printing it", 409)
     ids = [i.invoice_id for i in note.items]
     invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
-    return _pdf(render_billing_pdf(note, invoices), note.billing_number)
+    return _pdf(render_billing_pdf(note, invoices, logo=get_company_logo_png(db)), note.billing_number)

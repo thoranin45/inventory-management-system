@@ -29,7 +29,7 @@ def wht_cell(amount, certificate_no: str | None, s: dict) -> list:
 
 
 def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str | None],
-                       invoice_dates: dict[int, object]) -> bytes:
+                       invoice_dates: dict[int, object], logo: bytes | None = None) -> bytes:
     s = _styles("rc")
     seller = receipt.seller_snapshot or {}
     head = [f"เลขที่ / No. {receipt.receipt_number}", f"วันที่รับเงิน / Received {_date(receipt.received_date)}",
@@ -63,10 +63,10 @@ def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str |
                    _p(_money(receipt.amount_total), s["right_bold"])])
     return _build("ใบเสร็จรับเงิน / RECEIPT", head, seller, receipt.customer_snapshot or {}, lines, totals,
                   receipt.amount_total, receipt.notes, ("ผู้รับเงิน / Received by", "ผู้จ่ายเงิน / Paid by"),
-                  s, f"Receipt {receipt.receipt_number}")
+                  s, f"Receipt {receipt.receipt_number}", logo=logo)
 
 
-def render_billing_pdf(note: BillingNote, invoices: dict[int, object]) -> bytes:
+def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: bytes | None = None) -> bytes:
     s = _styles("bn")
     seller = note.seller_snapshot or {}
     head = [f"เลขที่ / No. {note.billing_number}", f"วันที่ / Date {_date(note.issue_date)}"]
@@ -91,4 +91,4 @@ def render_billing_pdf(note: BillingNote, invoices: dict[int, object]) -> bytes:
                _p(_money(note.total_amount), s["right_bold"])]]
     return _build("ใบวางบิล / BILLING NOTE", head, seller, note.customer_snapshot or {}, lines, totals,
                   note.total_amount, note.notes, ("ผู้วางบิล / Billed by", "ผู้รับวางบิล / Received by"),
-                  s, f"Billing note {note.billing_number}")
+                  s, f"Billing note {note.billing_number}", logo=logo)

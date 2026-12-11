@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException, IdempotencyKeyConflictException
+from app.core.thai_address import legacy_address_values
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
@@ -473,7 +474,13 @@ def _write_parties(db: Session, checked: Checked) -> int:
     model = Customer if checked.kind == "customers" else Supplier
     allowed = {c.key for c in LAYOUTS[checked.kind]}
     for row in checked.rows:
-        db.add(model(**{k: v for k, v in row.values.items() if k in allowed}))
+        values = {k: v for k, v in row.values.items() if k in allowed}
+        # UI pack 3b: the file has one address string; it becomes the street
+        # line of the address parts, exactly as a screen save of old text would.
+        for text_attr in ("address", "billing_address"):
+            if text_attr in values:
+                values.update(legacy_address_values(text_attr, values[text_attr]))
+        db.add(model(**values))
     db.flush()
     return len(checked.rows)
 

@@ -12,7 +12,7 @@ from tests.database_support import migration_config
 from tests.test_migrations import migration_engine, upgrade
 
 PHASE7 = "e61a00000001"
-HEAD = "g01a00000001"
+HEAD = "h01a00000001"
 
 _EXPECTED_INDEXES = {
     "sales_orders": "ix_sales_orders_status_created_at",
@@ -52,7 +52,7 @@ def test_head_schema_matches_orm_metadata(migration_engine):
 
 
 _PRESERVED_TABLES = ("products", "customers", "suppliers", "sales_orders", "purchase_orders")
-# Later revisions that add columns to these tables (R5-SAFE.1B, F0a, F4a, F4b).
+# Later revisions that add columns to these tables (R5-SAFE.1B, F0a, F4a, F4b, 3b).
 _ADDED_COLUMNS = {
     "sales_orders": {"fulfillment_claim_epoch", "fulfillment_claim_token_hash", "fulfillment_claim_user_id",
                      "fulfillment_claim_phase", "fulfillment_claim_acquired_at"},
@@ -63,6 +63,11 @@ _ADDED_COLUMNS = {
     # F4b f05a00000001: optional supplier tax data and credit term.
     "suppliers": {"tax_id", "branch_code", "credit_term_days"},
 }
+# UI pack 3b h01a00000001: each address also kept as parts (NULL unless the
+# address text is set; then the text is copied into the *_line part).
+_ADDRESS_PARTS = ("line", "subdistrict", "district", "province", "postal_code")
+_ADDED_COLUMNS["customers"] |= {f"{a}_{p}" for a in ("address", "billing_address") for p in _ADDRESS_PARTS}
+_ADDED_COLUMNS["suppliers"] |= {f"address_{p}" for p in _ADDRESS_PARTS}
 
 
 def _columns(conn, table):

@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { ImageUp, Languages, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { z } from "zod";
 
 import { useSession } from "@/components/session-provider";
+import { AddressFields } from "@/components/ui/address-fields";
 import { Button } from "@/components/ui/button";
 import { LocalDate } from "@/components/ui/local-date";
 import { PageHeader } from "@/components/ui/page-header";
@@ -21,7 +23,19 @@ import { canShowAction } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { formMessageText } from "@/lib/master-data-copy";
-import { useCompanyProfile, useUpdateCompanyProfile } from "@/lib/query/company-profile";
+import {
+  companyLogoUrl,
+  useCompanyProfile,
+  useDeleteCompanyLogo,
+  useUpdateCompanyProfile,
+  useUploadCompanyLogo,
+} from "@/lib/query/company-profile";
+import {
+  ADDRESS_PART_NAMES,
+  englishAreaNames,
+  type AddressPartName,
+  type AddressPartsValue,
+} from "@/lib/thai-address";
 
 /**
  * F0b: the seller's company profile. Admins edit it; other roles see it read
@@ -32,7 +46,10 @@ import { useCompanyProfile, useUpdateCompanyProfile } from "@/lib/query/company-
 const inputCls =
   "min-h-11 w-full rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] disabled:opacity-70";
 
-type TextKey = Exclude<keyof CompanyProfileForm, "vat_registered" | "prices_include_vat">;
+type TextKey = Exclude<
+  keyof CompanyProfileForm,
+  "vat_registered" | "prices_include_vat" | "address_th_parts" | "address_en_parts"
+>;
 
 interface TextField {
   name: TextKey;
@@ -47,8 +64,6 @@ const SELLER_FIELDS: TextField[] = [
   { name: "legal_name_en", label: "finance.legalNameEn" },
   { name: "tax_id", label: "finance.taxId", hint: "finance.taxIdHint", numeric: true },
   { name: "branch_code", label: "finance.branchCode", hint: "finance.branchCodeHint", numeric: true },
-  { name: "address_th", label: "finance.addressTh", kind: "textarea" },
-  { name: "address_en", label: "finance.addressEn", kind: "textarea" },
   { name: "phone", label: "masterData.phone", kind: "tel" },
   { name: "email", label: "masterData.email", kind: "email" },
 ];
@@ -56,10 +71,121 @@ const SELLER_FIELDS: TextField[] = [
 function fieldErrors(err: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of err.issues) {
-    const key = String(issue.path[0] ?? "");
+    // Nested paths ("address_th_parts.postal_code") match the API's error fields.
+    const key = issue.path.map(String).join(".");
     if (key && !out[key]) out[key] = issue.message;
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ logo === */
+
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+function LogoPanel({ profile, canEdit }: { profile: CompanyProfile; canEdit: boolean }) {
+  const t = useT();
+  const upload = useUploadCompanyLogo();
+  const remove = useDeleteCompanyLogo();
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const logo = profile.logo ?? null;
+  const busy = upload.isPending || remove.isPending;
+
+  const onFile = async (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    if (!LOGO_TYPES.includes(file.type)) return setError(t("finance.errLogoType"));
+    if (file.size > LOGO_MAX_BYTES) return setError(t("finance.errLogoTooLarge"));
+    try {
+      await upload.mutateAsync(file);
+      toast.success(t("finance.logoSaved"));
+    } catch (e) {
+      setError(isApiError(e) ? e.userMessage : t("common.somethingWrong"));
+    }
+  };
+
+  const onRemove = async () => {
+    setError(null);
+    try {
+      await remove.mutateAsync();
+      toast.success(t("finance.logoRemoved"));
+    } catch (e) {
+      setError(isApiError(e) ? e.userMessage : t("common.somethingWrong"));
+    }
+  };
+
+  const name = profile.legal_name_th || profile.legal_name_en || "—";
+  return (
+    <Panel>
+      <PanelHead title={t("finance.logoSection")} />
+      <PanelBody className="flex flex-col gap-4 md:flex-row md:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <p className="text-[12px] text-[var(--muted)]">{t("finance.logoHint")}</p>
+          {logo ? (
+            <div className="flex items-center gap-3">
+              <span className="flex h-[72px] w-[200px] flex-none items-center justify-center rounded-[var(--r-sm)] border border-[var(--border)] bg-white p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={companyLogoUrl(logo.updated_at)}
+                  alt={t("finance.logoAlt")}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </span>
+              <span className="tnum text-[12px] text-[var(--faint)]">
+                {t("finance.logoSize", { w: logo.width, h: logo.height })}
+              </span>
+            </div>
+          ) : (
+            <p className="text-[13px] text-[var(--faint)]">{t("finance.logoNone")}</p>
+          )}
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={fileRef}
+                type="file"
+                accept={LOGO_TYPES.join(",")}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => {
+                  void onFile(e.currentTarget.files?.[0]);
+                  e.currentTarget.value = "";
+                }}
+              />
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
+                <ImageUp size={15} aria-hidden="true" />
+                {upload.isPending ? t("finance.logoUploading") : logo ? t("finance.logoReplace") : t("finance.logoUpload")}
+              </Button>
+              {logo ? (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => void onRemove()}>
+                  <Trash2 size={15} aria-hidden="true" />
+                  {t("finance.logoRemove")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-[12px] text-[var(--danger)]">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        {/* How the seller block starts on a printed document (PDF: logo box 45 x 16 mm). */}
+        <figure className="flex w-full max-w-[300px] flex-none flex-col gap-1">
+          <figcaption className="text-[11px] font-semibold text-[var(--faint)]">{t("finance.logoPrintPreview")}</figcaption>
+          <div className="rounded-[var(--r-sm)] border border-[var(--border)] bg-white p-3 text-[#111]" aria-hidden="true">
+            {logo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={companyLogoUrl(logo.updated_at)} alt="" className="mb-1 max-h-[40px] max-w-[112px] object-contain object-left" />
+            ) : null}
+            <span className="block text-[13px] font-semibold">{name}</span>
+            {profile.address_th ? <span className="block text-[11px] text-[#555]">{profile.address_th}</span> : null}
+          </div>
+        </figure>
+      </PanelBody>
+    </Panel>
+  );
 }
 
 function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: boolean }) {
@@ -73,6 +199,34 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
     setValues((s) => ({ ...s, [name]: v }));
     setErrors((e) => (e[name] ? { ...e, [name]: "" } : e));
   };
+
+  const [filling, setFilling] = React.useState(false);
+  const setAddress = (key: "address_th_parts" | "address_en_parts", next: AddressPartsValue) => {
+    setValues((s) => ({ ...s, [key]: next }));
+    setErrors((e) => {
+      const out = { ...e };
+      for (const n of ADDRESS_PART_NAMES) delete out[`${key}.${n}`];
+      return out;
+    });
+  };
+  const addressErrors = (key: "address_th_parts" | "address_en_parts") =>
+    Object.fromEntries(
+      ADDRESS_PART_NAMES.filter((n) => errors[`${key}.${n}`]).map((n) => [n, formMessageText(t, errors[`${key}.${n}`])]),
+    ) as Partial<Record<AddressPartName, string>>;
+  const fillEnglish = async () => {
+    setFilling(true);
+    try {
+      const en = await englishAreaNames(values.address_th_parts);
+      setAddress("address_en_parts", { ...en, line: values.address_en_parts.line });
+    } catch {
+      toast.error(t("common.somethingWrong"));
+    } finally {
+      setFilling(false);
+    }
+  };
+  const thaiAreaFilled = ["subdistrict", "district", "province"].some(
+    (n) => values.address_th_parts[n as AddressPartName].trim() !== "",
+  );
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +291,46 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
     <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
       <Panel>
         <PanelHead title={t("finance.sellerSection")} />
-        <PanelBody className="grid gap-4 md:grid-cols-2">{SELLER_FIELDS.map(renderText)}</PanelBody>
+        <PanelBody className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">{SELLER_FIELDS.map(renderText)}</div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <AddressFields
+              idPrefix="company-address_th"
+              legend={t("finance.addressTh")}
+              value={values.address_th_parts}
+              onChange={(next) => setAddress("address_th_parts", next)}
+              errors={addressErrors("address_th_parts")}
+              disabled={!canEdit}
+              style="th"
+            />
+            <AddressFields
+              idPrefix="company-address_en"
+              legend={t("finance.addressEn")}
+              value={values.address_en_parts}
+              onChange={(next) => setAddress("address_en_parts", next)}
+              errors={addressErrors("address_en_parts")}
+              disabled={!canEdit}
+              style="en"
+              suggest={false}
+              action={
+                canEdit ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={!thaiAreaFilled || filling}
+                      onClick={() => void fillEnglish()}
+                    >
+                      <Languages size={15} aria-hidden="true" />
+                      {t("address.fillFromThai")}
+                    </Button>
+                    <span className="text-[11px] text-[var(--faint)]">{t("address.fillFromThaiHint")}</span>
+                  </div>
+                ) : null
+              }
+            />
+          </div>
+        </PanelBody>
       </Panel>
 
       <Panel>
@@ -257,6 +450,7 @@ export function CompanyProfileView() {
       {!canEdit ? <Banner tone="info" title={t("finance.readOnly")} /> : null}
       {isLoading ? <LoadingState label={t("pages.loadingCompanyProfile")} /> : null}
       {isError ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
+      {data ? <LogoPanel profile={data} canEdit={canEdit} /> : null}
       {data ? (
         // keyed on updated_at so a fresh server copy resets the form
         <ProfileForm key={data.updated_at ?? "new"} profile={data} canEdit={canEdit} />

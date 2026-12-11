@@ -86,9 +86,33 @@ describe("customerInput / supplierInput", () => {
       customer_name: "Acme",
       tax_id: null,
       branch_code: null,
-      billing_address: null,
+      // UI pack 3b: an empty address is an explicit null too (clears it on edit)
+      address_parts: null,
+      billing_address_parts: null,
       credit_term_days: null,
     });
+  });
+  it("folds the form's flat address keys into parts, and re-parses its own output", () => {
+    const parsed = customerInput.parse({
+      customer_name: "Acme",
+      "address_parts.line": " 99/1  หมู่ 3 ",
+      "address_parts.subdistrict": "สุเทพ",
+      "address_parts.district": "",
+      "address_parts.province": "เชียงใหม่",
+      "address_parts.postal_code": "๕๐๒๐๐",
+    });
+    expect(parsed.address_parts).toEqual({
+      line: "99/1 หมู่ 3",
+      subdistrict: "สุเทพ",
+      district: null,
+      province: "เชียงใหม่",
+      postal_code: "50200",
+    });
+    expect(customerInput.parse(parsed)).toEqual(parsed);
+    const bad = customerInput.safeParse({ customer_name: "Acme", "address_parts.postal_code": "5020" });
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0].path).toEqual(["address_parts", "postal_code"]);
+    expect(supplierInput.parse({ supplier_name: "GHT", "address_parts.line": "1 Rd" }).address_parts?.line).toBe("1 Rd");
   });
   it("validates email only when present", () => {
     expect(customerInput.safeParse({ customer_name: "Acme", email: "not-an-email" }).success).toBe(false);

@@ -12,7 +12,7 @@ from app.services.payment_pdf import METHOD_LABELS, wht_cell
 from app.services.quotation_pdf import _money, _date, _p
 
 
-def render_voucher_pdf(voucher: PaymentVoucher, bills: dict[int, object]) -> bytes:
+def render_voucher_pdf(voucher: PaymentVoucher, bills: dict[int, object], logo: bytes | None = None) -> bytes:
     s = _styles("pv")
     seller = voucher.seller_snapshot or {}
     head = [f"เลขที่ / No. {voucher.voucher_number}", f"วันที่จ่าย / Paid {_date(voucher.paid_date)}",
@@ -49,4 +49,4 @@ def render_voucher_pdf(voucher: PaymentVoucher, bills: dict[int, object]) -> byt
     return _build("ใบสำคัญจ่าย / PAYMENT VOUCHER", head, seller, voucher.supplier_snapshot or {}, lines, totals,
                   voucher.amount_total, voucher.notes, ("ผู้จ่ายเงิน / Paid by", "ผู้รับเงิน / Received by"),
                   s, f"Payment voucher {voucher.voucher_number}", party_label="ผู้รับเงิน / Payee",
-                  sales_document=False)
+                  sales_document=False, logo=logo)
