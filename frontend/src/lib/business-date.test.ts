@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { businessToday, daysUntil, expiryState, formatDisplayDate, isIsoDate, normalizeBuddhistEraIso } from "./business-date";
+import { businessToday, daysUntil, expiryState, formatDisplayDate, isIsoDate, normalizeBuddhistEraIso, periodEnds } from "./business-date";
 
 // A fixed instant: 2026-09-08 in Asia/Bangkok (UTC+7) — 2026-09-07T20:00Z is
 // already the 8th in Bangkok.
@@ -66,5 +66,17 @@ describe("localized date-only display (D-R4-8)", () => {
     expect(normalizeBuddhistEraIso("")).toBe("");
     const iso = normalizeBuddhistEraIso("2570-09-30");
     expect(formatDisplayDate(iso, "th")).toBe("30 ก.ย. 2570");
+  });
+});
+
+describe("periodEnds (UI pack 3 aging shortcuts)", () => {
+  it.each([
+    ["2026-12-11", "2026-11-30", "2026-09-30", "2025-12-31"],
+    ["2026-01-15", "2025-12-31", "2025-12-31", "2025-12-31"],
+    ["2026-04-01", "2026-03-31", "2026-03-31", "2025-12-31"],
+    ["2024-03-10", "2024-02-29", "2023-12-31", "2023-12-31"],
+    ["2026-07-31", "2026-06-30", "2026-06-30", "2025-12-31"],
+  ])("today %s: last month %s, last quarter %s, last year %s", (today, month, quarter, year) => {
+    expect(periodEnds(today)).toEqual({ lastMonth: month, lastQuarter: quarter, lastYear: year });
   });
 });

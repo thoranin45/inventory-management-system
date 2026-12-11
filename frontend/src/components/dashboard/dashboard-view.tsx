@@ -4,10 +4,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ErrorState, Skeleton } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
-import { formatDisplayDate } from "@/lib/business-date";
+import { businessToday } from "@/lib/business-date";
+import { greetingPart } from "@/lib/dashboard-metrics";
+import { formatDateLong } from "@/lib/date-text";
 import { useAttentionSummary, useDashboardSummary } from "@/lib/query/hooks";
 import { useI18n } from "@/lib/i18n/client";
 import { ExpiryHorizon } from "./expiry-horizon";
+import { FinanceStrip } from "./finance-strip";
 import { InventoryCondition } from "./inventory-condition";
 import { KpiZone } from "./kpi-zone";
 import { NeedsAttention } from "./needs-attention";
@@ -23,18 +26,25 @@ export function DashboardView() {
   const { user } = useSession();
   const refresh = useDashboardRefresh();
 
-  const subtitle = summary.data
-    ? t("dashboard.subtitleAsOf", { date: formatDisplayDate(summary.data.as_of_date, locale) })
-    : t("dashboard.subtitle");
+  const admin = isAdmin(user.role);
+  // UI pack 3 (board 6): a greeting on the business clock and the date in words
+  const subtitle = t("dashboard.greetSubtitle", {
+    date: formatDateLong(summary.data?.as_of_date ?? businessToday(), locale),
+  });
+  const greeting = t(`dashboard.greet_${greetingPart()}`, { name: user.username ?? "" });
 
   return (
     <div className="wc-dash">
       <PageHeader
-        title={t("dashboard.title")}
+        title={
+          <>
+            <span className="sr-only">{t("dashboard.title")} ·</span> {greeting}
+          </>
+        }
         subtitle={subtitle}
         actions={
           <DashboardActions
-            admin={isAdmin(user.role)}
+            admin={admin}
             generatedAt={summary.data?.generated_at}
             refreshing={summary.isFetching}
             onRefresh={refresh}
@@ -45,6 +55,7 @@ export function DashboardView() {
 
       {/* Each tile loads on its own, so the strip shows even while the summary is still loading. */}
       <KpiZone />
+      {admin ? <FinanceStrip /> : null}
 
       {summary.isLoading ? (
         <DashboardSkeleton />

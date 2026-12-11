@@ -28,6 +28,8 @@ export function useDashboardRefresh(): () => void {
   };
 }
 
+const busy = (n: Figure) => typeof n === "number" && n > 0;
+
 function CountSuffix({ n }: { n: Figure }) {
   // The space only reaches the spoken name ("Review approvals · 4"): the button's flex gap spaces it visually.
   return typeof n === "number" ? (
@@ -42,8 +44,9 @@ function CountSuffix({ n }: { n: Figure }) {
 function ReviewApprovalsAction() {
   const t = useT();
   const n = usePendingAdjustmentCount();
+  // UI pack 3: stands out only while there is work in it
   return (
-    <Button asChild variant="primary">
+    <Button asChild variant={busy(n) ? "primary" : "secondary"}>
       <Link href="/stock-adjustments?status=PENDING" data-qa="dash-primary">
         <ShieldCheck aria-hidden className="h-[15px] w-[15px]" />
         {t("dashboard.qaReview")}
@@ -57,8 +60,9 @@ function ReviewApprovalsAction() {
 function PickOrdersAction() {
   const t = useT();
   const n = usePickQueueCount();
+  // UI pack 3: stands out only while there is work in it
   return (
-    <Button asChild variant="primary">
+    <Button asChild variant={busy(n) ? "primary" : "secondary"}>
       <Link href="/picking" data-qa="dash-primary">
         <PackageSearch aria-hidden className="h-[15px] w-[15px]" />
         {t("dashboard.qaPick")}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AUDIT_ENTITY_LABEL, auditActionLabel, auditEntityLabel } from "@/lib/api/schemas/audit";
 import { DICTIONARIES, translate, type MessageKey, type MessageVars } from "@/lib/i18n/translate";
-import { AUDIT_ACTION_KEY, AUDIT_ENTITY_KEY, auditActionText, auditEntityText } from "./audit-copy";
+import { AUDIT_ACTION_KEY, AUDIT_ENTITY_KEY, auditActionText, auditEntityText, auditKind } from "./audit-copy";
 
 const en = (k: MessageKey, v?: MessageVars) => translate(DICTIONARIES.en, k, v);
 const th = (k: MessageKey, v?: MessageVars) => translate(DICTIONARIES.th, k, v);
@@ -45,3 +45,32 @@ describe("audit-copy: English is unchanged, Thai is translated", () => {
     expect(auditEntityText(th, null)).toBe("—");
   });
 });
+
+describe("auditKind (UI pack 3 timeline colours)", () => {
+  it.each([
+    ["USER_CREATE", "user"],
+    ["PASSWORD_SET_ON_SERVER", "user"],
+    ["VOID_INVOICE", "void"],
+    ["DELETE_QUOTATION", "void"],
+    ["SOFT_DELETE_PRODUCT", "void"],
+    ["CANCEL_SALES_ORDER", "void"],
+    ["REJECT_ADJUSTMENT_REQUEST", "void"],
+    ["ISSUE_BILLING_NOTE", "issue"],
+    ["CREATE_RECEIPT", "issue"],
+    ["CREATE_PAYMENT_VOUCHER", "issue"],
+    ["CREATE_PRODUCT", "make"],
+    ["STOCK_IN", "make"],
+    ["APPROVE_ADJUSTMENT_REQUEST", "make"],
+  ])("%s is %s", (action, kind) => {
+    expect(auditKind(action)).toBe(kind);
+  });
+
+  it("every mapped action falls in exactly one group, and an unknown or missing action is 'make'", () => {
+    for (const action of Object.keys(AUDIT_ACTION_KEY)) {
+      expect(["make", "issue", "void", "user"]).toContain(auditKind(action));
+    }
+    expect(auditKind(null)).toBe("make");
+    expect(auditKind("SOMETHING_NEW")).toBe("make");
+  });
+});
+

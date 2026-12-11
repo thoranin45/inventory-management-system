@@ -5,33 +5,70 @@ import * as React from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
-import { DataTable, type Column } from "@/components/ui/data-table";
+import { FilterStrip } from "@/components/ui/filter-strip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { localizeStatusCodes } from "@/lib/status";
 import { localizeReasonCodes } from "@/lib/api/schemas/stock-adjustment-requests";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useAuditLogs } from "@/lib/query/audit";
 import type { AuditLog } from "@/lib/api/schemas/audit";
-import { auditActionText, auditEntityText } from "@/lib/audit-copy";
-import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
+import { AUDIT_KINDS, auditActionText, auditEntityText, auditKind, type AuditKind } from "@/lib/audit-copy";
+import { businessToday, formatDisplayDate } from "@/lib/business-date";
+import { addDays, isoParts, weekday, WEEKDAYS_LONG } from "@/lib/date-text";
+import { businessDayAndTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
+import { cn } from "@/lib/utils";
 
 const PAGE_LOCAL_CAP = 200;
 
-/** Bangkok time for rows the DB stamped with an instant; older rows show
- * their stored wall clock, labelled, never converted (zone unproven). */
-function AuditTime({ row }: { row: AuditLog }) {
-  const { t, locale } = useI18n();
-  if (row.recorded_at_utc) {
-    return <span className="mono whitespace-nowrap text-[var(--muted)]">{formatBusinessDateTime(row.recorded_at_utc, locale)}</span>;
+/** dot colour + soft ring per kind (UI pack 3 board 8) */
+const KIND_DOT: Record<AuditKind, string> = {
+  make: "bg-[var(--accent)] shadow-[0_0_0_3px_var(--accent-subtle)]",
+  issue: "bg-[var(--success)] shadow-[0_0_0_3px_var(--success-subtle)]",
+  void: "bg-[var(--danger)] shadow-[0_0_0_3px_var(--danger-subtle)]",
+  user: "bg-[var(--warning)] shadow-[0_0_0_3px_var(--warning-subtle)]",
+};
+
+/**
+ * When a row happened, for the timeline. Rows the DB stamped with an instant
+ * use the Bangkok business clock; older rows keep their stored wall clock,
+ * labelled, never converted (zone unproven, P11 B1).
+ */
+function rowClock(row: AuditLog): { day: string; time: string; stored: boolean } | null {
+  const stamped = businessDayAndTime(row.recorded_at_utc);
+  if (stamped) return { ...stamped, stored: false };
+  const naive = row.created_at;
+  if (naive && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(naive)) {
+    return { day: naive.slice(0, 10), time: naive.slice(11, 16), stored: true };
   }
-  return (
-    <span className="mono whitespace-nowrap text-[var(--muted)]" title={t("adjust.storedTimeTitle")}>
-      {formatStoredWallClock(row.created_at, locale)} <span className="text-[var(--warning)]">{t("adjust.storedTime")}</span>
-    </span>
-  );
+  return null;
+}
+
+type Day = { key: string; rows: { row: AuditLog; time: string | null; stored: boolean }[] };
+
+/** consecutive rows (already newest first) grouped by their day */
+function groupByDay(rows: AuditLog[]): Day[] {
+  const days: Day[] = [];
+  for (const row of rows) {
+    const clock = rowClock(row);
+    const key = clock?.day ?? "";
+    const last = days[days.length - 1];
+    const item = { row, time: clock?.time ?? null, stored: clock?.stored ?? false };
+    if (last && last.key === key) last.rows.push(item);
+    else days.push({ key, rows: [item] });
+  }
+  return days;
+}
+
+function dayHeading(day: string, locale: "th" | "en", t: (k: MessageKey) => string, today: string): string {
+  if (!day) return "—";
+  const { y, m, d } = isoParts(day);
+  const date = `${WEEKDAYS_LONG[locale][weekday(y, m, d)]} ${formatDisplayDate(day, locale)}`;
+  if (day === today) return `${t("audit.today")} · ${date}`;
+  if (day === addDays(today, -1)) return `${t("audit.yesterday")} · ${date}`;
+  return date;
 }
 
 export function AuditView() {
@@ -42,6 +79,7 @@ export function AuditView() {
   const describe = (text: string) => localizeReasonCodes(localizeStatusCodes(text, t), locale);
   const q = useAuditLogs(admin);
   const [search, setSearch] = React.useState("");
+  const [kind, setKind] = React.useState<"all" | AuditKind>("all");
   const [showAll, setShowAll] = React.useState(false);
 
   if (!admin) {
@@ -58,7 +96,7 @@ export function AuditView() {
 
   const all = q.data ?? [];
   const term = search.trim().toLowerCase();
-  const filtered = term
+  const matched = term
     ? all.filter((r) =>
         [
           r.username,
@@ -73,24 +111,12 @@ export function AuditView() {
           .some((v) => (v ?? "").toLowerCase().includes(term)),
       )
     : all;
+  const counts = { make: 0, issue: 0, void: 0, user: 0 } as Record<AuditKind, number>;
+  for (const r of matched) counts[auditKind(r.action)] += 1;
+  const filtered = kind === "all" ? matched : matched.filter((r) => auditKind(r.action) === kind);
   const rows = showAll ? filtered : filtered.slice(0, PAGE_LOCAL_CAP);
-
-  const columns: Column<AuditLog>[] = [
-    { key: "when", header: t("audit.colWhen"), cell: (r) => <AuditTime row={r} /> },
-    { key: "actor", header: t("audit.colActor"), cell: (r) => <span className="font-medium">{r.username ?? "—"}</span> },
-    { key: "action", header: t("audit.colAction"), cell: (r) => <StatusBadge tone="neutral" label={auditActionText(t, r.action)} /> },
-    {
-      key: "entity",
-      header: t("audit.colEntity"),
-      cell: (r) => (
-        <span className="text-[var(--muted)]">
-          {auditEntityText(t, r.table_name)}
-          {r.record_id != null ? <span className="mono"> #{r.record_id}</span> : null}
-        </span>
-      ),
-    },
-    { key: "desc", header: t("audit.colDescription"), secondary: true, cell: (r) => <span className="text-[12px] text-[var(--muted)]">{r.description ? describe(r.description) : "—"}</span> },
-  ];
+  const days = groupByDay(rows);
+  const today = businessToday();
 
   return (
     <div className="flex flex-col gap-5">
@@ -103,13 +129,27 @@ export function AuditView() {
         }
       />
 
-      <SearchInput
-        value={search}
-        onCommit={setSearch}
-        placeholder={t("audit.searchPlaceholder")}
-        ariaLabel={t("audit.searchLabel")}
-        className="max-w-[340px]"
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchInput
+          value={search}
+          onCommit={setSearch}
+          placeholder={t("audit.searchPlaceholder")}
+          ariaLabel={t("audit.searchLabel")}
+          className="max-w-[340px]"
+        />
+        <FilterStrip
+          ariaLabel={t("audit.kindFilter")}
+          value={kind}
+          onChange={(k) => {
+            setKind(k as "all" | AuditKind);
+            setShowAll(false);
+          }}
+          options={[
+            { key: "all", label: t("audit.kind_all"), count: matched.length },
+            ...AUDIT_KINDS.map((k) => ({ key: k, label: t(`audit.kind_${k}` as MessageKey), count: counts[k] })),
+          ]}
+        />
+      </div>
 
       {q.isLoading ? (
         <LoadingState label={t("pages.loadingAudit")} />
@@ -119,26 +159,60 @@ export function AuditView() {
         <EmptyState message={term ? t("audit.noMatch", { term: search }) : t("audit.empty")} />
       ) : (
         <>
-          <DataTable<AuditLog>
-            columns={columns}
-            rows={rows}
-            getRowKey={(r) => String(r.id)}
-            isFetching={q.isFetching}
-            renderCard={(r) => ({
-              title: auditActionText(t, r.action),
-              badge: <StatusBadge tone="neutral" label={r.username ?? "—"} />,
-              meta: (
-                <>
-                  <AuditTime row={r} />
-                  <span>
-                    {auditEntityText(t, r.table_name)}
-                    {r.record_id != null ? ` #${r.record_id}` : ""}
-                  </span>
-                  {r.description ? <span className="w-full text-[11px] text-[var(--faint)]">{describe(r.description)}</span> : null}
-                </>
-              ),
+          <div
+            className={cn(
+              "flex flex-col rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] py-[6px] transition-opacity",
+              q.isFetching && "opacity-70",
+            )}
+          >
+            {days.map((day) => {
+              const heading = dayHeading(day.key, locale, t, today);
+              return (
+                <section key={day.key || "unknown"} aria-label={heading} data-testid="audit-day">
+                  <h2 className="flex items-baseline gap-2 px-5 pb-[6px] pt-3 text-[12px] font-bold text-[var(--muted)]">
+                    {heading}
+                    <span className="font-normal text-[var(--faint)]">{t("audit.dayCount", { n: day.rows.length })}</span>
+                  </h2>
+                  <ol>
+                    {day.rows.map(({ row: r, time, stored }) => {
+                      const k = auditKind(r.action);
+                      return (
+                        <li key={r.id} data-kind={k} className="flex items-start gap-[14px] px-5 py-[10px]">
+                          <span
+                            className="mono w-[44px] flex-none whitespace-nowrap pt-[2px] text-[12px] text-[var(--muted)]"
+                            title={stored ? t("adjust.storedTimeTitle") : undefined}
+                          >
+                            {time ?? "—"}
+                          </span>
+                          <span aria-hidden className="flex flex-none flex-col items-center self-stretch">
+                            <span className={cn("mt-[5px] h-[10px] w-[10px] rounded-full", KIND_DOT[k])} />
+                            <span className="mt-1 w-[2px] flex-1 bg-[var(--surface-sunken)]" />
+                          </span>
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <span className="text-[13.5px] leading-[1.5]">
+                              <b className="font-semibold">{r.username ?? "—"}</b> {auditActionText(t, r.action)}
+                              {r.record_id != null ? (
+                                <span className="mono ml-[6px] rounded-[4px] bg-[var(--surface-sunken)] px-[6px] py-[1px] text-[12px]">
+                                  #{r.record_id}
+                                </span>
+                              ) : null}
+                              {stored ? <span className="ml-2 text-[11.5px] text-[var(--warning)]">{t("adjust.storedTime")}</span> : null}
+                            </span>
+                            {r.description ? (
+                              <span className="break-words text-[12.5px] text-[var(--muted)]">{describe(r.description)}</span>
+                            ) : null}
+                          </div>
+                          <span className="flex-none rounded-full bg-[var(--surface-sunken)] px-2 py-[2px] text-[11.5px] text-[var(--muted)]">
+                            {auditEntityText(t, r.table_name)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+              );
             })}
-          />
+          </div>
           {!showAll && filtered.length > PAGE_LOCAL_CAP ? (
             <Button variant="secondary" className="self-start" onClick={() => setShowAll(true)}>
               {t("audit.showAll", { n: filtered.length })}

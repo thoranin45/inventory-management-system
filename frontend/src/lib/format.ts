@@ -176,6 +176,19 @@ export function formatBusinessDateTime(iso: string | null | undefined, locale: D
 }
 
 /**
+ * UI pack 3 (audit timeline): an explicit instant split into its Bangkok
+ * business day ("YYYY-MM-DD") and clock ("HH:mm"); null when the value has no
+ * offset (ambiguous) or is not a date.
+ */
+export function businessDayAndTime(iso: string | null | undefined): { day: string; time: string } | null {
+  if (!iso || !/(Z|[+-]\d{2}:?\d{2})$/.test(iso)) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(BUSINESS_DATE_TIME.formatToParts(date).map((p) => [p.type, p.value]));
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
+
+/**
  * Receipt numbers are `<PREFIX>-<32 hex>` (e.g. POR-…, TRR-…). Show the prefix
  * plus the first 8 hex chars; callers keep the full value in a `title`.
  */

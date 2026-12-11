@@ -121,3 +121,35 @@ export function normalizeBuddhistEraIso(iso: string): string {
   const converted = `${String(y - BUDDHIST_ERA_OFFSET).padStart(4, "0")}${iso.slice(4)}`;
   return isIsoDate(converted) ? converted : iso;
 }
+
+/* ------------------------------------------------ accounting period ends -- */
+
+function isoOf(y: number, m: number, d: number): string {
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** The day before the first of month `m` (1-12) in year `y`, as ISO. */
+function dayBefore(y: number, m: number): string {
+  const last = new Date(Date.UTC(y, m - 1, 0)); // day 0 = last day of the previous month
+  return isoOf(last.getUTCFullYear(), last.getUTCMonth() + 1, last.getUTCDate());
+}
+
+/**
+ * UI pack 3: "as of" shortcuts for the aging reports, the dates accountants
+ * close on. All are strictly before business-today (a period that has ended):
+ * end of last month, end of last quarter (calendar quarters), end of last year.
+ */
+export function periodEnds(today: string = businessToday()): {
+  lastMonth: string;
+  lastQuarter: string;
+  lastYear: string;
+} {
+  const y = +today.slice(0, 4);
+  const m = +today.slice(5, 7);
+  const quarterStart = Math.floor((m - 1) / 3) * 3 + 1;
+  return {
+    lastMonth: dayBefore(y, m),
+    lastQuarter: dayBefore(y, quarterStart),
+    lastYear: isoOf(y - 1, 12, 31),
+  };
+}

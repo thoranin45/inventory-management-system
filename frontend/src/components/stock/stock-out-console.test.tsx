@@ -11,10 +11,11 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/components/work/camera-barcode-scanner", () => ({ CameraBarcodeScanner: () => null }));
+const beep = vi.hoisted(() => ({ setEnabled: vi.fn() }));
 vi.mock("@/components/work/use-beep", () => ({
   useBeep: () => ({
     enabled: false,
-    setEnabled: vi.fn(),
+    setEnabled: beep.setEnabled,
     tone: vi.fn(),
     beepOk: vi.fn(),
     beepBad: vi.fn(),
@@ -136,6 +137,25 @@ afterEach(() => {
 });
 
 /* ------------------------------- tests ------------------------------- */
+
+describe("StockOutConsole — UI pack 3 header and sound switch", () => {
+  it("has the same page header as other pages, with a history shortcut into the ledger", () => {
+    render(<StockOutConsole />);
+    expect(screen.getByRole("heading", { level: 1, name: "Stock Out" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Stock-out history" })).toHaveAttribute("href", "/inventory/ledger?movement_group=OUT");
+  });
+
+  it("scan sounds are a switch inside the help card, not a loose checkbox", async () => {
+    const user = userEvent.setup();
+    beep.setEnabled.mockClear();
+    render(<StockOutConsole />);
+    expect(screen.queryByRole("checkbox", { name: /scan sounds|audible/i })).not.toBeInTheDocument();
+    const sw = screen.getByRole("switch", { name: /Scan sounds/ });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    await user.click(sw);
+    expect(beep.setEnabled).toHaveBeenCalledWith(true);
+  });
+});
 
 describe("StockOutConsole — setup", () => {
   it("requires a product before scanning can start, and defaults to FEFO", async () => {
