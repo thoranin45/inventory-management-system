@@ -136,7 +136,9 @@ describe("StockView — product-centric list (reuses GET /products, not raw bala
   it("category filter narrows the request via a real category_id query param", async () => {
     const user = userEvent.setup();
     render(<StockView />);
-    await user.selectOptions(screen.getByRole("combobox", { name: /category/i }), "9");
+    // UI pack 2 select: open the list, then pick the option ("Dairy" is category 9 in the fixture).
+    await user.click(screen.getByRole("combobox", { name: /category/i }));
+    await user.click(await screen.findByRole("option", { name: "Dairy" }));
     // the select drives a URL param → re-render with the new value
     expect(replace).toHaveBeenCalled();
     const url = replace.mock.calls.at(-1)?.[0] as string;

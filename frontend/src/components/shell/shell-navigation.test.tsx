@@ -95,7 +95,7 @@ describe("phone bottom bar and More sheet", () => {
     const sheet = await screen.findByRole("dialog", { name: "More navigation" });
     expect(more).toHaveAttribute("aria-expanded", "true");
     // grouped: one labelled region per section, tiles link to existing routes
-    expect(within(sheet).getByRole("region", { name: "Master data" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("region", { name: "Sales" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Customers" })).toHaveAttribute("href", "/customers");
     expect(within(sheet).getByRole("link", { name: "Stock In" })).toHaveAttribute("aria-current", "page");
     // focus trap: tabbing many times never leaves the sheet
@@ -127,7 +127,7 @@ describe("Breadcrumbs", () => {
       </LanguageProvider>,
     );
     const crumbs = screen.getByRole("navigation", { name: "เส้นทางนำทาง" });
-    expect(crumbs).toHaveTextContent("งานคลังสินค้า");
+    expect(crumbs).toHaveTextContent("งานคลังวันนี้");
     expect(within(crumbs).getByText("เบิกสินค้าออก")).toHaveAttribute("aria-current", "page");
   });
 

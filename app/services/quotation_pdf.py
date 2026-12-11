@@ -14,7 +14,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.core.pdf_fonts import thai_style
+from app.core.pdf_fonts import doc_paragraph, thai_style
 from app.models import Quotation
 
 _DIGITS = ["", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"]
@@ -81,7 +81,7 @@ def _date(value: date | None) -> str:
 
 
 def _p(text, style) -> Paragraph:
-    return Paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
+    return doc_paragraph(escape(str(text or "")).replace("\n", "<br/>"), style)
 
 
 def seller_lines(seller: dict, body, small, name_style) -> list:

@@ -2,17 +2,17 @@
 
 import * as React from "react";
 
-import { formatDisplayDate, isIsoDate, normalizeBuddhistEraIso } from "@/lib/business-date";
+import { formatDisplayDate, isIsoDate } from "@/lib/business-date";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
+import { DateInput } from "./date-input";
 
 /**
- * Concept B date field (decision D-R4-8). The control is the native date
- * input, so the value is always a Gregorian ISO `YYYY-MM-DD` date (or "") —
- * exactly what the backend already receives; no time zone is ever applied.
- * Under it, the chosen date is shown in the UI language: Thai uses the
- * Buddhist-era year ("30 ก.ย. 2570"). In Thai, a Buddhist-era year typed into
- * the input (2570) is converted to Gregorian (2027) before it reaches the form.
+ * Concept B date field (decision D-R4-8), UI pack 2: a label, the typed date
+ * input with its Thai/English calendar (DateInput), and the chosen date
+ * written out under it ("30 ก.ย. 2570" / "30 Sep 2027"). The value is always
+ * a Gregorian ISO `YYYY-MM-DD` date (or ""), exactly what the backend already
+ * receives; a Buddhist-era year typed in either form becomes Gregorian.
  */
 export function DateField({
   id,
@@ -22,7 +22,6 @@ export function DateField({
   max,
   min,
   className,
-  inputClassName,
   describedBy,
   invalid,
 }: {
@@ -33,7 +32,6 @@ export function DateField({
   max?: string;
   min?: string;
   className?: string;
-  inputClassName?: string;
   describedBy?: string;
   invalid?: boolean;
 }) {
@@ -44,22 +42,17 @@ export function DateField({
       <label htmlFor={id} className="text-[12px] text-[var(--muted)]">
         {label}
       </label>
-      <input
+      <DateInput
         id={id}
-        type="date"
-        className={inputClassName}
         value={value}
-        max={max}
+        onChange={onChange}
         min={min}
-        aria-invalid={invalid || undefined}
-        aria-describedby={[hintId, describedBy].filter(Boolean).join(" ") || undefined}
-        onChange={(e) => {
-          const raw = e.target.value;
-          onChange(locale === "th" ? normalizeBuddhistEraIso(raw) : raw);
-        }}
+        max={max}
+        invalid={invalid}
+        describedBy={[hintId, describedBy].filter(Boolean).join(" ")}
       />
       <span id={hintId} className="text-[12px] text-[var(--muted)]" aria-live="polite">
-        {isIsoDate(value) ? formatDisplayDate(value, locale) : " "}
+        {isIsoDate(value) ? formatDisplayDate(value, locale) : " "}
       </span>
     </div>
   );

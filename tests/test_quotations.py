@@ -337,7 +337,8 @@ def test_pdf_only_for_issued_quotations(client, admin_headers, customer, product
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert issued["quotation_number"] in response.headers["content-disposition"]
-    assert response.content.startswith(b"%PDF") and b"IBMPlexSansThai" in response.content
+    assert response.content.startswith(b"%PDF") and b"Sarabun" in response.content
+    assert b"Inter" in response.content  # UI pack 2: Latin text (document number, amounts) in Inter
 
 
 def test_warehouse_and_anonymous_users_cannot_use_quotations(client, warehouse_headers, admin_headers, customer,

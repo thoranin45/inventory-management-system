@@ -5,6 +5,20 @@
  * chips and shared UI primitives. Business screens migrate in R4–R6.
  */
 export const en = {
+  picker: {
+    choose: "Choose…",
+    search: "Search…",
+    noMatch: "No matches",
+    datePlaceholder: "dd/mm/yyyy",
+    openCalendar: "Open calendar",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    today: "Today",
+    clear: "Clear",
+    invalidDate: "Not a real date. Type day/month/year.",
+    outOfRange: "This date is outside the allowed range.",
+    typeHint: "Type day/month/year or pick from the calendar",
+  },
   common: {
     loading: "Loading…",
     searching: "Searching…",
@@ -62,10 +76,11 @@ export const en = {
   groups: {
     overview: "Overview",
     tasks: "Warehouse tasks",
-    inventory: "Inventory",
-    orders: "Orders",
-    reports: "Reports & audit",
-    master: "Master data",
+    inventory: "Products & stock",
+    sales: "Sales",
+    purchasing: "Purchasing",
+    reports: "Reports",
+    settings: "Settings",
   },
   bottom: {
     label: "Mobile",

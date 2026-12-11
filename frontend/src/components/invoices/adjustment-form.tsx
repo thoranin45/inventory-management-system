@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { lineTotalPreview } from "@/components/quotations/quotation-form";
@@ -170,19 +171,15 @@ function AdjustmentForm({
 
       {fromReturn ? (
         <Field label={t("adjustments.returnReceipt")} htmlFor="adj-receipt">
-          <select
+          <Select
             id="adj-receipt"
-            className={inputCls}
             value={String(receiptId)}
-            onChange={(e) => pickReceipt(Number(e.currentTarget.value))}
-          >
-            {invoice.return_receipts.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.receipt_number}
-                {r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => pickReceipt(Number(v))}
+            options={invoice.return_receipts.map((r) => ({
+              value: String(r.id),
+              label: `${r.receipt_number}${r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}`,
+            }))}
+          />
         </Field>
       ) : null}
 
@@ -200,19 +197,16 @@ function AdjustmentForm({
               <div className="flex items-end gap-2">
                 <div className="min-w-0 flex-1">
                   <Field label={t("adjustments.line")} error={rowErr?.invoice_item_id?.message} htmlFor={`adj-line-${i}`}>
-                    <select
+                    <Select
                       id={`adj-line-${i}`}
-                      className={inputCls}
                       value={String(watched[i]?.invoice_item_id ?? 0)}
-                      onChange={(e) => pickLine(i, Number(e.currentTarget.value))}
-                    >
-                      <option value="0">{t("adjustments.chooseLine")}</option>
-                      {invoice.items.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.line_no}. {it.description}
-                        </option>
-                      ))}
-                    </select>
+                      invalid={Boolean(rowErr?.invoice_item_id)}
+                      onChange={(v) => pickLine(i, Number(v))}
+                      options={[
+                        { value: "0", label: t("adjustments.chooseLine") },
+                        ...invoice.items.map((it) => ({ value: String(it.id), label: `${it.line_no}. ${it.description}` })),
+                      ]}
+                    />
                   </Field>
                 </div>
                 {fields.length > 1 ? (

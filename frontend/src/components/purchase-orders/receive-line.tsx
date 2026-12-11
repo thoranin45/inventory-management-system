@@ -180,14 +180,12 @@ export function ReceiveLine({
                 label={t("task.mfgDate")}
                 value={line.mfg_date ?? ""}
                 onChange={(v) => onChange({ mfg_date: v })}
-                inputClassName={inputCls}
               />
               <DateField
                 id={`${anchorId}-exp`}
                 label={t("task.expiryDate")}
                 value={line.expiry_date ?? ""}
                 onChange={(v) => onChange({ expiry_date: v })}
-                inputClassName={inputCls}
               />
             </div>
           ) : null}

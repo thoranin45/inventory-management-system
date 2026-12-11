@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -306,19 +307,17 @@ function StockBalancesTable() {
         />
         <StockScanButton onOpenDetail={openByBarcode} />
 
-        <select
-          aria-label={t("stock.colCategory")}
-          value={category.categoryId ?? ""}
-          onChange={(e) => category.setCategoryId(e.target.value ? Number(e.target.value) : null)}
-          className="h-9 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[12.5px] outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)]"
-        >
-          <option value="">{t("stock.allCategories")}</option>
-          {(categoriesQ.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.category_name}
-            </option>
-          ))}
-        </select>
+        <Select
+          id="stock-category"
+          ariaLabel={t("stock.colCategory")}
+          value={category.categoryId == null ? "" : String(category.categoryId)}
+          onChange={(v) => category.setCategoryId(v ? Number(v) : null)}
+          className="h-9 w-auto min-w-[170px] max-w-[240px] text-[12.5px]"
+          options={[
+            { value: "", label: t("stock.allCategories") },
+            ...(categoriesQ.data ?? []).map((c) => ({ value: String(c.id), label: c.category_name })),
+          ]}
+        />
 
         <FilterStrip
           ariaLabel={t("stock.statusFilter")}

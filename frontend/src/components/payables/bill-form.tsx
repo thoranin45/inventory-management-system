@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import type { ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { DateInput } from "@/components/ui/date-input";
+import { Select } from "@/components/ui/select";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -121,7 +123,13 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
           <input id="bl-inv-no" className={inputCls} maxLength={50} autoComplete="off" {...register("supplier_invoice_no")} />
         </Field>
         <Field label={t("payables.supplierInvoiceDate")} hint={thaiDateHint(watched.supplier_invoice_date, locale)} error={errors.supplier_invoice_date?.message} htmlFor="bl-inv-date">
-          <input id="bl-inv-date" type="date" max={businessToday()} className={inputCls} {...register("supplier_invoice_date")} />
+          <Controller
+            control={control}
+            name="supplier_invoice_date"
+            render={({ field }) => (
+              <DateInput id="bl-inv-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} />
+            )}
+          />
         </Field>
       </div>
       <Field label={t("payables.creditDays")} hint={t("payables.creditDaysHint")} error={errors.credit_days?.message} htmlFor="bl-credit">
@@ -241,20 +249,19 @@ function PoStep({ supplierId, draft, onCancel, onSaved }: {
         <ErrorState error={billable.error} onRetry={() => void billable.refetch()} />
       ) : (
         <Field label={t("payables.purchaseOrder")} hint={t("payables.purchaseOrderHint")} htmlFor="bl-po">
-          <select
+          <Select
             id="bl-po"
-            className={inputCls}
-            value={poId ?? ""}
-            onChange={(e) => setPoId(e.currentTarget.value ? Number(e.currentTarget.value) : null)}
-          >
-            <option value="">{t("payables.noPo")}</option>
-            {draftPo ? <option value={draftPo.id}>{draftPo.po_number}</option> : null}
-            {options.map((p) => (
-              <option key={p.id} value={p.id}>
-                {t("payables.poOption", { number: p.po_number ?? `#${p.id}`, amount: p.billable_amount })}
-              </option>
-            ))}
-          </select>
+            value={poId === null ? "" : String(poId)}
+            onChange={(v) => setPoId(v ? Number(v) : null)}
+            options={[
+              { value: "", label: t("payables.noPo") },
+              ...(draftPo ? [{ value: String(draftPo.id), label: draftPo.po_number }] : []),
+              ...options.map((p) => ({
+                value: String(p.id),
+                label: t("payables.poOption", { number: p.po_number ?? `#${p.id}`, amount: p.billable_amount }),
+              })),
+            ]}
+          />
         </Field>
       )}
       {poId !== null && lines.isLoading ? (

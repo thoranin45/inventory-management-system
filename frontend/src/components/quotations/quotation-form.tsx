@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useFieldArray, useForm, useWatch, type Control, type UseFormRegister } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type Control, type UseFormRegister } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { DateInput } from "@/components/ui/date-input";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
@@ -61,12 +62,30 @@ function Field({
   htmlFor?: string;
 }) {
   const copy = useOrderCopy();
-  return (
-    <label className="flex flex-col gap-1" htmlFor={htmlFor}>
-      <span className="text-[12px] font-semibold text-[var(--muted)]">{label}</span>
-      {children}
+  const notes = (
+    <>
       {hint && !error ? <span className="text-[11px] text-[var(--faint)]">{hint}</span> : null}
       {error ? <span className="text-[12px] text-[var(--danger)]">{copy(formMessage(error))}</span> : null}
+    </>
+  );
+  // UI pack 2: with htmlFor the label sits beside the control, because the date
+  // field and the select hold their own buttons, which must not sit in a <label>.
+  if (htmlFor) {
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={htmlFor} className="text-[12px] font-semibold text-[var(--muted)]">
+          {label}
+        </label>
+        {children}
+        {notes}
+      </div>
+    );
+  }
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[12px] font-semibold text-[var(--muted)]">{label}</span>
+      {children}
+      {notes}
     </label>
   );
 }
@@ -342,7 +361,13 @@ function DraftForm({
 
       <div className="grid gap-3 min-[768px]:grid-cols-2">
         <Field label={t("quotations.validUntil")} hint={thaiDateHint(validUntil, locale) ?? t("quotations.validUntilHint")} error={errors.valid_until?.message} htmlFor="qt-valid-until">
-          <input id="qt-valid-until" type="date" className={inputCls} {...register("valid_until")} />
+          <Controller
+            control={control}
+            name="valid_until"
+            render={({ field }) => (
+              <DateInput id="qt-valid-until" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} />
+            )}
+          />
         </Field>
       </div>
       <Field label={t("quotations.notes")} error={errors.notes?.message} htmlFor="qt-notes">

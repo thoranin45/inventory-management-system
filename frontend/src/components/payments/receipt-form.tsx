@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
@@ -10,6 +10,8 @@ import type { ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { DateInput } from "@/components/ui/date-input";
+import { Select } from "@/components/ui/select";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -85,14 +87,27 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payments.newTitle")}>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payments.receivedDate")} hint={thaiDateHint(receivedDate, locale)} error={errors.received_date?.message} htmlFor="rc-date">
-          <input id="rc-date" type="date" max={businessToday()} className={inputCls} {...register("received_date")} />
+          <Controller
+            control={control}
+            name="received_date"
+            render={({ field }) => (
+              <DateInput id="rc-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} />
+            )}
+          />
         </Field>
         <Field label={t("payments.method")} htmlFor="rc-method">
-          <select id="rc-method" className={inputCls} {...register("method")}>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>{t(METHOD_LABEL[m])}</option>
-            ))}
-          </select>
+          <Controller
+            control={control}
+            name="method"
+            render={({ field }) => (
+              <Select
+                id="rc-method"
+                value={field.value}
+                onChange={field.onChange}
+                options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(METHOD_LABEL[m]) }))}
+              />
+            )}
+          />
         </Field>
       </div>
       <Field label={t("payments.reference")} hint={t("payments.referenceHint")} error={errors.reference?.message} htmlFor="rc-ref">

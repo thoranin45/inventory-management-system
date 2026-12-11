@@ -11,7 +11,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role } }) }));
-vi.mock("@/lib/business-date", () => ({ businessToday: () => "2026-03-15" }));
+// keep the real date helpers (the UI pack 2 date field uses them); fix only "today"
+vi.mock("@/lib/business-date", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/business-date")>()),
+  businessToday: () => "2026-03-15",
+}));
 
 const pack = (unknown = "0.000") => ({
   date_from: "2026-02-01",

@@ -88,6 +88,7 @@
   /* B fixed metrics: sidebar 236 · header 54 · detail pane 400 · content max 1680 (centred beyond it) */
   --sidebar-w: 236px;
   --rail-w: 76px; /* B iPad icon rail */
+  --sidebar-collapsed-w: 64px; /* UI pack 2: desktop menu narrowed to icons */
   --bottom-nav-h: 64px; /* B phone bottom bar: 52px items + 2x6px padding (safe area added separately) */
   --topbar-h: 54px;
   --content-max: 1680px;
@@ -318,6 +319,46 @@ textarea:focus-visible,
   box-shadow: none;
 }
 
+/* UI pack 2 pickers (Select, DateInput, Calendar): one soft floating panel,
+   from the Owner's design canvas. */
+.wc-popover {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  color: var(--foreground);
+}
+.wc-field[data-invalid] {
+  border-color: var(--danger);
+}
+/* Calendar: chosen day (and range end) solid; range start a lighter tint. */
+.wc-cal-day-solid {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.wc-cal-day-start {
+  background: #c3d5f9;
+  color: #1546b0;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .wc-cal-day-solid {
+  color: #0a0e13;
+}
+:root[data-theme="dark"] .wc-cal-day-start {
+  background: #2a4a8a;
+  color: #e6eeff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wc-cal-day-solid {
+    color: #0a0e13;
+  }
+  :root:not([data-theme="light"]) .wc-cal-day-start {
+    background: #2a4a8a;
+    color: #e6eeff;
+  }
+}
+
 /* Skip link (WCAG 2.4.1): first focusable element, visible only on focus. */
 .wc-skip-link {
   position: fixed;
@@ -393,7 +434,8 @@ textarea:focus-visible,
 .wc-app {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
-  transition: grid-template-columns var(--dur-3) var(--ease);
+  /* UI pack 2 (canvas): the menu column slides between full and narrow */
+  transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   grid-template-rows: var(--topbar-h) 1fr;
   height: 100vh;
   height: 100dvh;
@@ -431,27 +473,101 @@ textarea:focus-visible,
 }
 
 /* iPad icon rail (R2): only between 768 and 1023.98px */
-/* desktop, menu collapsed by the user: the icon rail replaces the sidebar */
+/* desktop, menu collapsed by the user (UI pack 2): the same menu narrows to
+   its icons — one nav, no swap — while labels fade out (see .wc-nav below) */
 @media (min-width: 1024px) {
   .wc-app[data-sidebar="collapsed"] {
-    grid-template-columns: var(--rail-w) 1fr;
-  }
-  .wc-app[data-sidebar="collapsed"] .wc-sidebar-slot {
-    display: none;
-  }
-  .wc-app[data-sidebar="collapsed"] .wc-rail-slot {
-    display: flex;
-    grid-column: 1;
-    grid-row: 2;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-    overflow-y: auto;
-    z-index: 25;
+    grid-template-columns: var(--sidebar-collapsed-w) 1fr;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .wc-app {
     transition: none;
+  }
+}
+
+/* ---------- sidebar menu (UI pack 2, the Owner's design canvas) ---------- */
+.wc-nav-group {
+  transition: background-color 160ms ease;
+}
+.wc-nav-group:hover {
+  background: var(--surface-sunken);
+}
+.wc-nav-group-icon {
+  color: var(--muted);
+}
+.wc-nav-group[data-current] {
+  background: var(--surface-sunken);
+}
+.wc-nav-group[data-current] .wc-nav-group-icon,
+.wc-nav-group[data-fly] .wc-nav-group-icon {
+  color: var(--accent);
+}
+.wc-nav-group[data-fly] {
+  background: var(--accent-subtle);
+}
+.wc-nav-label.wc-nav-chevron {
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease 90ms;
+}
+.wc-nav-chevron[data-open] {
+  transform: rotate(180deg);
+}
+/* labels fade in after the column has started to widen, out at once */
+.wc-nav-label {
+  transition: opacity 200ms ease 90ms;
+}
+.wc-nav[data-collapsed] .wc-nav-label {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+/* a group folds by animating its row from 0fr to 1fr */
+.wc-nav-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wc-nav-fold[data-open] {
+  grid-template-rows: 1fr;
+}
+.wc-nav-fold-items {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 200ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wc-nav-fold[data-open] .wc-nav-fold-items {
+  opacity: 1;
+  transform: none;
+}
+/* the narrow menu's group panel slides in from the icon */
+.wc-nav-flyout[data-state="open"] {
+  animation: wc-nav-fly-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wc-nav-flyout[data-state="closed"] {
+  animation: wc-nav-fly-out 140ms ease forwards;
+}
+@keyframes wc-nav-fly-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@keyframes wc-nav-fly-out {
+  to {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-nav-group,
+  .wc-nav-chevron,
+  .wc-nav-label,
+  .wc-nav[data-collapsed] .wc-nav-label,
+  .wc-nav-fold,
+  .wc-nav-fold-items {
+    transition: none;
+  }
+  .wc-nav-flyout[data-state] {
+    animation: none;
   }
 }
 .wc-rail-slot {

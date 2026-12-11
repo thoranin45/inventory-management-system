@@ -50,12 +50,30 @@ export function Field({
   htmlFor?: string;
 }) {
   const copy = useOrderCopy();
-  return (
-    <label className="flex flex-col gap-1" htmlFor={htmlFor}>
-      <span className="text-[12px] font-semibold text-[var(--muted)]">{label}</span>
-      {children}
+  const notes = (
+    <>
       {hint && !error ? <span className="text-[11px] text-[var(--faint)]">{hint}</span> : null}
       {error ? <span className="text-[12px] text-[var(--danger)]">{copy(formMessage(error))}</span> : null}
+    </>
+  );
+  // UI pack 2: with htmlFor the label sits beside the control, because the date
+  // field and the select hold their own buttons, which must not sit in a <label>.
+  if (htmlFor) {
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={htmlFor} className="text-[12px] font-semibold text-[var(--muted)]">
+          {label}
+        </label>
+        {children}
+        {notes}
+      </div>
+    );
+  }
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[12px] font-semibold text-[var(--muted)]">{label}</span>
+      {children}
+      {notes}
     </label>
   );
 }
