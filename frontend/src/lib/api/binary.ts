@@ -88,19 +88,19 @@ export async function bffBinary(path: string, init: { signal?: AbortSignal } = {
   };
 }
 
-/** POST multipart/form-data to a BFF route and validate the JSON response. */
+/** POST (or PUT) multipart/form-data to a BFF route and validate the JSON response. */
 export async function bffUpload<S extends z.ZodTypeAny>(
   path: string,
   form: FormData,
   schema: S,
-  init: { signal?: AbortSignal; headers?: Record<string, string> } = {},
+  init: { signal?: AbortSignal; headers?: Record<string, string>; method?: "POST" | "PUT" } = {},
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
     // No explicit Content-Type — the browser sets it with the correct boundary.
     // Extra headers (e.g. Idempotency-Key) pass through the BFF's forward allow-list.
     res = await fetch(path, {
-      method: "POST",
+      method: init.method ?? "POST",
       body: form,
       credentials: "same-origin",
       signal: init.signal,

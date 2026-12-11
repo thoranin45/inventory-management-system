@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
-import { branchCodeField, creditTermField, nullableText, taxIdField } from "./finance-fields";
+import { branchCodeField, creditTermField, taxIdField } from "./finance-fields";
+import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 
 /**
  * Phase 7 — Product & Master-Data CRUD contract, verified against the live
@@ -70,6 +71,16 @@ const optionalEmail = z
   .transform((v) => (v ? v : undefined))
   .refine((v) => v === undefined || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email address");
 
+/** UI pack 3b: stored address parts as the API returns them. */
+export const addressPartsRowSchema = z.object({
+  line: z.string().nullish(),
+  subdistrict: z.string().nullish(),
+  district: z.string().nullish(),
+  province: z.string().nullish(),
+  postal_code: z.string().nullish(),
+});
+export type AddressPartsRow = z.infer<typeof addressPartsRowSchema>;
+
 /* ========================================================== categories === */
 
 export const categoryRowSchema = z.object({
@@ -102,6 +113,9 @@ export const customerRowSchema = z.object({
   branch_code: z.string().nullish(),
   billing_address: z.string().nullish(),
   credit_term_days: z.number().int().nullish(),
+  // UI pack 3b: the same addresses as separate parts
+  address_parts: addressPartsRowSchema.nullish(),
+  billing_address_parts: addressPartsRowSchema.nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;
 
@@ -109,17 +123,22 @@ export const customerListEnvelope = apiEnvelope(paginated(customerRowSchema));
 export const customerMutationEnvelope = apiEnvelope(customerRowSchema);
 export type CustomerListEnvelope = z.infer<typeof customerListEnvelope>;
 
-export const customerInput = z.object({
-  customer_name: trimmed(255, "Customer name"),
-  phone: optionalText(50, "Phone"),
-  email: optionalEmail,
-  address: optionalText(500, "Address"),
-  // F0b: blank → null so an edit can clear a stored value.
-  tax_id: taxIdField,
-  branch_code: branchCodeField,
-  billing_address: nullableText(1000, "Billing address"),
-  credit_term_days: creditTermField,
-});
+export const customerInput = z.preprocess(
+  // UI pack 3b: the form keeps each part under "address_parts.line" etc.
+  (v) => foldAddressKeys(v, ["address", "billing_address"]),
+  z.object({
+    customer_name: trimmed(255, "Customer name"),
+    phone: optionalText(50, "Phone"),
+    email: optionalEmail,
+    // UI pack 3b: addresses go as parts; the API prints them. All empty → null clears it.
+    address_parts: addressPartsField,
+    // F0b: blank → null so an edit can clear a stored value.
+    tax_id: taxIdField,
+    branch_code: branchCodeField,
+    billing_address_parts: addressPartsField,
+    credit_term_days: creditTermField,
+  }),
+);
 export type CustomerInput = z.infer<typeof customerInput>;
 
 export const CUSTOMER_SORT_FIELDS = ["id", "customer_name"] as const;
@@ -137,6 +156,8 @@ export const supplierRowSchema = z.object({
   tax_id: z.string().nullish(),
   branch_code: z.string().nullish(),
   credit_term_days: z.number().int().nullish(),
+  // UI pack 3b: the same address as separate parts
+  address_parts: addressPartsRowSchema.nullish(),
 });
 export type SupplierRow = z.infer<typeof supplierRowSchema>;
 
@@ -144,16 +165,20 @@ export const supplierListEnvelope = apiEnvelope(paginated(supplierRowSchema));
 export const supplierMutationEnvelope = apiEnvelope(supplierRowSchema);
 export type SupplierListEnvelope = z.infer<typeof supplierListEnvelope>;
 
-export const supplierInput = z.object({
-  supplier_name: trimmed(255, "Supplier name"),
-  contact_name: optionalText(255, "Contact name"),
-  phone: optionalText(50, "Phone"),
-  email: optionalEmail,
-  address: optionalText(500, "Address"),
-  tax_id: taxIdField,
-  branch_code: branchCodeField,
-  credit_term_days: creditTermField,
-});
+export const supplierInput = z.preprocess(
+  (v) => foldAddressKeys(v, ["address"]),
+  z.object({
+    supplier_name: trimmed(255, "Supplier name"),
+    contact_name: optionalText(255, "Contact name"),
+    phone: optionalText(50, "Phone"),
+    email: optionalEmail,
+    // UI pack 3b: the address goes as parts; the API prints it. All empty → null clears it.
+    address_parts: addressPartsField,
+    tax_id: taxIdField,
+    branch_code: branchCodeField,
+    credit_term_days: creditTermField,
+  }),
+);
 export type SupplierInput = z.infer<typeof supplierInput>;
 
 export const SUPPLIER_SORT_FIELDS = ["id", "supplier_name"] as const;

@@ -16,6 +16,7 @@ import * as React from "react";
 
 import { useT, type I18nValue } from "@/lib/i18n/client";
 import { MasterDataScreen, type MasterDataConfig } from "./master-data-screen";
+import { flatAddressForm } from "@/lib/thai-address";
 
 const makeCfg = (t: I18nValue["t"]): MasterDataConfig<SupplierRow, SupplierInput> => ({
   resource: "supplier",
@@ -34,7 +35,7 @@ const makeCfg = (t: I18nValue["t"]): MasterDataConfig<SupplierRow, SupplierInput
     { name: "contact_name", label: t("masterData.contactName"), autoComplete: "off" },
     { name: "phone", label: t("masterData.phone"), kind: "tel", autoComplete: "off" },
     { name: "email", label: t("masterData.email"), kind: "email", autoComplete: "off" },
-    { name: "address", label: t("masterData.address"), kind: "textarea", autoComplete: "off" },
+    { name: "address", label: t("masterData.address"), kind: "address" },
     // F4b: optional tax data and credit term (used by supplier bills)
     { name: "tax_id", label: t("finance.taxId"), inputMode: "numeric", autoComplete: "off", hint: t("finance.taxIdHint") },
     { name: "branch_code", label: t("finance.branchCode"), inputMode: "numeric", autoComplete: "off", hint: t("finance.branchCodeHint") },
@@ -45,7 +46,7 @@ const makeCfg = (t: I18nValue["t"]): MasterDataConfig<SupplierRow, SupplierInput
     contact_name: "",
     phone: "",
     email: "",
-    address: "",
+    ...flatAddressForm("address", null),
     tax_id: "",
     branch_code: "",
     credit_term_days: "",
@@ -55,7 +56,7 @@ const makeCfg = (t: I18nValue["t"]): MasterDataConfig<SupplierRow, SupplierInput
     contact_name: r.contact_name ?? "",
     phone: r.phone ?? "",
     email: r.email ?? "",
-    address: r.address ?? "",
+    ...flatAddressForm("address", r.address_parts ?? (r.address ? { line: r.address } : null)),
     tax_id: r.tax_id ?? "",
     branch_code: r.branch_code ?? "",
     credit_term_days: r.credit_term_days === null || r.credit_term_days === undefined ? "" : String(r.credit_term_days),

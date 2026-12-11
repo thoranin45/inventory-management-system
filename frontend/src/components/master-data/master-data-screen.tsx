@@ -11,6 +11,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { AddressFields } from "@/components/ui/address-fields";
 import { useSession } from "@/components/session-provider";
 import { useT } from "@/lib/i18n/client";
 import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
@@ -18,6 +19,7 @@ import { canShowAction } from "@/lib/auth/permissions";
 import { isApiError } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { cn } from "@/lib/utils";
+import { ADDRESS_PART_NAMES, addressFormKeys, type AddressPartsValue } from "@/lib/thai-address";
 import { DeleteConfirmDialog } from "./delete-confirm";
 
 /* ------------------------------------------------------------------ types === */
@@ -25,7 +27,12 @@ import { DeleteConfirmDialog } from "./delete-confirm";
 export interface MasterField {
   name: string;
   label: string;
-  kind?: "text" | "email" | "tel" | "textarea";
+  /**
+   * "address" (UI pack 3b): `name` is the API text attribute ("address"); the
+   * parts live in the form under "address_parts.line" etc. and the schema
+   * folds them into `address_parts`.
+   */
+  kind?: "text" | "email" | "tel" | "textarea" | "address";
   placeholder?: string;
   autoComplete?: string;
   required?: boolean;
@@ -87,7 +94,8 @@ const inputCls =
 function zodFieldErrors(err: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of err.issues) {
-    const key = String(issue.path[0] ?? "");
+    // Nested paths ("address_parts.postal_code") match the address inputs' form keys.
+    const key = issue.path.map(String).join(".");
     if (key && !out[key]) out[key] = issue.message;
   }
   return out;
@@ -163,6 +171,26 @@ function MasterForm<Row, Input>({
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       {cfg.fields.map((f) => {
         const id = `md-${cfg.resource}-${f.name}`;
+        if (f.kind === "address") {
+          const keys = addressFormKeys(f.name);
+          const parts = Object.fromEntries(ADDRESS_PART_NAMES.map((n) => [n, values[keys[n]] ?? ""])) as AddressPartsValue;
+          const partErrors = Object.fromEntries(
+            ADDRESS_PART_NAMES.filter((n) => errors[keys[n]]).map((n) => [n, formMessageText(t, errors[keys[n]])]),
+          );
+          return (
+            <AddressFields
+              key={f.name}
+              idPrefix={id}
+              legend={f.label}
+              hint={f.hint}
+              value={parts}
+              errors={partErrors}
+              onChange={(next) => {
+                for (const n of ADDRESS_PART_NAMES) if (next[n] !== parts[n]) set(keys[n], next[n]);
+              }}
+            />
+          );
+        }
         return (
           <label key={f.name} className="flex flex-col gap-1" htmlFor={id}>
             <span className="text-[12px] font-semibold text-[var(--muted)]">

@@ -16,6 +16,7 @@ import * as React from "react";
 
 import { useT, type I18nValue } from "@/lib/i18n/client";
 import { formatTaxId } from "@/lib/thai-tax-id";
+import { flatAddressForm } from "@/lib/thai-address";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
 import { isZero } from "@/lib/decimal";
@@ -49,31 +50,31 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
     { name: "customer_name", label: t("masterData.customerName"), required: true, autoComplete: "off" },
     { name: "phone", label: t("masterData.phone"), kind: "tel", autoComplete: "off" },
     { name: "email", label: t("masterData.email"), kind: "email", autoComplete: "off" },
-    { name: "address", label: t("masterData.address"), kind: "textarea", autoComplete: "off" },
+    { name: "address", label: t("masterData.address"), kind: "address" },
     // F0b: billing / tax data, all optional (used by quotations and invoices later)
     { name: "tax_id", label: t("finance.taxId"), inputMode: "numeric", autoComplete: "off", hint: t("finance.taxIdHint") },
     { name: "branch_code", label: t("finance.branchCode"), inputMode: "numeric", autoComplete: "off", hint: t("finance.branchCodeHint") },
-    { name: "billing_address", label: t("finance.billingAddress"), kind: "textarea", autoComplete: "off", hint: t("finance.billingAddressHint") },
+    { name: "billing_address", label: t("finance.billingAddress"), kind: "address", hint: t("finance.billingAddressHint") },
     { name: "credit_term_days", label: t("finance.creditTermDays"), inputMode: "numeric", autoComplete: "off", hint: t("finance.creditTermHint") },
   ],
   emptyForm: {
     customer_name: "",
     phone: "",
     email: "",
-    address: "",
+    ...flatAddressForm("address", null),
     tax_id: "",
     branch_code: "",
-    billing_address: "",
+    ...flatAddressForm("billing_address", null),
     credit_term_days: "",
   },
   toForm: (r) => ({
     customer_name: r.customer_name,
     phone: r.phone ?? "",
     email: r.email ?? "",
-    address: r.address ?? "",
+    ...flatAddressForm("address", r.address_parts ?? (r.address ? { line: r.address } : null)),
     tax_id: r.tax_id ?? "",
     branch_code: r.branch_code ?? "",
-    billing_address: r.billing_address ?? "",
+    ...flatAddressForm("billing_address", r.billing_address_parts ?? (r.billing_address ? { line: r.billing_address } : null)),
     credit_term_days: r.credit_term_days === null || r.credit_term_days === undefined ? "" : String(r.credit_term_days),
   }),
   rowId: (r) => r.id,
