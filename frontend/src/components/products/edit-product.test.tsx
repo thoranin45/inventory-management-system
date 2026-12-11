@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { productDetailResponse } from "@/test/fixtures";
@@ -42,7 +42,10 @@ describe("EditProductDrawer", () => {
   it("locks batch tracking when the product already has stock history", () => {
     detail = { ...productDetailResponse.data, stock_qty: "480.000" };
     render(<EditProductDrawer productId={6} open onOpenChange={() => {}} onSaved={() => {}} />);
-    expect(screen.getByLabelText(/track batches/i)).toBeDisabled();
+    const group = screen.getByRole("group", { name: "Stock tracking" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios).toHaveLength(3);
+    for (const radio of radios) expect(radio).toBeDisabled();
     expect(screen.getByText(/locked because this product already has stock/i)).toBeInTheDocument();
   });
 });

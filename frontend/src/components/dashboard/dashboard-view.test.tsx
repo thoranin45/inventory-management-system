@@ -135,7 +135,7 @@ describe("DashboardView — UI-1 KPI strip", () => {
       ["Below reorder point 3", "/reports/low-stock"],
       ["Lots expiring in 90 days 4", "/reports/near-expiry?days=90"],
       ["Expired lots on hand 1", "/reports/expired"],
-      ["Awaiting approval 4", "/stock-adjustments/approvals"],
+      ["Awaiting approval 4", "/stock-adjustments?status=PENDING"],
       ["Orders to pick 2", "/picking"],
       ["Active SKUs 128", "/products"],
     ]);
@@ -150,7 +150,7 @@ describe("DashboardView — UI-1 KPI strip", () => {
       ["Expired lots on hand 1", "/reports/expired"],
       ["Orders to pick 2", "/picking"],
       ["POs awaiting receipt 1", "/purchase-orders"],
-      ["My open requests 4", "/stock-adjustments/mine?status=PENDING"],
+      ["My open requests 4", "/stock-adjustments?status=PENDING"],
     ]);
   });
 
@@ -168,7 +168,7 @@ describe("DashboardView — UI-1 quick actions", () => {
     renderDashboard();
     expect(screen.getAllByRole("link", { name: /Stock In/ }).map((a) => a.getAttribute("href"))).toEqual(["/stock-in", "/stock-in"]);
     expect(screen.getAllByRole("link", { name: /Stock Out/ }).map((a) => a.getAttribute("href"))).toEqual(["/stock-out", "/stock-out"]);
-    expect(screen.getByRole("link", { name: "Review approvals · 4" })).toHaveAttribute("href", "/stock-adjustments/approvals");
+    expect(screen.getByRole("link", { name: "Review approvals · 4" })).toHaveAttribute("href", "/stock-adjustments?status=PENDING");
     expect(screen.queryByRole("link", { name: /Pick orders/ })).toBeNull();
   });
 

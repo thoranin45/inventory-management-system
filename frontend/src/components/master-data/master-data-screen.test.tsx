@@ -51,20 +51,21 @@ beforeEach(() => {
 });
 
 describe("MasterDataScreen via CategoriesView", () => {
-  it("lists rows and, for admins, per-row Edit/Delete + a New button", () => {
+  it("lists rows and, for admins, a per-row ⋯ menu with Edit/Delete + a New button", async () => {
     render(<CategoriesView />);
     expect(screen.getByText("Beverages")).toBeInTheDocument();
     expect(screen.getByText("Bakery")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /new category/i })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /edit beverages/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: /delete bakery/i }).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Bakery" })[0]);
+    expect(await screen.findByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
   });
 
   it("hides every mutation affordance from warehouse users", () => {
     role = "warehouse";
     render(<CategoriesView />);
     expect(screen.queryByRole("button", { name: /new category/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /edit beverages/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /actions for beverages/i })).not.toBeInTheDocument();
     expect(screen.getByText("Beverages")).toBeInTheDocument();
   });
 
@@ -91,7 +92,8 @@ describe("MasterDataScreen via CategoriesView", () => {
       new ApiError({ status: 409, message: "Cannot delete category with active products", requestId: "req-cat-409" }),
     );
     render(<CategoriesView />);
-    await userEvent.click(screen.getAllByRole("button", { name: /delete beverages/i })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Beverages" })[0]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /delete category/i }));
     expect(await within(dialog).findByText(/active products/i)).toBeInTheDocument();
@@ -132,7 +134,8 @@ describe("MasterDataScreen via CategoriesView", () => {
     expect(await within(dialog).findByText("ต้องระบุชื่อหมวดหมู่")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("button", { name: "ลบ Beverages" }));
+    await userEvent.click(screen.getByRole("button", { name: "จัดการ Beverages" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "ลบ" }));
     dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "ลบหมวดหมู่" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/^หมวดหมู่นี้ยังมีสินค้าที่ใช้งานอยู่/);

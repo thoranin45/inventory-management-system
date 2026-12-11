@@ -5,6 +5,8 @@ import * as React from "react";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { useAllCategories } from "@/lib/query/master-data";
 import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
+import { cn } from "@/lib/utils";
 
 export const productInputCls =
   "min-h-11 w-full rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] tabular-nums outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)]";
@@ -82,10 +84,19 @@ export function CategoryPicker({
   );
 }
 
+type TrackingMode = "none" | "batch" | "expiry";
+
+const TRACKING_MODES: { mode: TrackingMode; title: MessageKey; body: MessageKey; example: MessageKey }[] = [
+  { mode: "none", title: "product.trackModeNone", body: "product.trackModeNoneBody", example: "product.trackModeNoneExample" },
+  { mode: "batch", title: "product.trackModeBatch", body: "product.trackModeBatchBody", example: "product.trackModeBatchExample" },
+  { mode: "expiry", title: "product.trackModeExpiry", body: "product.trackModeExpiryBody", example: "product.trackModeExpiryExample" },
+];
+
 /**
- * The three legal tracking combinations, explained. `track_expiry` implies
- * `track_batch` (backend rule) — the checkbox stays disabled until batch
- * tracking is on, and turning batch tracking off clears expiry.
+ * Stock tracking as three choice cards (UI pack 3, canvas "Product"): no lots,
+ * lots, or lots with expiry dates. These are the only legal combinations
+ * (backend rule: `track_expiry` needs `track_batch`), so "expiry without lots"
+ * cannot be chosen at all. `onChange` still reports the two flags.
  */
 export function TrackingFields({
   trackBatch,
@@ -103,46 +114,49 @@ export function TrackingFields({
   error?: string;
 }) {
   const t = useT();
+  const current: TrackingMode = !trackBatch ? "none" : trackExpiry ? "expiry" : "batch";
   return (
-    <fieldset className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
-      <legend className="px-1 text-[12px] font-semibold text-[var(--muted)]">{t("product.trackingConfig")}</legend>
-
-      <label className="flex items-start gap-2 text-[12.5px]">
-        <input
-          type="checkbox"
-          id="pf-track-batch"
-          className="mt-[2px] h-4 w-4 flex-none accent-[var(--primary)]"
-          checked={trackBatch}
-          disabled={disabled}
-          onChange={(e) => {
-            const on = e.currentTarget.checked;
-            onChange({ track_batch: on, track_expiry: on ? trackExpiry : false });
-          }}
-        />
-        <span>
-          <span className="font-medium">{t("product.trackBatches")}</span>
-          <span className="block text-[11.5px] text-[var(--faint)]">{t("product.trackBatchesHint")}</span>
-        </span>
-      </label>
-
-      <label className="flex items-start gap-2 text-[12.5px]">
-        <input
-          type="checkbox"
-          id="pf-track-expiry"
-          className="mt-[2px] h-4 w-4 flex-none accent-[var(--primary)]"
-          checked={trackExpiry}
-          disabled={disabled || !trackBatch}
-          onChange={(e) => onChange({ track_batch: trackBatch, track_expiry: e.currentTarget.checked })}
-        />
-        <span>
-          <span className="font-medium">{t("product.trackExpiryDates")}</span>
-          <span className="block text-[11.5px] text-[var(--faint)]">{t("product.trackExpiryHint")}</span>
-        </span>
-      </label>
-
-      <p className="px-1 text-[11px] text-[var(--faint)]">{t("product.trackingSummary")}</p>
+    <fieldset className="flex flex-col gap-2" aria-describedby={disabled && disabledReason ? "pf-tracking-locked" : undefined}>
+      <legend className="mb-1 text-[12px] font-semibold text-[var(--muted)]">{t("product.trackingMode")}</legend>
+      {TRACKING_MODES.map(({ mode, title, body, example }) => (
+        <label
+          key={mode}
+          className={cn(
+            "flex items-start gap-3 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[12.5px] transition-colors duration-[var(--dur-2)]",
+            "has-[:checked]:border-[var(--accent)] has-[:checked]:bg-[var(--accent-subtle)]",
+            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]",
+            disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-[var(--border-strong)]",
+          )}
+        >
+          <input
+            type="radio"
+            name="pf-tracking"
+            id={`pf-track-${mode}`}
+            value={mode}
+            className="mt-[2px] h-4 w-4 flex-none accent-[var(--primary)] focus-visible:outline-none"
+            aria-labelledby={`pf-track-${mode}-title`}
+            aria-describedby={`pf-track-${mode}-body pf-track-${mode}-example`}
+            checked={current === mode}
+            disabled={disabled}
+            onChange={() => onChange({ track_batch: mode !== "none", track_expiry: mode === "expiry" })}
+          />
+          <span className="min-w-0">
+            <span id={`pf-track-${mode}-title`} className="block font-semibold text-[var(--foreground)]">
+              {t(title)}
+            </span>
+            <span id={`pf-track-${mode}-body`} className="block text-[11.5px] text-[var(--muted)]">
+              {t(body)}
+            </span>
+            <span id={`pf-track-${mode}-example`} className="mt-1 block text-[11px] text-[var(--faint)]">
+              {t(example)}
+            </span>
+          </span>
+        </label>
+      ))}
       {disabled && disabledReason ? (
-        <p className="px-1 text-[11px] text-[var(--warning)]">{disabledReason}</p>
+        <p id="pf-tracking-locked" className="px-1 text-[11px] text-[var(--warning)]">
+          {disabledReason}
+        </p>
       ) : null}
       {error ? <p className="px-1 text-[11px] text-[var(--danger)]">{error}</p> : null}
     </fieldset>

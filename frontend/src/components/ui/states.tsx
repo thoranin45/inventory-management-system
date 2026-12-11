@@ -40,10 +40,13 @@ export function LoadingState({
 export function EmptyState({
   title,
   message,
+  action,
   className,
 }: {
   title?: React.ReactNode;
   message?: React.ReactNode;
+  /** a next step, e.g. "create the first one" or "view all" (canvas Tabs board) */
+  action?: React.ReactNode;
   className?: string;
 }) {
   return (
@@ -56,6 +59,7 @@ export function EmptyState({
       <Inbox aria-hidden className="h-8 w-8 text-[var(--faint)]" />
       <h3 className="text-[14px] text-[var(--foreground)]">{title ?? <Msg k="common.emptyTitle" />}</h3>
       {message ? <p className="max-w-[36ch] text-[12.5px]">{message}</p> : null}
+      {action ? <div className="mt-1">{action}</div> : null}
     </div>
   );
 }

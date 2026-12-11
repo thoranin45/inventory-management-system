@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/errors";
@@ -36,16 +36,35 @@ describe("CreateProductDrawer", () => {
     expect(screen.getByText(/opening stock is added later/i)).toBeInTheDocument();
   });
 
-  it("keeps 'Track expiry' disabled until 'Track batches' is on", async () => {
+  it("offers exactly the three legal tracking choices as cards (expiry never without lots)", async () => {
     open();
-    const batch = screen.getByLabelText(/track batches/i);
-    const expiry = screen.getByLabelText(/track expiry/i);
-    expect(expiry).toBeDisabled();
-    await userEvent.click(batch);
-    expect(expiry).toBeEnabled();
-    await userEvent.click(expiry);
-    await userEvent.click(batch); // turning batch off clears expiry
-    expect(expiry).not.toBeChecked();
+    const group = screen.getByRole("group", { name: "Stock tracking" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => r.getAttribute("value"))).toEqual(["none", "batch", "expiry"]);
+    // each card explains itself to screen readers too
+    expect(within(group).getByRole("radio", { name: "Lots + expiry dates" })).toHaveAccessibleDescription(/FEFO/);
+    // a new product starts with no lots
+    expect(within(group).getByRole("radio", { name: "No lots" })).toBeChecked();
+    await userEvent.click(within(group).getByRole("radio", { name: "Lots + expiry dates" }));
+    expect(within(group).getByRole("radio", { name: "Lots + expiry dates" })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: "No lots" })).not.toBeChecked();
+  });
+
+  it.each([
+    ["No lots", "Lots", { track_batch: false, track_expiry: false }],
+    ["Lots", "No lots", { track_batch: true, track_expiry: false }],
+    ["Lots + expiry dates", "Lots", { track_batch: true, track_expiry: true }],
+  ])("the '%s' card submits its flags", async (choice, other, flags) => {
+    open();
+    await userEvent.type(screen.getByLabelText(/^SKU/i), "QA-TRACK");
+    await userEvent.type(screen.getByLabelText(/product name/i), "QA Track");
+    await userEvent.type(screen.getByLabelText(/unit price/i), "1.00");
+    // pick another card first, so every case really changes the choice
+    await userEvent.click(screen.getByRole("radio", { name: other }));
+    await userEvent.click(screen.getByRole("radio", { name: choice }));
+    await userEvent.click(screen.getByRole("button", { name: /create product/i }));
+    await waitFor(() => expect(createMut.mutate).toHaveBeenCalled());
+    expect(createMut.mutate.mock.calls[0][0]).toMatchObject(flags);
   });
 
   it("submits the parsed payload and drops empty optionals", async () => {

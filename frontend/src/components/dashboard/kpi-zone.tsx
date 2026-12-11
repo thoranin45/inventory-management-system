@@ -82,11 +82,11 @@ export const KPI_HREF: Record<KpiKey, string> = {
   low: "/reports/low-stock",
   near: `/reports/near-expiry?days=${NEAR_EXPIRY_WINDOW_DAYS}`,
   expired: "/reports/expired",
-  approvals: "/stock-adjustments/approvals",
+  approvals: "/stock-adjustments?status=PENDING",
   pick: "/picking",
   skus: "/products",
   receipts: "/purchase-orders",
-  mine: "/stock-adjustments/mine?status=PENDING",
+  mine: "/stock-adjustments?status=PENDING",
 };
 
 function KpiTile({ k, figure }: { k: KpiKey; figure: Figure }) {

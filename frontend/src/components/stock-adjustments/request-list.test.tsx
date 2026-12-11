@@ -7,7 +7,7 @@ let role = "admin";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: replace }),
-  usePathname: () => "/stock-adjustments/approvals",
+  usePathname: () => "/stock-adjustments",
   useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role } }) }));
@@ -25,9 +25,16 @@ const LIST_DATA = {
   pagination: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
 };
 
+const EMPTY = (total = 0) => ({
+  items: [] as typeof LIST_DATA.items,
+  pagination: { page: 1, page_size: 20, total_items: total, total_pages: total ? 1 : 0 },
+});
+// every list query (the page, the Pending count, the all-requests count) goes through here
+let listFor: (q: Record<string, unknown>) => typeof LIST_DATA = () => LIST_DATA;
+
 vi.mock("@/lib/query/stock-adjustment-requests", () => ({
-  useStockAdjustmentRequests: () => ({
-    data: LIST_DATA, isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn(),
+  useStockAdjustmentRequests: (q: Record<string, unknown>) => ({
+    data: listFor(q), isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn(),
   }),
   useStockAdjustmentRequest: () => ({ data: undefined, isLoading: true, isError: false, error: undefined, refetch: vi.fn() }),
   useApproveStockAdjustmentRequest: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: undefined }),
@@ -42,25 +49,32 @@ beforeEach(() => {
   replace.mockReset();
   search = "";
   role = "admin";
-  window.history.replaceState(null, "", "/stock-adjustments/approvals");
+  listFor = () => LIST_DATA;
+  window.history.replaceState(null, "", "/stock-adjustments");
 });
 
 describe("StockAdjustmentRequestList", () => {
   it("renders a row per request with reference, observed/requested quantities and reason", () => {
-    render(<StockAdjustmentRequestList scope="approvals" title="Stock Adjustment Approvals" />);
+    render(<StockAdjustmentRequestList />);
     expect(screen.getByText("ADJ-000042")).toBeInTheDocument();
     expect(screen.getByText("Cycle count variance")).toBeInTheDocument();
   });
 
-  it("defaults the Approvals queue to the Pending tab", () => {
-    render(<StockAdjustmentRequestList scope="approvals" title="Stock Adjustment Approvals" />);
+  it("is one page for both roles, titled Stock Adjustments", () => {
+    render(<StockAdjustmentRequestList />);
+    expect(screen.getByRole("heading", { level: 1, name: "Stock Adjustments" })).toBeInTheDocument();
+  });
+
+  it("opens on the Pending tab (the approvals queue) for an admin", () => {
+    render(<StockAdjustmentRequestList />);
     const tabs = screen.getByRole("tablist", { name: /status filter/i });
-    const pendingTab = Array.from(tabs.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Pending");
+    const pendingTab = Array.from(tabs.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Pending"));
     expect(pendingTab).toHaveAttribute("aria-selected", "true");
   });
 
-  it("defaults My Requests to the All tab", () => {
-    render(<StockAdjustmentRequestList scope="mine" title="My Stock Adjustment Requests" />);
+  it("opens on the All tab (their own requests) for a warehouse user", () => {
+    role = "warehouse";
+    render(<StockAdjustmentRequestList />);
     const tabs = screen.getByRole("tablist", { name: /status filter/i });
     const allTab = Array.from(tabs.querySelectorAll("button")).find((b) => b.textContent?.trim() === "All");
     expect(allTab).toHaveAttribute("aria-selected", "true");
@@ -68,7 +82,7 @@ describe("StockAdjustmentRequestList", () => {
 
   it("offers a New request link regardless of role", () => {
     role = "warehouse";
-    render(<StockAdjustmentRequestList scope="mine" title="My Stock Adjustment Requests" />);
+    render(<StockAdjustmentRequestList />);
     expect(screen.getByRole("link", { name: /new request/i })).toBeInTheDocument();
   });
 });
@@ -79,12 +93,12 @@ describe("StockAdjustmentRequestList — R4", () => {
     try {
       render(
         <LanguageProvider initialLocale="th">
-          <StockAdjustmentRequestList scope="approvals" />
+          <StockAdjustmentRequestList />
         </LanguageProvider>,
       );
       expect(screen.getAllByText("รออนุมัติ").length).toBeGreaterThan(0);
       expect(screen.getByText("ทั้งหมด")).toBeInTheDocument();
-      expect(screen.getByText("อนุมัติการปรับยอดสต็อก")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "ปรับปรุงยอดสต็อก" })).toBeInTheDocument();
       expect(screen.getAllByText("นับสต็อกไม่ตรง").length).toBeGreaterThan(0);
       expect(screen.getByRole("link", { name: "คำขอใหม่" })).toBeInTheDocument();
     } finally {
@@ -93,8 +107,38 @@ describe("StockAdjustmentRequestList — R4", () => {
   });
 
   it("shows the observed → requested change with exact three-decimal quantities", () => {
-    render(<StockAdjustmentRequestList scope="mine" title="My requests" />);
+    render(<StockAdjustmentRequestList />);
     expect(screen.getAllByText("10.000").length).toBeGreaterThan(0);
     expect(screen.getAllByText("8.000").length).toBeGreaterThan(0);
+  });
+});
+
+describe("StockAdjustmentRequestList — one page with a Pending tab (UI pack 3)", () => {
+  it("the Pending tab carries the number of requests awaiting approval", () => {
+    listFor = (q) => (q.status === "PENDING" && q.page_size === 1 ? EMPTY(3) : LIST_DATA);
+    render(<StockAdjustmentRequestList />);
+    expect(screen.getByRole("tab", { name: "Pending 3" })).toHaveAttribute("aria-selected", "true");
+    // the other tabs carry no number
+    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+  });
+
+  it("a tab with nothing in it says so and offers the other requests", async () => {
+    // nothing pending, five requests in all
+    listFor = (q) => (q.status === "PENDING" ? EMPTY(0) : q.status === undefined && q.page_size === 1 ? EMPTY(5) : LIST_DATA);
+    render(<StockAdjustmentRequestList />);
+    expect(screen.getByRole("heading", { name: 'No "Pending" requests' })).toBeInTheDocument();
+    expect(screen.getByText("There are 5 requests in other tabs")).toBeInTheDocument();
+    screen.getByRole("button", { name: "View all" }).click();
+    expect(replace).toHaveBeenCalled();
+    expect(String(replace.mock.calls.at(-1)?.[0])).toContain("status=all");
+  });
+
+  it("with no requests at all, it explains the page and offers the first request", () => {
+    role = "warehouse";
+    listFor = () => EMPTY(0);
+    render(<StockAdjustmentRequestList />);
+    expect(screen.getByRole("heading", { name: "No stock adjustment requests yet" })).toBeInTheDocument();
+    // one link in the header, one in the empty state
+    expect(screen.getAllByRole("link", { name: /new request/i })).toHaveLength(2);
   });
 });

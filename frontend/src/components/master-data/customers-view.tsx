@@ -16,9 +16,24 @@ import * as React from "react";
 
 import { useT, type I18nValue } from "@/lib/i18n/client";
 import { formatTaxId } from "@/lib/thai-tax-id";
+import { isAdmin } from "@/lib/auth/permissions";
+import { businessToday } from "@/lib/business-date";
+import { isZero } from "@/lib/decimal";
+import { useArAging } from "@/lib/query/payments";
+import { useCompanyProfile } from "@/lib/query/company-profile";
+import { useSession } from "@/components/session-provider";
+import { InitialsAvatar } from "@/components/ui/initials-avatar";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { MasterDataScreen, type MasterDataConfig } from "./master-data-screen";
 
-const makeCfg = (t: I18nValue["t"]): MasterDataConfig<CustomerRow, CustomerInput> => ({
+interface CustomerExtras {
+  /** customer id -> unpaid invoice balance today (admins only; null hides the column) */
+  outstanding: Map<number, string> | null;
+  /** the company's default credit term, for customers without their own */
+  defaultCreditDays?: number;
+}
+
+const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<CustomerRow, CustomerInput> => ({
   resource: "customer",
   noun: t("masterData.customerNoun"),
   items: t("masterData.customerItems"),
@@ -69,25 +84,60 @@ const makeCfg = (t: I18nValue["t"]): MasterDataConfig<CustomerRow, CustomerInput
       key: "name",
       header: t("masterData.colCustomer"),
       sortField: "customer_name",
-      cell: (r) => <span className="font-medium">{r.customer_name}</span>,
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-[10px]">
+          <InitialsAvatar name={r.customer_name} />
+          <span className="min-w-0">
+            <span className="block font-medium">{r.customer_name}</span>
+            {r.tax_id ? <span className="mono block text-[11px] text-[var(--faint)]">{formatTaxId(r.tax_id)}</span> : null}
+          </span>
+        </span>
+      ),
     },
     {
-      key: "phone",
-      header: t("masterData.phone"),
-      cell: (r) => <span className="mono text-[var(--muted)]">{r.phone || "—"}</span>,
+      key: "contact",
+      header: t("masterData.colContactInfo"),
+      cell: (r) =>
+        r.phone || r.email ? (
+          <span className="block min-w-0 text-[var(--muted)]">
+            {r.phone ? <span className="mono block">{r.phone}</span> : null}
+            {r.email ? <span className="block break-all text-[11.5px]">{r.email}</span> : null}
+          </span>
+        ) : (
+          <span className="text-[var(--faint)]">—</span>
+        ),
     },
     {
-      key: "email",
-      header: t("masterData.email"),
+      key: "credit",
+      header: t("masterData.colCreditTerm"),
       secondary: true,
-      cell: (r) => <span className="text-[var(--muted)] break-all">{r.email || "—"}</span>,
+      cell: (r) => {
+        const own = r.credit_term_days;
+        const days = own ?? extras.defaultCreditDays;
+        const text = days === undefined ? "—" : days === 0 ? t("masterData.creditCash") : t("masterData.creditDays", { n: days });
+        return (
+          <span className="block">
+            <span className="tnum">{text}</span>
+            {own === null || own === undefined ? (
+              <span className="block text-[11px] text-[var(--faint)]">{t("masterData.creditDefault")}</span>
+            ) : null}
+          </span>
+        );
+      },
     },
-    {
-      key: "tax_id",
-      header: t("finance.taxId"),
-      secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{r.tax_id ? formatTaxId(r.tax_id) : "—"}</span>,
-    },
+    ...(extras.outstanding
+      ? [
+          {
+            key: "outstanding",
+            header: t("masterData.colOutstanding"),
+            align: "right" as const,
+            cell: (r: CustomerRow) => {
+              const owed = extras.outstanding?.get(r.id);
+              return owed ? <MoneyDisplay value={owed} className="font-medium" /> : <span className="text-[var(--faint)]">—</span>;
+            },
+          },
+        ]
+      : []),
     {
       key: "address",
       header: t("masterData.address"),
@@ -112,6 +162,18 @@ const makeCfg = (t: I18nValue["t"]): MasterDataConfig<CustomerRow, CustomerInput
 
 export function CustomersView() {
   const t = useT();
-  const cfg = React.useMemo(() => makeCfg(t), [t]);
+  const { user } = useSession();
+  const admin = isAdmin(user.role);
+  // UI pack 3: what each customer owes today, from the AR aging report (admins only)
+  const aging = useArAging(businessToday(), admin);
+  const profile = useCompanyProfile();
+  const outstanding = React.useMemo(() => {
+    if (!admin) return null;
+    const map = new Map<number, string>();
+    for (const row of aging.data?.rows ?? []) if (!isZero(row.total)) map.set(row.customer_id, row.total);
+    return map;
+  }, [admin, aging.data]);
+  const defaultCreditDays = profile.data?.default_credit_days;
+  const cfg = React.useMemo(() => makeCfg(t, { outstanding, defaultCreditDays }), [t, outstanding, defaultCreditDays]);
   return <MasterDataScreen cfg={cfg} />;
 }

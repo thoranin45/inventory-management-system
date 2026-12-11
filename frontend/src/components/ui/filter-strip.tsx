@@ -9,6 +9,8 @@ export interface FilterOption {
   key: string;
   label: string;
   count?: number;
+  /** the count needs someone's action (e.g. awaiting approval): shown as a tinted pill when above 0 */
+  attention?: boolean;
 }
 
 /**
@@ -121,8 +123,16 @@ export function FilterStrip({
             )}
           >
             {o.label}
+            {/* the space reaches only the tab's spoken name ("Pending 3"); the flex gap spaces it on screen */}
+            {o.count !== undefined ? " " : null}
             {o.count !== undefined ? (
-              <span className="tnum text-[10px] font-medium opacity-70">{o.count}</span>
+              o.attention && o.count > 0 ? (
+                <span className="tnum rounded-full bg-[var(--warning-subtle)] px-[6px] text-[10.5px] font-semibold leading-[16px] text-[var(--warning)]">
+                  {o.count}
+                </span>
+              ) : (
+                <span className="tnum text-[10px] font-medium opacity-70">{o.count}</span>
+              )
             ) : null}
           </button>
         );

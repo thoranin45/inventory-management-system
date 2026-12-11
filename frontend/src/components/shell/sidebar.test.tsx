@@ -23,14 +23,14 @@ beforeEach(() => {
 });
 
 describe("Concept B navigation model", () => {
-  it("keeps every destination exactly as before (grouping is presentation only)", () => {
+  it("keeps every destination (grouping is presentation only); requests and approvals are one page since UI pack 3", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/stock", "/inventory/ledger", "/stock-in", "/stock-out",
-      "/stock-adjustments/mine", "/stock-adjustments/approvals", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
+      "/stock-adjustments", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
       "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/users", "/imports", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/accounting-pack", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "stock-adjustment-approvals", "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "users", "imports", "ar-aging", "ap-aging", "gross-profit", "accounting-pack", "audit",
+      "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "users", "imports", "ar-aging", "ap-aging", "gross-profit", "accounting-pack", "audit",
     ]);
   });
 
@@ -116,7 +116,7 @@ describe("SidebarNav — Dashboard and six folding groups (UI pack 2)", () => {
   });
 
   it("marks the current page with aria-current", () => {
-    pathname = "/stock-adjustments/mine/42";
+    pathname = "/stock-adjustments/new";
     render(<SidebarNav />);
     expect(screen.getByRole("link", { name: "Stock Adjustments" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");

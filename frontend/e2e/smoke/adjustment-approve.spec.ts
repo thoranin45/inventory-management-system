@@ -30,7 +30,11 @@ test("warehouse requests an adjustment, nothing moves until the admin approves i
   // 2. Admin approves it.
   const adminContext = await browser.newContext({ storageState: STATE.admin });
   const ad = await adminContext.newPage();
+  // the old approvals address still works: it redirects to the one adjustments page,
+  // which opens on the Pending tab for an admin
   await ad.goto("/stock-adjustments/approvals");
+  await expect(ad).toHaveURL(/\/stock-adjustments(\?|$)/);
+  await expect(ad.getByRole("tab", { name: /^Pending/ })).toHaveAttribute("aria-selected", "true");
   // Clickable table rows keep the row role (UI-QA-1): open the request by its row.
   await ad.getByRole("row", { name: new RegExp(`^${reference} Pending`) }).click();
   const detail = ad.getByRole("dialog", { name: reference });

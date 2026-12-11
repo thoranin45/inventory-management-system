@@ -44,7 +44,7 @@ function ReviewApprovalsAction() {
   const n = usePendingAdjustmentCount();
   return (
     <Button asChild variant="primary">
-      <Link href="/stock-adjustments/approvals" data-qa="dash-primary">
+      <Link href="/stock-adjustments?status=PENDING" data-qa="dash-primary">
         <ShieldCheck aria-hidden className="h-[15px] w-[15px]" />
         {t("dashboard.qaReview")}
         <CountSuffix n={n} />

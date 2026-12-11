@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -16,6 +17,7 @@ import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
 import { canShowAction } from "@/lib/auth/permissions";
 import { isApiError } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
+import { cn } from "@/lib/utils";
 import { DeleteConfirmDialog } from "./delete-confirm";
 
 /* ------------------------------------------------------------------ types === */
@@ -230,6 +232,52 @@ function MasterForm<Row, Input>({
 
 /* ----------------------------------------------------------------- screen === */
 
+const MENU_ITEM =
+  "flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--r-sm)] px-2 text-[13px] text-[var(--foreground)] outline-none data-[highlighted]:bg-[var(--surface-sunken)] max-[1023.98px]:min-h-11";
+
+/**
+ * UI pack 3 (canvas "Tables"): one quiet ⋯ menu per row instead of a red
+ * delete icon on every row. Clicking the row still opens the edit form.
+ */
+function RowMenu({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
+  const t = useT();
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t("masterData.actionsFor", { name })}
+          className="max-[1023.98px]:h-11 max-[1023.98px]:w-11"
+          // the row opens the edit form on click; the menu is its own control
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Ellipsis aria-hidden className="h-4 w-4" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          className="z-[70] min-w-[180px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <DropdownMenu.Item className={MENU_ITEM} onSelect={onEdit}>
+            <Pencil aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+            {t("masterData.edit")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={cn(MENU_ITEM, "text-[var(--danger)]")} onSelect={onDelete}>
+            <Trash2 aria-hidden className="h-4 w-4 flex-none" />
+            {t("masterData.delete")}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Row, Input> }) {
   const t = useT();
   const { user } = useSession();
@@ -272,30 +320,11 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
             header: "",
             align: "right" as const,
             cell: (row: Row) => (
-              <span className="inline-flex gap-1">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={t("masterData.editRow", { name: cfg.rowName(row) })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openEdit(row);
-                  }}
-                >
-                  <Pencil aria-hidden className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={t("masterData.deleteRow", { name: cfg.rowName(row) })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDeleting(row);
-                  }}
-                >
-                  <Trash2 aria-hidden className="h-4 w-4 text-[var(--danger)]" />
-                </Button>
-              </span>
+              <RowMenu
+                name={cfg.rowName(row)}
+                onEdit={() => openEdit(row)}
+                onDelete={() => setDeleting(row)}
+              />
             ),
           },
         ]
