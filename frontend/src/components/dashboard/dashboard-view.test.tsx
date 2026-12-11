@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 let role = "admin";
@@ -93,6 +94,12 @@ vi.mock("@/lib/query/reports", () => ({
 vi.mock("@/lib/query/stock-adjustment-requests", () => ({
   useStockAdjustmentRequests: () => sources.pending,
 }));
+// UI pack 3 finance strip (admin only)
+const financeCalls = vi.fn();
+vi.mock("@/lib/query/payments", () => ({ useArAging: () => (financeCalls("ar"), sources.ar) }));
+vi.mock("@/lib/query/payables", () => ({ useApAging: () => (financeCalls("ap"), sources.ap) }));
+vi.mock("@/lib/query/invoices", () => ({ useRevenueSummary: () => (financeCalls("revenue"), sources.revenue) }));
+const AGING0 = { days_1_30: "0.00", days_31_60: "0.00", days_61_90: "0.00", days_over_90: "0.00" };
 
 import { DashboardView } from "./dashboard-view";
 import { DASHBOARD_QUERY_KEYS } from "./quick-actions";
@@ -124,7 +131,12 @@ beforeEach(() => {
     near: ok(NEAR),
     expired: ok(EXPIRED),
     pending: ok({ items: [], pagination: { page: 1, page_size: 1, total_items: 4, total_pages: 4 } }),
+    ar: ok({ as_of: "2026-11-19", buckets: [], rows: [], totals: { ...AGING0, not_due: "6000.00", days_1_30: "1603.80", total: "7603.80", invoice_count: 3 } }),
+    ap: ok({ as_of: "2026-11-19", buckets: [], rows: [], totals: { ...AGING0, not_due: "4465.12", total: "4465.12", bill_count: 1 } }),
+    revenue: ok({ year: 2026, invoiced_total: "13643.75", adjusted_total: "0.00", net_revenue: "13643.75", received_total: "6995.01",
+      vat_threshold: "1800000.00", threshold_percent: "0.76", level: "ok" }),
   };
+  financeCalls.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -132,12 +144,12 @@ describe("DashboardView — UI-1 KPI strip", () => {
   it("admin sees the design's six counts, in order, each linking to the list it counts", () => {
     renderDashboard();
     expect(kpis().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Below reorder point 3", "/reports/low-stock"],
-      ["Lots expiring in 90 days 4", "/reports/near-expiry?days=90"],
-      ["Expired lots on hand 1", "/reports/expired"],
-      ["Awaiting approval 4", "/stock-adjustments/approvals"],
-      ["Orders to pick 2", "/picking"],
-      ["Active SKUs 128", "/products"],
+      ["Below reorder point 3 Reorder →", "/reports/low-stock"],
+      ["Lots expiring in 90 days 4 See lots →", "/reports/near-expiry?days=90"],
+      ["Expired lots on hand 1 Needs action →", "/reports/expired"],
+      ["Awaiting approval 4 Review now →", "/stock-adjustments?status=PENDING"],
+      ["Orders to pick 2 Start picking →", "/picking"],
+      ["Active SKUs 128 See products →", "/products"],
     ]);
   });
 
@@ -145,13 +157,23 @@ describe("DashboardView — UI-1 KPI strip", () => {
     role = "warehouse";
     renderDashboard();
     expect(kpis().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Below reorder point 3", "/reports/low-stock"],
-      ["Lots expiring in 90 days 4", "/reports/near-expiry?days=90"],
-      ["Expired lots on hand 1", "/reports/expired"],
-      ["Orders to pick 2", "/picking"],
-      ["POs awaiting receipt 1", "/purchase-orders"],
-      ["My open requests 4", "/stock-adjustments/mine?status=PENDING"],
+      ["Below reorder point 3 Reorder →", "/reports/low-stock"],
+      ["Lots expiring in 90 days 4 See lots →", "/reports/near-expiry?days=90"],
+      ["Expired lots on hand 1 Needs action →", "/reports/expired"],
+      ["Orders to pick 2 Start picking →", "/picking"],
+      ["POs awaiting receipt 1 Receive →", "/purchase-orders"],
+      ["My open requests 4 See requests →", "/stock-adjustments?status=PENDING"],
     ]);
+  });
+
+  it("UI pack 3: a non-zero count takes its urgency colour; a zero is calm and says nothing is waiting", () => {
+    sources.pending = ok({ items: [], pagination: { page: 1, page_size: 1, total_items: 0, total_pages: 0 } });
+    renderDashboard();
+    const tiles = kpis();
+    expect(tiles.map((a) => a.getAttribute("data-tone"))).toEqual(["warning", "warning", "danger", "neutral", "accent", "success"]);
+    expect(tiles[3]).toHaveTextContent("Awaiting approval 0 Nothing waiting");
+    // with nothing to review the header button no longer shouts
+    expect(screen.getByRole("link", { name: "Review approvals · 0" })).not.toHaveClass("bg-[var(--accent)]");
   });
 
   it("a failed source shows a dash with a spoken reason; the other tiles still show", () => {
@@ -168,7 +190,7 @@ describe("DashboardView — UI-1 quick actions", () => {
     renderDashboard();
     expect(screen.getAllByRole("link", { name: /Stock In/ }).map((a) => a.getAttribute("href"))).toEqual(["/stock-in", "/stock-in"]);
     expect(screen.getAllByRole("link", { name: /Stock Out/ }).map((a) => a.getAttribute("href"))).toEqual(["/stock-out", "/stock-out"]);
-    expect(screen.getByRole("link", { name: "Review approvals · 4" })).toHaveAttribute("href", "/stock-adjustments/approvals");
+    expect(screen.getByRole("link", { name: "Review approvals · 4" })).toHaveAttribute("href", "/stock-adjustments?status=PENDING");
     expect(screen.queryByRole("link", { name: /Pick orders/ })).toBeNull();
   });
 
@@ -242,8 +264,9 @@ describe("DashboardView — UI-1 recent activity", () => {
 describe("DashboardView — UI-1 Thai", () => {
   it("is translated, with the as-of date in the Buddhist era", () => {
     renderDashboard("th");
-    expect(screen.getByRole("heading", { level: 1, name: "แดชบอร์ด" })).toBeInTheDocument();
-    expect(screen.getByText(/ข้อมูล ณ 19 พ\.ย\. 2569/)).toBeInTheDocument();
+    // UI pack 3: a greeting (11:00 in Bangkok = morning) that still reads "Dashboard" first
+    expect(screen.getByRole("heading", { level: 1, name: "แดชบอร์ด · สวัสดีตอนเช้า คุณ demo" })).toBeInTheDocument();
+    expect(screen.getByText("พฤหัสบดี 19 พฤศจิกายน 2569 · เวลาทำการ UTC+7")).toBeInTheDocument();
     expect(screen.getByText("อัปเดต 22:30")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ตรวจคำขออนุมัติ · 4" })).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "ตัวเลขสำคัญ" })).getAllByRole("link")[1]).toHaveTextContent("ล็อตหมดอายุใน 90 วัน 4");
@@ -252,3 +275,33 @@ describe("DashboardView — UI-1 Thai", () => {
     expect(screen.getAllByText("รับจากใบสั่งซื้อ").length).toBeGreaterThan(0);
   });
 });
+
+describe("DashboardView — UI pack 3 board 6", () => {
+  it("outbound work reads as one flow: awaiting pick › packing › ready › shipped today", () => {
+    renderDashboard();
+    const flow = screen.getByRole("list", { name: "Outbound today" });
+    expect(within(flow).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Awaiting pick 2", "/picking"],
+      ["Packing 0", "/packing"],
+      ["Ready to ship 1", "/shipping"],
+      ["Shipped today 2", "/sales"],
+    ]);
+  });
+
+  it("admins see money owed both ways and this year's revenue; warehouse users fetch none of it", () => {
+    renderDashboard();
+    const money = within(screen.getByRole("region", { name: "Money" })).getAllByRole("link");
+    expect(money.map((a) => a.getAttribute("href"))).toEqual(["/ar-aging", "/ap-aging", "/invoices"]);
+    expect(money[0]).toHaveTextContent("Owed by customers ฿7,603.80 3 invoices · ฿1,603.80 overdue");
+    expect(money[0]).toHaveAttribute("data-tone", "warning");
+    expect(money[1]).toHaveTextContent("Owed to suppliers ฿4,465.12 1 bills · nothing overdue");
+    expect(money[2]).toHaveTextContent("Revenue this year (before VAT) ฿13,643.75 Received ฿6,995.01");
+    cleanup();
+    financeCalls.mockClear();
+    role = "warehouse";
+    renderDashboard();
+    expect(screen.queryByRole("region", { name: "Money" })).toBeNull();
+    expect(financeCalls).not.toHaveBeenCalled();
+  });
+});
+

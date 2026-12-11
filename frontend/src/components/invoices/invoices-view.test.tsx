@@ -114,6 +114,24 @@ describe("InvoicesView", () => {
     expect(screen.queryByText(/Getting close to the VAT threshold/)).not.toBeInTheDocument();
   });
 
+  it("paid bar measures payments against the total after adjustment notes, not the note total", () => {
+    const partRow = {
+      ...row, id: 7, invoice_number: "INV-2026-0003", grand_total: "1000.00", adjusted_total: "200.00",
+      paid_total: "400.00", balance: "400.00", payment_status: "PARTIAL",
+    };
+    const saved = listQuery.data.items;
+    listQuery.data.items = [partRow];
+    try {
+      wrap(<InvoicesView />);
+      const bar = screen.getByRole("progressbar", { name: "Share paid" });
+      expect(bar).toHaveAttribute("aria-valuenow", "50");
+      const cell = bar.parentElement as HTMLElement;
+      expect(cell).toHaveTextContent("Paid ฿400.00 of ฿800.00");
+    } finally {
+      listQuery.data.items = saved;
+    }
+  });
+
   it("shows money in against money out, with a negative net in red", () => {
     wrap(<InvoicesView />);
     const card = screen.getByRole("region", { name: "Money in and out this year" });

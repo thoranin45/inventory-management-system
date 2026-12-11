@@ -44,12 +44,42 @@ beforeEach(() => {
 });
 
 describe("ProductsView (Phase 7 management)", () => {
-  it("renders the Phase 7 column set", () => {
+  it("renders the UI pack 3 column set: one stock-status column instead of five quantity columns", () => {
     render(<ProductsView />);
-    const thead = screen.getByRole("table").querySelector("thead")!;
-    for (const label of ["SKU", "Product", "Category", "Op. available", "Owned", "Reserved", "Expired", "Near expiry", "In transit", "Price", "Status"]) {
-      expect(within(thead as HTMLElement).getAllByText(label).length).toBeGreaterThan(0);
-    }
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Product", "Category", "Op. available", "Owned", "Stock status", "Price"]);
+  });
+
+  it("names only what needs attention, with its quantity, and shows SKU and tracking under the name", () => {
+    const base = productListResponse.data.items[0];
+    useProducts.mockReturnValue({
+      data: {
+        ...productListResponse.data,
+        items: [
+          { ...base, id: 1, product_name: "Busy", expired_quantity: "140.000", near_expiry_quantity: "760.000", reserved_quantity: "5.000", transit_quantity: "2.000" },
+          { ...base, id: 2, product_name: "Calm", sku: "CALM-1", track_batch: false, track_expiry: false, expired_quantity: "0", near_expiry_quantity: "0", reserved_quantity: "0.000", transit_quantity: "0", minimum_stock: "0", safety_stock: "0" },
+          { ...base, id: 3, product_name: "Off", is_active: false, expired_quantity: "0", near_expiry_quantity: "0", reserved_quantity: "0", transit_quantity: "0" },
+        ],
+      },
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<ProductsView />);
+    const row = (name: string) => screen.getByText(name).closest("tr")!;
+    const status = (name: string) => within(row(name)).getAllByText(/./, { selector: "[data-tone]" }).map((b) => [b.getAttribute("data-tone"), b.textContent]);
+    expect(status("Busy")).toEqual([
+      ["danger", "Expired 140.000"],
+      ["warning", "Near expiry 760.000"],
+      ["neutral", "Reserved 5.000"],
+      ["info", "In transit 2.000"],
+    ]);
+    expect(status("Calm")).toEqual([["success", "Healthy"]]);
+    expect(within(row("Calm")).getByText("CALM-1")).toHaveClass("mono");
+    expect(row("Calm")).toHaveTextContent("CALM-1 · non-batch");
+    // a turned-off product says so beside its name
+    expect(within(row("Off")).getByText("Inactive")).toBeInTheDocument();
   });
 
   it("maps the 'Inactive' tab to a backend status=inactive query", () => {

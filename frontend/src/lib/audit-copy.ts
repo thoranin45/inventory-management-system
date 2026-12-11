@@ -130,3 +130,20 @@ export function auditEntityText(t: T, table: string | null): string {
   const key = table ? AUDIT_ENTITY_KEY[table] : undefined;
   return key ? t(key) : auditEntityLabel(table);
 }
+
+/**
+ * UI pack 3: the timeline's colour groups. Only for display; the action code
+ * stays the record. Order matters: user-account actions first, then
+ * reversals, then issued documents and money, everything else is "make".
+ */
+export type AuditKind = "make" | "issue" | "void" | "user";
+export const AUDIT_KINDS: readonly AuditKind[] = ["make", "issue", "void", "user"];
+
+export function auditKind(action: string | null): AuditKind {
+  const a = action ?? "";
+  if (/^USER_|^PASSWORD_/.test(a)) return "user";
+  if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a)) return "void";
+  if (/^ISSUE_/.test(a) || a === "CREATE_RECEIPT" || a === "CREATE_PAYMENT_VOUCHER") return "issue";
+  return "make";
+}
+

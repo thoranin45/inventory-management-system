@@ -12,12 +12,14 @@ function Harness({
   min,
   max,
   onChange,
+  presets,
 }: {
   locale: "th" | "en";
   start?: string;
   min?: string;
   max?: string;
   onChange?: (v: string) => void;
+  presets?: { label: string; iso: string }[];
 }) {
   const [v, setV] = React.useState(start);
   return (
@@ -28,6 +30,7 @@ function Harness({
         value={v}
         min={min}
         max={max}
+        presets={presets}
         onChange={(next) => {
           onChange?.(next);
           setV(next);
@@ -133,5 +136,32 @@ describe("DateInput (UI pack 2)", () => {
       </LanguageProvider>,
     );
     expect(screen.getByRole("textbox", { name: "Date" })).toHaveValue("");
+  });
+
+  it("UI pack 3: quick dates beside the calendar pick in one click; the chosen one is marked", async () => {
+    const onChange = vi.fn();
+    const presets = [
+      { label: "สิ้นเดือนที่แล้ว", iso: "2026-11-30" },
+      { label: "สิ้นปีที่แล้ว", iso: "2025-12-31" },
+      { label: "ปีหน้า", iso: "2027-12-31" },
+    ];
+    render(<Harness locale="th" start="2026-12-11" max="2026-12-31" presets={presets} onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "เปิดปฏิทิน" }));
+    const group = screen.getByRole("group", { name: "วันที่ด่วน" });
+    expect(within(group).getByRole("button", { name: /สิ้นเดือนที่แล้ว/ })).toHaveTextContent("30 พ.ย. 2569");
+    // outside max: cannot be picked
+    expect(within(group).getByRole("button", { name: /ปีหน้า/ })).toBeDisabled();
+    await userEvent.click(within(group).getByRole("button", { name: /สิ้นเดือนที่แล้ว/ }));
+    expect(onChange).toHaveBeenLastCalledWith("2026-11-30");
+    expect(screen.getByLabelText("Due date")).toHaveValue("30/11/2569");
+    await userEvent.click(screen.getByRole("button", { name: "เปิดปฏิทิน" }));
+    expect(screen.getByRole("button", { name: /สิ้นเดือนที่แล้ว/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /สิ้นปีที่แล้ว/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("without presets the calendar shows no quick-date group", async () => {
+    render(<Harness locale="en" start="2026-12-11" />);
+    await userEvent.click(screen.getByRole("button", { name: "Open calendar" }));
+    expect(screen.queryByRole("group", { name: "Quick dates" })).not.toBeInTheDocument();
   });
 });

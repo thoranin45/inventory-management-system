@@ -92,6 +92,21 @@ describe("LotChip / ExpiryBadge", () => {
     expect(screen.getByText(/หมดอายุ 30 ก\.ย\. 2570/)).toBeInTheDocument();
     expect(screen.getByText("เหลือ 12 วัน")).toBeInTheDocument();
   });
+
+  it("never wraps, so a narrow column cannot squeeze the pill into a tall circle", () => {
+    render(
+      <>
+        <ExpiryBadge days={-3} />
+        <ExpiryBadge days={12} />
+        <ExpiryBadge days={200} isoDate="2027-09-30" />
+        <ExpiryBadge days={null} />
+      </>,
+    );
+    for (const text of [/expired 3d/, /12d left/, /exp 2027-09-30/, /no expiry/]) {
+      const pill = screen.getByText(text).closest("span.inline-flex");
+      expect(pill).toHaveClass("whitespace-nowrap");
+    }
+  });
 });
 
 describe("StepIndicator", () => {

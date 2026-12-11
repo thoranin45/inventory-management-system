@@ -62,6 +62,8 @@ describe("navigation helpers", () => {
   it("role filtering hides exactly the admin-only items from warehouse users", () => {
     expect(visibleNavItems(true)).toHaveLength(NAV_ITEMS.length);
     const wh = visibleNavItems(false).map((n) => n.key);
+    // one adjustments page for every role (the backend scopes the list to the requester)
+    expect(wh).toContain("stock-adjustments");
     expect(wh).not.toContain("stock-adjustment-approvals");
     expect(wh).not.toContain("audit");
     expect(wh).not.toContain("company-profile");
@@ -75,7 +77,8 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("ar-aging");
     expect(wh).not.toContain("gross-profit");
     expect(wh).not.toContain("accounting-pack");
-    expect(wh).toHaveLength(NAV_ITEMS.length - 16);
+    // 15 admin-only pages (the separate approvals page is gone since UI pack 3)
+    expect(wh).toHaveLength(NAV_ITEMS.length - 15);
   });
 
   it("active matching is segment-aware", () => {
@@ -102,7 +105,8 @@ describe("navigation helpers", () => {
     expect(active("/dashboard")).toEqual(["home"]);
     expect(active("/stock-out")).toEqual(["tasks"]);
     expect(active("/stock-in")).toEqual(["tasks"]);
-    expect(active("/stock-adjustments/mine")).toEqual(["stock"]);
+    expect(active("/stock-adjustments")).toEqual(["stock"]);
+    expect(active("/stock-adjustments/new")).toEqual(["stock"]);
     expect(active("/inventory/ledger")).toEqual(["stock"]);
     expect(active("/packing/3")).toEqual(["orders"]);
     expect(active("/purchase-orders/1/receive")).toEqual(["orders"]);

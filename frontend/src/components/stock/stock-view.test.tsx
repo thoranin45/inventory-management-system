@@ -180,6 +180,17 @@ describe("StockView — product-centric list (reuses GET /products, not raw bala
     expect(screen.getByText("ไม่ติดตามวันหมดอายุ")).toBeInTheDocument();
   });
 
+  it("lot and expiry cells never wrap (beside the detail pane they were squeezed into tall stacks)", () => {
+    render(
+      <LanguageProvider initialLocale="th">
+        <StockView />
+      </LanguageProvider>,
+    );
+    for (const text of ["LOT-2026-08-01", "ไม่ติดตามล็อต", "ไม่ติดตามวันหมดอายุ"]) {
+      expect(screen.getByText(text)).toHaveClass("whitespace-nowrap");
+    }
+  });
+
   it("Available / On Hand / Reserved render the backend-authoritative values (no frontend recalculation)", () => {
     render(<StockView />);
     expect(screen.getAllByText("125.000").length).toBeGreaterThan(0); // available + on-hand share the value here

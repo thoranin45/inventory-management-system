@@ -3,13 +3,12 @@
 import Link from "next/link";
 import {
   ChevronRight,
-  ClipboardCheck,
-  PackageSearch,
   Truck,
   ArrowLeftRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { Panel, PanelHead } from "@/components/ui/panel";
 import { PanelScroll } from "@/components/ui/panel-scroll";
 import { formatCount } from "@/lib/format";
@@ -52,19 +51,63 @@ function QueueRow({
   );
 }
 
+/**
+ * UI pack 3 (board 6): outbound work as one flow, left to right, instead of
+ * three separate rows: awaiting pick (confirmed + being picked) › packing ›
+ * ready to ship › shipped today. Each step opens the page that works on it.
+ */
+function OutboundFlow({ data }: { data: DashboardSummary }) {
+  const t = useT();
+  const s = data.sales;
+  const steps = [
+    { key: "pick", label: t("dashboard.flowPick"), n: s.CONFIRMED + s.PICKING, href: "/picking" },
+    { key: "pack", label: t("dashboard.flowPack"), n: s.PACKING, href: "/packing" },
+    { key: "ready", label: t("dashboard.flowReady"), n: s.READY_TO_SHIP, href: "/shipping" },
+    { key: "shipped", label: t("dashboard.flowShipped"), n: s.shipped_today, href: "/sales" },
+  ];
+  return (
+    <div className="px-[18px] pb-[14px] pt-[4px] max-[767.98px]:px-[14px]">
+      <h3 className="mb-2 text-[11.5px] font-semibold text-[var(--muted)]">{t("dashboard.flowTitle")}</h3>
+      <ol className="grid grid-cols-4 gap-2 max-[520px]:grid-cols-2" aria-label={t("dashboard.flowTitle")}>
+        {steps.map((step, i) => (
+          <li key={step.key} className="relative min-w-0" data-step={step.key}>
+            <Link
+              href={step.href}
+              className={cn(
+                "flex h-full flex-col gap-1 rounded-[var(--r-md)] border border-[var(--border)] px-3 py-[10px] transition-colors hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
+                step.key === "shipped" ? "bg-[var(--success-subtle)]" : "bg-[var(--surface)]",
+              )}
+            >
+              <span className="truncate text-[12px] text-[var(--muted)]">{step.label}</span>{" "}
+              <span className={cn("qty text-[22px] font-semibold leading-none", step.n === 0 && "text-[var(--faint)]")}>
+                {formatCount(step.n)}
+              </span>
+            </Link>
+            {i < steps.length - 1 ? (
+              <ChevronRight
+                aria-hidden
+                className="pointer-events-none absolute -right-[11px] top-1/2 z-[1] h-[14px] w-[14px] -translate-y-1/2 text-[var(--faint)] max-[520px]:hidden"
+              />
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export function OperationalQueues({ data }: { data: DashboardSummary }) {
   const t = useT();
   const s = data.sales;
   const openTransfers = data.transfers.IN_TRANSIT + data.transfers.PARTIALLY_RECEIVED;
-  const active = s.PICKING + s.PACKING + s.READY_TO_SHIP + data.purchase_orders.pending_receiving + openTransfers;
+  const active =
+    s.CONFIRMED + s.PICKING + s.PACKING + s.READY_TO_SHIP + data.purchase_orders.pending_receiving + openTransfers;
 
   return (
     <Panel className="wc-queues">
       <PanelHead title={t("dashboard.queuesTitle")} aside={t("dashboard.activeAside", { n: active })} />
       <PanelScroll label={t("dashboard.queuesTitle")} className="flex flex-col">
-        <QueueRow icon={PackageSearch} name={t("dashboard.picking")} desc={t("dashboard.pickingDesc")} count={s.PICKING} href="/picking" />
-        <QueueRow icon={ClipboardCheck} name={t("dashboard.packing")} desc={t("dashboard.packingDesc")} count={s.PACKING} href="/packing" />
-        <QueueRow icon={Truck} name={t("dashboard.readyToShip")} desc={t("dashboard.readyToShipDesc")} count={s.READY_TO_SHIP} href="/sales" />
+        <OutboundFlow data={data} />
         <QueueRow
           icon={Truck}
           name={t("dashboard.poReceiving")}

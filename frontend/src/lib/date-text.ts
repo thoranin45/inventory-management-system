@@ -20,7 +20,7 @@ export const WEEKDAYS_SHORT: Record<Locale, readonly string[]> = {
   en: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
 };
 
-const WEEKDAYS_LONG: Record<Locale, readonly string[]> = {
+export const WEEKDAYS_LONG: Record<Locale, readonly string[]> = {
   th: ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"],
   en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
 };

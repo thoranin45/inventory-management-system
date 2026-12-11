@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowDownToLine, BookOpen, Camera, PackagePlus, ScanLine, ShieldCheck, Undo2 } from "lucide-react";
+import { ArrowDownToLine, BookOpen, Camera, History, ScanLine, ShieldCheck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
+import { PageHeader } from "@/components/ui/page-header";
+import { Switch } from "@/components/ui/switch";
 import { DateField } from "@/components/ui/date-field";
 import { LotChip } from "@/components/ui/lot-chip";
 import { QuantityChange, QuantityDisplay } from "@/components/ui/quantity-display";
@@ -432,19 +434,21 @@ export function StockInConsole() {
   /* --------------------------------------------------------- render ---- */
   return (
     <div className="flex flex-col gap-4">
+      {/* UI pack 3: the same page header as every other page (was a small card) */}
+      <PageHeader
+        title={t("nav.stockIn")}
+        subtitle={phase === "setup" ? t("task.inSetupHint") : phase === "scanning" ? t("task.inScanHint") : t("task.inSavedHint")}
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href="/inventory/ledger?movement_group=IN">
+              <History aria-hidden className="h-4 w-4" />
+              {t("task.inHistory")}
+            </Link>
+          </Button>
+        }
+      />
       <div className="wc-receive-layout">
         <div className="wc-receive-main flex min-w-0 flex-col gap-3">
-          <div className="wc-work-head">
-            <div>
-              <h1 className="flex items-center gap-2 text-[18px] font-semibold">
-                <PackagePlus aria-hidden className="h-[18px] w-[18px] text-[var(--accent)]" />
-                {t("nav.stockIn")}
-              </h1>
-              <div className="text-[13px] text-[var(--muted)]">
-                {phase === "setup" ? t("task.inSetupHint") : phase === "scanning" ? t("task.inScanHint") : t("task.inSavedHint")}
-              </div>
-            </div>
-          </div>
 
           <StepIndicator steps={steps} current={stepIndex} />
 
@@ -732,12 +736,16 @@ export function StockInConsole() {
               <li>{t("task.inHow4")}</li>
               <li>{t("task.inHow5")}</li>
             </ul>
+            <div className="mt-4 border-t border-[var(--border)] pt-3">
+              <Switch
+                checked={soundOn}
+                onCheckedChange={setSoundOn}
+                label={t("task.audibleFeedback")}
+                description={t("task.audibleFeedbackHint")}
+              />
+            </div>
           </div>
 
-          <label className="flex items-center gap-[6px] text-[12px] text-[var(--muted)]">
-            <input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} />
-            {t("task.audibleFeedback")}
-          </label>
         </aside>
       </div>
 

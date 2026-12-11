@@ -85,4 +85,26 @@ describe("FilterStrip", () => {
     expect(screen.getByRole("tablist", { name: "Status" })).toHaveClass("relative");
     for (const tab of screen.getAllByRole("tab")) expect(tab).toHaveClass("relative");
   });
+
+  it("says the count as part of the tab's name and tints a count that needs action", () => {
+    render(
+      <LanguageProvider initialLocale="en">
+        <FilterStrip
+          ariaLabel="Requests"
+          value="pending"
+          onChange={() => undefined}
+          options={[
+            { key: "pending", label: "Pending", count: 2, attention: true },
+            { key: "rejected", label: "Rejected", count: 0, attention: true },
+            { key: "all", label: "All", count: 12 },
+          ]}
+        />
+      </LanguageProvider>,
+    );
+    const pending = screen.getByRole("tab", { name: "Pending 2" });
+    expect(pending.querySelector(".bg-\\[var\\(--warning-subtle\\)\\]")).not.toBeNull();
+    // zero needs nothing: plain count
+    expect(screen.getByRole("tab", { name: "Rejected 0" }).querySelector(".bg-\\[var\\(--warning-subtle\\)\\]")).toBeNull();
+    expect(screen.getByRole("tab", { name: "All 12" })).toBeInTheDocument();
+  });
 });

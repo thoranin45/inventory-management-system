@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
+import { agingPresets } from "@/components/payments/aging-presets";
 import { AGING_BUCKETS, type AgingBucket } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -77,6 +78,7 @@ export function ArAgingView() {
   const [asOf, setAsOf] = React.useState(businessToday);
   const { data, isLoading, isError, error, refetch, isFetching } = useArAging(asOf, admin);
   const exporter = useReportExport();
+  const presets = React.useMemo(() => agingPresets(t), [t]);
 
   if (!admin) {
     return (
@@ -106,7 +108,8 @@ export function ArAgingView() {
       />
       <div className="flex w-[220px] flex-col gap-1">
         <label htmlFor="aging-as-of" className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</label>
-        <DateInput id="aging-as-of" value={asOf} onChange={(v) => v && setAsOf(v)} />
+        <DateInput id="aging-as-of" value={asOf} onChange={(v) => v && setAsOf(v)} presets={presets} describedBy="aging-as-of-hint" />
+        <span id="aging-as-of-hint" className="text-[12px] text-[var(--muted)]">{t("aging.asOfHint")}</span>
       </div>
 
       {isLoading ? (

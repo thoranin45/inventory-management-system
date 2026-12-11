@@ -64,6 +64,7 @@ export function DataTable<Row>({
   error,
   onRetry,
   emptyMessage,
+  emptyState,
   sort,
   onSort,
   pagination,
@@ -81,6 +82,8 @@ export function DataTable<Row>({
   error?: unknown;
   onRetry?: () => void;
   emptyMessage?: string;
+  /** replaces the default empty box, e.g. to tell "nothing yet" from "nothing in this tab" */
+  emptyState?: React.ReactNode;
   sort?: SortState | null;
   onSort?: (field: string) => void;
   pagination?: DataTablePagination;
@@ -172,7 +175,7 @@ export function DataTable<Row>({
   const body = (() => {
     if (isLoading) return <LoadingState />;
     if (error) return <ErrorState error={error} onRetry={onRetry} className="m-4" />;
-    if (!rows.length) return <EmptyState message={emptyMessage ?? t("common.emptyFilter")} />;
+    if (!rows.length) return emptyState ?? <EmptyState message={emptyMessage ?? t("common.emptyFilter")} />;
 
     if (isMobile && renderCard) {
       return (

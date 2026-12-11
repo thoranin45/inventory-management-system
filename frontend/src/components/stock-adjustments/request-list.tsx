@@ -13,12 +13,16 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { EmptyState } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
+import { isAdmin } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useStockAdjustmentRequests } from "@/lib/query/stock-adjustment-requests";
 import { ADJUSTMENT_REQUEST_FILTER_TABS, type AdjustmentRequestRow } from "@/lib/api/schemas/stock-adjustment-requests";
 import { StockAdjustmentRequestDetailBody, useReasonLabel } from "./request-detail";
+
+const PENDING_COUNT_QUERY = { status: "PENDING", page: 1, page_size: 1 } as const;
+const ALL_COUNT_QUERY = { page: 1, page_size: 1 } as const;
 
 const TAB_LABEL_KEY: Record<(typeof ADJUSTMENT_REQUEST_FILTER_TABS)[number]["key"], MessageKey> = {
   PENDING: "status.PENDING",
@@ -29,25 +33,26 @@ const TAB_LABEL_KEY: Record<(typeof ADJUSTMENT_REQUEST_FILTER_TABS)[number]["key
 };
 
 /**
- * Shared list + detail-drawer view for both role-specific routes (D3):
- * `/stock-adjustments/mine` (scope="mine", every role) and
- * `/stock-adjustments/approvals` (scope="approvals", admin only — the
- * backend already scopes the underlying list by requester unless the
- * caller is admin, so "approvals" here only changes the default filter
- * tab and the page's own framing, not the authorization boundary itself).
+ * The one stock adjustments page (`/stock-adjustments`, UI pack 3, Owner
+ * decision 2026-12-11): requests and the approvals queue together, with a
+ * "Pending" tab that carries its count. The old `/mine` and `/approvals`
+ * routes redirect here (next.config.ts). Who sees what is unchanged: the
+ * backend scopes the list to the requester unless the caller is admin, so the
+ * role only picks the default tab (admin: Pending, the approvals queue;
+ * everyone else: All, their own requests) and never widens the data.
  */
-export function StockAdjustmentRequestList({ scope, title }: { scope: "mine" | "approvals"; title?: string }) {
+export function StockAdjustmentRequestList() {
   const t = useT();
-  const heading = title ?? t(scope === "approvals" ? "adjust.titleApprovals" : "adjust.titleMine");
   const reasonLabel = useReasonLabel();
   const { user } = useSession();
+  const defaultFilter = isAdmin(user.role) ? "PENDING" : "all";
   const { state, setPage, setFilter } = useListParams({
     sortOrder: "desc",
-    filter: scope === "approvals" ? "PENDING" : "all",
+    filter: defaultFilter,
     filterKey: "status",
   });
 
-  const filter = state.filter ?? (scope === "approvals" ? "PENDING" : "all");
+  const filter = state.filter ?? defaultFilter;
   const tab = ADJUSTMENT_REQUEST_FILTER_TABS.find((x) => x.key === filter) ?? ADJUSTMENT_REQUEST_FILTER_TABS[0];
 
   const query = React.useMemo(
@@ -57,6 +62,11 @@ export function StockAdjustmentRequestList({ scope, title }: { scope: "mine" | "
 
   const { data, isLoading, isFetching, isError, error, refetch } = useStockAdjustmentRequests(query);
   const rows = data?.items ?? [];
+  // the Pending tab's count (same one-row query as the dashboard's approvals tile, so it is shared)
+  const pendingCount = useStockAdjustmentRequests(PENDING_COUNT_QUERY).data?.pagination.total_items;
+  // every request, for the empty state of a tab that has none (only asked when this tab is empty)
+  const tabEmpty = !!data && rows.length === 0 && tab.key !== "all";
+  const allCount = useStockAdjustmentRequests(ALL_COUNT_QUERY, tabEmpty).data?.pagination.total_items;
 
   const [selected, setSelected] = React.useState<AdjustmentRequestRow | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -107,7 +117,7 @@ export function StockAdjustmentRequestList({ scope, title }: { scope: "mine" | "
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title={heading}
+        title={t("nav.stockAdjustments")}
         subtitle={data ? t("adjust.requestsCount", { n: data.pagination.total_items }) : t("common.loading")}
         actions={
           <Button asChild variant="primary">
@@ -118,7 +128,11 @@ export function StockAdjustmentRequestList({ scope, title }: { scope: "mine" | "
 
       <FilterStrip
         ariaLabel={t("adjust.filterLabel")}
-        options={ADJUSTMENT_REQUEST_FILTER_TABS.map((x) => ({ key: x.key, label: t(TAB_LABEL_KEY[x.key]) }))}
+        options={ADJUSTMENT_REQUEST_FILTER_TABS.map((x) =>
+          x.key === "PENDING"
+            ? { key: x.key, label: t(TAB_LABEL_KEY[x.key]), count: pendingCount, attention: true }
+            : { key: x.key, label: t(TAB_LABEL_KEY[x.key]) },
+        )}
         value={filter}
         onChange={setFilter}
       />
@@ -133,6 +147,31 @@ export function StockAdjustmentRequestList({ scope, title }: { scope: "mine" | "
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("adjust.empty")}
+        emptyState={
+          tab.key === "all" ? (
+            <EmptyState
+              title={t("adjust.emptyNeverTitle")}
+              message={t("adjust.emptyNeverBody")}
+              action={
+                <Button asChild variant="primary">
+                  <Link href="/stock-adjustments/new">{t("adjust.newRequest")}</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title={t("adjust.emptyTabTitle", { tab: t(TAB_LABEL_KEY[tab.key]) })}
+              message={allCount ? t("adjust.emptyTabBody", { n: allCount }) : t("adjust.emptyTabBodyNone")}
+              action={
+                allCount ? (
+                  <Button variant="secondary" onClick={() => setFilter("all")}>
+                    {t("adjust.viewAll")}
+                  </Button>
+                ) : null
+              }
+            />
+          )
+        }
         tabletLayout="table"
         pagination={
           data

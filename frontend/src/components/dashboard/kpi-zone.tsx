@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { AlertTriangle, ClipboardCheck, Clock, Layers, PackageOpen, ShieldCheck, TrendingDown, type LucideIcon } from "lucide-react";
 
 import { Skeleton } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
@@ -82,19 +83,51 @@ export const KPI_HREF: Record<KpiKey, string> = {
   low: "/reports/low-stock",
   near: `/reports/near-expiry?days=${NEAR_EXPIRY_WINDOW_DAYS}`,
   expired: "/reports/expired",
-  approvals: "/stock-adjustments/approvals",
+  approvals: "/stock-adjustments?status=PENDING",
   pick: "/picking",
   skus: "/products",
   receipts: "/purchase-orders",
-  mine: "/stock-adjustments/mine?status=PENDING",
+  mine: "/stock-adjustments?status=PENDING",
 };
+
+/**
+ * UI pack 3 (board 6): each tile has an icon, a colour that says how urgent a
+ * non-zero count is, and a hint naming the next step. A zero is calm (neutral)
+ * and says so, so colour never flags work that is not there.
+ */
+type KpiTone = "danger" | "warning" | "accent" | "success" | "neutral";
+const KPI_META: Record<KpiKey, { icon: LucideIcon; tone: KpiTone; hint: MessageKey }> = {
+  low: { icon: TrendingDown, tone: "warning", hint: "dashboard.hintLow" },
+  near: { icon: Clock, tone: "warning", hint: "dashboard.hintNear" },
+  expired: { icon: AlertTriangle, tone: "danger", hint: "dashboard.hintExpired" },
+  approvals: { icon: ShieldCheck, tone: "warning", hint: "dashboard.hintApprovals" },
+  pick: { icon: ClipboardCheck, tone: "accent", hint: "dashboard.hintPick" },
+  skus: { icon: Layers, tone: "success", hint: "dashboard.hintSkus" },
+  receipts: { icon: PackageOpen, tone: "accent", hint: "dashboard.hintReceipts" },
+  mine: { icon: ShieldCheck, tone: "warning", hint: "dashboard.hintMine" },
+};
+
+export function kpiTone(k: KpiKey, figure: Figure): KpiTone {
+  if (typeof figure !== "number" || figure <= 0) return "neutral";
+  return KPI_META[k].tone;
+}
 
 function KpiTile({ k, figure }: { k: KpiKey; figure: Figure }) {
   const t = useT();
+  const meta = KPI_META[k];
+  const Icon = meta.icon;
+  const tone = kpiTone(k, figure);
+  // a zero needs nothing, except the catalogue tile, which always offers its list
+  const hint = figure === 0 && k !== "skus" ? t("dashboard.hintClear") : t(meta.hint);
   return (
-    <Link href={KPI_HREF[k]} className="wc-kpi" data-kpi={k}>
-      <span className="wc-kpi-label">{t(LABEL[k])}</span>{" "}
-      {/* the space keeps label and figure apart in the link's spoken name; flex layout does not render it */}
+    <Link href={KPI_HREF[k]} className="wc-kpi" data-kpi={k} data-tone={tone}>
+      <span className="wc-kpi-top">
+        <span className="wc-kpi-label">{t(LABEL[k])}</span>
+        <span aria-hidden className="wc-kpi-icon">
+          <Icon className="h-[15px] w-[15px]" />
+        </span>
+      </span>{" "}
+      {/* the spaces keep label, figure and hint apart in the link's spoken name; flex layout does not render them */}
       {figure === undefined ? (
         <Skeleton className="wc-kpi-skeleton" />
       ) : figure === null ? (
@@ -103,7 +136,11 @@ function KpiTile({ k, figure }: { k: KpiKey; figure: Figure }) {
         </span>
       ) : (
         <span className="wc-kpi-value qty">{formatCount(figure)}</span>
-      )}
+      )}{" "}
+      <span className="wc-kpi-hint">
+        {hint}
+        <span aria-hidden> →</span>
+      </span>
     </Link>
   );
 }

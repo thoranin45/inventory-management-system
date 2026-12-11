@@ -525,7 +525,7 @@ export function StockAdjustmentRequestForm() {
                 <Button variant="primary" className="h-11" onClick={startNew}>
                   {t("adjust.submitAnother")}
                 </Button>
-                <Button variant="ghost" className="h-11" onClick={() => router.push("/stock-adjustments/mine")}>
+                <Button variant="ghost" className="h-11" onClick={() => router.push("/stock-adjustments")}>
                   {t("adjust.viewMine")}
                 </Button>
               </div>

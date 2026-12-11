@@ -4,7 +4,7 @@ import * as React from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { CalendarDays } from "lucide-react";
 
-import { businessToday, isIsoDate } from "@/lib/business-date";
+import { businessToday, formatDisplayDate, isIsoDate } from "@/lib/business-date";
 import { formatDateText, parseDateText, withinRange, type Locale } from "@/lib/date-text";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ export function DateInput({
   rangeStart,
   rangeEnd,
   compact,
+  presets,
 }: {
   id: string;
   value: string;
@@ -59,6 +60,8 @@ export function DateInput({
   rangeEnd?: string;
   /** filter-bar size: 36px high like the bar's other controls */
   compact?: boolean;
+  /** UI pack 3: one-click dates shown beside the calendar, e.g. period ends */
+  presets?: { label: string; iso: string }[];
 }) {
   const { locale, t } = useI18n();
   const loc = locale as Locale;
@@ -156,15 +159,44 @@ export function DateInput({
             className="wc-popover z-[95] flex flex-col gap-2 p-3"
             onOpenAutoFocus={(e) => e.preventDefault()}
           >
-            <Calendar
-              value={isIsoDate(value) ? value : undefined}
-              rangeStart={rangeStart && isIsoDate(rangeStart) ? rangeStart : undefined}
-              rangeEnd={rangeEnd && isIsoDate(rangeEnd) ? rangeEnd : undefined}
-              min={min}
-              max={max}
-              onSelect={pick}
-              autoFocus
-            />
+            <div className="flex gap-3">
+              {presets?.length ? (
+                <div
+                  role="group"
+                  aria-label={t("picker.presets")}
+                  className="flex w-[148px] flex-none flex-col gap-1 border-r border-[var(--border)] pr-3"
+                >
+                  {presets.map((p) => {
+                    const chosen = p.iso === value;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => pick(p.iso)}
+                        disabled={!withinRange(p.iso, min, max)}
+                        aria-pressed={chosen}
+                        className={cn(
+                          "flex flex-col items-start rounded-[var(--r-sm)] px-2 py-[6px] text-left hover:bg-[var(--surface-sunken)] disabled:opacity-40",
+                          chosen && "bg-[var(--accent-subtle)] hover:bg-[var(--accent-subtle)]",
+                        )}
+                      >
+                        <span className={cn("text-[12.5px] font-semibold", chosen && "text-[var(--accent)]")}>{p.label}</span>
+                        <span className="text-[11.5px] tabular-nums text-[var(--muted)]">{formatDisplayDate(p.iso, loc)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <Calendar
+                value={isIsoDate(value) ? value : undefined}
+                rangeStart={rangeStart && isIsoDate(rangeStart) ? rangeStart : undefined}
+                rangeEnd={rangeEnd && isIsoDate(rangeEnd) ? rangeEnd : undefined}
+                min={min}
+                max={max}
+                onSelect={pick}
+                autoFocus
+              />
+            </div>
             <div className="flex items-center gap-2 border-t border-[var(--border)] pt-2">
               <button
                 type="button"

@@ -40,6 +40,23 @@ function healthLabel(p: ProductRow): { tone: "success" | "warning" | "danger" | 
   return { tone: "success", label: "product.healthy" };
 }
 
+type ChipTone = "success" | "warning" | "danger" | "neutral" | "info";
+
+/**
+ * UI pack 3 (canvas "Tables"): one "stock status" cell instead of five
+ * mostly-zero quantity columns. It names only what needs attention (expired,
+ * low, near expiry, reserved, in transit, each with its quantity), or "Healthy".
+ */
+function stockChips(p: ProductRow): { tone: ChipTone; label: MessageKey; qty?: string }[] {
+  const chips: { tone: ChipTone; label: MessageKey; qty?: string }[] = [];
+  if (!isZero(p.expired_quantity)) chips.push({ tone: "danger", label: "product.colExpired", qty: p.expired_quantity });
+  if (isLowStock(p)) chips.push({ tone: "warning", label: "product.healthLow" });
+  if (!isZero(p.near_expiry_quantity)) chips.push({ tone: "warning", label: "product.colNearExpiry", qty: p.near_expiry_quantity });
+  if (!isZero(p.reserved_quantity)) chips.push({ tone: "neutral", label: "product.colReserved", qty: p.reserved_quantity });
+  if (!isZero(p.transit_quantity)) chips.push({ tone: "info", label: "product.colInTransit", qty: p.transit_quantity });
+  return chips.length ? chips : [{ tone: "success", label: "product.healthy" }];
+}
+
 /** PRODUCT_FILTERS key → label key (the English labels there stay for tests and URLs). */
 const FILTER_LABEL: Record<string, MessageKey> = {
   all: "product.filterAll",
@@ -104,17 +121,21 @@ export function ProductsView() {
   };
 
   const columns: Column<ProductRow>[] = [
-    { key: "sku", header: t("product.sku"), sortField: "sku", cell: (p) => <span className="mono text-[var(--muted)]">{p.sku}</span> },
     {
       key: "name",
       header: t("product.colProduct"),
       sortField: "product_name",
       cell: (p) => (
-        <div>
-          <div className="font-medium">{p.product_name}</div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{p.product_name}</span>
+            {!p.is_active ? <StatusBadge tone="neutral" label={t("product.inactive")} /> : null}
+          </div>
           <div className="text-[11px] text-[var(--faint)]">
+            <span className="mono">{p.sku}</span>
+            {" · "}
             {p.track_batch ? t("product.batch") : t("product.nonBatch")}
-            {p.track_expiry ? ` · ${t("product.expiryTag")}` : ""}
+            {p.track_expiry ? ` + ${t("product.expiryTag")}` : ""}
           </div>
         </div>
       ),
@@ -127,28 +148,30 @@ export function ProductsView() {
     },
     { key: "available", header: t("product.colOpAvailable"), align: "right", cell: (p) => <QuantityDisplay value={p.operational_available_quantity} /> },
     { key: "owned", header: t("product.colOwned"), align: "right", sortField: "stock_qty", cell: (p) => <QuantityDisplay value={p.owned_quantity} className="text-[var(--muted)]" /> },
-    { key: "reserved", header: t("product.colReserved"), align: "right", secondary: true, cell: (p) => <QuantityDisplay value={p.reserved_quantity} className="text-[var(--muted)]" /> },
     {
-      key: "expired",
-      header: t("product.colExpired"),
-      align: "right",
-      secondary: true,
-      cell: (p) => <QuantityDisplay value={p.expired_quantity} className={cn(!isZero(p.expired_quantity) && "text-[var(--danger)]")} />,
+      key: "stock-status",
+      header: t("product.colStockStatus"),
+      cell: (p) => (
+        <div className="flex flex-wrap gap-1">
+          {stockChips(p).map((c) => (
+            <StatusBadge
+              key={c.label}
+              tone={c.tone}
+              label={
+                c.qty ? (
+                  <>
+                    {t(c.label)} <QuantityDisplay value={c.qty} />
+                  </>
+                ) : (
+                  t(c.label)
+                )
+              }
+            />
+          ))}
+        </div>
+      ),
     },
-    {
-      key: "near",
-      header: t("product.colNearExpiry"),
-      align: "right",
-      secondary: true,
-      cell: (p) => <QuantityDisplay value={p.near_expiry_quantity} className={cn(!isZero(p.near_expiry_quantity) && "text-[var(--warning)]")} />,
-    },
-    { key: "transit", header: t("product.colInTransit"), align: "right", secondary: true, cell: (p) => <QuantityDisplay value={p.transit_quantity} className="text-[var(--muted)]" /> },
     { key: "price", header: t("product.colPrice"), align: "right", cell: (p) => (p.price ? <MoneyDisplay value={p.price} /> : "—") },
-    {
-      key: "status",
-      header: t("product.colStatus"),
-      cell: (p) => <StatusBadge tone={p.is_active ? "success" : "neutral"} label={p.is_active ? t("product.active") : t("product.inactive")} />,
-    },
   ];
 
   return (

@@ -28,7 +28,6 @@ import {
   ScanLine,
   ScrollText,
   Send,
-  ShieldCheck,
   ShoppingCart,
   Tags,
   Truck,
@@ -59,7 +58,7 @@ export const NAV_GROUPS: { key: NavGroupKey; labelKey: MessageKey }[] = [
 export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   overview: ["dashboard"],
   tasks: ["stock-in", "stock-out", "picking", "packing", "shipping"],
-  inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "stock-adjustment-approvals", "inventory-ledger"],
+  inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "inventory-ledger"],
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
   reports: ["reports", "gross-profit", "accounting-pack", "audit"],
@@ -91,8 +90,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "inventory-ledger", labelKey: "nav.inventoryLedger", href: "/inventory/ledger", icon: BookOpen, group: "inventory" },
   { key: "stock-in", labelKey: "nav.stockIn", href: "/stock-in", icon: PackagePlus, group: "tasks" },
   { key: "stock-out", labelKey: "nav.stockOut", href: "/stock-out", icon: PackageMinus, group: "tasks" },
-  { key: "stock-adjustments", labelKey: "nav.stockAdjustments", href: "/stock-adjustments/mine", icon: ClipboardList, group: "inventory" },
-  { key: "stock-adjustment-approvals", labelKey: "nav.approvals", href: "/stock-adjustments/approvals", icon: ShieldCheck, group: "inventory", adminOnly: true },
+  { key: "stock-adjustments", labelKey: "nav.stockAdjustments", href: "/stock-adjustments", icon: ClipboardList, group: "inventory" },
   { key: "sales", labelKey: "nav.sales", href: "/sales", icon: ShoppingCart, group: "sales" },
   // F1b: finance is Admin-only (Owner, 26 Nov); the backend refuses every quotation call from other roles.
   { key: "quotations", labelKey: "nav.quotations", href: "/quotations", icon: FileText, group: "sales", adminOnly: true },

@@ -19,8 +19,21 @@ const VIEWPORTS = [
 const THEMES = ["light", "dark"] as const;
 const LOCALES = { th, en } as const;
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * UI pack 3: the dashboard h1 is "<Dashboard> · <greeting for the part of day>"
+ * (the first part is screen-reader only). Check both halves in the UI language.
+ */
+const dashboardHeading = (d: typeof en) => {
+  const greetings = [d.dashboard.greet_morning, d.dashboard.greet_afternoon, d.dashboard.greet_evening]
+    .map((g) => escapeRe(g).replace("\\{name\\}", ".+"))
+    .join("|");
+  return new RegExp(`^${escapeRe(d.dashboard.title)} · (${greetings})$`);
+};
+
 const SCREENS = [
-  { path: "/dashboard", heading: (d: typeof en) => d.dashboard.title },
+  { path: "/dashboard", heading: dashboardHeading },
   { path: "/stock", heading: (d: typeof en) => d.nav.stock },
   { path: "/stock-in", heading: (d: typeof en) => d.nav.stockIn },
   { path: "/sales", heading: (d: typeof en) => d.sales.title },

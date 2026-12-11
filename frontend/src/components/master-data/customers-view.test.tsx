@@ -9,7 +9,17 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 
-const row = {
+const row: {
+  id: number;
+  customer_name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  tax_id: string | null;
+  branch_code: string | null;
+  billing_address: string | null;
+  credit_term_days: number | null;
+} = {
   id: 7,
   customer_name: "Acme",
   phone: null,
@@ -37,9 +47,18 @@ vi.mock("@/lib/query/master-data", () => ({
   useDeleteCustomer: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+// UI pack 3: what each customer owes today (AR aging) and the company default credit term
+let agingRows: { customer_id: number; total: string }[] = [];
+vi.mock("@/lib/query/payments", () => ({
+  useArAging: () => ({ data: { as_of: "2026-12-11", buckets: [], rows: agingRows, totals: {} } }),
+}));
+vi.mock("@/lib/query/company-profile", () => ({ useCompanyProfile: () => ({ data: { default_credit_days: 45 } }) }));
+
 import { CustomersView } from "./customers-view";
 
 beforeEach(() => {
+  agingRows = [];
+  listResult.data.items = [row];
   createMut.mutateAsync.mockReset().mockResolvedValue(row);
   updateMut.mutateAsync.mockReset().mockResolvedValue(row);
 });
@@ -74,7 +93,8 @@ describe("CustomersView tax fields (F0b)", () => {
 
   it("clearing the tax fields on edit sends null so the backend clears them", async () => {
     render(<CustomersView />);
-    await userEvent.click(screen.getAllByRole("button", { name: /edit acme/i })[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Acme" })[0]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/^Tax ID/)).toHaveValue("0105536092641");
     expect(within(dialog).getByLabelText(/^Credit term \(days\)/)).toHaveValue("30");
@@ -101,5 +121,30 @@ describe("CustomersView tax fields (F0b)", () => {
     expect(await within(dialog).findByText("Enter a valid 13-digit Thai tax ID")).toBeInTheDocument();
     expect(within(dialog).getByText("Credit term must be a whole number of days from 0 to 365")).toBeInTheDocument();
     expect(createMut.mutateAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("CustomersView — UI pack 3 table", () => {
+  it("shows contact, credit term and what each customer owes today, with a quiet ⋯ menu", () => {
+    listResult.data.items = [
+      row,
+      { ...row, id: 8, customer_name: "Green Leaf Café", phone: "089-000-1122", email: "owner@greenleaf.example.com", credit_term_days: null, tax_id: null },
+    ];
+    agingRows = [{ customer_id: 7, total: "4681.63" }];
+    render(<CustomersView />);
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Customer", "Contact", "Credit term", "Outstanding", "Address", ""]);
+    const rowOf = (name: string) => screen.getAllByText(name).map((n) => n.closest("tr")).find(Boolean)!;
+    expect(within(rowOf("Acme")).getByText("30 days")).toBeInTheDocument();
+    expect(within(rowOf("Acme")).getByText("฿4,681.63")).toBeInTheDocument();
+    // no own term: the company default, marked as such
+    expect(within(rowOf("Green Leaf Café")).getByText("45 days")).toBeInTheDocument();
+    expect(within(rowOf("Green Leaf Café")).getByText("(default)")).toBeInTheDocument();
+    expect(within(rowOf("Green Leaf Café")).getByText("GL")).toBeInTheDocument();
+    // nothing owed: a dash, not ฿0.00
+    expect(within(rowOf("Green Leaf Café")).queryByText(/฿/)).toBeNull();
+    // no red delete icon on every row: one ⋯ menu instead
+    expect(screen.queryByRole("button", { name: /^delete /i })).toBeNull();
+    expect(within(rowOf("Acme")).getByRole("button", { name: "Actions for Acme" })).toBeInTheDocument();
   });
 });

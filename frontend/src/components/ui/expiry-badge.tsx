@@ -11,6 +11,8 @@ import { Msg } from "./msg";
  *   > 90       → ok (neutral)
  * Wording follows the UI language; the English text is unchanged (ISO date),
  * Thai shows the Buddhist-era date.
+ * Never wraps: in a narrow column a wrapped pill turned into a tall circle
+ * (UI pack 3, /stock split view at 1440 px).
  */
 export function ExpiryBadge({
   days,
@@ -23,7 +25,7 @@ export function ExpiryBadge({
 }) {
   if (days === null || days === undefined) {
     return (
-      <span className={cn("inline-flex items-center gap-1 text-[11px] text-[var(--faint)]", className)}>
+      <span className={cn("inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-[var(--faint)]", className)}>
         <Msg k="qty.noExpiry" />
       </span>
     );
@@ -50,7 +52,7 @@ export function ExpiryBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-[5px] rounded-[var(--r-full)] border px-2 py-[2px] text-[11px] font-semibold tnum",
+        "inline-flex flex-none items-center gap-[5px] whitespace-nowrap rounded-[var(--r-full)] border px-2 py-[2px] text-[11px] font-semibold tnum",
         tone,
         className,
       )}

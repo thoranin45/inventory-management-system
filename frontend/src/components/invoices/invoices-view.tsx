@@ -11,6 +11,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
+import { DueIn, PaidProgress } from "@/components/ui/due-cells";
+import { PaymentStatusBadge } from "@/components/payments/payment-parts";
+import { InitialsAvatar } from "@/components/ui/initials-avatar";
+import { isZero, subtractDecimals } from "@/lib/decimal";
 import { INVOICE_FILTER_TABS, type InvoiceRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -18,7 +22,6 @@ import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useInvoices } from "@/lib/query/invoices";
-import { PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { FinanceStatusBadge } from "./doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "./finance-drawers";
 import { CashFlowCard, RevenueCard } from "./revenue-card";
@@ -71,6 +74,8 @@ export function InvoicesView() {
   }
 
   const ref = (r: InvoiceRow) => r.invoice_number ?? t("invoices.draftRef", { id: r.id });
+  // UI pack 3 (canvas "Tables"): who, how long until due, how much is paid
+  const owed = (r: InvoiceRow) => r.status === "ISSUED" && !isZero(r.balance);
   const columns: Column<InvoiceRow>[] = [
     {
       key: "number",
@@ -78,7 +83,16 @@ export function InvoicesView() {
       sortField: "invoice_number",
       cell: (r) => <span className="mono font-medium">{ref(r)}</span>,
     },
-    { key: "customer", header: t("invoices.customer"), cell: (r) => <span>{r.customer_name ?? "—"}</span> },
+    {
+      key: "customer",
+      header: t("invoices.customer"),
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-[10px]">
+          <InitialsAvatar name={r.customer_name} />
+          <span className="min-w-0">{r.customer_name ?? "—"}</span>
+        </span>
+      ),
+    },
     {
       key: "so",
       header: t("invoices.salesOrder"),
@@ -92,30 +106,38 @@ export function InvoicesView() {
       cell: (r) => <FinanceStatusBadge status={r.status} overdue={r.is_overdue} />,
     },
     {
-      key: "payment",
-      header: t("invoices.colPayment"),
-      cell: (r) => <PaymentStatusBadge status={r.payment_status} />,
-    },
-    {
       key: "due_date",
       header: t("invoices.dueDate"),
       sortField: "due_date",
-      secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date, locale)}</span>,
+      cell: (r) => (
+        <span className="block whitespace-nowrap">
+          <span className="mono text-[var(--muted)]">{formatDocDate(r.due_date, locale)}</span>
+          <DueIn dueDate={r.due_date} owed={owed(r)} />
+        </span>
+      ),
+    },
+    {
+      key: "payment",
+      header: t("invoices.colPayment"),
+      // adjusted_total is the sum of issued adjustment notes, so what the customer
+      // owes overall is grand_total minus it (balance = that minus paid_total)
+      cell: (r) => (
+        <PaidProgress paid={r.paid_total} total={subtractDecimals(r.grand_total, r.adjusted_total, 2)} status={r.payment_status} />
+      ),
     },
     {
       key: "total",
       header: t("invoices.grandTotal"),
       sortField: "grand_total",
       align: "right",
+      secondary: true,
       cell: (r) => <MoneyDisplay value={r.grand_total} />,
     },
     {
       key: "balance",
       header: t("invoices.balance"),
       align: "right",
-      secondary: true,
-      cell: (r) => <MoneyDisplay value={r.balance} />,
+      cell: (r) => (owed(r) ? <MoneyDisplay value={r.balance} className="font-semibold" /> : <span className="text-[var(--faint)]">—</span>),
     },
   ];
 

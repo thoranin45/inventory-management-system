@@ -49,16 +49,20 @@ beforeEach(() => {
 describe("CommandPalette (R2.3)", () => {
   it("admin sees admin-only destinations", async () => {
     const dialog = await openPalette();
-    expect(within(dialog).getByRole("option", { name: /Approvals/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: /Invoices/ })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: /Audit/ })).toBeInTheDocument();
+    // UI pack 3: approvals live in the one Stock Adjustments page (pending tab)
+    expect(within(dialog).getByRole("option", { name: /Stock Adjustments/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: /Approvals/ })).toBeNull();
   });
 
   it("warehouse users never see admin-only destinations", async () => {
     session.user.role = "warehouse";
     const dialog = await openPalette();
-    expect(within(dialog).queryByRole("option", { name: /Approvals/ })).toBeNull();
+    expect(within(dialog).queryByRole("option", { name: /Invoices/ })).toBeNull();
     expect(within(dialog).queryByRole("option", { name: /Audit/ })).toBeNull();
     expect(within(dialog).getByRole("option", { name: /Stock In/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: /Stock Adjustments/ })).toBeInTheDocument();
   });
 
   it("is localized: placeholder, group heading and items", async () => {

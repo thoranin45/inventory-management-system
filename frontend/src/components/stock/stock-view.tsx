@@ -200,15 +200,17 @@ function StockBalancesTable() {
    *  scan/resolve payload. */
   const openByBarcode = (barcode: string) => setSearch(barcode);
 
+  // lot / expiry cells never wrap: beside the detail pane they were squeezed into
+  // 5-line stacks; `fitColumns` below drops the secondary columns instead
   const lotCell = (p: ProductRow) => {
-    if (!p.track_batch) return <span className="text-[var(--faint)]">{t("stock.lotNotTracked")}</span>;
-    if ((p.lot_count ?? 0) === 0) return <span className="text-[var(--faint)]">{t("stock.noStock")}</span>;
-    if ((p.lot_count ?? 0) === 1) return <span className="mono">{p.nearest_lot_no}</span>;
-    return <span>{t("stock.lotCount", { n: p.lot_count ?? 0 })}</span>;
+    if (!p.track_batch) return <span className="whitespace-nowrap text-[var(--faint)]">{t("stock.lotNotTracked")}</span>;
+    if ((p.lot_count ?? 0) === 0) return <span className="whitespace-nowrap text-[var(--faint)]">{t("stock.noStock")}</span>;
+    if ((p.lot_count ?? 0) === 1) return <span className="mono whitespace-nowrap">{p.nearest_lot_no}</span>;
+    return <span className="whitespace-nowrap">{t("stock.lotCount", { n: p.lot_count ?? 0 })}</span>;
   };
 
   const expiryCell = (p: ProductRow) => {
-    if (!p.track_expiry) return <span className="text-[var(--faint)]">{t("stock.expiryNotTracked")}</span>;
+    if (!p.track_expiry) return <span className="whitespace-nowrap text-[var(--faint)]">{t("stock.expiryNotTracked")}</span>;
     return <ExpiryBadge days={p.nearest_expiry_date ? daysUntil(p.nearest_expiry_date) : null} isoDate={p.nearest_expiry_date} />;
   };
 
@@ -266,6 +268,7 @@ function StockBalancesTable() {
       sort={state.sortBy ? { field: state.sortBy, order: state.sortOrder } : null}
       onSort={cycleSort}
       tabletLayout="table"
+      fitColumns
       pagination={
         derived || !data
           ? undefined

@@ -104,3 +104,14 @@ export function activityWhen(
   const date = stamp.slice(0, 10);
   return { time: stamp.slice(11, 16), date: verified && date === businessToday(now) ? null : date, verified };
 }
+
+/** UI pack 3: the greeting's part of day on the Asia/Bangkok clock (before 12, before 17, later). */
+export function greetingPart(now: Date = new Date()): "morning" | "afternoon" | "evening" {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", hourCycle: "h23" }).format(now),
+  );
+  if (hour < 12) return "morning";
+  if (hour < 17) return "afternoon";
+  return "evening";
+}
+

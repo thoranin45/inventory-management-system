@@ -31,8 +31,9 @@ export function useStockAdjustmentRequestInvalidation() {
   };
 }
 
-export function useStockAdjustmentRequests(query: Query) {
+export function useStockAdjustmentRequests(query: Query, enabled = true) {
   return useQuery<AdjustmentRequestListEnvelope["data"]>({
+    enabled,
     queryKey: queryKeys.stockAdjustmentRequests.list(query as Record<string, unknown>),
     queryFn: async ({ signal }) => {
       const env = await bffJson("/api/bff/stock-adjustment-requests", adjustmentRequestListEnvelope, {
