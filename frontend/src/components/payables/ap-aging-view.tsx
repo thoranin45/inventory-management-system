@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { inputCls } from "@/components/invoices/doc-parts";
+import { DateInput } from "@/components/ui/date-input";
 import { AgingCards, amountsOf, BUCKET_LABEL } from "@/components/payments/ar-aging-view";
 import { AGING_BUCKETS } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -54,16 +54,10 @@ export function ApAgingView() {
           </Button>
         }
       />
-      <label className="flex max-w-[220px] flex-col gap-1" htmlFor="ap-aging-as-of">
-        <span className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</span>
-        <input
-          id="ap-aging-as-of"
-          type="date"
-          className={inputCls}
-          value={asOf}
-          onChange={(e) => e.currentTarget.value && setAsOf(e.currentTarget.value)}
-        />
-      </label>
+      <div className="flex w-[220px] flex-col gap-1">
+        <label htmlFor="ap-aging-as-of" className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</label>
+        <DateInput id="ap-aging-as-of" value={asOf} onChange={(v) => v && setAsOf(v)} />
+      </div>
 
       {isLoading ? (
         <LoadingState label={t("apAging.loading")} />

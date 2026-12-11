@@ -273,3 +273,24 @@ describe("DataTable — fitColumns (UI-QA-1)", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("DataTable — soft row entrance", () => {
+  it("new rows fade in; a row kept by key across new data is the same element (no blink)", () => {
+    const { rerender } = render(<DataTable columns={columns} rows={rows} getRowKey={(r) => String(r.id)} />);
+    const bodyRows = () => screen.getAllByRole("row").slice(1);
+    for (const tr of bodyRows()) expect(tr).toHaveClass("wc-row-in");
+    const rowB = bodyRows()[0];
+
+    // the same row with new data, plus one new row
+    rerender(
+      <DataTable
+        columns={columns}
+        rows={[{ ...rows[0], qty: 31 }, { id: 4, sku: "D", qty: 5 }]}
+        getRowKey={(r) => String(r.id)}
+      />,
+    );
+    expect(bodyRows()[0]).toBe(rowB);
+    expect(within(bodyRows()[0]).getByText("31")).toBeInTheDocument();
+    expect(bodyRows()[1]).toHaveClass("wc-row-in");
+  });
+});

@@ -112,7 +112,9 @@ describe("Movement history report", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByText("PO receipt")).toBeInTheDocument();
     expect(within(table).getByText("Pick (FEFO)")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Type"), "OUT_FEFO");
+    // UI pack 2 select: open the list, then pick the option.
+    await userEvent.click(screen.getByLabelText("Type"));
+    await userEvent.click(await screen.findByRole("option", { name: "Pick (FEFO)" }));
     expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/transaction_type=OUT_FEFO/);
   });
   it("shows an adjustment's reason as a label, not the raw code (UI-QA-1)", () => {
@@ -136,7 +138,8 @@ describe("Sales report", () => {
   });
   it("puts the status filter in the URL", async () => {
     render(<SalesReport />);
-    await userEvent.selectOptions(screen.getByLabelText("Status"), "CANCELLED");
+    await userEvent.click(screen.getByLabelText("Status"));
+    await userEvent.click(await screen.findByRole("option", { name: /^Cancel/ }));
     expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/status=CANCELLED/);
   });
 });

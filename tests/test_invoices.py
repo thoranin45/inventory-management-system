@@ -420,7 +420,8 @@ def test_pdfs_only_for_issued_documents(client, admin_headers, make_order):
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
     assert invoice["invoice_number"] in response.headers["content-disposition"]
     assert response.headers["cache-control"] == "no-store"
-    assert response.content.startswith(b"%PDF") and b"IBMPlexSansThai" in response.content
+    assert response.content.startswith(b"%PDF") and b"Sarabun" in response.content
+    assert b"Inter" in response.content  # UI pack 2: Latin text (document number, amounts) in Inter
 
     note = client.post(ADJ, json=_note(invoice, [(invoice["items"][1]["id"], "1", "5.00")]),
                        headers=admin_headers).json()["data"]

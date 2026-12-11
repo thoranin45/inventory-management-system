@@ -32,6 +32,11 @@ vi.mock("@/components/products/product-detail", () => ({
   },
 }));
 
+// the split view's pane lists lots and locations through its own queries
+vi.mock("@/components/products/product-balances", () => ({
+  ProductBalances: ({ productId }: { productId: number }) => <div data-testid={`balances-${productId}`} />,
+}));
+
 vi.mock("@/components/stock/barcode-lookup-sheet", () => ({
   StockScanButton: () => <button type="button">Scan Barcode</button>,
 }));
@@ -136,7 +141,9 @@ describe("StockView — product-centric list (reuses GET /products, not raw bala
   it("category filter narrows the request via a real category_id query param", async () => {
     const user = userEvent.setup();
     render(<StockView />);
-    await user.selectOptions(screen.getByRole("combobox", { name: /category/i }), "9");
+    // UI pack 2 select: open the list, then pick the option ("Dairy" is category 9 in the fixture).
+    await user.click(screen.getByRole("combobox", { name: /category/i }));
+    await user.click(await screen.findByRole("option", { name: "Dairy" }));
     // the select drives a URL param → re-render with the new value
     expect(replace).toHaveBeenCalled();
     const url = replace.mock.calls.at(-1)?.[0] as string;
@@ -210,5 +217,44 @@ describe("StockView — product-centric list (reuses GET /products, not raw bala
     render(<StockView />);
     expect(useInTransitStock).toHaveBeenCalled();
     expect(screen.getByRole("tab", { name: "In transit" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("StockView — split view detail pane (desktop ≥1200 px)", () => {
+  it("each newly chosen product slides into a fresh pane; a refetch of the same product keeps the pane", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(min-width: 1200px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const user = userEvent.setup();
+      const { rerender } = render(<StockView />);
+      const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+
+      await user.click(rowOf("Fresh Milk 1L"));
+      const milkPane = screen.getByRole("region", { name: "Fresh Milk 1L" });
+      expect(milkPane).toHaveClass("wc-pane-in");
+
+      // same product, new data (a refetch): the pane is kept, so it does not slide again
+      useProducts.mockReturnValue(page([{ ...MILK, reserved_quantity: "11.000" }, CHOC]));
+      rerender(<StockView />);
+      expect(screen.getByRole("region", { name: "Fresh Milk 1L" })).toBe(milkPane);
+
+      // another product: a new pane, which slides in
+      await user.click(rowOf("Chocolate Milk"));
+      const chocPane = screen.getByRole("region", { name: "Chocolate Milk" });
+      expect(chocPane).not.toBe(milkPane);
+      expect(chocPane).toHaveClass("wc-pane-in");
+      expect(screen.getByTestId("balances-2")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

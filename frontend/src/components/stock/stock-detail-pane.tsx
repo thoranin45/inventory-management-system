@@ -18,6 +18,8 @@ import { statusLabelKey } from "./stock-status-labels";
  * product's status, On hand / Reserved / Available and its lots and locations
  * (verified pages, load more on request). The full product record, editing and
  * deactivation stay in the existing detail drawer ("All details").
+ * The parent keys it by product, so each newly chosen product slides softly
+ * into place (`.wc-pane-in`); a refetch of the same product does not.
  */
 export function StockDetailPane({ product, onOpenDetails }: { product: ProductRow | null; onOpenDetails: () => void }) {
   const t = useT();
@@ -32,7 +34,7 @@ export function StockDetailPane({ product, onOpenDetails }: { product: ProductRo
   return (
     <section
       aria-label={product.product_name}
-      className="sticky top-4 flex max-h-[calc(100dvh-120px)] flex-col gap-4 overflow-y-auto rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] p-5"
+      className="wc-pane-in sticky top-4 flex max-h-[calc(100dvh-120px)] flex-col gap-4 overflow-y-auto rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

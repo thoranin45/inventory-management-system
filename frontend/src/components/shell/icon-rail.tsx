@@ -8,7 +8,7 @@ import { Menu } from "lucide-react";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
-import { NAV_GROUPS, isNavActive, visibleNavItems } from "@/lib/nav";
+import { NAV_GROUPS, groupNavItems, isNavActive, visibleNavItems } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 const RAIL_ITEM =
@@ -40,7 +40,7 @@ export function IconRail({ onExpand, expanded }: { onExpand: () => void; expande
         <Menu aria-hidden className="h-5 w-5" />
       </button>
       {NAV_GROUPS.map((g) => {
-        const groupItems = items.filter((n) => n.group === g.key);
+        const groupItems = groupNavItems(items, g.key);
         if (groupItems.length === 0) return null;
         return (
           <React.Fragment key={g.key}>

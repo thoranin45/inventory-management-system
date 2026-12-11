@@ -7,6 +7,20 @@ import type { Dictionary } from "./en";
  * codes are never translated.
  */
 export const th: Dictionary = {
+  picker: {
+    choose: "เลือก…",
+    search: "ค้นหา…",
+    noMatch: "ไม่พบรายการ",
+    datePlaceholder: "วว/ดด/ปปปป",
+    openCalendar: "เปิดปฏิทิน",
+    prevMonth: "เดือนก่อนหน้า",
+    nextMonth: "เดือนถัดไป",
+    today: "วันนี้",
+    clear: "ล้าง",
+    invalidDate: "ไม่มีวันที่นี้ พิมพ์เป็น วัน/เดือน/ปี พ.ศ.",
+    outOfRange: "วันที่นี้อยู่นอกช่วงที่เลือกได้",
+    typeHint: "พิมพ์ วัน/เดือน/ปี พ.ศ. หรือกดไอคอนเพื่อเลือก",
+  },
   common: {
     loading: "กำลังโหลด…",
     searching: "กำลังค้นหา…",
@@ -63,11 +77,12 @@ export const th: Dictionary = {
   },
   groups: {
     overview: "ภาพรวม",
-    tasks: "งานคลังสินค้า",
-    inventory: "สินค้าคงคลัง",
-    orders: "ใบสั่ง",
-    reports: "รายงานและการตรวจสอบ",
-    master: "ข้อมูลหลัก",
+    tasks: "งานคลังวันนี้",
+    inventory: "สินค้าและสต็อก",
+    sales: "ขาย",
+    purchasing: "ซื้อ",
+    reports: "รายงาน",
+    settings: "ตั้งค่าระบบ",
   },
   bottom: {
     label: "เมนูมือถือ",

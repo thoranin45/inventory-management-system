@@ -6,6 +6,8 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { SearchInput } from "@/components/ui/search-input";
+import { DateInput } from "@/components/ui/date-input";
+import { Select } from "@/components/ui/select";
 import { useProducts } from "@/lib/query/hooks";
 import { useWarehouses } from "@/lib/query/warehouses";
 import { MOVEMENT_GROUPS, type LedgerItem } from "@/lib/api/schemas/inventory-movements";
@@ -13,8 +15,8 @@ import type { ReportParamKey } from "@/lib/reports/use-report-params";
 import { useT } from "@/lib/i18n/client";
 import { MOVEMENT_GROUP_KEY } from "@/lib/ledger-copy";
 
-const fieldCls =
-  "h-9 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-[12.5px] tabular-nums outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)]";
+/** Filter-bar size for the UI pack 2 select (the bar's other controls are 36px). */
+const selectCls = "h-9 w-auto min-w-[170px] max-w-[260px] text-[12.5px]";
 
 const FILTER_KEYS: ReportParamKey[] = [
   "product_id",
@@ -33,10 +35,24 @@ export function activeFilterCount(values: Partial<Record<ReportParamKey, string>
   return FILTER_KEYS.filter((k) => values[k]).length;
 }
 
+const LABEL_CLS = "text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]";
+
+/** With htmlFor the label sits beside the control (UI pack 2: the date field and
+ *  select hold their own buttons, which must not be nested in a <label>). */
 function Labeled({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
+  if (htmlFor) {
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={htmlFor} className={LABEL_CLS}>
+          {label}
+        </label>
+        {children}
+      </div>
+    );
+  }
   return (
-    <label htmlFor={htmlFor} className="flex flex-col gap-1">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">{label}</span>
+    <label className="flex flex-col gap-1">
+      <span className={LABEL_CLS}>{label}</span>
       {children}
     </label>
   );
@@ -105,55 +121,54 @@ export function LedgerFilters({
       </div>
 
       <Labeled label={t("ledger.warehouse")} htmlFor="lf-warehouse">
-        <select
+        <Select
           id="lf-warehouse"
-          className={fieldCls}
+          className={selectCls}
           value={values.warehouse_id ?? ""}
-          onChange={(e) => onChange({ warehouse_id: e.currentTarget.value || null, location_id: null })}
-        >
-          <option value="">{t("ledger.allWarehouses")}</option>
-          {warehouses.map((w) => (
-            <option key={w.id} value={String(w.id)}>
-              {w.warehouse_code} · {w.warehouse_name}
-              {w.is_active ? "" : ` (${t("ledger.inactive")})`}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ warehouse_id: v || null, location_id: null })}
+          options={[
+            { value: "", label: t("ledger.allWarehouses") },
+            ...warehouses.map((w) => ({
+              value: String(w.id),
+              code: w.warehouse_code,
+              label: `${w.warehouse_name}${w.is_active ? "" : ` (${t("ledger.inactive")})`}`,
+            })),
+          ]}
+        />
       </Labeled>
 
       <Labeled label={t("ledger.location")} htmlFor="lf-location">
-        <select
+        <Select
           id="lf-location"
-          className={fieldCls}
+          className={selectCls}
           value={values.location_id ?? ""}
           disabled={!selectedWarehouse}
-          onChange={(e) => onChange({ location_id: e.currentTarget.value || null })}
-        >
-          <option value="">{t("ledger.allLocations")}</option>
-          {(selectedWarehouse?.locations ?? []).map((l) => (
-            <option key={l.id} value={String(l.id)}>
-              {l.location_code}
-              {l.location_name ? ` · ${l.location_name}` : ""}
-              {l.is_active ? "" : ` (${t("ledger.inactive")})`}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ location_id: v || null })}
+          options={[
+            { value: "", label: t("ledger.allLocations") },
+            ...(selectedWarehouse?.locations ?? []).map((l) => ({
+              value: String(l.id),
+              code: l.location_code,
+              label: `${l.location_name ?? ""}${l.is_active ? "" : ` (${t("ledger.inactive")})`}`.trim() || l.location_code,
+            })),
+          ]}
+        />
       </Labeled>
 
       <Labeled label={t("reports.type")} htmlFor="lf-group">
-        <select
+        <Select
           id="lf-group"
-          className={fieldCls}
+          className={selectCls}
           value={values.movement_group ?? ""}
-          onChange={(e) => onChange({ movement_group: e.currentTarget.value || null })}
-        >
-          <option value="">{t("ledger.allMovements")}</option>
-          {MOVEMENT_GROUPS.map((g) => (
-            <option key={g.key} value={g.key}>
-              {MOVEMENT_GROUP_KEY[g.key] ? t(MOVEMENT_GROUP_KEY[g.key]) : g.label}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ movement_group: v || null })}
+          options={[
+            { value: "", label: t("ledger.allMovements") },
+            ...MOVEMENT_GROUPS.map((g) => ({
+              value: g.key,
+              label: MOVEMENT_GROUP_KEY[g.key] ? t(MOVEMENT_GROUP_KEY[g.key]) : g.label,
+            })),
+          ]}
+        />
       </Labeled>
 
       <div className="min-w-[160px] sm:max-w-[200px]">
@@ -168,36 +183,41 @@ export function LedgerFilters({
       </div>
 
       <Labeled label={t("reports.from")} htmlFor="lf-from">
-        <input
+        <DateInput
           id="lf-from"
-          type="date"
-          className={fieldCls}
+          className="w-[170px]"
+          compact
           value={values.from_date ?? ""}
           max={values.to_date ?? undefined}
-          onChange={(e) => onChange({ from_date: e.currentTarget.value || null })}
+          rangeStart={values.from_date ?? undefined}
+          rangeEnd={values.to_date ?? undefined}
+          onChange={(v) => onChange({ from_date: v || null })}
         />
       </Labeled>
       <Labeled label={t("reports.to")} htmlFor="lf-to">
-        <input
+        <DateInput
           id="lf-to"
-          type="date"
-          className={fieldCls}
+          className="w-[170px]"
+          compact
           value={values.to_date ?? ""}
           min={values.from_date ?? undefined}
-          onChange={(e) => onChange({ to_date: e.currentTarget.value || null })}
+          rangeStart={values.from_date ?? undefined}
+          rangeEnd={values.to_date ?? undefined}
+          onChange={(v) => onChange({ to_date: v || null })}
         />
       </Labeled>
 
       <Labeled label={t("ledger.order")} htmlFor="lf-order">
-        <select
+        <Select
           id="lf-order"
-          className={fieldCls}
+          className={selectCls}
           value={sortOrder}
-          onChange={(e) => onChange({ sort_order: e.currentTarget.value === "asc" ? "asc" : null })}
-        >
-          <option value="desc">{t("ledger.newestFirst")}</option>
-          <option value="asc">{t("ledger.oldestFirst")}</option>
-        </select>
+          onChange={(v) => onChange({ sort_order: v === "asc" ? "asc" : null })}
+          options={[
+            { value: "desc", label: t("ledger.newestFirst") },
+            { value: "asc", label: t("ledger.oldestFirst") },
+          ]}
+        />
       </Labeled>
 
       {admin ? (

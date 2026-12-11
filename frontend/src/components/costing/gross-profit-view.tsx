@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { inputCls } from "@/components/invoices/doc-parts";
+import { DateInput } from "@/components/ui/date-input";
 import { costIncomplete, PROFIT_GROUPS, type ProfitGroup, type ProfitRow } from "@/lib/api/schemas/costing";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -97,16 +97,14 @@ export function GrossProfitView() {
         }
       />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex w-[180px] flex-col gap-1" htmlFor="profit-from">
-          <span className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.from")}</span>
-          <input id="profit-from" type="date" className={inputCls} value={from} max={to}
-            onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />
-        </label>
-        <label className="flex w-[180px] flex-col gap-1" htmlFor="profit-to">
-          <span className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.to")}</span>
-          <input id="profit-to" type="date" className={inputCls} value={to} min={from}
-            onChange={(e) => e.currentTarget.value && setTo(e.currentTarget.value)} />
-        </label>
+        <div className="flex w-[180px] flex-col gap-1">
+          <label htmlFor="profit-from" className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.from")}</label>
+          <DateInput id="profit-from" value={from} max={to} rangeStart={from} rangeEnd={to} onChange={(v) => v && setFrom(v)} />
+        </div>
+        <div className="flex w-[180px] flex-col gap-1">
+          <label htmlFor="profit-to" className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.to")}</label>
+          <DateInput id="profit-to" value={to} min={from} rangeStart={from} rangeEnd={to} onChange={(v) => v && setTo(v)} />
+        </div>
         <FilterStrip
           ariaLabel={t("profit.groupLabel")}
           options={PROFIT_GROUPS.map((key) => ({ key, label: t(GROUP_LABEL[key]) }))}

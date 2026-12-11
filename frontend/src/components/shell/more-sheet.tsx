@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
-import { NAV_GROUPS, isNavActive, visibleNavItems } from "@/lib/nav";
+import { NAV_GROUPS, groupNavItems, isNavActive, visibleNavItems } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /**
@@ -54,7 +54,7 @@ export function MoreSheet({
           </div>
           <nav aria-label={t("bottom.moreNavigation")} className="flex flex-col gap-3">
             {NAV_GROUPS.map((g) => {
-              const groupItems = items.filter((n) => n.group === g.key);
+              const groupItems = groupNavItems(items, g.key);
               if (groupItems.length === 0) return null;
               const headingId = `more-nav-${g.key}`;
               return (

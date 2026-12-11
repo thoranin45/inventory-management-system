@@ -38,17 +38,33 @@ import {
 
 import type { MessageKey } from "@/lib/i18n/translate";
 
-/** Concept B sidebar sections (Design Freeze §C "Navigation and role-based visibility"). */
-export type NavGroupKey = "overview" | "tasks" | "inventory" | "orders" | "reports" | "master";
+/**
+ * Sidebar sections. UI pack 2 (Owner's design canvas, approved 2026-12-11):
+ * Dashboard on its own, then six folding groups — today's warehouse work,
+ * products & stock, sales, purchasing, reports, settings. Seven in all.
+ */
+export type NavGroupKey = "overview" | "tasks" | "inventory" | "sales" | "purchasing" | "reports" | "settings";
 
 export const NAV_GROUPS: { key: NavGroupKey; labelKey: MessageKey }[] = [
   { key: "overview", labelKey: "groups.overview" },
   { key: "tasks", labelKey: "groups.tasks" },
   { key: "inventory", labelKey: "groups.inventory" },
-  { key: "orders", labelKey: "groups.orders" },
+  { key: "sales", labelKey: "groups.sales" },
+  { key: "purchasing", labelKey: "groups.purchasing" },
   { key: "reports", labelKey: "groups.reports" },
-  { key: "master", labelKey: "groups.master" },
+  { key: "settings", labelKey: "groups.settings" },
 ];
+
+/** Order of the items inside each group (the canvas order); see `groupNavItems`. */
+export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
+  overview: ["dashboard"],
+  tasks: ["stock-in", "stock-out", "picking", "packing", "shipping"],
+  inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "stock-adjustment-approvals", "inventory-ledger"],
+  sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
+  purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
+  reports: ["reports", "gross-profit", "accounting-pack", "audit"],
+  settings: ["company-profile", "users", "imports"],
+};
 
 export interface NavItem {
   key: string;
@@ -69,40 +85,40 @@ export interface NavItem {
  */
 export const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", labelKey: "nav.dashboard", href: "/dashboard", icon: LayoutGrid, group: "overview" },
-  { key: "products", labelKey: "nav.products", href: "/products", icon: Boxes, group: "master" },
-  { key: "categories", labelKey: "nav.categories", href: "/categories", icon: Tags, group: "master" },
+  { key: "products", labelKey: "nav.products", href: "/products", icon: Boxes, group: "inventory" },
+  { key: "categories", labelKey: "nav.categories", href: "/categories", icon: Tags, group: "inventory" },
   { key: "stock", labelKey: "nav.stock", href: "/stock", icon: Layers, group: "inventory" },
   { key: "inventory-ledger", labelKey: "nav.inventoryLedger", href: "/inventory/ledger", icon: BookOpen, group: "inventory" },
   { key: "stock-in", labelKey: "nav.stockIn", href: "/stock-in", icon: PackagePlus, group: "tasks" },
   { key: "stock-out", labelKey: "nav.stockOut", href: "/stock-out", icon: PackageMinus, group: "tasks" },
   { key: "stock-adjustments", labelKey: "nav.stockAdjustments", href: "/stock-adjustments/mine", icon: ClipboardList, group: "inventory" },
   { key: "stock-adjustment-approvals", labelKey: "nav.approvals", href: "/stock-adjustments/approvals", icon: ShieldCheck, group: "inventory", adminOnly: true },
-  { key: "sales", labelKey: "nav.sales", href: "/sales", icon: ShoppingCart, group: "orders" },
+  { key: "sales", labelKey: "nav.sales", href: "/sales", icon: ShoppingCart, group: "sales" },
   // F1b: finance is Admin-only (Owner, 26 Nov); the backend refuses every quotation call from other roles.
-  { key: "quotations", labelKey: "nav.quotations", href: "/quotations", icon: FileText, group: "orders", adminOnly: true },
-  { key: "invoices", labelKey: "nav.invoices", href: "/invoices", icon: ReceiptText, group: "orders", adminOnly: true },
-  { key: "adjustments", labelKey: "nav.adjustments", href: "/adjustment-notes", icon: FileMinus, group: "orders", adminOnly: true },
-  { key: "receipts", labelKey: "nav.receipts", href: "/payment-receipts", icon: Wallet, group: "orders", adminOnly: true },
-  { key: "billing", labelKey: "nav.billing", href: "/billing-notes", icon: Files, group: "orders", adminOnly: true },
+  { key: "quotations", labelKey: "nav.quotations", href: "/quotations", icon: FileText, group: "sales", adminOnly: true },
+  { key: "invoices", labelKey: "nav.invoices", href: "/invoices", icon: ReceiptText, group: "sales", adminOnly: true },
+  { key: "adjustments", labelKey: "nav.adjustments", href: "/adjustment-notes", icon: FileMinus, group: "sales", adminOnly: true },
+  { key: "receipts", labelKey: "nav.receipts", href: "/payment-receipts", icon: Wallet, group: "sales", adminOnly: true },
+  { key: "billing", labelKey: "nav.billing", href: "/billing-notes", icon: Files, group: "sales", adminOnly: true },
   { key: "picking", labelKey: "nav.picking", href: "/picking", icon: PackageSearch, group: "tasks" },
   { key: "packing", labelKey: "nav.packing", href: "/packing", icon: ClipboardCheck, group: "tasks" },
   { key: "shipping", labelKey: "nav.shipping", href: "/shipping", icon: Send, group: "tasks" },
-  { key: "purchase-orders", labelKey: "nav.purchaseOrders", href: "/purchase-orders", icon: Truck, group: "orders" },
+  { key: "purchase-orders", labelKey: "nav.purchaseOrders", href: "/purchase-orders", icon: Truck, group: "purchasing" },
   // F4b: payables are Admin-only like the rest of finance.
-  { key: "supplier-bills", labelKey: "nav.supplierBills", href: "/supplier-bills", icon: FileInput, group: "orders", adminOnly: true },
-  { key: "payment-vouchers", labelKey: "nav.paymentVouchers", href: "/payment-vouchers", icon: HandCoins, group: "orders", adminOnly: true },
+  { key: "supplier-bills", labelKey: "nav.supplierBills", href: "/supplier-bills", icon: FileInput, group: "purchasing", adminOnly: true },
+  { key: "payment-vouchers", labelKey: "nav.paymentVouchers", href: "/payment-vouchers", icon: HandCoins, group: "purchasing", adminOnly: true },
   { key: "transfers", labelKey: "nav.transfers", href: "/transfers", icon: ArrowLeftRight, group: "inventory" },
-  { key: "customers", labelKey: "nav.customers", href: "/customers", icon: Users, group: "master" },
-  { key: "suppliers", labelKey: "nav.suppliers", href: "/suppliers", icon: Factory, group: "master" },
+  { key: "customers", labelKey: "nav.customers", href: "/customers", icon: Users, group: "sales" },
+  { key: "suppliers", labelKey: "nav.suppliers", href: "/suppliers", icon: Factory, group: "purchasing" },
   // F0b: finance is Admin-only for now (Owner, 26 Nov); the backend still lets every signed-in user read it.
-  { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "master", adminOnly: true },
+  { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "settings", adminOnly: true },
   // Go-live G2: accounts, roles and password resets (the backend is require_admin).
-  { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "master", adminOnly: true },
+  { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "settings", adminOnly: true },
   // Excel import of products, customers, suppliers and opening stock (the backend is require_admin).
-  { key: "imports", labelKey: "nav.imports", href: "/imports", icon: FileUp, group: "master", adminOnly: true },
+  { key: "imports", labelKey: "nav.imports", href: "/imports", icon: FileUp, group: "settings", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
-  { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "reports", adminOnly: true },
-  { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "reports", adminOnly: true },
+  { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "sales", adminOnly: true },
+  { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "purchasing", adminOnly: true },
   { key: "gross-profit", labelKey: "nav.grossProfit", href: "/gross-profit", icon: TrendingUp, group: "reports", adminOnly: true },
   // F5: one workbook per period for the accountant.
   { key: "accounting-pack", labelKey: "nav.accountingPack", href: "/accounting-pack", icon: FileSpreadsheet, group: "reports", adminOnly: true },
@@ -112,6 +128,16 @@ export const NAV_ITEMS: NavItem[] = [
 /** Items the signed-in user may see (presentation only; the backend enforces access). */
 export function visibleNavItems(admin: boolean): NavItem[] {
   return NAV_ITEMS.filter((n) => !n.adminOnly || admin);
+}
+
+/** The given items that belong to `group`, in the group's display order. */
+export function groupNavItems(items: NavItem[], group: NavGroupKey): NavItem[] {
+  const order = NAV_GROUP_ORDER[group];
+  const rank = (n: NavItem) => {
+    const i = order.indexOf(n.key);
+    return i < 0 ? order.length : i;
+  };
+  return items.filter((n) => n.group === group).sort((a, b) => rank(a) - rank(b));
 }
 
 /** True when `pathname` is `href` or below it; the dashboard also owns "/". */

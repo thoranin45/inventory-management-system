@@ -5,18 +5,17 @@ from sqlalchemy.orm import Session
 
 from reportlab.platypus import (
     SimpleDocTemplate,
-    Paragraph,
     Spacer,
     Image
 )
 
-from reportlab.lib.styles import getSampleStyleSheet
-
 import os
+from xml.sax.saxutils import escape
 
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
 
+from app.core.pdf_fonts import doc_paragraph, thai_style
 from app.core.safe_paths import resolve_within
 from app.database import get_db
 from app.models import Product
@@ -92,30 +91,19 @@ def generate_product_label(
 
     doc = SimpleDocTemplate(pdf_file)
 
-    styles = getSampleStyleSheet()
+    # UI pack 2: the document fonts (Sarabun + Inter, shaped), so a Thai
+    # product name prints instead of empty boxes; text is escaped, so a name
+    # with "&" or "<" is printed as typed rather than read as markup.
+    title_style = thai_style("label-title", bold=True, fontSize=18, leading=24, alignment=1, spaceAfter=6)
+    body_style = thai_style("label-body", fontSize=11, leading=15)
 
     elements = []
 
-    elements.append(
-        Paragraph(
-            product.product_name,
-            styles["Title"]
-        )
-    )
+    elements.append(doc_paragraph(escape(str(product.product_name)), title_style))
 
-    elements.append(
-        Paragraph(
-            f"SKU : {product.sku}",
-            styles["Normal"]
-        )
-    )
+    elements.append(doc_paragraph(escape(f"SKU : {product.sku}"), body_style))
 
-    elements.append(
-        Paragraph(
-            f"Barcode : {product.barcode}",
-            styles["Normal"]
-        )
-    )
+    elements.append(doc_paragraph(escape(f"Barcode : {product.barcode}"), body_style))
 
     elements.append(
         Spacer(1, 10)

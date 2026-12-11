@@ -57,7 +57,7 @@ export function ReviewSheet({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => (pending && !next ? undefined : onOpenChange(next))}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[80] bg-[var(--overlay)]" />
+        <DialogPrimitive.Overlay className="wc-overlay fixed inset-0 z-[80] bg-[var(--overlay)]" />
         <DialogPrimitive.Content
           aria-describedby={description ? "review-sheet-desc" : undefined}
           onOpenAutoFocus={(e) => {

@@ -488,14 +488,12 @@ export function StockInConsole() {
                         value={line.mfg_date}
                         max={businessToday()}
                         onChange={(v) => patch({ mfg_date: v })}
-                        inputClassName={FIELD_CLS}
                       />
                       <DateField
                         id="stock-in-exp"
                         label={t("task.expiryDate")}
                         value={line.expiry_date}
                         onChange={(v) => patch({ expiry_date: v })}
-                        inputClassName={FIELD_CLS}
                       />
                     </div>
                   ) : null}

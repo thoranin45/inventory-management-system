@@ -123,9 +123,11 @@ describe("supplier bills", () => {
     wrap(<BillsView />);
     await userEvent.click(screen.getByRole("button", { name: "New bill" }));
     const form = await screen.findByRole("dialog", { name: "New supplier bill" });
-    await userEvent.click(within(form).getByRole("combobox"));
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
     await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
-    await userEvent.selectOptions(within(form).getByLabelText(/^Purchase order/), "7");
+    // UI pack 2 select: open the list, then pick the option.
+    await userEvent.click(within(form).getByLabelText(/^Purchase order/));
+    await userEvent.click(await screen.findByRole("option", { name: /^PO-000007/ }));
 
     expect(within(form).getAllByLabelText("Quantity")).toHaveLength(1);
     expect(within(form).getByText("Left to bill 5.000")).toBeInTheDocument();
@@ -149,9 +151,11 @@ describe("supplier bills", () => {
     wrap(<BillsView />);
     await userEvent.click(screen.getByRole("button", { name: "New bill" }));
     const form = await screen.findByRole("dialog", { name: "New supplier bill" });
-    await userEvent.click(within(form).getByRole("combobox"));
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
     await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
-    await userEvent.selectOptions(within(form).getByLabelText(/^Purchase order/), "7");
+    // UI pack 2 select: open the list, then pick the option.
+    await userEvent.click(within(form).getByLabelText(/^Purchase order/));
+    await userEvent.click(await screen.findByRole("option", { name: /^PO-000007/ }));
     const qty = within(form).getByLabelText("Quantity");
     await userEvent.clear(qty);
     await userEvent.type(qty, "6");

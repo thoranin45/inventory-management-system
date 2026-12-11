@@ -6,7 +6,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 
 import { useT } from "@/lib/i18n/client";
-import { setSidebarCollapsed, useSidebarCollapsed } from "@/lib/sidebar-pref";
+import { useSidebarCollapsed } from "@/lib/sidebar-pref";
 import { IconRail } from "./icon-rail";
 import { MobileBottomNav } from "./mobile-bottom-nav";
 import { MoreSheet } from "./more-sheet";
@@ -16,8 +16,8 @@ import { Topbar } from "./topbar";
 /**
  * Concept B shell (R2).
  *   ≥1024px   persistent 236 px sidebar; the header toggle beside the logo
- *             folds it to the icon rail and back (remembered per browser);
- *             the rail's first item also unfolds it
+ *             narrows it to a 64 px icon menu and back, sliding (remembered
+ *             per browser; UI pack 2)
  *   768–1023  76 px icon rail; its expand item opens the full menu as a
  *             slide-over (Radix Dialog: focus trap, Esc, focus return)
  *   <768      bottom bar; "More" opens the grouped bottom sheet
@@ -62,9 +62,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Topbar />
       </div>
 
-      {/* persistent sidebar (hidden < 1024px via .wc-sidebar-slot) */}
+      {/* persistent sidebar (hidden < 1024px via .wc-sidebar-slot); collapsed,
+          the same menu narrows to icons (UI pack 2) */}
       <aside className="wc-sidebar wc-sidebar-slot">
-        <SidebarNav />
+        <SidebarNav collapsed={collapsed} />
       </aside>
 
       {/* iPad icon rail (shown 768–1023.98px via .wc-rail-slot) */}
@@ -72,11 +73,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <IconRail
           expanded={navOpen}
           onExpand={() => {
-            // Desktop with the menu collapsed: the rail's first item brings the full menu back.
-            if (collapsed && window.matchMedia("(min-width: 1024px)").matches) {
-              setSidebarCollapsed(false);
-              return;
-            }
             rememberOpener();
             setNavOpen(true);
           }}

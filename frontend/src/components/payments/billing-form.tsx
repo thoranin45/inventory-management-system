@@ -10,6 +10,7 @@ import type { ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { DateInput } from "@/components/ui/date-input";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -93,7 +94,13 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
         )}
       />
       <Field label={t("billing.paymentDueDate")} hint={thaiDateHint(dueDate, locale) ?? t("billing.paymentDueHint")} error={errors.payment_due_date?.message} htmlFor="bn-due">
-        <input id="bn-due" type="date" min={businessToday()} className={inputCls} {...register("payment_due_date")} />
+        <Controller
+            control={control}
+            name="payment_due_date"
+            render={({ field }) => (
+              <DateInput id="bn-due" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} min={businessToday()} />
+            )}
+          />
       </Field>
       <Field label={t("payments.notes")} error={errors.notes?.message} htmlFor="bn-notes">
         <textarea id="bn-notes" className={`${inputCls} min-h-[64px] py-2`} {...register("notes")} />

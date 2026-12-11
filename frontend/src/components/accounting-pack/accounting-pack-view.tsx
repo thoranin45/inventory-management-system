@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { inputCls } from "@/components/invoices/doc-parts";
+import { DateInput } from "@/components/ui/date-input";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth, type PackSheet } from "@/lib/api/schemas/accounting-pack";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -81,16 +81,14 @@ export function AccountingPackView() {
         }
       />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex w-[180px] flex-col gap-1" htmlFor="pack-from">
-          <span className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.from")}</span>
-          <input id="pack-from" type="date" className={inputCls} value={from} max={to}
-            onChange={(e) => e.currentTarget.value && setFrom(e.currentTarget.value)} />
-        </label>
-        <label className="flex w-[180px] flex-col gap-1" htmlFor="pack-to">
-          <span className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.to")}</span>
-          <input id="pack-to" type="date" className={inputCls} value={to} min={from}
-            onChange={(e) => e.currentTarget.value && setTo(e.currentTarget.value)} />
-        </label>
+        <div className="flex w-[180px] flex-col gap-1">
+          <label htmlFor="pack-from" className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.from")}</label>
+          <DateInput id="pack-from" value={from} max={to} rangeStart={from} rangeEnd={to} onChange={(v) => v && setFrom(v)} />
+        </div>
+        <div className="flex w-[180px] flex-col gap-1">
+          <label htmlFor="pack-to" className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.to")}</label>
+          <DateInput id="pack-to" value={to} min={from} rangeStart={from} rangeEnd={to} onChange={(v) => v && setTo(v)} />
+        </div>
         <Button variant="secondary" disabled={isLastMonth}
           onClick={() => { setFrom(lastMonth[0]); setTo(lastMonth[1]); }}>
           {t("accountingPack.lastMonth")}

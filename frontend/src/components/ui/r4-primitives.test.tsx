@@ -147,8 +147,22 @@ describe("DateField (D-R4-8)", () => {
     render(<Harness locale="th" onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("Expiry date"), { target: { value: "2570-09-30" } });
     expect(onChange).toHaveBeenLastCalledWith("2027-09-30");
-    expect(screen.getByLabelText("Expiry date")).toHaveValue("2027-09-30");
+    // UI pack 2: the field is text; on blur it shows dd/mm/yyyy with the BE year
+    fireEvent.blur(screen.getByLabelText("Expiry date"));
+    expect(screen.getByLabelText("Expiry date")).toHaveValue("30/09/2570");
     expect(screen.getByText("30 ก.ย. 2570")).toBeInTheDocument();
+  });
+
+  it("Thai: a typed dd/mm/BE date becomes the Gregorian ISO value; a date that does not exist gives \"\" and a message", () => {
+    const onChange = vi.fn();
+    render(<Harness locale="th" onChange={onChange} />);
+    const input = screen.getByLabelText("Expiry date");
+    fireEvent.change(input, { target: { value: "30/09/2570" } });
+    expect(onChange).toHaveBeenLastCalledWith("2027-09-30");
+    fireEvent.change(input, { target: { value: "31/02/2570" } });
+    expect(onChange).toHaveBeenLastCalledWith("");
+    fireEvent.blur(input);
+    expect(screen.getByRole("alert")).toHaveTextContent("ไม่มีวันที่นี้");
   });
 
   it("clearing the field yields an empty value (no date invented)", () => {

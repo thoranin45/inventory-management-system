@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
+import { Select } from "@/components/ui/select";
 import { isApiError } from "@/lib/api/errors";
 import { compareDecimals } from "@/lib/decimal";
 import { useGlobalSearch, useProductStock } from "@/lib/query/hooks";
@@ -39,11 +40,25 @@ const inputCls =
 function Field({ label, error, children, htmlFor }: { label: string; error?: string; children: React.ReactNode; htmlFor?: string }) {
   const t = useT();
   const shown = transferFormText(t, error);
+  const note = shown ? <span className="text-[11px] text-[var(--danger)]">{shown}</span> : null;
+  // UI pack 2: with htmlFor the label sits beside the control (the select and
+  // the product search hold buttons, which must not sit in a <label>).
+  if (htmlFor) {
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={htmlFor} className="text-[12px] font-semibold text-[var(--muted)]">
+          {label}
+        </label>
+        {children}
+        {note}
+      </div>
+    );
+  }
   return (
-    <label className="flex flex-col gap-1" htmlFor={htmlFor}>
+    <label className="flex flex-col gap-1">
       <span className="text-[12px] font-semibold text-[var(--muted)]">{label}</span>
       {children}
-      {shown ? <span className="text-[11px] text-[var(--danger)]">{shown}</span> : null}
+      {note}
     </label>
   );
 }
@@ -167,21 +182,25 @@ function TransferLine({
         {productId > 0 && sourcePair ? (
           isBatchTracked ? (
             <Field label={t("transfers.sourceBatch")} error={errors.batch_id} htmlFor={`tr-line-${index}-batch`}>
-              <select
+              <Select
                 id={`tr-line-${index}-batch`}
-                className={inputCls}
-                value={batchId ?? ""}
-                onChange={(e) => onBatch(index, e.target.value ? Number(e.target.value) : null)}
-              >
-                <option value="">{t("transfers.chooseBatch")}</option>
-                {usable.map((b) => (
-                  <option key={b.id} value={b.batch_id ?? ""} disabled={b.is_expired}>
-                    {b.batch_lot_no ?? t("reports.batchNo", { id: b.batch_id ?? "" })}
-                    {b.batch_expiry_date ? ` · ${t("transfers.expShort", { date: b.batch_expiry_date })}` : ""}
-                    {` · ${b.is_expired ? t("transfers.expiredCannotDispatch") : t("transfers.availShort", { qty: b.available_qty })}`}
-                  </option>
-                ))}
-              </select>
+                value={batchId == null ? "" : String(batchId)}
+                invalid={Boolean(errors.batch_id)}
+                onChange={(v) => onBatch(index, v ? Number(v) : null)}
+                options={[
+                  { value: "", label: t("transfers.chooseBatch") },
+                  ...usable
+                    .filter((b) => b.batch_id != null)
+                    .map((b) => ({
+                      value: String(b.batch_id),
+                      disabled: b.is_expired,
+                      label:
+                        (b.batch_lot_no ?? t("reports.batchNo", { id: b.batch_id ?? "" })) +
+                        (b.batch_expiry_date ? ` · ${t("transfers.expShort", { date: b.batch_expiry_date })}` : "") +
+                        ` · ${b.is_expired ? t("transfers.expiredCannotDispatch") : t("transfers.availShort", { qty: b.available_qty })}`,
+                    })),
+                ]}
+              />
             </Field>
           ) : (
             <p className="text-[11.5px] text-[var(--muted)]">
@@ -322,7 +341,6 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
   };
 
   const apiErr = create.isError && isApiError(create.error) ? create.error : null;
-  const selectCls = inputCls;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -332,35 +350,26 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("transfers.sourceField")} error={errors.source_warehouse_id?.message} htmlFor="tr-source">
-          <select
+          <Select
             id="tr-source"
-            className={selectCls}
             value={source?.key ?? ""}
-            onChange={(e) => applySource(pairs.find((p) => p.key === e.target.value) ?? null)}
-          >
-            <option value="">{t("transfers.chooseSource")}</option>
-            {pairs.map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            invalid={Boolean(errors.source_warehouse_id)}
+            onChange={(v) => applySource(pairs.find((p) => p.key === v) ?? null)}
+            options={[{ value: "", label: t("transfers.chooseSource") }, ...pairs.map((p) => ({ value: p.key, label: p.label }))]}
+          />
         </Field>
         <Field label={t("transfers.destinationField")} error={errors.destination_warehouse_id?.message} htmlFor="tr-dest">
-          <select
+          <Select
             id="tr-dest"
-            className={selectCls}
             value={dest?.key ?? ""}
             disabled={!source}
-            onChange={(e) => applyDest(destOptions.find((p) => p.key === e.target.value) ?? null)}
-          >
-            <option value="">{source ? t("transfers.chooseDestination") : t("transfers.chooseSourceFirst")}</option>
-            {destOptions.map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            invalid={Boolean(errors.destination_warehouse_id)}
+            onChange={(v) => applyDest(destOptions.find((p) => p.key === v) ?? null)}
+            options={[
+              { value: "", label: source ? t("transfers.chooseDestination") : t("transfers.chooseSourceFirst") },
+              ...destOptions.map((p) => ({ value: p.key, label: p.label })),
+            ]}
+          />
         </Field>
       </div>
 

@@ -166,14 +166,16 @@ describe("InventoryLedgerView — desktop", () => {
     expect(q.page).toBe(2);
     expect(q.from_date).toBeUndefined(); // to_date missing → not sent
     expect(screen.getByRole("status")).toHaveTextContent(/both a From and a To date/i);
-    expect((screen.getByLabelText("Warehouse") as HTMLSelectElement).value).toBe("1");
+    expect(screen.getByLabelText("Warehouse")).toHaveAttribute("data-value", "1");
   });
 
   it("writes filter changes to the URL, resets page, and clears them", () => {
     search = "page=3&movement_group=IN";
     window.history.replaceState(null, "", `/inventory/ledger?${search}`);
     render(<InventoryLedgerView />);
-    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "TRANSFER" } });
+    // UI pack 2 select: open the list, then pick the option.
+    fireEvent.click(screen.getByLabelText("Type"));
+    fireEvent.click(screen.getByRole("option", { name: "Transfer" }));
     const q = lastReplaceQuery();
     expect(q.get("movement_group")).toBe("TRANSFER");
     expect(q.get("page")).toBeNull();
@@ -183,7 +185,8 @@ describe("InventoryLedgerView — desktop", () => {
 
   it("labels inactive warehouses in the filter instead of hiding them", () => {
     render(<InventoryLedgerView />);
-    const options = within(screen.getByLabelText("Warehouse")).getAllByRole("option").map((o) => o.textContent);
+    fireEvent.click(screen.getByLabelText("Warehouse"));
+    const options = within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
     expect(options).toContain("OLD · Closed depot (inactive)");
   });
 
@@ -230,17 +233,20 @@ describe("InventoryLedgerView — unverified history and sort order", () => {
   });
 
   it("labels the active ordering policy and direction, matching the URL", () => {
-    render(<InventoryLedgerView />);
+    const first = render(<InventoryLedgerView />);
     expect(
       screen.getByText(/verified by recorded time, newest first; then unverified history by stored time$/),
     ).toBeInTheDocument();
+    // UI pack 2: the select's label points at its id, so two mounted copies would
+    // both resolve to the first one; unmount it before the second render.
+    first.unmount();
     search = "sort_order=asc";
     render(<InventoryLedgerView />);
     expect(
       screen.getByText(/verified by recorded time, oldest first; then unverified history by stored time$/),
     ).toBeInTheDocument();
     expect(ledgerQueries.at(-1)?.sort_order).toBe("asc");
-    expect((screen.getAllByLabelText("Order").at(-1) as HTMLSelectElement).value).toBe("asc");
+    expect(screen.getAllByLabelText("Order").at(-1)).toHaveAttribute("data-value", "asc");
   });
 
   it("always requests the chronological ordering contract, in both directions", () => {
@@ -252,13 +258,16 @@ describe("InventoryLedgerView — unverified history and sort order", () => {
   });
 
   it("writes the chosen order to the URL and returns to the default", () => {
-    render(<InventoryLedgerView />);
-    fireEvent.change(screen.getByLabelText("Order"), { target: { value: "asc" } });
+    const first = render(<InventoryLedgerView />);
+    fireEvent.click(screen.getByLabelText("Order"));
+    fireEvent.click(screen.getByRole("option", { name: "Oldest first" }));
     expect(lastReplaceQuery().get("sort_order")).toBe("asc");
+    first.unmount(); // see above: one mounted copy per label id
     search = "sort_order=asc";
     window.history.replaceState(null, "", "/inventory/ledger?sort_order=asc");
     render(<InventoryLedgerView />);
-    fireEvent.change(screen.getAllByLabelText("Order").at(-1)!, { target: { value: "desc" } });
+    fireEvent.click(screen.getAllByLabelText("Order").at(-1)!);
+    fireEvent.click(screen.getByRole("option", { name: "Newest first" }));
     expect(lastReplaceQuery().get("sort_order")).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { inputCls } from "@/components/invoices/doc-parts";
+import { DateInput } from "@/components/ui/date-input";
 import { AGING_BUCKETS, type AgingBucket } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -104,16 +104,10 @@ export function ArAgingView() {
           </Button>
         }
       />
-      <label className="flex max-w-[220px] flex-col gap-1" htmlFor="aging-as-of">
-        <span className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</span>
-        <input
-          id="aging-as-of"
-          type="date"
-          className={inputCls}
-          value={asOf}
-          onChange={(e) => e.currentTarget.value && setAsOf(e.currentTarget.value)}
-        />
-      </label>
+      <div className="flex w-[220px] flex-col gap-1">
+        <label htmlFor="aging-as-of" className="text-[12px] font-semibold text-[var(--muted)]">{t("aging.asOf")}</label>
+        <DateInput id="aging-as-of" value={asOf} onChange={(v) => v && setAsOf(v)} />
+      </div>
 
       {isLoading ? (
         <LoadingState label={t("aging.loading")} />
