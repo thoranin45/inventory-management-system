@@ -186,7 +186,7 @@ export function DataTable<Row>({
             return (
               <div
                 key={getRowKey(row, i)}
-                className="relative flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left"
+                className="wc-row-in relative flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left"
               >
                 <div className="flex items-start justify-between gap-[10px]">
                   {onRowActivate ? (
@@ -273,6 +273,9 @@ export function DataTable<Row>({
                     }
                   : {})}
                 className={cn(
+                  // wc-row-in: a row fades in when it first appears (new tab, filter or
+                  // page); rows kept by key across a refetch do not blink
+                  "wc-row-in",
                   onRowActivate && "cursor-pointer",
                   "hover:bg-[var(--surface-sunken)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]",
                 )}

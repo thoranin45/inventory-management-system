@@ -340,7 +340,11 @@ function StockBalancesTable() {
       {split ? (
         <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-4">
           <div className="min-w-0">{table}</div>
-          <StockDetailPane product={selectedRow} onOpenDetails={() => setDrawerOpen(true)} />
+          <StockDetailPane
+            key={selectedRow?.id ?? "none"}
+            product={selectedRow}
+            onOpenDetails={() => setDrawerOpen(true)}
+          />
         </div>
       ) : (
         table

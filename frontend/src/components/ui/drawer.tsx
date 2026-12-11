@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 /**
  * Right-side slide-over ("drawer" in the prototype), built on Radix Dialog
  * for focus-trap, Esc-to-close and scroll-lock. On phones it goes full-width.
+ * It slides in from the right and back out, with the backdrop fading
+ * (keyframes on data-state in globals.css: `.wc-drawer`, `.wc-overlay`).
  */
 export const Drawer = DialogPrimitive.Root;
 export const DrawerTrigger = DialogPrimitive.Trigger;
@@ -24,10 +26,10 @@ export function DrawerContent({
   const t = useT();
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-[rgba(10,11,13,0.42)]" />
+      <DialogPrimitive.Overlay className="wc-overlay fixed inset-0 z-[60] bg-[rgba(10,11,13,0.42)]" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed inset-y-0 right-0 z-[61] flex w-[min(var(--drawer-w),100vw)] flex-col border-l border-[var(--border-strong)] bg-[var(--surface)] shadow-[var(--shadow-lg)] transition-transform duration-[var(--dur-3)] focus:outline-none data-[state=closed]:translate-x-full data-[state=open]:translate-x-0 max-[767.98px]:w-screen max-[767.98px]:border-l-0",
+          "wc-drawer fixed inset-y-0 right-0 z-[61] flex w-[min(var(--drawer-w),100vw)] flex-col border-l border-[var(--border-strong)] bg-[var(--surface)] shadow-[var(--shadow-lg)] focus:outline-none max-[767.98px]:w-screen max-[767.98px]:border-l-0",
           className,
         )}
         {...props}

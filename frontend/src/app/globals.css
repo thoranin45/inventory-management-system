@@ -75,6 +75,9 @@
   --dur-2: 160ms;
   --dur-3: 220ms;
   --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+  /* soft motion: quick start, long gentle settle (entering) / gentle start (leaving) */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 0.7, 0.2);
 
   /* Inter + Anuphan are self-hosted by next/font/local (app/layout.tsx).
      Anuphan follows Inter so Thai glyphs render in Anuphan and Latin in Inter. */
@@ -630,10 +633,6 @@ textarea:focus-visible,
   border-right: 1px solid var(--border);
   box-shadow: var(--shadow-lg); /* an overlay: the one place B keeps a shadow */
   overflow-y: auto;
-  transition: transform var(--dur-3) var(--ease);
-}
-.wc-sidebar-drawer[data-state="closed"] {
-  transform: translateX(calc(-100% - var(--frame-pad) - 6px));
 }
 @media (max-width: 767.98px) {
   .wc-sidebar-drawer {
@@ -649,6 +648,121 @@ textarea:focus-visible,
   inset: 0;
   z-index: 48;
   background: var(--overlay);
+}
+
+/* ---------- soft motion (Owner 2026-12-11: details on the right and tab switches should appear softly) ----------
+   Radix Presence keeps a closing dialog mounted only while a CSS *animation* runs
+   (it ignores transitions), so every open/close here is a keyframe animation on
+   data-state. Reduced motion: no animation, things simply appear and disappear. */
+@media (prefers-reduced-motion: no-preference) {
+  /* right-side detail drawer: slides in from the right edge, out a little faster */
+  .wc-drawer[data-state="open"] {
+    animation: wc-drawer-in 320ms var(--ease-out-soft);
+  }
+  .wc-drawer[data-state="closed"] {
+    animation: wc-drawer-out 220ms var(--ease-in-soft) forwards;
+  }
+  /* iPad menu: slides in from the left */
+  .wc-sidebar-drawer[data-state="open"] {
+    animation: wc-sidebar-in 300ms var(--ease-out-soft);
+  }
+  .wc-sidebar-drawer[data-state="closed"] {
+    animation: wc-sidebar-out 200ms var(--ease-in-soft) forwards;
+  }
+  /* centred dialogs: fade with a slight lift */
+  .wc-dialog[data-state="open"] {
+    animation: wc-dialog-in 220ms var(--ease-out-soft);
+  }
+  .wc-dialog[data-state="closed"] {
+    animation: wc-dialog-out 150ms ease-in forwards;
+  }
+  /* every dimmed backdrop fades */
+  .wc-overlay[data-state="open"],
+  .wc-sidebar-scrim[data-state="open"] {
+    animation: wc-fade-in 260ms ease-out;
+  }
+  .wc-overlay[data-state="closed"],
+  .wc-sidebar-scrim[data-state="closed"] {
+    animation: wc-fade-out 200ms ease-in forwards;
+  }
+  /* the split view's detail pane, each time another item is chosen */
+  .wc-pane-in {
+    animation: wc-pane-in 280ms var(--ease-out-soft);
+  }
+  /* list rows that appear (a new tab, filter or page); rows that stay do not blink */
+  .wc-row-in {
+    animation: wc-fade-in 240ms ease-out;
+  }
+  /* the tab highlight glides to the chosen tab (only after its first placement) */
+  .wc-tab-pill[data-glide] {
+    transition:
+      transform 280ms var(--ease-out-soft),
+      width 280ms var(--ease-out-soft),
+      height 280ms var(--ease-out-soft);
+  }
+}
+@keyframes wc-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes wc-drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes wc-sidebar-in {
+  from {
+    transform: translateX(calc(-100% - var(--frame-pad) - 6px));
+  }
+}
+@keyframes wc-sidebar-out {
+  to {
+    transform: translateX(calc(-100% - var(--frame-pad) - 6px));
+  }
+}
+@keyframes wc-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@keyframes wc-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes wc-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wc-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes wc-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+/* the sliding highlight behind the active tab of a FilterStrip */
+.wc-tab-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .wc-tab-pill {
+    outline: 1px solid CanvasText;
+  }
 }
 
 /* phone "More" bottom sheet (B showroom: grouped 3-column grid, 22px top radius) */
@@ -674,11 +788,19 @@ textarea:focus-visible,
 }
 @media (prefers-reduced-motion: no-preference) {
   .wc-more-sheet[data-state="open"] {
-    animation: wc-sheet-in var(--dur-3) var(--ease);
+    animation: wc-sheet-in 300ms var(--ease-out-soft);
+  }
+  .wc-more-sheet[data-state="closed"] {
+    animation: wc-sheet-out 200ms var(--ease-in-soft) forwards;
   }
 }
 @keyframes wc-sheet-in {
   from {
+    transform: translateY(100%);
+  }
+}
+@keyframes wc-sheet-out {
+  to {
     transform: translateY(100%);
   }
 }
@@ -1258,15 +1380,12 @@ textarea:focus-visible,
 }
 @media (prefers-reduced-motion: no-preference) {
   .wc-review-sheet[data-state="open"] {
-    animation: wc-sheet-in var(--dur-2, 160ms) ease-out;
+    animation: wc-review-in var(--dur-2, 160ms) ease-out;
   }
 }
-@keyframes wc-sheet-in {
+@keyframes wc-review-in {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
