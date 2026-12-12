@@ -914,3 +914,68 @@ def _confirm_purchase_order(client, headers, po_id):
     response = client.post(f"/api/v1/purchase-orders/{po_id}/confirm", headers=headers)
     assert response.status_code == 200, response.text
     return response.json()["data"]
+
+def test_purchase_order_pdf_previews_a_draft_and_keeps_confirmed_parties(
+    client, admin_headers, warehouse_headers, db_session, pdf_marks, monkeypatch,
+):
+    # UI pack 3c: a PDF to send to the supplier. Draft = watermark + today's data;
+    # confirm freezes our company and the supplier, like an issued sales document.
+    import app.services.purchase_order_pdf as po_pdf
+    from app.models import PurchaseOrder
+
+    printed = []
+    real_render = po_pdf.render_purchase_order_pdf
+
+    def spy(po, items, products, seller, supplier, logo=None):
+        printed.append({"seller": seller, "supplier": supplier, "lines": len(items)})
+        return real_render(po, items, products, seller, supplier, logo)
+
+    monkeypatch.setattr(po_pdf, "render_purchase_order_pdf", spy)
+
+    supplier = _create_supplier(client, admin_headers)
+    product = _create_product(client, admin_headers)
+    created = _create_purchase_order(client, admin_headers, supplier["id"], product["id"])
+
+    draft = client.get(f"/api/v1/purchase-orders/{created['id']}/pdf", headers=warehouse_headers)
+    assert draft.status_code == 200, draft.text
+    assert draft.content.startswith(b"%PDF") and b"Sarabun" in draft.content
+    assert draft.headers["content-type"] == "application/pdf"
+    assert draft.headers["content-disposition"] == f'inline; filename="{created["po_number"]}.pdf"'
+    assert draft.headers["cache-control"] == "no-store"
+    assert pdf_marks[-1] == ("ร่าง", "DRAFT")
+    assert printed[-1]["supplier"]["name"] == supplier["supplier_name"]
+    assert printed[-1]["lines"] == 1
+
+    _confirm_purchase_order(client, admin_headers, created["id"])
+    db_session.expire_all()
+    po = db_session.get(PurchaseOrder, created["id"])
+    assert po.supplier_snapshot["name"] == supplier["supplier_name"]
+    assert po.seller_snapshot is not None
+
+    renamed = client.put(f"/api/v1/suppliers/{supplier['id']}", headers=admin_headers,
+                         json={"supplier_name": f"Renamed {uuid4().hex[:8]}"})
+    assert renamed.status_code == 200, renamed.text
+    confirmed = client.get(f"/api/v1/purchase-orders/{created['id']}/pdf", headers=warehouse_headers)
+    assert confirmed.status_code == 200
+    assert pdf_marks[-1] == ()  # confirmed, and not the test system
+    assert printed[-1]["supplier"]["name"] == supplier["supplier_name"]
+
+
+def test_purchase_order_pdf_on_the_test_system_says_test(client, admin_headers, pdf_marks, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "pdf_test_watermark", True)
+    supplier = _create_supplier(client, admin_headers)
+    product = _create_product(client, admin_headers)
+    created = _create_purchase_order(client, admin_headers, supplier["id"], product["id"])
+
+    assert client.get(f"/api/v1/purchase-orders/{created['id']}/pdf", headers=admin_headers).status_code == 200
+    assert pdf_marks[-1] == (("ร่าง", "DRAFT"), ("ทดสอบ", "TEST"))
+    _confirm_purchase_order(client, admin_headers, created["id"])
+    assert client.get(f"/api/v1/purchase-orders/{created['id']}/pdf", headers=admin_headers).status_code == 200
+    assert pdf_marks[-1] == ("ทดสอบ", "TEST")
+
+
+def test_purchase_order_pdf_missing_and_unauthenticated(client, admin_headers):
+    assert client.get("/api/v1/purchase-orders/999999999/pdf", headers=admin_headers).status_code == 404
+    assert client.get("/api/v1/purchase-orders/1/pdf").status_code == 401

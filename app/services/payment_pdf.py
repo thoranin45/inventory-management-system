@@ -7,7 +7,7 @@ from reportlab.platypus import Table
 
 from app.models import BillingNote, PaymentReceipt
 from app.services.invoice_pdf import _LINE_STYLE, _build, _styles
-from app.services.quotation_pdf import _date, _money, _p
+from app.services.quotation_pdf import DRAFT_NUMBER, _date, _money, _p
 
 METHOD_LABELS = {
     "CASH": "เงินสด / Cash",
@@ -66,10 +66,11 @@ def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str |
                   s, f"Receipt {receipt.receipt_number}", logo=logo)
 
 
-def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: bytes | None = None) -> bytes:
+def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: bytes | None = None,
+                       parties: tuple[dict, dict] | None = None) -> bytes:
     s = _styles("bn")
-    seller = note.seller_snapshot or {}
-    head = [f"เลขที่ / No. {note.billing_number}", f"วันที่ / Date {_date(note.issue_date)}"]
+    seller, customer = parties or (note.seller_snapshot or {}, note.customer_snapshot or {})
+    head = [f"เลขที่ / No. {note.billing_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(note.issue_date)}"]
     if note.payment_due_date:
         head.append(f"กำหนดชำระ / Payment due {_date(note.payment_due_date)}")
     if note.status == "VOID":
@@ -89,6 +90,6 @@ def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: byt
     lines.setStyle(_LINE_STYLE)
     totals = [[_p("ยอดรวมที่ต้องชำระ / Total due (THB)", s["right_bold"]),
                _p(_money(note.total_amount), s["right_bold"])]]
-    return _build("ใบวางบิล / BILLING NOTE", head, seller, note.customer_snapshot or {}, lines, totals,
+    return _build("ใบวางบิล / BILLING NOTE", head, seller, customer, lines, totals,
                   note.total_amount, note.notes, ("ผู้วางบิล / Billed by", "ผู้รับวางบิล / Received by"),
-                  s, f"Billing note {note.billing_number}", logo=logo)
+                  s, f"Billing note {note.billing_number or 'draft'}", logo=logo, draft=note.status == "DRAFT")

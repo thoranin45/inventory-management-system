@@ -21,6 +21,7 @@ def get_dashboard_summary_service(db, balance_repo, sales_repo, po_repo, transfe
         func.coalesce(func.sum(Product.stock_qty), 0)
     ).filter(Product.is_active.is_(True)).scalar()
     inv = balance_repo.inventory_category_totals(today, settings.near_expiry_days)
+    product_counts = balance_repo.inventory_category_product_counts(today, settings.near_expiry_days)
 
     sales_counts = sales_repo.status_counts()
     po_counts = po_repo.status_counts()
@@ -38,6 +39,8 @@ def get_dashboard_summary_service(db, balance_repo, sales_repo, po_repo, transfe
             "near_expiry_quantity": inv["near_expiry_quantity"],
             "in_transit_quantity": inv["in_transit_quantity"],
         },
+        # UI pack 3c: products (not quantities, which mix units) per category.
+        "inventory_products": product_counts,
         "sales": {
             "DRAFT": sales_counts.get("DRAFT", 0),
             "CONFIRMED": sales_counts.get("CONFIRMED", 0),

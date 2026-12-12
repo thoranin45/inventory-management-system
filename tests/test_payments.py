@@ -228,7 +228,8 @@ def test_billing_note_lifecycle(client, admin_headers, make_order, customer):
     assert note["status"] == "DRAFT" and note["billing_number"] is None
     assert [i["amount"] for i in note["items"]] == ["761.26", "700.00"]
     assert note["total_amount"] == "1461.26" and note["invoice_count"] == 2
-    assert client.get(f"{BN}/{note['id']}/pdf", headers=admin_headers).status_code == 409
+    preview = client.get(f"{BN}/{note['id']}/pdf", headers=admin_headers)  # UI pack 3c: draft preview
+    assert preview.status_code == 200 and "billing-draft.pdf" in preview.headers["content-disposition"]
 
     edited = client.put(f"{BN}/{note['id']}", json={**body, "invoice_ids": [first["id"]]}, headers=admin_headers)
     assert edited.status_code == 200 and edited.json()["data"]["total_amount"] == "700.00"

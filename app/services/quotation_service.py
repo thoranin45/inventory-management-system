@@ -218,7 +218,8 @@ def get_quotation_service(db: Session, quotation_id: int) -> dict:
     return detail(db, quotation)
 
 
-def list_quotations_service(db: Session, params: ListParams, customer_id: int | None = None) -> dict:
+def list_quotations_service(db: Session, params: ListParams, customer_id: int | None = None,
+                            sales_order_id: int | None = None) -> dict:
     query = db.query(Quotation)
     today = batch_eligibility.business_today()
     if params.status:
@@ -229,6 +230,9 @@ def list_quotations_service(db: Session, params: ListParams, customer_id: int | 
             query = query.filter(Quotation.status == wanted)
     if customer_id:
         query = query.filter(Quotation.customer_id == customer_id)
+    if sales_order_id:
+        # UI pack 3c: the sales order drawer previews the quotation it came from.
+        query = query.filter(Quotation.sales_order_id == sales_order_id)
     if params.search:
         pattern = f"%{params.search}%"
         matching_customers = select(Customer.id).where(Customer.customer_name.ilike(pattern))
@@ -308,6 +312,13 @@ def _customer_snapshot(customer: Customer) -> dict:
         "phone": customer.phone,
         "email": customer.email,
     }
+
+
+def draft_parties(db: Session, customer_id: int | None) -> tuple[dict, dict]:
+    """UI pack 3c: the seller and customer a draft would print with if issued
+    now, for its watermarked preview. Nothing is stored."""
+    customer = db.get(Customer, customer_id) if customer_id else None
+    return _seller_snapshot(db), (_customer_snapshot(customer) if customer else {})
 
 
 def issue_quotation_service(db: Session, quotation_id: int, user: User) -> dict:

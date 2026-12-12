@@ -1,5 +1,6 @@
 from app.core.dependencies import require_warehouse
 from fastapi import APIRouter, Depends, Header, status
+from fastapi.responses import Response
 
 from app.core.dependencies import (
     BatchRepositoryDependency,
@@ -24,7 +25,7 @@ from app.schemas.purchase_order_schema import (
 from app.core.pagination import ListParams, list_params
 from app.schemas.response import ApiResponse
 from app.services.purchase_order_service import (
-    cancel_purchase_order_service, confirm_purchase_order_service,
+    cancel_purchase_order_service, confirm_purchase_order_service, purchase_order_pdf_service,
     create_purchase_order_service,
     get_purchase_order_service,
     get_purchase_orders_service,
@@ -176,3 +177,12 @@ def confirm_purchase_order(po_id: int, db: DatabaseSession,
                            current_user: User = Depends(require_admin)):
     result = confirm_purchase_order_service(db, po_repo, product_repo, po_id, current_user)
     return ApiResponse(message="Purchase order confirmed successfully", data=result)
+
+@router.get("/{po_id}/pdf")
+def purchase_order_pdf(po_id: int, db: DatabaseSession):
+    """UI pack 3c: the purchase order as a PDF to send to the supplier."""
+    content, number = purchase_order_pdf_service(db, po_id)
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{number}.pdf"',
+        "Cache-Control": "no-store",
+    })

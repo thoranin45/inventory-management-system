@@ -187,6 +187,28 @@ def business_date(monkeypatch):
 
 
 @pytest.fixture
+def pdf_marks(monkeypatch):
+    """UI pack 3c: the watermarks of every PDF built during the test, in order.
+
+    Each entry is the tuple of marks drawn on that document, e.g.
+    ``("ร่าง", "DRAFT")``; an entry ``()`` means the PDF has no watermark.
+    The real painter still runs, so the PDF bytes are unchanged.
+    """
+    import app.core.pdf_fonts as pdf_fonts
+
+    seen: list[tuple] = []
+    real = pdf_fonts.watermark_painter
+
+    def spy(*marks):
+        words = tuple(m for m in marks if m)
+        seen.append(words[0] if len(words) == 1 else words)
+        return real(*marks)
+
+    monkeypatch.setattr(pdf_fonts, "watermark_painter", spy)
+    return seen
+
+
+@pytest.fixture
 def client() -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client

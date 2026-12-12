@@ -12,9 +12,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.core.pdf_fonts import thai_style
+from app.core.pdf_fonts import build_document, thai_style
 from app.models import AdjustmentNote, Invoice
-from app.services.quotation_pdf import _date, _money, _p, _qty, baht_text, customer_box, seller_lines
+from app.services.quotation_pdf import (
+    DRAFT_NUMBER, _date, _money, _p, _qty, baht_text, customer_box, document_marks, seller_lines,
+)
 
 _LINE_STYLE = TableStyle([
     ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.black),
@@ -41,7 +43,8 @@ def _styles(prefix: str) -> dict:
 
 def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Table, totals: list,
            grand_total, notes: str | None, signatures: tuple[str, str], s: dict, pdf_title: str,
-           party_label: str = "ลูกค้า / Customer", sales_document: bool = True, logo: bytes | None = None) -> bytes:
+           party_label: str = "ลูกค้า / Customer", sales_document: bool = True, logo: bytes | None = None,
+           draft: bool = False) -> bytes:
     head_right = [_p(title, s["title"]), Spacer(1, 4)] + [_p(text, s["right"]) for text in head]
     header = Table([[seller_lines(seller, s["body"], s["small"], s["seller"], logo), head_right]],
                    colWidths=[105 * mm, 75 * mm])
@@ -63,10 +66,11 @@ def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Tab
     ]], colWidths=[90 * mm, 90 * mm])
     story += [Spacer(1, 18), sign]
     buffer = BytesIO()
-    SimpleDocTemplate(
+    template = SimpleDocTemplate(
         buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm,
         title=pdf_title, author=seller.get("legal_name_en") or "",
-    ).build(story)
+    )
+    build_document(template, story, *document_marks(draft))
     return buffer.getvalue()
 
 
@@ -79,10 +83,10 @@ def _vat_rows(document, seller: dict, s: dict) -> list:
 
 
 def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None,
-                       logo: bytes | None = None) -> bytes:
+                       logo: bytes | None = None, parties: tuple[dict, dict] | None = None) -> bytes:
     s = _styles("inv")
-    seller = invoice.seller_snapshot or {}
-    head = [f"เลขที่ / No. {invoice.invoice_number}", f"วันที่ / Date {_date(invoice.issue_date)}",
+    seller, customer = parties or (invoice.seller_snapshot or {}, invoice.customer_snapshot or {})
+    head = [f"เลขที่ / No. {invoice.invoice_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(invoice.issue_date)}",
             f"ครบกำหนด / Due {_date(invoice.due_date)}"
             + (f" ({invoice.credit_days} วัน / days)" if invoice.credit_days else " (เงินสด / Cash)")]
     if sales_order_number:
@@ -117,16 +121,16 @@ def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotati
     totals += _vat_rows(invoice, seller, s)
     totals.append([_p("ยอดรวมทั้งสิ้น / Grand total (THB)", s["right_bold"]),
                    _p(_money(invoice.grand_total), s["right_bold"])])
-    return _build("ใบแจ้งหนี้ / INVOICE", head, seller, invoice.customer_snapshot or {}, lines, totals,
+    return _build("ใบแจ้งหนี้ / INVOICE", head, seller, customer, lines, totals,
                   invoice.grand_total, invoice.notes, ("ผู้วางบิล / Issued by", "ผู้รับวางบิล / Received by"),
-                  s, f"Invoice {invoice.invoice_number}", logo=logo)
+                  s, f"Invoice {invoice.invoice_number or 'draft'}", logo=logo, draft=invoice.status == "DRAFT")
 
 
 def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number: str | None,
-                          logo: bytes | None = None) -> bytes:
+                          logo: bytes | None = None, parties: tuple[dict, dict] | None = None) -> bytes:
     s = _styles("adj")
-    seller = note.seller_snapshot or {}
-    head = [f"เลขที่ / No. {note.adjustment_number}", f"วันที่ / Date {_date(note.issue_date)}",
+    seller, customer = parties or (note.seller_snapshot or {}, note.customer_snapshot or {})
+    head = [f"เลขที่ / No. {note.adjustment_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(note.issue_date)}",
             f"อ้างอิงใบแจ้งหนี้ / Invoice {invoice.invoice_number} ({_date(invoice.issue_date)})"]
     if receipt_number:
         head.append(f"ใบรับคืน / Return {receipt_number}")
@@ -145,7 +149,7 @@ def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number
     totals += _vat_rows(note, seller, s)
     totals.append([_p("ยอดลดหนี้ / Adjustment total (THB)", s["right_bold"]),
                    _p(_money(note.grand_total), s["right_bold"])])
-    return _build("ใบลดหนี้ (เอกสารภายใน) / ADJUSTMENT NOTE", head, seller, note.customer_snapshot or {},
+    return _build("ใบลดหนี้ (เอกสารภายใน) / ADJUSTMENT NOTE", head, seller, customer,
                   lines, totals, note.grand_total, f"เหตุผล / Reason: {note.reason}",
-                  ("ผู้ออกเอกสาร / Issued by", "ผู้รับ / Received by"), s, f"Adjustment {note.adjustment_number}",
-                  logo=logo)
+                  ("ผู้ออกเอกสาร / Issued by", "ผู้รับ / Received by"), s,
+                  f"Adjustment {note.adjustment_number or 'draft'}", logo=logo, draft=note.status == "DRAFT")

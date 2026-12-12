@@ -15,8 +15,17 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.core.pdf_fonts import doc_paragraph, thai_style
+from app.core.config import settings
+from app.core.pdf_fonts import DRAFT_WATERMARK, TEST_WATERMARK, build_document, doc_paragraph, thai_style
 from app.models import Quotation
+
+# UI pack 3c: a draft has no number yet; its preview prints this instead.
+DRAFT_NUMBER = "ร่าง / DRAFT"
+
+
+def document_marks(draft: bool) -> tuple:
+    """The watermarks for one document: "ร่าง" on a draft preview, "ทดสอบ" on the test system."""
+    return (DRAFT_WATERMARK if draft else None, TEST_WATERMARK if settings.pdf_test_watermark else None)
 
 _DIGITS = ["", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"]
 _PLACES = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"]
@@ -153,7 +162,9 @@ def customer_box(customer: dict, body, small, bold, label: str = "ลูกค�
     return box
 
 
-def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None) -> bytes:
+def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None,
+                         parties: tuple[dict, dict] | None = None) -> bytes:
+    """``parties`` (seller, customer) is given for a draft preview, which has no snapshots yet."""
     body = thai_style("qt-body", fontSize=9.5, leading=14)
     small = thai_style("qt-small", fontSize=8.5, leading=12, textColor=colors.HexColor("#555555"))
     bold = thai_style("qt-bold", bold=True, fontSize=9.5, leading=14)
@@ -162,14 +173,14 @@ def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None) -> byt
     title = thai_style("qt-title", bold=True, fontSize=16, leading=22, alignment=TA_RIGHT)
     seller_name_style = thai_style("qt-seller", bold=True, fontSize=12, leading=17)
 
-    seller = quotation.seller_snapshot or {}
-    customer = quotation.customer_snapshot or {}
+    seller, customer = parties or (quotation.seller_snapshot or {}, quotation.customer_snapshot or {})
+    draft = quotation.status == "DRAFT"
     seller_block = seller_lines(seller, body, small, seller_name_style, logo)
 
     head_right = [
         _p("ใบเสนอราคา / QUOTATION", title),
         Spacer(1, 4),
-        _p(f"เลขที่ / No. {quotation.quotation_number}", right),
+        _p(f"เลขที่ / No. {quotation.quotation_number or DRAFT_NUMBER}", right),
         _p(f"วันที่ / Date {_date(quotation.issue_date)}", right),
         _p(f"ยืนราคาถึง / Valid until {_date(quotation.valid_until)}", right),
     ]
@@ -218,8 +229,9 @@ def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None) -> byt
     story += [Spacer(1, 18), signatures]
 
     buffer = BytesIO()
-    SimpleDocTemplate(
+    template = SimpleDocTemplate(
         buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm, bottomMargin=15 * mm,
-        title=f"Quotation {quotation.quotation_number}", author=seller.get("legal_name_en") or "",
-    ).build(story)
+        title=f"Quotation {quotation.quotation_number or 'draft'}", author=seller.get("legal_name_en") or "",
+    )
+    build_document(template, story, *document_marks(draft))
     return buffer.getvalue()

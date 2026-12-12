@@ -269,6 +269,40 @@ def _receipt_fingerprint(po_id: int, data: ReceivePO) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def purchase_order_parties(db: Session, po: PurchaseOrder) -> tuple[dict, dict]:
+    """(our company, the supplier) as printed on the purchase order today.
+
+    Imported here, not at module level: the finance services import this
+    module's neighbours, and these two helpers are all that is needed.
+    """
+    from app.models import Supplier
+    from app.services.payables_service import supplier_snapshot
+    from app.services.quotation_service import _seller_snapshot
+
+    supplier = db.get(Supplier, po.supplier_id) if po.supplier_id else None
+    return _seller_snapshot(db), (supplier_snapshot(supplier) if supplier else {})
+
+
+def purchase_order_pdf_service(db: Session, po_id: int) -> tuple[bytes, str]:
+    """The purchase order PDF and its file name (UI pack 3c)."""
+    from app.models import Product
+    from app.services.company_profile_service import get_company_logo_png
+    from app.services.purchase_order_pdf import render_purchase_order_pdf
+
+    po = db.get(PurchaseOrder, po_id)
+    if po is None:
+        raise PurchaseOrderNotFoundException()
+    items = db.query(PurchaseOrderItem).filter(PurchaseOrderItem.po_id == po.id).all()
+    ids = {i.product_id for i in items}
+    products = {p.id: p for p in db.query(Product).filter(Product.id.in_(ids)).all()} if ids else {}
+    if po.seller_snapshot is not None and po.supplier_snapshot is not None:
+        seller, supplier = po.seller_snapshot, po.supplier_snapshot
+    else:  # a draft, or confirmed before 3c: today's data
+        seller, supplier = purchase_order_parties(db, po)
+    content = render_purchase_order_pdf(po, items, products, seller, supplier, logo=get_company_logo_png(db))
+    return content, po.po_number or "purchase-order-draft"
+
+
 def confirm_purchase_order_service(db, po_repo, product_repo, po_id, current_user):
     with UnitOfWork(db):
         po = po_repo.get_by_id_for_update(po_id)
@@ -285,6 +319,8 @@ def confirm_purchase_order_service(db, po_repo, product_repo, po_id, current_use
             if product_repo.get_by_id(item.product_id) is None:
                 raise ProductNotFoundException()
         po.status = "CONFIRMED"
+        # UI pack 3c: freeze both parties for the purchase order PDF.
+        po.seller_snapshot, po.supplier_snapshot = purchase_order_parties(db, po)
         db.add(AuditLog(username=current_user.username, action="CONFIRM_PURCHASE_ORDER", table_name="purchase_orders",
                         record_id=po.id, description=f"Confirm {po.po_number}: DRAFT -> CONFIRMED"))
     return PurchaseOrderActionResponse(id=po.id, po_number=po.po_number, status=po.status)

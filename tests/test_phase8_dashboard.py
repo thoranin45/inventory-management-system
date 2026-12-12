@@ -25,6 +25,8 @@ def _product(client, headers, **over):
 def test_summary_inventory_owned_vs_operational_vs_expired_vs_transit(
     client, admin_headers, db_session, transfer_storage
 ):
+    counts_before = client.get("/api/v1/dashboard/summary", headers=admin_headers).json()["data"][
+        "inventory_products"]
     # eligible batch product + an expired batch + an in-transit dispatch
     p = client.post("/api/v1/products", headers=admin_headers, json={
         "sku": f"P8D-{uuid4().hex[:8]}", "product_name": "batchy", "price": 1,
@@ -73,6 +75,12 @@ def test_summary_inventory_owned_vs_operational_vs_expired_vs_transit(
         + Decimal(inv["in_transit_quantity"])
         - Decimal(inv["reserved_quantity"])
     )
+    # UI pack 3c: products per category (quantities mix units). This one product sits in four.
+    counts = client.get("/api/v1/dashboard/summary", headers=admin_headers).json()["data"]["inventory_products"]
+    assert set(counts) == {"with_stock", "available", "reserved", "in_transit", "expired", "near_expiry"}
+    for key in ("with_stock", "available", "in_transit", "expired"):
+        assert counts[key] == counts_before[key] + 1, key
+    assert counts["near_expiry"] == counts_before["near_expiry"]  # 400 days away is not near
 
 
 def test_summary_status_counts_and_generated_at(client, admin_headers):
