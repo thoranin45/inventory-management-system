@@ -1,0 +1,404 @@
+"use client";
+
+import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Download, EyeOff, FileText, Minus, Plus, Printer, X } from "lucide-react";
+import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+
+import { Button } from "@/components/ui/button";
+import { ErrorState, LoadingState } from "@/components/ui/states";
+import { bffBinary, type BinaryResult } from "@/lib/api/binary";
+import { setDocPreviewHidden, useDocPreviewHidden } from "@/lib/doc-preview-pref";
+import { useMediaQuery } from "@/lib/hooks/use-viewport";
+import { useT } from "@/lib/i18n/client";
+import { loadPdfjs } from "@/lib/pdf/pdfjs";
+import { cn } from "@/lib/utils";
+
+/** One document the preview can show: a tab label and its BFF PDF path. */
+export interface PreviewDoc {
+  key: string;
+  label: string;
+  /** e.g. `/api/bff/invoices/12/pdf` */
+  path: string;
+  /** Changes when the document changes (a draft's updated_at), so an edited draft is fetched again. */
+  version?: string | null;
+}
+
+/** From this width the preview sits beside the drawer; narrower screens open it full screen. */
+export const PREVIEW_WIDE_QUERY = "(min-width: 1280px)";
+
+/** Zoom steps; 100% = the page at its real size, or the pane's width when the pane is narrower. */
+export const PREVIEW_ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
+const ZOOM_100 = PREVIEW_ZOOMS.indexOf(1);
+/** PDF points to CSS pixels (72 → 96 dpi), as pdf.js's own viewer. */
+const CSS_UNITS = 96 / 72;
+const PAGE_GUTTER = 48;
+
+const RETRY_ONCE_NOT_AUTH = (failureCount: number, error: unknown) => {
+  const kind = (error as { kind?: string })?.kind;
+  if (kind === "unauthorized" || kind === "forbidden" || kind === "not_found" || kind === "conflict") return false;
+  return failureCount < 1;
+};
+
+/**
+ * UI pack 3c (board 20): the document itself, beside its detail drawer.
+ *
+ * Wide screens (≥1280px) show the pane to the left of the drawer at once; it
+ * scrolls on its own, and "Hide" (remembered per browser) leaves a "View
+ * document" button in the drawer. Narrower screens show only the button,
+ * which opens the preview full screen. Put this where the old "Open PDF"
+ * button was: the pane is positioned against the drawer, not its parent.
+ */
+export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
+  const t = useT();
+  const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
+  const hidden = useDocPreviewHidden();
+  const [full, setFull] = React.useState(false);
+  if (docs.length === 0) return null;
+  const showing = wide ? !hidden : full;
+  if (showing) {
+    return (
+      <DocPreviewPane
+        docs={docs}
+        mode={wide ? "side" : "full"}
+        onHide={() => (wide ? setDocPreviewHidden(true) : setFull(false))}
+      />
+    );
+  }
+  return (
+    <Button variant="secondary" onClick={() => (wide ? setDocPreviewHidden(false) : setFull(true))}>
+      <FileText aria-hidden className="h-4 w-4" />
+      {t("preview.show")}
+    </Button>
+  );
+}
+
+export function DocPreviewPane({
+  docs,
+  mode,
+  onHide,
+}: {
+  docs: PreviewDoc[];
+  mode: "side" | "full";
+  onHide: () => void;
+}) {
+  const t = useT();
+  const id = React.useId();
+  const [activeKey, setActiveKey] = React.useState(docs[0].key);
+  const active = docs.find((d) => d.key === activeKey) ?? docs[0];
+  const [zoomIndex, setZoomIndex] = React.useState(ZOOM_100);
+  const zoom = PREVIEW_ZOOMS[zoomIndex];
+  const tabRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
+
+  const file = useQuery<BinaryResult>({
+    queryKey: ["doc-preview", active.path, active.version ?? ""],
+    queryFn: ({ signal }) => bffBinary(active.path, { signal }),
+    staleTime: 30_000,
+    gcTime: 60_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+  const blob = file.data?.blob;
+  const filename = file.data?.filename ?? `${active.label}.pdf`;
+
+  // One hidden frame per print; the browser prints the PDF itself. Its blob: URL lives as long as the frame.
+  const frameRef = React.useRef<{ frame: HTMLIFrameElement; url: string } | null>(null);
+  const dropFrame = () => {
+    if (!frameRef.current) return;
+    frameRef.current.frame.remove();
+    URL.revokeObjectURL(frameRef.current.url);
+    frameRef.current = null;
+  };
+  React.useEffect(() => dropFrame, []);
+  const print = () => {
+    if (!blob) return;
+    dropFrame();
+    const url = URL.createObjectURL(blob);
+    const frame = document.createElement("iframe");
+    frame.className = "wc-print-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.onload = () => {
+      try {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      } catch {
+        window.open(url, "_blank");
+      }
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
+    frameRef.current = { frame, url };
+  };
+  const download = () => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
+  const onTabKey = (event: React.KeyboardEvent, index: number) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + docs.length) % docs.length;
+    setActiveKey(docs[next].key);
+    tabRefs.current[next]?.focus();
+  };
+
+  const tool = "h-8 px-[10px] text-[12px]";
+  return (
+    <section className="wc-doc-preview" data-mode={mode} aria-label={t("preview.region")}>
+      <div className="wc-doc-preview-bar">
+        <div role="tablist" aria-label={t("preview.tabs")} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {docs.map((doc, index) => {
+            const selected = doc.key === active.key;
+            return (
+              <button
+                key={doc.key}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`${id}-tab-${index}`}
+                aria-selected={selected}
+                aria-controls={`${id}-panel`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveKey(doc.key)}
+                onKeyDown={(event) => onTabKey(event, index)}
+                className={cn(
+                  "h-8 flex-none whitespace-nowrap rounded-[var(--r-sm)] px-[10px] text-[12.5px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
+                  selected
+                    ? "bg-[var(--accent-subtle)] text-[var(--accent)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]",
+                )}
+              >
+                {doc.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-none flex-wrap items-center gap-1">
+          <Button
+            size="icon"
+            variant="secondary"
+            aria-label={t("preview.zoomOut")}
+            disabled={zoomIndex === 0}
+            onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
+          >
+            <Minus aria-hidden className="h-4 w-4" />
+          </Button>
+          <span className="qty w-[46px] text-center text-[12.5px] font-semibold" aria-live="polite">
+            <span className="sr-only">{t("preview.zoom")} </span>
+            {Math.round(zoom * 100)}%
+          </span>
+          <Button
+            size="icon"
+            variant="secondary"
+            aria-label={t("preview.zoomIn")}
+            disabled={zoomIndex === PREVIEW_ZOOMS.length - 1}
+            onClick={() => setZoomIndex((i) => Math.min(PREVIEW_ZOOMS.length - 1, i + 1))}
+          >
+            <Plus aria-hidden className="h-4 w-4" />
+          </Button>
+          <Button variant="secondary" className={tool} disabled={!blob} onClick={print}>
+            <Printer aria-hidden className="h-4 w-4" />
+            {t("preview.print")}
+          </Button>
+          <Button variant="secondary" className={tool} disabled={!blob} onClick={download}>
+            <Download aria-hidden className="h-4 w-4" />
+            {t("preview.download")}
+          </Button>
+          <Button variant="secondary" className={tool} onClick={onHide}>
+            {mode === "side" ? <EyeOff aria-hidden className="h-4 w-4" /> : <X aria-hidden className="h-4 w-4" />}
+            {mode === "side" ? t("preview.hide") : t("preview.close")}
+          </Button>
+        </div>
+      </div>
+      <div
+        className="wc-doc-preview-scroll"
+        role="tabpanel"
+        id={`${id}-panel`}
+        aria-labelledby={`${id}-tab-${docs.findIndex((d) => d.key === active.key)}`}
+        tabIndex={0}
+      >
+        {file.isError ? (
+          <ErrorState error={file.error} onRetry={() => void file.refetch()} className="m-6" />
+        ) : file.data ? (
+          <PdfPages key={`${active.key}:${active.version ?? ""}`} blob={file.data.blob} zoom={zoom} label={active.label} />
+        ) : (
+          <LoadingState label={t("preview.loading")} className="m-6" />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The scroll box's inner width, in 16px steps so a resize does not redraw every pixel. */
+function useBoxWidth(ref: React.RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = React.useState(0);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.floor(el.clientWidth / 16) * 16);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+function PdfPages({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {
+  const t = useT();
+  const box = React.useRef<HTMLDivElement>(null);
+  const width = useBoxWidth(box);
+  const [doc, setDoc] = React.useState<PDFDocumentProxy | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
+  const [attempt, setAttempt] = React.useState(0);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    let destroy: (() => void) | null = null;
+    (async () => {
+      const pdfjs = await loadPdfjs();
+      const data = new Uint8Array(await blob.arrayBuffer());
+      if (cancelled) return;
+      // the loading task owns the document: destroying it frees the worker's copy too
+      const task = pdfjs.getDocument({ data });
+      destroy = () => void task.destroy();
+      const loaded = await task.promise;
+      if (!cancelled) setDoc(loaded);
+    })().catch((e: unknown) => {
+      if (!cancelled) setError(e);
+    });
+    return () => {
+      cancelled = true;
+      destroy?.();
+    };
+  }, [blob, attempt]);
+
+  return (
+    <div ref={box} className="wc-doc-pages">
+      {error ? (
+        <div className="m-6 flex flex-col items-center gap-3 text-center text-[13px] text-[var(--muted)]">
+          <p>{t("preview.failed")}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t("preview.retry")}
+          </Button>
+        </div>
+      ) : doc && width > 0 ? (
+        Array.from({ length: doc.numPages }, (_, i) => (
+          <PdfPage key={i} doc={doc} n={i + 1} zoom={zoom} avail={width - PAGE_GUTTER} label={label} />
+        ))
+      ) : (
+        <LoadingState label={t("preview.loading")} className="m-6" />
+      )}
+    </div>
+  );
+}
+
+function PdfPage({
+  doc,
+  n,
+  zoom,
+  avail,
+  label,
+}: {
+  doc: PDFDocumentProxy;
+  n: number;
+  zoom: number;
+  avail: number;
+  label: string;
+}) {
+  const t = useT();
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = React.useState<{ w: number; h: number } | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    let task: RenderTask | null = null;
+    (async () => {
+      const page = await doc.getPage(n);
+      const canvas = canvasRef.current;
+      if (cancelled || !canvas) return;
+      const base = page.getViewport({ scale: 1 });
+      const fit = avail > 0 ? Math.min(CSS_UNITS, avail / base.width) : CSS_UNITS;
+      const viewport = page.getViewport({ scale: fit * zoom });
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(viewport.width * ratio);
+      canvas.height = Math.floor(viewport.height * ratio);
+      setSize({ w: Math.floor(viewport.width), h: Math.floor(viewport.height) });
+      task = page.render({
+        canvas,
+        viewport,
+        transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+      });
+      await task.promise;
+    })().catch((e: unknown) => {
+      // a newer zoom or width cancels the drawing in progress; nothing to report
+      if ((e as { name?: string })?.name !== "RenderingCancelledException" && !cancelled) console.warn(e);
+    });
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [doc, n, zoom, avail]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={t("preview.page", { label, n, total: doc.numPages })}
+      className="wc-doc-page"
+      style={size ? { width: size.w, height: size.h } : undefined}
+    />
+  );
+}
+
+export type PreviewKind = "quotation" | "invoice" | "adjustment" | "billing" | "receipt" | "voucher" | "purchaseOrder";
+
+/** "Invoice INV-2569-0004", or "Invoice draft" before a number is given. */
+export function previewLabel(
+  t: ReturnType<typeof useT>,
+  kind: PreviewKind,
+  number: string | null | undefined,
+): string {
+  return t(`preview.${kind}`, { number: number || t("preview.draft") });
+}
+
+/** What changes a document's PDF: an edit (updated_at) or a status change (issue, void). */
+export function previewVersion(...parts: (string | null | undefined)[]): string {
+  return parts.map((p) => p ?? "").join("|");
+}
+
+/** Tabs for the invoices a document points to (receipt allocations, billing lines), each once, at most five. */
+export function relatedInvoices(
+  t: ReturnType<typeof useT>,
+  rows: readonly { invoice_id: number; invoice_number?: string | null }[],
+): PreviewDoc[] {
+  const seen = new Set<number>();
+  const docs: PreviewDoc[] = [];
+  for (const row of rows) {
+    if (seen.has(row.invoice_id) || docs.length >= 5) continue;
+    seen.add(row.invoice_id);
+    docs.push({
+      key: `inv-${row.invoice_id}`,
+      label: previewLabel(t, "invoice", row.invoice_number),
+      path: `/api/bff/invoices/${row.invoice_id}/pdf`,
+    });
+  }
+  return docs;
+}

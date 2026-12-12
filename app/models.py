@@ -675,13 +675,20 @@ class Supplier(Base):
     branch_code = Column(String(5), nullable=True)
     credit_term_days = Column(Integer, nullable=True)
 
-    # UI pack 3b (h01a00000001): ``address`` stays the printed text, written
-    # from these parts on every save (app/core/thai_address.py).
+    # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` stays the
+    # printed text, written from these parts on every save (app/core/thai_address.py).
     address_line = Column(Text, nullable=True)
     address_subdistrict = Column(String(100), nullable=True)
     address_district = Column(String(100), nullable=True)
     address_province = Column(String(100), nullable=True)
     address_postal_code = Column(String(5), nullable=True)
+    address_house_no = Column(String(30), nullable=True)
+    address_building = Column(String(150), nullable=True)
+    address_floor = Column(String(20), nullable=True)
+    address_room = Column(String(20), nullable=True)
+    address_moo = Column(String(10), nullable=True)
+    address_soi = Column(String(100), nullable=True)
+    address_road = Column(String(100), nullable=True)
 
     @property
     def address_parts(self):
@@ -711,6 +718,12 @@ class PurchaseOrder(Base):
         DateTime,
         server_default=func.now()
     )
+
+    # UI pack 3c (i01a00000001): who the order came from and went to, frozen
+    # when it is confirmed, so a reprinted PDF matches the one sent. NULL on
+    # drafts and on orders confirmed before 3c (the PDF then reads live data).
+    seller_snapshot = Column(JSONB, nullable=True)
+    supplier_snapshot = Column(JSONB, nullable=True)
 
 
 class PurchaseOrderItem(Base):
@@ -825,18 +838,32 @@ class Customer(Base):
     billing_address = Column(Text, nullable=True)
     credit_term_days = Column(Integer, nullable=True)
 
-    # UI pack 3b (h01a00000001): ``address`` and ``billing_address`` stay the
-    # printed text, written from these parts on every save.
+    # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` and
+    # ``billing_address`` stay the printed text, written from these parts on every save.
     address_line = Column(Text, nullable=True)
     address_subdistrict = Column(String(100), nullable=True)
     address_district = Column(String(100), nullable=True)
     address_province = Column(String(100), nullable=True)
     address_postal_code = Column(String(5), nullable=True)
+    address_house_no = Column(String(30), nullable=True)
+    address_building = Column(String(150), nullable=True)
+    address_floor = Column(String(20), nullable=True)
+    address_room = Column(String(20), nullable=True)
+    address_moo = Column(String(10), nullable=True)
+    address_soi = Column(String(100), nullable=True)
+    address_road = Column(String(100), nullable=True)
     billing_address_line = Column(Text, nullable=True)
     billing_address_subdistrict = Column(String(100), nullable=True)
     billing_address_district = Column(String(100), nullable=True)
     billing_address_province = Column(String(100), nullable=True)
     billing_address_postal_code = Column(String(5), nullable=True)
+    billing_address_house_no = Column(String(30), nullable=True)
+    billing_address_building = Column(String(150), nullable=True)
+    billing_address_floor = Column(String(20), nullable=True)
+    billing_address_room = Column(String(20), nullable=True)
+    billing_address_moo = Column(String(10), nullable=True)
+    billing_address_soi = Column(String(100), nullable=True)
+    billing_address_road = Column(String(100), nullable=True)
 
     @property
     def address_parts(self):
@@ -1956,18 +1983,32 @@ class CompanyProfile(Base):
         nullable=True,
     )
 
-    # UI pack 3b (h01a00000001): ``address_th`` / ``address_en`` stay the
-    # printed text, written from these parts on every save.
+    # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address_th`` /
+    # ``address_en`` stay the printed text, written from these parts on every save.
     address_th_line = Column(Text, nullable=True)
     address_th_subdistrict = Column(String(100), nullable=True)
     address_th_district = Column(String(100), nullable=True)
     address_th_province = Column(String(100), nullable=True)
     address_th_postal_code = Column(String(5), nullable=True)
+    address_th_house_no = Column(String(30), nullable=True)
+    address_th_building = Column(String(150), nullable=True)
+    address_th_floor = Column(String(20), nullable=True)
+    address_th_room = Column(String(20), nullable=True)
+    address_th_moo = Column(String(10), nullable=True)
+    address_th_soi = Column(String(100), nullable=True)
+    address_th_road = Column(String(100), nullable=True)
     address_en_line = Column(Text, nullable=True)
     address_en_subdistrict = Column(String(100), nullable=True)
     address_en_district = Column(String(100), nullable=True)
     address_en_province = Column(String(100), nullable=True)
     address_en_postal_code = Column(String(5), nullable=True)
+    address_en_house_no = Column(String(30), nullable=True)
+    address_en_building = Column(String(150), nullable=True)
+    address_en_floor = Column(String(20), nullable=True)
+    address_en_room = Column(String(20), nullable=True)
+    address_en_moo = Column(String(10), nullable=True)
+    address_en_soi = Column(String(100), nullable=True)
+    address_en_road = Column(String(100), nullable=True)
 
     @property
     def address_th_parts(self):

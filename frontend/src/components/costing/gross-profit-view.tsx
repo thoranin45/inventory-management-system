@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { costIncomplete, PROFIT_GROUPS, type ProfitGroup, type ProfitRow } from "@/lib/api/schemas/costing";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -97,13 +97,10 @@ export function GrossProfitView() {
         }
       />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex w-[180px] flex-col gap-1">
-          <label htmlFor="profit-from" className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.from")}</label>
-          <DateInput id="profit-from" value={from} max={to} rangeStart={from} rangeEnd={to} onChange={(v) => v && setFrom(v)} />
-        </div>
-        <div className="flex w-[180px] flex-col gap-1">
-          <label htmlFor="profit-to" className="text-[12px] font-semibold text-[var(--muted)]">{t("profit.to")}</label>
-          <DateInput id="profit-to" value={to} min={from} rangeStart={from} rangeEnd={to} onChange={(v) => v && setTo(v)} />
+        <div className="flex w-[300px] max-w-full flex-col gap-1">
+          <label htmlFor="profit-range" className="text-[12px] font-semibold text-[var(--muted)]">{t("picker.dateRange")}</label>
+          <DateRangeInput id="profit-range" from={from} to={to} required
+            onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
         </div>
         <FilterStrip
           ariaLabel={t("profit.groupLabel")}

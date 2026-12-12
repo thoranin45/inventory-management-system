@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
+import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
 import { voucherActions, type VoucherDetail } from "@/lib/api/schemas/payables";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { openVoucherPdf, useVoidVoucher, useVoucher } from "@/lib/query/payables";
+import { useVoidVoucher, useVoucher } from "@/lib/query/payables";
 import { methodLabel } from "@/components/payments/payment-parts";
 import { billRef } from "./payables-parts";
+import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 
 function VoucherActions({ voucher }: { voucher: VoucherDetail }) {
   const t = useT();
@@ -35,7 +36,16 @@ function VoucherActions({ voucher }: { voucher: VoucherDetail }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {allowed.pdf ? <PdfButton open={() => openVoucherPdf(voucher.id)} label={t("payments.openPdf")} failed={t("payments.pdfFailed")} /> : null}
+      <DocPreview
+        docs={[
+          {
+            key: `pv-${voucher.id}`,
+            label: previewLabel(t, "voucher", voucher.voucher_number),
+            path: `/api/bff/payment-vouchers/${voucher.id}/pdf`,
+            version: previewVersion(voucher.status),
+          },
+        ]}
+      />
       {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
       <ConfirmAction
         open={confirming}

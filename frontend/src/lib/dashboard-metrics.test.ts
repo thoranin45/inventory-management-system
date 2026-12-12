@@ -5,18 +5,36 @@ import {
   bucketWidth,
   businessTimeOfDay,
   expiryBuckets,
-  kpiKeysFor,
+  kpiGroupsFor,
+  lotsToActOn,
   nearExpiryLots,
 } from "./dashboard-metrics";
 
 const rows = (...days: (number | null)[]) => days.map((days_to_expiry) => ({ days_to_expiry }));
 
-describe("kpiKeysFor (design KPI sets)", () => {
-  it("admin watches approvals and the catalogue", () => {
-    expect(kpiKeysFor(true)).toEqual(["low", "near", "expired", "approvals", "pick", "skus"]);
+describe("kpiGroupsFor (UI pack 3c, board 17)", () => {
+  it("admin: approvals first, then the same seven tiles as everyone", () => {
+    expect(kpiGroupsFor(true)).toEqual({
+      work: ["approvals", "pick", "receipts", "transfers"],
+      health: ["low", "expired", "near", "skus"],
+    });
   });
-  it("warehouse watches receiving and its own requests", () => {
-    expect(kpiKeysFor(false)).toEqual(["low", "near", "expired", "pick", "receipts", "mine"]);
+  it("warehouse: its own open requests in place of approvals", () => {
+    expect(kpiGroupsFor(false).work).toEqual(["mine", "pick", "receipts", "transfers"]);
+    expect(kpiGroupsFor(false).health).toEqual(kpiGroupsFor(true).health);
+  });
+});
+
+describe("lotsToActOn", () => {
+  const lot = (batch_id: number, expiry_date: string, days_to_expiry: number) => ({
+    batch_id, product_id: 1, quantity: "1.000", expiry_date, days_to_expiry,
+  });
+  it("lists expired lots first, then the soonest inside 90 days, at most three", () => {
+    const near = [lot(4, "2027-01-20", 40), lot(3, "2026-12-20", 8), lot(5, "2027-12-01", 360), lot(6, "2027-01-02", 21)];
+    const expired = [lot(2, "2026-12-08", -4), lot(1, "2026-11-30", -12)];
+    expect(lotsToActOn(near, expired).map((l) => l.batch_id)).toEqual([1, 2, 3]);
+    expect(lotsToActOn(near, [], 5).map((l) => l.batch_id)).toEqual([3, 6, 4]);
+    expect(lotsToActOn([lot(5, "2027-12-01", 360)], [])).toEqual([]);
   });
 });
 

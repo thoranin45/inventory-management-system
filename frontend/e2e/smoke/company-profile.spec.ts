@@ -21,7 +21,13 @@ async function english(page: Page) {
   await page.context().addCookies([{ name: "akk_lang", value: "en", url: env.baseURL }]);
 }
 
-type Parts = { line: string | null; subdistrict: string | null; district: string | null; province: string | null; postal_code: string | null };
+type Parts = Record<string, string | null>;
+/** UI pack 3c: every address part, empty unless given (house no., moo, building, floor, room, soi, road, more details, area). */
+const parts = (given: Parts): Parts => ({
+  house_no: null, building: null, floor: null, room: null, moo: null, soi: null, road: null, line: null,
+  subdistrict: null, district: null, province: null, postal_code: null,
+  ...given,
+});
 type Profile = { address_th: string | null; address_th_parts: Parts | null; logo: { width: number; height: number } | null };
 
 test("company logo and Thai address with area suggestions", async ({ page }) => {
@@ -42,8 +48,9 @@ test("company logo and Thai address with area suggestions", async ({ page }) => 
 
   // Thai address: type the subdistrict, pick the suggestion, the rest fills in.
   const th = page.getByRole("group", { name: "Address (Thai)" });
-  const line = `${uniq()} ถนนห้วยแก้ว`;
-  await th.getByLabel(/^House no/).fill(line);
+  const houseNo = uniq();
+  await th.getByLabel(/^House no/).fill(houseNo);
+  await th.getByLabel(/^Road/).fill("ห้วยแก้ว");
   await th.getByRole("combobox", { name: /^Subdistrict/ }).fill("");
   await th.getByRole("combobox", { name: /^Subdistrict/ }).pressSequentially("สุเทพ");
   // Only this one area matches, so it is the highlighted top option.
@@ -57,14 +64,17 @@ test("company logo and Thai address with area suggestions", async ({ page }) => 
   await expect(page.getByText("Company profile saved")).toBeVisible();
 
   const saved = await call<Profile>("GET", "/company-profile", admin);
-  expect(saved.address_th).toBe(`${line} ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200`);
-  expect(saved.address_th_parts).toEqual({
-    line,
-    subdistrict: "สุเทพ",
-    district: "เมืองเชียงใหม่",
-    province: "เชียงใหม่",
-    postal_code: "50200",
-  });
+  expect(saved.address_th).toBe(`${houseNo} ถนนห้วยแก้ว ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200`);
+  expect(saved.address_th_parts).toEqual(
+    parts({
+      house_no: houseNo,
+      road: "ห้วยแก้ว",
+      subdistrict: "สุเทพ",
+      district: "เมืองเชียงใหม่",
+      province: "เชียงใหม่",
+      postal_code: "50200",
+    }),
+  );
 
   // Remove the logo again (DELETE through the BFF) and put the address back.
   await page.getByRole("button", { name: "Remove logo" }).click();
@@ -89,7 +99,8 @@ test("a customer's address is saved from a postal code suggestion", async ({ pag
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^Customer name/).fill(name);
   const address = dialog.getByRole("group", { name: /^Address/ });
-  await address.getByLabel(/^House no/).fill("1 ถนนสุขุมวิท");
+  await address.getByLabel(/^House no/).fill("1");
+  await address.getByLabel(/^Road/).fill("สุขุมวิท");
   await address.getByRole("combobox", { name: /^Postal code/ }).pressSequentially("10110");
   await page.getByRole("option", { name: /^คลองเตย · คลองเตย · กรุงเทพมหานคร/ }).click();
   await expect(address.getByTestId("address-prints-as")).toContainText("1 ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110");
@@ -103,11 +114,14 @@ test("a customer's address is saved from a postal code suggestion", async ({ pag
   );
   const customer = found.items.find((c) => c.customer_name === name)!;
   expect(customer.address).toBe("1 ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110");
-  expect(customer.address_parts).toEqual({
-    line: "1 ถนนสุขุมวิท",
-    subdistrict: "คลองเตย",
-    district: "คลองเตย",
-    province: "กรุงเทพมหานคร",
-    postal_code: "10110",
-  });
+  expect(customer.address_parts).toEqual(
+    parts({
+      house_no: "1",
+      road: "สุขุมวิท",
+      subdistrict: "คลองเตย",
+      district: "คลองเตย",
+      province: "กรุงเทพมหานคร",
+      postal_code: "10110",
+    }),
+  );
 });

@@ -239,7 +239,7 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
         )
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 mt-1 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="mt-1 border-t border-[var(--border)] pt-3">
         <TransferActions
           id={row.id}
           status={status}

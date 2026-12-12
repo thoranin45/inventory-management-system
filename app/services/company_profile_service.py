@@ -55,6 +55,14 @@ def get_company_profile_service(db: Session) -> CompanyProfileResponse:
     return _response(db, db.get(CompanyProfile, PROFILE_ID))
 
 
+def _audit_field(name: str) -> str:
+    """The field an audit line names: an address part reads as its address."""
+    for text_attr, _style in _ADDRESSES:
+        if name.startswith(f"{text_attr}_"):
+            return text_attr
+    return name
+
+
 def update_company_profile_service(
     db: Session,
     data: CompanyProfileUpdate,
@@ -76,10 +84,12 @@ def update_company_profile_service(
         ).scalar_one()
         created = profile.updated_by_user_id is None
 
-        changed = sorted(
-            name for name, value in values.items()
+        # An address counts as one field in the audit line, however many of
+        # its parts changed (3c: 13 columns per address would overflow it).
+        changed = sorted({
+            _audit_field(name) for name, value in values.items()
             if created or getattr(profile, name) != value
-        )
+        })
         for name, value in values.items():
             setattr(profile, name, value)
         profile.updated_by_user_id = current_user.id
@@ -90,7 +100,7 @@ def update_company_profile_service(
             action="CREATE_COMPANY_PROFILE" if created else "UPDATE_COMPANY_PROFILE",
             table_name="company_profile",
             record_id=PROFILE_ID,
-            description=("Changed: " + ", ".join(changed)) if changed else "No field changed",
+            description=(("Changed: " + ", ".join(changed)) if changed else "No field changed")[:500],
         ))
 
     uow.refresh(profile)
@@ -199,3 +209,16 @@ def delete_company_logo_service(db: Session, current_user: User) -> CompanyProfi
 def get_company_logo_png(db: Session) -> bytes | None:
     """The current logo as PNG bytes, or None. PDFs call this when they render."""
     return db.execute(select(CompanyLogo.content).where(CompanyLogo.id == LOGO_ID)).scalar_one_or_none()
+
+
+def sender_block(db: Session) -> dict:
+    """UI pack 3c: our company as the sender on a packing slip or shipping
+    label (today's profile; these are warehouse papers, not tax documents)."""
+    profile = db.get(CompanyProfile, PROFILE_ID)
+    if profile is None:
+        return {"name": None, "address": None, "phone": None}
+    return {
+        "name": profile.legal_name_th or profile.legal_name_en,
+        "address": profile.address_th or profile.address_en,
+        "phone": profile.phone,
+    }

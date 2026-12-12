@@ -130,10 +130,11 @@ describe("CompanyProfileView", () => {
     expect(screen.getByText(/ปิด VAT อยู่/)).toBeInTheDocument();
   });
 
-  it("saves both addresses as parts (UI pack 3b)", async () => {
+  it("saves both addresses as parts (UI pack 3b, 3c detail fields)", async () => {
     render(<CompanyProfileView />);
     const th = screen.getByRole("group", { name: "Address (Thai)" });
-    await userEvent.type(within(th).getByLabelText(/^House no/), "1 ถนนสุขุมวิท");
+    await userEvent.type(within(th).getByLabelText(/^House no/), "1");
+    await userEvent.type(within(th).getByLabelText(/^Road/), "สุขุมวิท");
     await userEvent.type(within(th).getByLabelText(/^Subdistrict/), "คลองเตย");
     await userEvent.type(within(th).getByLabelText(/^District/), "คลองเตย");
     await userEvent.type(within(th).getByLabelText(/^Province/), "กรุงเทพมหานคร");
@@ -147,7 +148,14 @@ describe("CompanyProfileView", () => {
       expect(updateMut.mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
           address_th_parts: {
-            line: "1 ถนนสุขุมวิท",
+            house_no: "1",
+            building: null,
+            floor: null,
+            room: null,
+            moo: null,
+            soi: null,
+            road: "สุขุมวิท",
+            line: null,
             subdistrict: "คลองเตย",
             district: "คลองเตย",
             province: "กรุงเทพมหานคร",
@@ -159,25 +167,43 @@ describe("CompanyProfileView", () => {
     );
   });
 
-  it("an old one-line address shows in the street line", () => {
+  it("an old one-line address shows whole in More details, never split", () => {
     query.data = { ...profile, address_th: "99 ถนนพระราม 9 กรุงเทพฯ 10310", address_th_parts: null };
     render(<CompanyProfileView />);
     const th = screen.getByRole("group", { name: "Address (Thai)" });
-    expect(within(th).getByLabelText(/^House no/)).toHaveValue("99 ถนนพระราม 9 กรุงเทพฯ 10310");
+    expect(within(th).getByLabelText(/^More details/)).toHaveValue("99 ถนนพระราม 9 กรุงเทพฯ 10310");
+    expect(within(th).getByLabelText(/^House no/)).toHaveValue("");
+    // without old text the field waits behind a button
+    const en = screen.getByRole("group", { name: "Address (English)" });
+    expect(within(en).queryByLabelText(/^More details/)).not.toBeInTheDocument();
+    expect(within(en).getByRole("button", { name: "+ Add more details" })).toBeInTheDocument();
+  });
+
+  it("says that issued documents keep the seller they were issued with", () => {
+    render(<CompanyProfileView />);
+    expect(screen.getByTestId("profile-applies-hint")).toHaveTextContent(
+      "Changes apply to documents issued from now on.",
+    );
   });
 
   it("fills the English area names from the Thai address", async () => {
     query.data = {
       ...profile,
-      address_th_parts: { line: "1 ถนนสุขุมวิท", subdistrict: "คลองเตย", district: "คลองเตย", province: "กรุงเทพมหานคร", postal_code: "10110" },
+      address_th_parts: { house_no: "1", floor: "5", road: "สุขุมวิท", subdistrict: "คลองเตย", district: "คลองเตย",
+        province: "กรุงเทพมหานคร", postal_code: "10110" },
     };
     render(<CompanyProfileView />);
     const en = screen.getByRole("group", { name: "Address (English)" });
+    // the road name is typed in English by hand: the Thai one shows as a hint
+    expect(within(en).getByLabelText(/^Road/)).toHaveAccessibleDescription("Type in English · Thai: สุขุมวิท");
     await userEvent.click(within(en).getByRole("button", { name: "Fill from the Thai address" }));
     await waitFor(() => expect(within(en).getByLabelText(/^Province/)).toHaveValue("Bangkok"), { timeout: 4000 });
     expect(within(en).getByLabelText(/^Subdistrict/)).toHaveValue("Khlong Toei");
     expect(within(en).getByLabelText(/^Postal code/)).toHaveValue("10110");
-    expect(within(en).getByLabelText(/^House no/)).toHaveValue("");
+    // numbers carry over (before 3c the house number did not)
+    expect(within(en).getByLabelText(/^House no/)).toHaveValue("1");
+    expect(within(en).getByLabelText(/^Floor/)).toHaveValue("5");
+    expect(within(en).getByLabelText(/^Road/)).toHaveValue("");
   });
 
   it("maps a backend postal code error onto the part", async () => {

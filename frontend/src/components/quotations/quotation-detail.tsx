@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -17,7 +17,7 @@ import { vatRegistered } from "@/lib/finance-vat";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { openQuotationPdf, useQuotation, useQuotationAction, useDeleteQuotationDraft, type QuotationAction } from "@/lib/query/quotations";
+import { useQuotation, useQuotationAction, useDeleteQuotationDraft, type QuotationAction } from "@/lib/query/quotations";
 import { QuotationStatusBadge } from "./quotation-status";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -79,7 +79,6 @@ function QuotationActions({
   const del = useDeleteQuotationDraft();
   const [pending, setPending] = React.useState<Confirmable | null>(null);
   const [reason, setReason] = React.useState("");
-  const [pdfBusy, setPdfBusy] = React.useState(false);
   const ref = q.quotation_number ?? t("quotations.draftRef", { id: q.id });
 
   const run = (kind: QuotationAction) =>
@@ -113,18 +112,6 @@ function QuotationActions({
       },
     });
 
-  const pdf = async () => {
-    setPdfBusy(true);
-    try {
-      const { opened } = await openQuotationPdf(q.id);
-      if (!opened) toast.message(t("sales.popupBlocked"), { description: t("sales.popupBlockedHint") });
-    } catch (error) {
-      toast.error(t("quotations.pdfFailed"), { description: errorText(error, t("sales.somethingWrong")).message });
-    } finally {
-      setPdfBusy(false);
-    }
-  };
-
   const copy = pending ? CONFIRM_COPY[pending] : null;
   const busy = action.isPending || del.isPending;
   const dialogError = pending === "delete" ? (del.isError ? errorText(del.error, "") : null) : action.isError ? errorText(action.error, "") : null;
@@ -142,12 +129,16 @@ function QuotationActions({
           {t("quotations.revise")}
         </Button>
       ) : null}
-      {allowed.pdf ? (
-        <Button variant="secondary" onClick={pdf} disabled={pdfBusy}>
-          {pdfBusy ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <FileText aria-hidden className="h-4 w-4" />}
-          {pdfBusy ? t("sales.preparing") : t("quotations.openPdf")}
-        </Button>
-      ) : null}
+      <DocPreview
+        docs={[
+          {
+            key: `qt-${q.id}`,
+            label: previewLabel(t, "quotation", q.quotation_number),
+            path: `/api/bff/quotations/${q.id}/pdf`,
+            version: previewVersion(q.status, q.updated_at),
+          },
+        ]}
+      />
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("quotations.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("quotations.delete")}</Button> : null}
 

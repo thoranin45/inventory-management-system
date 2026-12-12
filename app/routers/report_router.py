@@ -244,8 +244,20 @@ def low_stock_operational_report(db: Session = Depends(get_db)):
     })
 
 
-def _batch_rows(batches, today):
+def _batch_rows(db, batches, today):
     from app.core import batch_eligibility
+    from app.models import Product, Unit
+
+    # UI pack 3c (additive): name, SKU and unit of each lot's product, so a
+    # list of lots reads "140.000 ถุง" without a second lookup. One query.
+    ids = {b.product_id for b in batches}
+    products = {
+        row.id: row
+        for row in db.query(Product.id, Product.sku, Product.product_name, Unit.name.label("unit_name"))
+        .outerjoin(Unit, Unit.id == Product.base_unit_id)
+        .filter(Product.id.in_(ids))
+        .all()
+    } if ids else {}
     return [
         {
             "batch_id": b.id,
@@ -254,6 +266,9 @@ def _batch_rows(batches, today):
             "quantity": b.quantity,
             "expiry_date": b.expiry_date,
             "days_to_expiry": batch_eligibility.days_to_expiry(b, today),
+            "sku": getattr(products.get(b.product_id), "sku", None),
+            "product_name": getattr(products.get(b.product_id), "product_name", None),
+            "unit_name": getattr(products.get(b.product_id), "unit_name", None),
         }
         for b in batches
     ]
@@ -265,7 +280,7 @@ def expired_stock_report(db: Session = Depends(get_db)):
 
     today = business_today()
     return encode_quantities(
-        {"items": _batch_rows(DashboardRepository(db).get_expired_batches(today), today)}
+        {"items": _batch_rows(db, DashboardRepository(db).get_expired_batches(today), today)}
     )
 
 
@@ -279,7 +294,7 @@ def near_expiry_stock_report(
     today = business_today()
     window = today + timedelta(days=days or settings.near_expiry_days)
     batches = DashboardRepository(db).get_batches_expiring_between(today, window)
-    return encode_quantities({"items": _batch_rows(batches, today)})
+    return encode_quantities({"items": _batch_rows(db, batches, today)})
 
 
 @router.get("/in-transit-stock")

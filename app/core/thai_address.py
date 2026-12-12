@@ -1,8 +1,12 @@
-"""UI pack 3b: addresses kept as separate parts, printed as one line.
+"""UI pack 3b/3c: addresses kept as separate parts, printed as one line.
 
-Customers, suppliers and the company profile store each address in five
-columns (house number and street, subdistrict, district, province, postal
-code) next to the existing text column. The text column stays the printed
+Customers, suppliers and the company profile store each address in part
+columns next to the existing text column. 3b (h01a00000001) added the street
+line, subdistrict, district, province and postal code; 3c (i01a00000001)
+added house number, moo, building / village, floor, room, soi and road, in
+the order of the Revenue Department and Thailand Post forms. The 3b street
+line stays as "more details": it holds every address written before 3c whole,
+so nothing has to be split by guessing. The text column stays the printed
 address: the service writes it from the parts with ``compose_address`` on
 every save, so documents, snapshots, exports and search keep reading one
 string and nothing downstream changed.
@@ -22,7 +26,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ADDRESS_PARTS = ("line", "subdistrict", "district", "province", "postal_code")
+# Detail parts (3c) come first, in printed order; then the 3b street line
+# ("more details") and the area parts.
+DETAIL_PARTS = ("house_no", "building", "floor", "room", "moo", "soi", "road")
+ADDRESS_PARTS = DETAIL_PARTS + ("line", "subdistrict", "district", "province", "postal_code")
 
 _THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 _THAI_CHAR = re.compile(r"[฀-๿]")
@@ -40,6 +47,21 @@ _TYPED_PREFIXES = {
     "district": ("อำเภอ", "อ.", "เขต", "กิ่งอำเภอ"),
     "province": ("จังหวัด", "จ."),
 }
+# Detail parts (3c): (printed prefix, prefixes a typed value may already carry).
+_TH_DETAIL = {
+    "floor": ("ชั้น ", ("ชั้น",)),
+    "room": ("ห้อง ", ("ห้อง",)),
+    "moo": ("หมู่ที่ ", ("หมู่", "ม.")),
+    "soi": ("ซอย", ("ซอย", "ซ.", "ตรอก")),
+    "road": ("ถนน", ("ถนน", "ถ.")),
+}
+_EN_DETAIL = {
+    "floor": ("Fl. ", ("fl", "floor")),
+    "room": ("Rm. ", ("rm", "room", "unit")),
+    "moo": ("Moo ", ("moo", "village no")),
+    "soi": ("Soi ", ("soi", "lane")),
+}
+_EN_ROAD_ENDINGS = ("road", "rd", "rd.", "street", "st", "st.", "avenue", "ave", "ave.", "highway", "hwy")
 
 AddressStyle = Literal["auto", "th", "en"]
 
@@ -58,13 +80,20 @@ class AddressParts(BaseModel):
 
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
+    house_no: str | None = Field(default=None, max_length=30)
+    building: str | None = Field(default=None, max_length=150)
+    floor: str | None = Field(default=None, max_length=20)
+    room: str | None = Field(default=None, max_length=20)
+    moo: str | None = Field(default=None, max_length=10)
+    soi: str | None = Field(default=None, max_length=100)
+    road: str | None = Field(default=None, max_length=100)
     line: str | None = Field(default=None, max_length=300)
     subdistrict: str | None = Field(default=None, max_length=100)
     district: str | None = Field(default=None, max_length=100)
     province: str | None = Field(default=None, max_length=100)
     postal_code: str | None = Field(default=None, max_length=10)
 
-    @field_validator("line", "subdistrict", "district", "province", mode="before")
+    @field_validator(*DETAIL_PARTS, "line", "subdistrict", "district", "province", mode="before")
     @classmethod
     def _strip(cls, value: Any) -> Any:
         return _blank_to_none(value)
@@ -88,6 +117,13 @@ class AddressPartsOut(BaseModel):
     """The stored parts as the API returns them (no input limits: an old
     free-text address can sit whole in ``line``)."""
 
+    house_no: str | None = None
+    building: str | None = None
+    floor: str | None = None
+    room: str | None = None
+    moo: str | None = None
+    soi: str | None = None
+    road: str | None = None
     line: str | None = None
     subdistrict: str | None = None
     district: str | None = None
@@ -102,17 +138,35 @@ def _with_prefix(value: str, part: str, bangkok: bool) -> str:
     return f"{prefix}{value}"
 
 
+def _detail_th(value: str, part: str) -> str:
+    prefix, typed = _TH_DETAIL[part]
+    return value if value.startswith(typed) else f"{prefix}{value}"
+
+
+def _detail_en(value: str, part: str) -> str:
+    if part == "road":
+        return value if value.lower().endswith(_EN_ROAD_ENDINGS) else f"{value} Rd."
+    prefix, typed = _EN_DETAIL[part]
+    return value if value.lower().startswith(typed) else f"{prefix}{value}"
+
+
 def _is_thai(parts: AddressParts) -> bool:
-    return any(_THAI_CHAR.search(v or "") for v in (parts.subdistrict, parts.district, parts.province))
+    area = (parts.subdistrict, parts.district, parts.province)
+    if any(area):
+        return any(_THAI_CHAR.search(v or "") for v in area)
+    return any(_THAI_CHAR.search(getattr(parts, name) or "") for name in ADDRESS_PARTS)
 
 
 def compose_address(parts: AddressParts | None, style: AddressStyle = "auto") -> str | None:
     """The printed one-string address, or None when every part is empty.
 
-    Thai: "99 ถนนสุขุมวิท ตำบลบางรัก อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50100"
-    (Bangkok: "... แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110").
-    English: "99 Sukhumvit Rd, Khlong Toei, Khlong Toei, Bangkok 10110".
-    ``auto`` prints Thai when the area names contain Thai letters.
+    Thai: "99/9 อาคารเอ็มไพร์ ชั้น 12 ห้อง 1203 หมู่ที่ 3 ซอยสุขุมวิท 21 ถนนสุขุมวิท
+    ตำบลบางรัก อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50100" (Bangkok: "... แขวงคลองเตย
+    เขตคลองเตย กรุงเทพมหานคร 10110"). English: "99/9 Empire Tower, Fl. 12,
+    Rm. 1203, Moo 3, Soi Sukhumvit 21, Sukhumvit Rd., Khlong Toei, Khlong Toei,
+    Bangkok 10110". ``auto`` prints Thai when the area names (or, without
+    them, any part) contain Thai letters. A value typed with its own prefix
+    ("ซ.สุขุมวิท 21", "Soi 5", "Sukhumvit Road") is printed as typed.
     """
     if parts is None or parts.is_empty():
         return None
@@ -120,14 +174,27 @@ def compose_address(parts: AddressParts | None, style: AddressStyle = "auto") ->
     if thai:
         province = parts.province or ""
         bangkok = province.removeprefix("จังหวัด").removeprefix("จ.").strip() in _BANGKOK
-        pieces = [parts.line]
+        pieces = [parts.house_no, parts.building]
+        for name in ("floor", "room", "moo", "soi", "road"):
+            value = getattr(parts, name)
+            if value:
+                pieces.append(_detail_th(value, name))
+        pieces.append(parts.line)
         for name in ("subdistrict", "district", "province"):
             value = getattr(parts, name)
             if value:
                 pieces.append(_with_prefix(value, name, bangkok))
         pieces.append(parts.postal_code)
         return " ".join(p for p in pieces if p)
-    head = ", ".join(p for p in (parts.line, parts.subdistrict, parts.district, parts.province) if p)
+    street = [_detail_en(getattr(parts, n), n) for n in ("floor", "room", "moo", "soi", "road") if getattr(parts, n)]
+    street += [parts.line] if parts.line else []
+    if parts.building or not street:
+        street.insert(0, " ".join(p for p in (parts.house_no, parts.building) if p))
+    elif parts.house_no:
+        # "1 Rama 4 Rd.", "7 Moo 2": the number leads the first street piece.
+        street[0] = f"{parts.house_no} {street[0]}"
+    pieces = street + [parts.subdistrict, parts.district, parts.province]
+    head = ", ".join(p for p in pieces if p)
     return " ".join(p for p in (head, parts.postal_code) if p)
 
 
@@ -148,7 +215,7 @@ def address_parts_of(row: Any, text_attr: str) -> dict[str, str | None] | None:
         return values
     text = getattr(row, text_attr, None)
     if text:
-        return {"line": text, "subdistrict": None, "district": None, "province": None, "postal_code": None}
+        return {name: (text if name == "line" else None) for name in ADDRESS_PARTS}
     return None
 
 

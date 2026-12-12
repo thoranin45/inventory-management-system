@@ -1,36 +1,11 @@
+import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 
+import { ENV_BANNER_HEIGHT_PX, environmentBanner } from "@/lib/env-banner";
 import { getLocale, getServerT } from "@/lib/i18n/server";
+import { fontVariables } from "./app-fonts";
 import { Providers } from "./providers";
 import "./globals.css";
-
-// UI pack 1 type: Inter for Latin, Anuphan for Thai (it follows Inter in the
-// font stack), IBM Plex Mono for codes. The files live in app/fonts (OFL, see
-// fonts/README.md) and next/font/local serves them from the app itself, so a
-// build never downloads fonts from Google.
-const inter = localFont({
-  src: "./fonts/Inter-Variable.woff2",
-  weight: "400 700",
-  style: "normal",
-  variable: "--font-inter",
-  display: "swap",
-});
-const anuphan = localFont({
-  src: "./fonts/Anuphan-Variable.woff2",
-  weight: "400 700",
-  style: "normal",
-  variable: "--font-anuphan",
-  display: "swap",
-});
-const plexMono = localFont({
-  src: [
-    { path: "./fonts/IBMPlexMono-Regular.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/IBMPlexMono-Medium.woff2", weight: "500", style: "normal" },
-  ],
-  variable: "--font-plex-mono",
-  display: "swap",
-});
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getServerT();
@@ -54,13 +29,24 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // R2: the language is resolved on the server from the akk_lang cookie, so
   // the first HTML response already carries the right <html lang> and text.
   const locale = await getLocale();
+  // UI pack 3c: the test system's banner is part of the app (runtime env on
+  // the UAT container); the shell's height leaves room for it.
+  const banner = environmentBanner();
+  const t = banner ? await getServerT() : null;
   return (
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${inter.variable} ${anuphan.variable} ${plexMono.variable} h-full`}
+      className={`${fontVariables} h-full`}
+      data-env-banner={banner ?? undefined}
+      style={banner ? ({ "--env-banner-h": `${ENV_BANNER_HEIGHT_PX}px` } as CSSProperties) : undefined}
     >
       <body className="min-h-full">
+        {banner && t ? (
+          <div className="wc-env-banner" role="note" data-testid="env-banner">
+            {t("shell.envBanner")}
+          </div>
+        ) : null}
         <Providers locale={locale}>{children}</Providers>
       </body>
     </html>

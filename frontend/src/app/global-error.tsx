@@ -1,11 +1,13 @@
 "use client";
 
+import { fontVariables } from "./app-fonts";
+
 // Rendered in place of the root layout, outside every provider (no language
 // context), so the copy is shown in both languages.
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0 }}>
+    <html lang="en" className={fontVariables}>
+      <body style={{ fontFamily: "var(--font-inter), var(--font-anuphan), sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0 }}>
         <div style={{ maxWidth: 420, padding: 24, textAlign: "center" }}>
           <h1 style={{ fontSize: 18 }}>Something went wrong · เกิดข้อผิดพลาด</h1>
           <p style={{ color: "#666", fontSize: 13 }}>The application hit an unexpected error. · ระบบพบข้อผิดพลาดที่ไม่คาดคิด</p>

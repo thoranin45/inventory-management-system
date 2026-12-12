@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, ClipboardCheck, Clock, Layers, PackageOpen, ShieldCheck, TrendingDown, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ClipboardCheck, Clock, Layers, PackageOpen, ShieldCheck, TrendingDown, type LucideIcon } from "lucide-react";
 
 import { Skeleton } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
-import { NEAR_EXPIRY_WINDOW_DAYS, kpiKeysFor, nearExpiryLots, type KpiKey } from "@/lib/dashboard-metrics";
+import { NEAR_EXPIRY_WINDOW_DAYS, kpiGroupsFor, nearExpiryLots, type KpiKey } from "@/lib/dashboard-metrics";
 import { formatCount } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
@@ -52,6 +52,15 @@ function ReceiptsTile() {
   return <KpiTile k="receipts" figure={figureOf(useDashboardSummary(), (d) => d.purchase_orders.pending_receiving)} />;
 }
 
+function TransfersTile() {
+  return (
+    <KpiTile
+      k="transfers"
+      figure={figureOf(useDashboardSummary(), (d) => d.transfers.IN_TRANSIT + d.transfers.PARTIALLY_RECEIVED)}
+    />
+  );
+}
+
 function SkusTile() {
   return <KpiTile k="skus" figure={figureOf(useProducts({ page: 1, page_size: 1 }), (d) => d.pagination.total_items)} />;
 }
@@ -65,6 +74,7 @@ const TILE: Record<KpiKey, () => React.ReactElement> = {
   skus: SkusTile,
   receipts: ReceiptsTile,
   mine: MineTile,
+  transfers: TransfersTile,
 };
 
 const LABEL: Record<KpiKey, MessageKey> = {
@@ -76,6 +86,7 @@ const LABEL: Record<KpiKey, MessageKey> = {
   skus: "dashboard.kpiSkus",
   receipts: "dashboard.kpiReceipts",
   mine: "dashboard.kpiMine",
+  transfers: "dashboard.kpiTransfers",
 };
 
 /** Each tile opens the page that lists exactly what it counts. */
@@ -88,6 +99,7 @@ export const KPI_HREF: Record<KpiKey, string> = {
   skus: "/products",
   receipts: "/purchase-orders",
   mine: "/stock-adjustments?status=PENDING",
+  transfers: "/transfers",
 };
 
 /**
@@ -105,6 +117,7 @@ const KPI_META: Record<KpiKey, { icon: LucideIcon; tone: KpiTone; hint: MessageK
   skus: { icon: Layers, tone: "success", hint: "dashboard.hintSkus" },
   receipts: { icon: PackageOpen, tone: "accent", hint: "dashboard.hintReceipts" },
   mine: { icon: ShieldCheck, tone: "warning", hint: "dashboard.hintMine" },
+  transfers: { icon: ArrowLeftRight, tone: "accent", hint: "dashboard.hintTransfers" },
 };
 
 export function kpiTone(k: KpiKey, figure: Figure): KpiTone {
@@ -145,16 +158,32 @@ function KpiTile({ k, figure }: { k: KpiKey; figure: Figure }) {
   );
 }
 
-/** UI-1 — the design's KPI strip: six whole-number counts, chosen by role (phones show four). */
+function KpiGroup({ title, keys }: { title: string; keys: readonly KpiKey[] }) {
+  return (
+    <div className="wc-kpi-group">
+      <h2 className="wc-kpi-group-title">{title}</h2>
+      <div className="wc-kpi-strip">
+        {keys.map((k) => {
+          const Tile = TILE[k];
+          return <Tile key={k} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * UI pack 3c (board 17): eight whole-number counts in two groups, "work
+ * waiting" and "stock health". Each count appears once on the page.
+ */
 export function KpiZone() {
   const t = useT();
   const { user } = useSession();
+  const groups = kpiGroupsFor(isAdmin(user.role));
   return (
-    <section className="wc-kpi-strip" aria-label={t("dashboard.kpiAria")}>
-      {kpiKeysFor(isAdmin(user.role)).map((k) => {
-        const Tile = TILE[k];
-        return <Tile key={k} />;
-      })}
+    <section className="wc-kpi-groups" aria-label={t("dashboard.kpiAria")}>
+      <KpiGroup title={t("dashboard.groupWork")} keys={groups.work} />
+      <KpiGroup title={t("dashboard.groupHealth")} keys={groups.health} />
     </section>
   );
 }

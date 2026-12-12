@@ -813,3 +813,61 @@ class StockBalanceRepository:
             "near_expiry_quantity": Decimal(str(row.near_expiry)),
             "in_transit_quantity": Decimal(str(row.in_transit)),
         }
+
+    def inventory_category_product_counts(self, today: date, near_expiry_days: int) -> dict:
+        """UI pack 3c: how many products have stock in each category.
+
+        Quantities of different products are in different units (kg, bags,
+        sacks), so the dashboard counts products instead of adding them up.
+        Same categories as ``inventory_category_totals``; one query.
+        """
+        near_cutoff = today + timedelta(days=near_expiry_days)
+        is_transit = or_(
+            Warehouse.warehouse_type == "TRANSIT",
+            Warehouse.warehouse_code == "__TRANSIT__",
+        )
+        expired = ProductBatch.expiry_date.isnot(None) & (ProductBatch.expiry_date < today)
+        near = (
+            ProductBatch.expiry_date.isnot(None)
+            & (ProductBatch.expiry_date >= today)
+            & (ProductBatch.expiry_date <= near_cutoff)
+        )
+        eligible = or_(
+            StockBalance.batch_id.is_(None),
+            ProductBatch.expiry_date.is_(None),
+            ProductBatch.expiry_date >= today,
+        )
+
+        def s(predicate, col):
+            return func.coalesce(func.sum(case((predicate, col), else_=0)), 0)
+
+        per_product = (
+            self.db.query(
+                StockBalance.product_id.label("product_id"),
+                func.coalesce(func.sum(StockBalance.on_hand_qty), 0).label("on_hand"),
+                (s(~is_transit & eligible, StockBalance.on_hand_qty)
+                 - s(~is_transit & eligible, StockBalance.reserved_qty)).label("available"),
+                s(~is_transit, StockBalance.reserved_qty).label("reserved"),
+                s(~is_transit & expired, StockBalance.on_hand_qty).label("expired"),
+                s(~is_transit & near, StockBalance.on_hand_qty).label("near_expiry"),
+                s(is_transit, StockBalance.on_hand_qty).label("in_transit"),
+            )
+            .join(Warehouse, Warehouse.id == StockBalance.warehouse_id)
+            .outerjoin(ProductBatch, ProductBatch.id == StockBalance.batch_id)
+            .group_by(StockBalance.product_id)
+            .subquery()
+        )
+
+        def n(column):
+            return func.count().filter(column > 0)
+
+        row = self.db.query(
+            n(per_product.c.on_hand).label("with_stock"),
+            n(per_product.c.available).label("available"),
+            n(per_product.c.reserved).label("reserved"),
+            n(per_product.c.in_transit).label("in_transit"),
+            n(per_product.c.expired).label("expired"),
+            n(per_product.c.near_expiry).label("near_expiry"),
+        ).one()
+        return {key: int(getattr(row, key)) for key in
+                ("with_stock", "available", "reserved", "in_transit", "expired", "near_expiry")}

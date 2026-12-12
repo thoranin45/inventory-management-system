@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
+import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
 import { billingActions, type BillingDetail } from "@/lib/api/schemas/payments";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { openBillingPdf, useBillingAction, useBillingNote, useDeleteBillingDraft } from "@/lib/query/payments";
+import { useBillingAction, useBillingNote, useDeleteBillingDraft } from "@/lib/query/payments";
+import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 
 type Pending = "issue" | "void" | "delete" | null;
 
@@ -53,7 +54,17 @@ function BillingActions({ note, onEdit, onDeleted }: { note: BillingDetail; onEd
     <div className="flex flex-wrap items-center gap-2">
       {allowed.issue ? <Button variant="primary" onClick={() => setPending("issue")}>{t("billing.issue")}</Button> : null}
       {allowed.edit ? <Button variant="secondary" onClick={() => onEdit(note)}>{t("billing.edit")}</Button> : null}
-      {allowed.pdf ? <PdfButton open={() => openBillingPdf(note.id)} label={t("billing.openPdf")} failed={t("billing.pdfFailed")} /> : null}
+      <DocPreview
+        docs={[
+          {
+            key: `bn-${note.id}`,
+            label: previewLabel(t, "billing", note.billing_number),
+            path: `/api/bff/billing-notes/${note.id}/pdf`,
+            version: previewVersion(note.status, note.updated_at),
+          },
+          ...relatedInvoices(t, note.items),
+        ]}
+      />
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("billing.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("billing.delete")}</Button> : null}
       <ConfirmAction

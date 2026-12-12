@@ -37,6 +37,17 @@ const deleteMut = { mutate: vi.fn(), isPending: false, isError: false, error: un
 const saveMut = { mutate: vi.fn(), isPending: false, isError: false, error: undefined };
 const openPdf = vi.fn();
 
+// UI pack 3c: the drawer previews its PDF beside it; the pane has its own suite, so here only which documents it gets
+vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/documents/doc-preview")>()),
+  DocPreview: ({ docs }: { docs: { key: string; label: string; path: string }[] }) => (
+    <ul aria-label="Preview documents">
+      {docs.map((d) => (
+        <li key={d.key} data-path={d.path}>{d.label}</li>
+      ))}
+    </ul>
+  ),
+}));
 vi.mock("@/lib/query/quotations", () => ({
   useQuotations: (_q: unknown, enabled: boolean) => (enabled ? listQuery : { ...listQuery, data: undefined }),
   useQuotation: () => ({ data: current, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -94,8 +105,10 @@ describe("QuotationsView", () => {
     expect(within(drawer).queryByRole("button", { name: "Create sales order" })).not.toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "Edit draft" })).not.toBeInTheDocument();
 
-    await userEvent.click(within(drawer).getByRole("button", { name: "Open PDF" }));
-    expect(openPdf).toHaveBeenCalledWith(5);
+    const preview = within(drawer).getByRole("list", { name: "Preview documents" });
+    expect(within(preview).getAllByRole("listitem").map((li) => [li.textContent, li.getAttribute("data-path")])).toEqual([
+      ["Quotation QT-2026-0007", "/api/bff/quotations/5/pdf"],
+    ]);
 
     await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
     const confirm = await screen.findByRole("dialog", { name: /Void QT-2026-0007/ });
@@ -127,12 +140,13 @@ describe("QuotationsView", () => {
     expect(actionMut.mutate).toHaveBeenCalledWith({ id: 5, action: "convert", reason: undefined }, expect.anything());
   });
 
-  it("draft: no PDF yet, and issuing asks first", async () => {
+  it("draft: previews with a draft label, and issuing asks first", async () => {
     current = detail({ ...draftRow, status: "DRAFT", quotation_number: null, valid_until: null, notes: null });
     renderView();
     await userEvent.click(screen.getByText("Draft #6"));
     const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).queryByRole("button", { name: "Open PDF" })).not.toBeInTheDocument();
+    // UI pack 3c: a draft previews too (the PDF carries a DRAFT mark)
+    expect(within(within(drawer).getByRole("list", { name: "Preview documents" })).getByText("Quotation draft")).toBeInTheDocument();
 
     await userEvent.click(within(drawer).getByRole("button", { name: "Issue" }));
     const confirm = await screen.findByRole("dialog", { name: /Issue Draft #6/ });

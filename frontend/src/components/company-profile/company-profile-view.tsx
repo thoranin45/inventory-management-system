@@ -217,16 +217,16 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
     setFilling(true);
     try {
       const en = await englishAreaNames(values.address_th_parts);
-      setAddress("address_en_parts", { ...en, line: values.address_en_parts.line });
+      // keep what only the user can write in English (building, soi, road, more details)
+      const kept = values.address_en_parts;
+      setAddress("address_en_parts", { ...en, building: kept.building, soi: kept.soi, road: kept.road, line: kept.line });
     } catch {
       toast.error(t("common.somethingWrong"));
     } finally {
       setFilling(false);
     }
   };
-  const thaiAreaFilled = ["subdistrict", "district", "province"].some(
-    (n) => values.address_th_parts[n as AddressPartName].trim() !== "",
-  );
+  const thaiAreaFilled = ADDRESS_PART_NAMES.some((n) => n !== "line" && values.address_th_parts[n].trim() !== "");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,6 +292,10 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
       <Panel>
         <PanelHead title={t("finance.sellerSection")} />
         <PanelBody className="flex flex-col gap-4">
+          {/* UI pack 3c: issued documents keep the seller as it was when they were issued */}
+          <p className="rounded-[var(--r-sm)] bg-[var(--accent-subtle)] px-3 py-2 text-[12.5px] text-[var(--foreground)]" data-testid="profile-applies-hint">
+            {t("finance.profileAppliesHint")}
+          </p>
           <div className="grid gap-4 md:grid-cols-2">{SELLER_FIELDS.map(renderText)}</div>
           <div className="grid gap-4 lg:grid-cols-2">
             <AddressFields
@@ -312,6 +316,11 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
               disabled={!canEdit}
               style="en"
               suggest={false}
+              thaiHints={{
+                building: values.address_th_parts.building,
+                soi: values.address_th_parts.soi,
+                road: values.address_th_parts.road,
+              }}
               action={
                 canEdit ? (
                   <div className="flex flex-col items-start gap-1">

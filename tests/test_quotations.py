@@ -236,6 +236,19 @@ def test_accept_then_convert_creates_one_matching_sales_order(client, admin_head
     assert so.status_code == 200, so.text
 
 
+def test_quotation_list_filters_by_the_sales_order_it_became(client, admin_headers, customer, products):
+    """UI pack 3c: the sales order drawer finds the quotation it came from."""
+    issued = _issued(client, admin_headers, customer, products)
+    _issued(client, admin_headers, customer, products)                 # another quotation, not converted
+    _act(client, admin_headers, issued["id"], "accept")
+    order_id = _act(client, admin_headers, issued["id"], "convert").json()["data"]["sales_order_id"]
+
+    rows = client.get("/api/v1/quotations", params={"sales_order_id": order_id}, headers=admin_headers)
+    assert rows.status_code == 200, rows.text
+    assert [r["id"] for r in rows.json()["data"]["items"]] == [issued["id"]]
+    assert client.get("/api/v1/quotations", params={"sales_order_id": 0}, headers=admin_headers).status_code == 422
+
+
 def test_concurrent_convert_creates_exactly_one_sales_order(client, admin_headers, customer, products, admin_user,
                                                             db_session):
     issued = _issued(client, admin_headers, customer, products)
@@ -329,9 +342,13 @@ def test_list_search_and_filters(client, admin_headers, customer, products):
     assert client.get(URL, params={"sort_by": "nope"}, headers=admin_headers).status_code == 422
 
 
-def test_pdf_only_for_issued_quotations(client, admin_headers, customer, products):
+def test_pdf_for_issued_quotations_and_draft_previews(client, admin_headers, customer, products, pdf_marks):
     draft = _create(client, admin_headers, customer, products)
-    assert client.get(f"{URL}/{draft['id']}/pdf", headers=admin_headers).status_code == 409
+    # UI pack 3c: a draft prints as a watermarked preview with today's seller and customer.
+    preview = client.get(f"{URL}/{draft['id']}/pdf", headers=admin_headers)
+    assert preview.status_code == 200 and preview.content.startswith(b"%PDF")
+    assert "quotation-draft.pdf" in preview.headers["content-disposition"]
+    assert pdf_marks[-1] == ("ร่าง", "DRAFT")
     issued = _issued(client, admin_headers, customer, products, notes="ราคานี้รวมค่าขนส่งแล้ว")
     response = client.get(f"{URL}/{issued['id']}/pdf", headers=admin_headers)
     assert response.status_code == 200

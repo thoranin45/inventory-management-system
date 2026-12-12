@@ -14,6 +14,7 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.response import success_response
+from app.services.company_profile_service import sender_block
 from app.core.pagination import ListParams, list_params
 from app.models import User
 from app.schemas.sales_order_schema import (
@@ -89,6 +90,7 @@ def get_sales_order(
 @router.get("/{sales_order_id}/packing-slip-data")
 def packing_slip_data(
     sales_order_id: int,
+    db: DatabaseSession,
     sales_order_repo: SalesOrderRepositoryDependency,
 ):
     order = get_sales_order_service(
@@ -100,6 +102,7 @@ def packing_slip_data(
         "status": order["status"],
         "created_at": order["created_at"],
         "shipment_number": order.get("shipment_number"),
+        "sender": sender_block(db),  # UI pack 3c
         "customer": {
             "id": order["customer_id"],
             "name": getattr(customer, "customer_name", None),
@@ -121,6 +124,7 @@ def packing_slip_data(
 @router.get("/{sales_order_id}/shipping-label-data")
 def shipping_label_data(
     sales_order_id: int,
+    db: DatabaseSession,
     sales_order_repo: SalesOrderRepositoryDependency,
 ):
     order = get_sales_order_service(
@@ -132,6 +136,7 @@ def shipping_label_data(
         "shipment_number": order.get("shipment_number"),
         "status": order["status"],
         "shipped_at": order.get("shipped_at"),
+        "ship_from": sender_block(db),  # UI pack 3c
         "ship_to": {
             "name": getattr(customer, "customer_name", None),
             "address": getattr(customer, "address", None),

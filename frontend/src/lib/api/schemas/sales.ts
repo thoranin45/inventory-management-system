@@ -289,6 +289,14 @@ export const packingSlipDataSchema = z.object({
   status: z.string(),
   created_at: z.string().nullish(),
   shipment_number: z.string().nullable(),
+  // UI pack 3c: our company as the sender (today's company profile)
+  sender: z
+    .object({
+      name: z.string().nullable(),
+      address: z.string().nullable(),
+      phone: z.string().nullable(),
+    })
+    .nullish(),
   customer: z.object({
     id: z.number().nullable(),
     name: z.string().nullable(),
@@ -315,6 +323,14 @@ export const shippingLabelDataSchema = z.object({
   shipment_number: z.string().nullable(),
   status: z.string(),
   shipped_at: z.string().nullable(),
+  // UI pack 3c: our company as the sender (today's company profile)
+  ship_from: z
+    .object({
+      name: z.string().nullable(),
+      address: z.string().nullable(),
+      phone: z.string().nullable(),
+    })
+    .nullish(),
   ship_to: z.object({
     name: z.string().nullable(),
     address: z.string().nullable(),

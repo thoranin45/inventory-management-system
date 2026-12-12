@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Bangkok"
     near_expiry_days: int = 90
 
+    # ---- Documents ------------------------------------------------------------
+    # UI pack 3c: true only on the test system (UAT): every PDF then carries a
+    # faint "ทดสอบ / TEST" watermark. Never set in production.
+    pdf_test_watermark: bool = False
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``

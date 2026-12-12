@@ -1086,3 +1086,31 @@ def _ready_sales_order(client, headers, order_id):
     _scan_fulfillment_to_full(client, headers, order_id, packing=True)
     response = client.post(f"/api/v1/sales-orders/{order_id}/complete-packing", headers=headers, json=payload)
     assert response.status_code == 200, response.text
+
+
+def test_packing_slip_and_label_carry_our_company_as_sender(
+    client: TestClient, admin_headers: dict[str, str], warehouse_headers: dict[str, str],
+) -> None:
+    # UI pack 3c: warehouse papers show who sends the parcel (today's company profile).
+    saved = client.put("/api/v1/company-profile", headers=admin_headers, json={
+        "legal_name_th": "บริษัท ผู้ส่งทดสอบ จำกัด",
+        "address_th_parts": {"house_no": "9", "road": "ห้วยแก้ว", "subdistrict": "สุเทพ",
+                             "district": "เมืองเชียงใหม่", "province": "เชียงใหม่", "postal_code": "50200"},
+        "phone": "053-000-000",
+    })
+    assert saved.status_code == 200, saved.text
+    customer = _create_customer(client, admin_headers)
+    product = _create_product(client, admin_headers)
+    _create_batch(client, admin_headers, product["id"], quantity=5, expiry_days=90)
+    order = _create_sales_order(client, admin_headers, customer["id"], product["id"], quantity=1, unit_price=10)
+
+    sender = {"name": "บริษัท ผู้ส่งทดสอบ จำกัด",
+              "address": "9 ถนนห้วยแก้ว ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200",
+              "phone": "053-000-000"}
+    slip = client.get(f"/api/v1/sales-orders/{order['sales_order_id']}/packing-slip-data", headers=warehouse_headers)
+    assert slip.status_code == 200, slip.text
+    assert slip.json()["data"]["sender"] == sender
+    label = client.get(f"/api/v1/sales-orders/{order['sales_order_id']}/shipping-label-data", headers=warehouse_headers)
+    assert label.status_code == 200, label.text
+    assert label.json()["data"]["ship_from"] == sender
+    assert label.json()["data"]["ship_to"]["name"] == customer["customer_name"]

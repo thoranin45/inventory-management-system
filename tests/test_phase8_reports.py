@@ -166,6 +166,27 @@ def test_expired_and_near_expiry_reports(client, admin_headers):
     assert near["id"] in near_ids
 
 
+def test_lot_reports_name_the_product_and_its_unit(client, admin_headers, db_session):
+    # UI pack 3c (additive): a lot list can say "2.000 ถุง" without looking the product up.
+    from app.models import Product, Unit
+
+    unit = Unit(code=f"BAG{uuid4().hex[:6]}", name="ถุง", unit_type="COUNT", decimal_places=3)
+    db_session.add(unit)
+    db_session.flush()
+    p = _product(client, admin_headers, track_batch=True, track_expiry=True)
+    db_session.get(Product, p["id"]).base_unit_id = unit.id
+    db_session.commit()
+    near = client.post("/api/v1/batches", headers=admin_headers, json={
+        "product_id": p["id"], "lot_no": f"U-{uuid4().hex[:6]}", "mfg_date": date.today().isoformat(),
+        "expiry_date": (date.today() + timedelta(days=5)).isoformat(), "quantity": "2.000",
+    }).json()["data"]["batch"]
+    rows = client.get("/api/v1/reports/near-expiry-stock", headers=admin_headers).json()["items"]
+    row = next(r for r in rows if r["batch_id"] == near["id"])
+    assert (row["sku"], row["product_name"], row["unit_name"]) == (p["sku"], p["product_name"], "ถุง")
+    for row in client.get("/api/v1/reports/expired-stock", headers=admin_headers).json()["items"]:
+        assert {"sku", "product_name", "unit_name"} <= set(row)
+
+
 def test_work_queue_reports_reuse_summary_shape(client, admin_headers):
     for url in ("/api/v1/reports/sales", "/api/v1/reports/purchase-orders", "/api/v1/reports/transfers"):
         body = client.get(url, headers=admin_headers).json()

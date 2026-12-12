@@ -96,6 +96,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^purchase-orders\/\d+\/confirm$/ },
   { method: "POST", pattern: /^purchase-orders\/\d+\/cancel$/ },
   { method: "POST", pattern: /^purchase-orders\/\d+\/receive$/ },
+  // UI pack 3c — purchase order PDF (drafts preview with a DRAFT mark; seller and supplier frozen at confirm).
+  { method: "GET", pattern: /^purchase-orders\/\d+\/pdf$/ },
   { method: "GET", pattern: /^suppliers$/ },
 
   // Phase 6 — Inventory Transfers + In-Transit (all warehouse+admin).

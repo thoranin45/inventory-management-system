@@ -149,3 +149,47 @@ def thai_style(name: str, *, bold: bool = False, **kwargs) -> ParagraphStyle:
 def doc_paragraph(markup: str, style: ParagraphStyle) -> Paragraph:
     """A document paragraph: Thai in Sarabun, Latin runs in Inter of the same weight."""
     return Paragraph(mixed_script(markup, bold=style.fontName == THAI_FONT_BOLD), style)
+
+
+# UI pack 3c: a big faint diagonal word across every page. "ร่าง / DRAFT" on
+# the preview of a document that is not issued yet, and "ทดสอบ / TEST" on
+# every PDF printed from the test system (settings.pdf_test_watermark), so a
+# test document can never pass for a real one.
+DRAFT_WATERMARK = ("ร่าง", "DRAFT")
+TEST_WATERMARK = ("ทดสอบ", "TEST")
+
+
+def watermark_painter(*marks: tuple[str, str] | None):
+    """A page callback for ``SimpleDocTemplate.build`` that draws each mark
+    (Thai word over its English word), or None when there is nothing to draw."""
+    words = [m for m in marks if m]
+    if not words:
+        return None
+    from reportlab.lib import colors  # local: only documents with a mark need it
+
+    def paint(canvas, doc) -> None:
+        register_thai_fonts()
+        width, height = doc.pagesize
+        canvas.saveState()
+        canvas.setFillColor(colors.Color(0.78, 0.12, 0.1, alpha=0.13))
+        canvas.translate(width / 2, height / 2)
+        canvas.rotate(35)
+        offset = (len(words) - 1) * 60
+        for index, (thai, english) in enumerate(words):
+            y = offset - index * 120
+            canvas.setFont(THAI_FONT_BOLD, 88)
+            canvas.drawCentredString(0, y, thai)
+            canvas.setFont(LATIN_FONT_BOLD, 34)
+            canvas.drawCentredString(0, y - 40, english)
+        canvas.restoreState()
+
+    return paint
+
+
+def build_document(template, story: list, *marks: tuple[str, str] | None) -> None:
+    """``template.build(story)`` with the watermark callbacks when any mark is set."""
+    painter = watermark_painter(*marks)
+    if painter is None:
+        template.build(story)
+    else:
+        template.build(story, onFirstPage=painter, onLaterPages=painter)

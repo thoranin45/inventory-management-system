@@ -92,6 +92,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "invoices/revenue-summary")).toBe(false);
   });
 
+  it("UI pack 3c: allows reading the purchase order PDF and nothing wider", () => {
+    expect(isAllowed("GET", "purchase-orders/7/pdf")).toBe(true);
+    expect(isAllowed("POST", "purchase-orders/7/pdf")).toBe(false);
+    expect(isAllowed("GET", "purchase-orders/7/pdf/extra")).toBe(false);
+    expect(isAllowed("GET", "purchase-orders/x/pdf")).toBe(false);
+  });
+
   it("F3b: allows receipts, billing notes and AR aging and nothing wider", () => {
     expect(isAllowed("GET", "payment-receipts")).toBe(true);
     expect(isAllowed("POST", "payment-receipts")).toBe(true);

@@ -410,11 +410,15 @@ def test_lists_search_and_filters(client, admin_headers, make_order):
         (note["id"], invoice["invoice_number"], "5.00")]
 
 
-def test_pdfs_only_for_issued_documents(client, admin_headers, make_order):
+def test_pdfs_for_issued_documents_and_draft_previews(client, admin_headers, make_order, pdf_marks):
     draft = _draft(client, admin_headers, make_order())
     client.put(f"{URL}/{draft['id']}", json={"credit_days": 30, "items": [{"line_no": 2, "discount_amount": "10"}]},
                headers=admin_headers)
-    assert client.get(f"{URL}/{draft['id']}/pdf", headers=admin_headers).status_code == 409
+    # UI pack 3c: a draft prints as a "ร่าง / DRAFT" watermarked preview, never as a real document.
+    preview = client.get(f"{URL}/{draft['id']}/pdf", headers=admin_headers)
+    assert preview.status_code == 200 and preview.content.startswith(b"%PDF")
+    assert "invoice-draft.pdf" in preview.headers["content-disposition"]
+    assert pdf_marks[-1] == ("ร่าง", "DRAFT")
     invoice = _act(client, admin_headers, URL, draft["id"], "issue").json()["data"]
     response = client.get(f"{URL}/{invoice['id']}/pdf", headers=admin_headers)
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
@@ -425,10 +429,13 @@ def test_pdfs_only_for_issued_documents(client, admin_headers, make_order):
 
     note = client.post(ADJ, json=_note(invoice, [(invoice["items"][1]["id"], "1", "5.00")]),
                        headers=admin_headers).json()["data"]
-    assert client.get(f"{ADJ}/{note['id']}/pdf", headers=admin_headers).status_code == 409
+    preview = client.get(f"{ADJ}/{note['id']}/pdf", headers=admin_headers)
+    assert preview.status_code == 200 and "adjustment-draft.pdf" in preview.headers["content-disposition"]
+    assert pdf_marks[-1] == ("ร่าง", "DRAFT")
     _act(client, admin_headers, ADJ, note["id"], "issue")
     response = client.get(f"{ADJ}/{note['id']}/pdf", headers=admin_headers)
     assert response.status_code == 200 and response.content.startswith(b"%PDF")
+    assert pdf_marks[-1] == ()  # issued: no watermark (not the test system)
 
 
 def test_warehouse_and_anonymous_users_cannot_use_invoices(client, warehouse_headers, admin_headers, make_order):

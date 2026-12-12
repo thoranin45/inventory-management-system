@@ -93,6 +93,10 @@ const batchExpiryRow = z.object({
   quantity: numericString,
   expiry_date: z.string().nullable(),
   days_to_expiry: z.number().nullable(),
+  // UI pack 3c: the product and its unit, so a lot list can say what it is.
+  sku: z.string().nullish(),
+  product_name: z.string().nullish(),
+  unit_name: z.string().nullish(),
 });
 export type BatchExpiryRow = z.infer<typeof batchExpiryRow>;
 

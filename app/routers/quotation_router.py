@@ -29,8 +29,9 @@ def list_quotations(
     db: DatabaseSession,
     params: ListParams = Depends(list_params),
     customer_id: int | None = Query(default=None, gt=0),
+    sales_order_id: int | None = Query(default=None, gt=0),
 ):
-    return service.list_quotations_service(db, params, customer_id)
+    return service.list_quotations_service(db, params, customer_id, sales_order_id)
 
 
 @router.post("", status_code=201)
@@ -90,13 +91,15 @@ def quotation_pdf(quotation_id: int, db: DatabaseSession):
     quotation = db.get(Quotation, quotation_id)
     if quotation is None:
         raise AppException("Quotation not found", 404)
-    if quotation.status not in PRINTABLE:
+    # UI pack 3c: a draft prints as a watermarked preview with today's data.
+    parties = service.draft_parties(db, quotation.customer_id) if quotation.status == "DRAFT" else None
+    if quotation.status not in PRINTABLE and parties is None:
         raise AppException("Issue the quotation before printing it", 409)
     return Response(
-        content=render_quotation_pdf(quotation, logo=get_company_logo_png(db)),
+        content=render_quotation_pdf(quotation, logo=get_company_logo_png(db), parties=parties),
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'inline; filename="{quotation.quotation_number}.pdf"',
+            "Content-Disposition": f'inline; filename="{quotation.quotation_number or "quotation-draft"}.pdf"',
             "Cache-Control": "no-store",
         },
     )

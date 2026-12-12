@@ -37,6 +37,9 @@ export function Calendar({
   max,
   onSelect,
   autoFocus,
+  defaultMonth,
+  onNavigate,
+  nav = "both",
 }: {
   /** the chosen day */
   value?: string;
@@ -47,11 +50,17 @@ export function Calendar({
   max?: string;
   onSelect: (iso: string) => void;
   autoFocus?: boolean;
+  /** UI pack 3c (two-month range picker): the month to open on, any day in it */
+  defaultMonth?: string;
+  /** when set, the month arrows ask the parent to move (both months move together) */
+  onNavigate?: (months: number) => void;
+  /** which month arrows to show (the left month shows "prev", the right "next") */
+  nav?: "both" | "prev" | "next";
 }) {
   const { locale, t } = useI18n();
   const loc = locale as Locale;
   const today = businessToday();
-  const anchor = value || rangeEnd || rangeStart || today;
+  const anchor = defaultMonth || value || rangeEnd || rangeStart || today;
   const [focused, setFocused] = React.useState(anchor);
   const { y, m } = isoParts(focused);
   const grid = monthGrid(y, m);
@@ -92,25 +101,33 @@ export function Calendar({
   return (
     <div className="flex w-[280px] flex-col gap-2" onKeyDown={onKeyDown}>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-label={t("picker.prevMonth")}
-          onClick={() => setFocused(addMonths(focused, -1))}
-          className="grid h-8 w-8 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]"
-        >
-          <ChevronLeft aria-hidden className="h-4 w-4" />
-        </button>
+        {nav === "next" ? (
+          <span aria-hidden className="h-8 w-8 flex-none" />
+        ) : (
+          <button
+            type="button"
+            aria-label={t("picker.prevMonth")}
+            onClick={() => (onNavigate ? onNavigate(-1) : setFocused(addMonths(focused, -1)))}
+            className="grid h-8 w-8 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]"
+          >
+            <ChevronLeft aria-hidden className="h-4 w-4" />
+          </button>
+        )}
         <div aria-live="polite" className="flex-1 text-center text-[14px] font-semibold">
           {formatMonthTitle(y, m, loc)}
         </div>
-        <button
-          type="button"
-          aria-label={t("picker.nextMonth")}
-          onClick={() => setFocused(addMonths(focused, 1))}
-          className="grid h-8 w-8 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]"
-        >
-          <ChevronRight aria-hidden className="h-4 w-4" />
-        </button>
+        {nav === "prev" ? (
+          <span aria-hidden className="h-8 w-8 flex-none" />
+        ) : (
+          <button
+            type="button"
+            aria-label={t("picker.nextMonth")}
+            onClick={() => (onNavigate ? onNavigate(1) : setFocused(addMonths(focused, 1)))}
+            className="grid h-8 w-8 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]"
+          >
+            <ChevronRight aria-hidden className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div role="grid" aria-label={formatMonthTitle(y, m, loc)} className="grid grid-cols-7 gap-y-[2px]">

@@ -79,7 +79,7 @@ describe("Concept B design tokens", () => {
     expect(darkSystem).toEqual(darkExplicit);
   });
 
-  it("uses Inter + Anuphan for text and IBM Plex Mono for codes", () => {
+  it("uses Inter + Anuphan for text and for codes (no other family)", () => {
     expect(light["font-display"]).toContain("var(--font-inter)");
     expect(light["font-display"]).toContain("var(--font-anuphan)");
     // Inter comes first so Latin renders in Inter and Thai falls through to Anuphan
@@ -87,8 +87,9 @@ describe("Concept B design tokens", () => {
       light["font-display"].indexOf("var(--font-anuphan)"),
     );
     expect(light["font-display"]).not.toContain("plex");
-    expect(light["font-code"]).toContain("var(--font-plex-mono)");
-    expect(light["font-code"]).toContain("var(--font-anuphan)");
+    // UI pack 3c: codes use the same families (Inter tabular figures via .mono).
+    expect(light["font-code"]).toBe("var(--font-display)");
+    expect(css).not.toMatch(/plex|monospace/i);
     expect(css).not.toMatch(/sarabun/i);
   });
 

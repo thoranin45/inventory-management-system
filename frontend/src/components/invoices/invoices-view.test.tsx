@@ -57,6 +57,17 @@ const saveAdjMut = mut();
 const createMut = mut();
 const openPdf = vi.fn();
 
+// UI pack 3c: the drawer previews its PDF beside it; the pane has its own suite, so here only which documents it gets
+vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/documents/doc-preview")>()),
+  DocPreview: ({ docs }: { docs: { key: string; label: string; path: string }[] }) => (
+    <ul aria-label="Preview documents">
+      {docs.map((d) => (
+        <li key={d.key} data-path={d.path}>{d.label}</li>
+      ))}
+    </ul>
+  ),
+}));
 vi.mock("@/lib/query/invoices", () => ({
   useInvoices: (_q: unknown, enabled: boolean) => (enabled ? listQuery : { ...listQuery, data: undefined }),
   useInvoice: () => ({ data: current, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -156,8 +167,10 @@ describe("InvoicesView", () => {
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("ถุงมือ")).toBeInTheDocument();
     expect(within(drawer).getByText(/Not a tax invoice/)).toBeInTheDocument();
-    await userEvent.click(within(drawer).getByRole("button", { name: "Open PDF" }));
-    expect(openPdf).toHaveBeenCalledWith(5);
+    const preview = within(drawer).getByRole("list", { name: "Preview documents" });
+    expect(within(preview).getAllByRole("listitem").map((li) => [li.textContent, li.getAttribute("data-path")])).toEqual([
+      ["Invoice INV-2026-0001", "/api/bff/invoices/5/pdf"],
+    ]);
 
     await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
     const confirm = await screen.findByRole("dialog", { name: /Void INV-2026-0001/ });
@@ -166,6 +179,18 @@ describe("InvoicesView", () => {
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ออกผิด");
     await userEvent.click(go);
     expect(actionMut.mutate).toHaveBeenCalledWith({ id: 5, action: "void", reason: "ออกผิด" }, expect.anything());
+  });
+
+  it("UI pack 3c: an invoice made from a quotation previews both, the invoice first", async () => {
+    current = detail({ quotation_id: 3, quotation_number: "QT-2026-0007" });
+    wrap(<InvoicesView />);
+    await userEvent.click(screen.getByText("INV-2026-0001"));
+    const drawer = await screen.findByRole("dialog");
+    const preview = within(drawer).getByRole("list", { name: "Preview documents" });
+    expect(within(preview).getAllByRole("listitem").map((li) => [li.textContent, li.getAttribute("data-path")])).toEqual([
+      ["Invoice INV-2026-0001", "/api/bff/invoices/5/pdf"],
+      ["Quotation QT-2026-0007", "/api/bff/quotations/3/pdf"],
+    ]);
   });
 
   it("void is hidden while an issued adjustment note exists", async () => {
@@ -182,7 +207,8 @@ describe("InvoicesView", () => {
     wrap(<InvoicesView />);
     await userEvent.click(screen.getByText("INV-2026-0001"));
     const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).queryByRole("button", { name: "Open PDF" })).not.toBeInTheDocument();
+    // UI pack 3c: a draft previews too (the PDF carries a DRAFT mark)
+    expect(within(within(drawer).getByRole("list", { name: "Preview documents" })).getByText("Invoice draft")).toBeInTheDocument();
     await userEvent.click(within(drawer).getByRole("button", { name: "Edit draft" }));
     const discount = within(drawer).getByLabelText(/^Discount/);
     await userEvent.clear(discount);

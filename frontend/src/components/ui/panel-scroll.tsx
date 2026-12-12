@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 import { ScrollRegion } from "./scroll-region";
 
 /**
- * The scrolling body of a dashboard panel (`.wc-panel-scroll`). Panels only scroll
- * inside the fit-to-window dashboard; there the body is a {@link ScrollRegion}, so
- * keyboard users can scroll it while its content overflows and nothing inside it can
- * take focus already.
+ * The body of a dashboard panel (`.wc-panel-scroll`). Since UI pack 3c the
+ * dashboard page scrolls as a whole, so panels rarely overflow; the body stays a
+ * {@link ScrollRegion}, so keyboard users can still scroll it if its content ever
+ * overflows and nothing inside it can take focus already.
  */
 export function PanelScroll({
   label,

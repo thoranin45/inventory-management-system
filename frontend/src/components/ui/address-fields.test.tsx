@@ -59,7 +59,7 @@ describe("AddressFields", () => {
     expect(screen.getByLabelText(/^Province/)).toHaveValue("เชียงใหม่");
     expect(screen.getByLabelText(/^Postal code/)).toHaveValue("50200");
     expect(onChange).toHaveBeenLastCalledWith({
-      line: "",
+      ...emptyAddressParts(),
       subdistrict: "สุเทพ",
       district: "เมืองเชียงใหม่",
       province: "เชียงใหม่",
