@@ -97,3 +97,29 @@ describe("PrintPreview — structured documents (R5, D-R5-8)", () => {
     expect(screen.queryByText(/print label|print slip|generate/i)).not.toBeInTheDocument();
   });
 });
+
+describe("PrintPreview — our company as the sender (UI pack 3c)", () => {
+  const OURS = { name: "บริษัท อัคคี จำกัด", address: "1 ถนนนิมมานเหมินท์ เชียงใหม่ 50200", phone: "053000000" };
+
+  it("the slip and the label both name the sender, from the company profile", () => {
+    slip = { data: { ...SLIP, sender: OURS }, isLoading: false, isError: false };
+    label = { data: { ...LABEL, ship_from: OURS }, isLoading: false, isError: false };
+    render(<PrintPreview orderId={7} />);
+    const slipDoc = screen.getByRole("article", { name: "Packing slip" });
+    expect(slipDoc).toHaveTextContent(/From\s*บริษัท อัคคี จำกัด1 ถนนนิมมานเหมินท์ เชียงใหม่ 50200053000000/);
+    const labelDoc = screen.getByRole("article", { name: "Shipping label" });
+    const from = labelDoc.querySelector('[data-party="from"]');
+    const to = labelDoc.querySelector('[data-party="to"]');
+    expect(from).toHaveTextContent("Fromบริษัท อัคคี จำกัด");
+    expect(to).toHaveTextContent("Ship toAcme Foods");
+    // the sender comes first on the label
+    expect(from!.compareDocumentPosition(to!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("an empty company profile says so instead of leaving the sender blank", () => {
+    slip = { data: { ...SLIP, sender: { name: null, address: null, phone: null } }, isLoading: false, isError: false };
+    label = { data: LABEL, isLoading: false, isError: false }; // an older API without ship_from
+    render(<PrintPreview orderId={7} />);
+    expect(screen.getAllByText("No company details yet (Settings › Company profile)")).toHaveLength(2);
+  });
+});

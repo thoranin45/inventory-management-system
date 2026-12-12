@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 
 import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { Select } from "@/components/ui/select";
 import { MOVEMENT_TYPES } from "@/lib/api/schemas/reports";
 import { useT } from "@/lib/i18n/client";
@@ -110,32 +110,15 @@ export function ReportsFilterBar({
         </Labeled>
       ) : null}
 
-      {has("date_from") ? (
-        <Labeled label={t("reports.from")} htmlFor="rf-from">
-          <DateInput
-            id="rf-from"
-            className="w-[170px]"
+      {has("date_from") && has("date_to") ? (
+        <Labeled label={t("picker.dateRange")} htmlFor="rf-range">
+          <DateRangeInput
+            id="rf-range"
+            className="w-[290px]"
             compact
-            value={values.date_from ?? ""}
-            max={values.date_to ?? undefined}
-            rangeStart={values.date_from ?? undefined}
-            rangeEnd={values.date_to ?? undefined}
-            onChange={(v) => onChange({ date_from: v || null })}
-          />
-        </Labeled>
-      ) : null}
-
-      {has("date_to") ? (
-        <Labeled label={t("reports.to")} htmlFor="rf-to">
-          <DateInput
-            id="rf-to"
-            className="w-[170px]"
-            compact
-            value={values.date_to ?? ""}
-            min={values.date_from ?? undefined}
-            rangeStart={values.date_from ?? undefined}
-            rangeEnd={values.date_to ?? undefined}
-            onChange={(v) => onChange({ date_to: v || null })}
+            from={values.date_from ?? ""}
+            to={values.date_to ?? ""}
+            onChange={(r) => onChange({ date_from: r.from || null, date_to: r.to || null })}
           />
         </Labeled>
       ) : null}

@@ -10,8 +10,9 @@ import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { openAdjustmentPdf, useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
-import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section, vatRegistered } from "./doc-parts";
+import { useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
+import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section, vatRegistered } from "./doc-parts";
+import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 
 type Pending = "issue" | "void" | "delete" | null;
 
@@ -55,9 +56,17 @@ function NoteActions({ note, onEdit, onDeleted }: { note: AdjustmentDetail; onEd
     <div className="flex flex-wrap items-center gap-2">
       {allowed.issue ? <Button variant="primary" onClick={() => setPending("issue")}>{t("adjustments.issue")}</Button> : null}
       {allowed.edit ? <Button variant="secondary" onClick={() => onEdit(note)}>{t("adjustments.edit")}</Button> : null}
-      {allowed.pdf ? (
-        <PdfButton open={() => openAdjustmentPdf(note.id)} label={t("adjustments.openPdf")} failed={t("adjustments.pdfFailed")} />
-      ) : null}
+      <DocPreview
+        docs={[
+          {
+            key: `cn-${note.id}`,
+            label: previewLabel(t, "adjustment", note.adjustment_number),
+            path: `/api/bff/adjustment-notes/${note.id}/pdf`,
+            version: previewVersion(note.status, note.updated_at),
+          },
+          ...relatedInvoices(t, [{ invoice_id: note.invoice_id, invoice_number: note.invoice_number }]),
+        ]}
+      />
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("adjustments.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("adjustments.delete")}</Button> : null}
       <ConfirmAction

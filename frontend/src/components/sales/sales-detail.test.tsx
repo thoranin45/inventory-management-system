@@ -22,6 +22,21 @@ vi.mock("./sales-actions", () => ({
   ),
 }));
 vi.mock("./sales-documents", () => ({ SalesDocuments: ({ orderId }: { orderId: number }) => <div data-testid="documents" data-order={orderId} /> }));
+// UI pack 3c: the linked invoice / quotation lists feed the document preview (its own suite covers the pane)
+let linkedInvoices: unknown[] = [];
+let linkedQuotations: unknown[] = [];
+const linkedCalls = vi.fn();
+vi.mock("@/lib/query/invoices", () => ({
+  useInvoices: (q: unknown) => (linkedCalls("invoices", q), { data: { items: linkedInvoices } }),
+}));
+vi.mock("@/lib/query/quotations", () => ({
+  useQuotations: (q: unknown) => (linkedCalls("quotations", q), { data: { items: linkedQuotations } }),
+}));
+vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/documents/doc-preview")>()),
+  DocPreview: ({ docs }: { docs: { key: string; label: string; path: string }[] }) =>
+    docs.length ? <ul data-testid="preview">{docs.map((d) => <li key={d.key} data-path={d.path}>{d.label}</li>)}</ul> : null,
+}));
 
 import { SalesDetailDrawer } from "./sales-detail";
 
@@ -73,6 +88,9 @@ const DETAIL = {
 beforeEach(() => {
   detail = DETAIL;
   detailState = { isLoading: false, isError: false, error: undefined };
+  linkedInvoices = [];
+  linkedQuotations = [];
+  linkedCalls.mockClear();
 });
 
 const open = (row = ROW, role: "admin" | "warehouse" = "admin") =>
@@ -126,5 +144,31 @@ describe("SalesDetailDrawer — characterization (R5.0)", () => {
     detail = { ...DETAIL, status: "SHIPPED", shipped_at: "2026-10-03T03:00:00Z", shipment_number: "SHIP-000007" };
     open({ ...ROW, status: "SHIPPED" });
     expect(screen.getByText("SHIP-000007")).toBeInTheDocument();
+  });
+});
+
+describe("SalesDetailDrawer — linked documents preview (UI pack 3c)", () => {
+  it("admin: previews the order's invoices, then the quotation it came from", () => {
+    linkedInvoices = [{ id: 12, invoice_number: "INV-2569-0004", status: "ISSUED", updated_at: "2026-12-10T16:25:00Z" }];
+    linkedQuotations = [{ id: 3, quotation_number: "QT-2569-0007", status: "CONVERTED", updated_at: null }];
+    open();
+    const items = screen.getByTestId("preview").querySelectorAll("li");
+    expect([...items].map((li) => [li.textContent, li.getAttribute("data-path")])).toEqual([
+      ["Invoice INV-2569-0004", "/api/bff/invoices/12/pdf"],
+      ["Quotation QT-2569-0007", "/api/bff/quotations/3/pdf"],
+    ]);
+    expect(linkedCalls).toHaveBeenCalledWith("invoices", { sales_order_id: 7, page: 1, page_size: 5 });
+    expect(linkedCalls).toHaveBeenCalledWith("quotations", { sales_order_id: 7, page: 1, page_size: 5 });
+  });
+
+  it("no linked document: no preview", () => {
+    open();
+    expect(screen.queryByTestId("preview")).toBeNull();
+  });
+
+  it("warehouse: finance documents are not fetched", () => {
+    open(ROW, "warehouse");
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(linkedCalls).not.toHaveBeenCalled();
   });
 });

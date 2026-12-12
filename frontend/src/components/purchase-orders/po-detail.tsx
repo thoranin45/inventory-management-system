@@ -18,6 +18,7 @@ import { usePurchaseOrder } from "@/lib/query/purchase-orders";
 import { type PurchaseOrderRow } from "@/lib/api/schemas/purchase-orders";
 import { PurchaseOrderLifecycle } from "./po-lifecycle";
 import { PurchaseOrderActions } from "./po-actions";
+import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -167,8 +168,19 @@ function PurchaseOrderDetailBody({ row, role, onDone }: { row: PurchaseOrderRow;
         </>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 mt-1 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="mt-1 flex flex-col gap-2 border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
         <PurchaseOrderActions id={row.id} status={status} poNumber={poNumber} role={role} onDone={onDone} />
+        {/* UI pack 3c: the purchase order as the supplier receives it (a draft shows a DRAFT mark) */}
+        <DocPreview
+          docs={[
+            {
+              key: `po-${row.id}`,
+              label: previewLabel(t, "purchaseOrder", poNumber),
+              path: `/api/bff/purchase-orders/${row.id}/pdf`,
+              version: previewVersion(status),
+            },
+          ]}
+        />
       </div>
     </div>
   );

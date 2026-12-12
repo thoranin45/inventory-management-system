@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
-import { ConfirmAction, errorText, FinanceStatusBadge, PdfButton, Row, Section } from "@/components/invoices/doc-parts";
+import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
 import { receiptActions, type ReceiptDetail } from "@/lib/api/schemas/payments";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { openReceiptPdf, useReceipt, useVoidReceipt } from "@/lib/query/payments";
+import { useReceipt, useVoidReceipt } from "@/lib/query/payments";
 import { methodLabel } from "./payment-parts";
+import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 
 function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
   const t = useT();
@@ -34,7 +35,17 @@ function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {allowed.pdf ? <PdfButton open={() => openReceiptPdf(receipt.id)} label={t("payments.openPdf")} failed={t("payments.pdfFailed")} /> : null}
+      <DocPreview
+        docs={[
+          {
+            key: `rc-${receipt.id}`,
+            label: previewLabel(t, "receipt", receipt.receipt_number),
+            path: `/api/bff/payment-receipts/${receipt.id}/pdf`,
+            version: previewVersion(receipt.status),
+          },
+          ...relatedInvoices(t, receipt.allocations),
+        ]}
+      />
       {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
       <ConfirmAction
         open={confirming}

@@ -102,10 +102,10 @@ describe("CustomersView tax fields (F0b)", () => {
     for (const label of ["Tax ID", "Branch code", "Credit term (days)"]) {
       await userEvent.clear(within(dialog).getByLabelText(new RegExp(`^${label.replace(/[()]/g, "\\$&")}`)));
     }
-    // UI pack 3b: the old one-line billing address shows in the street line of its parts.
+    // UI pack 3b/3c: the old one-line billing address shows whole in "More details".
     const billing = within(dialog).getByRole("group", { name: /^Billing address/ });
-    expect(within(billing).getByLabelText(/^House no/)).toHaveValue("Billing St");
-    await userEvent.clear(within(billing).getByLabelText(/^House no/));
+    expect(within(billing).getByLabelText(/^More details/)).toHaveValue("Billing St");
+    await userEvent.clear(within(billing).getByLabelText(/^More details/));
     await userEvent.click(within(dialog).getByRole("button", { name: /save changes/i }));
     await waitFor(() =>
       expect(updateMut.mutateAsync).toHaveBeenCalledWith({
@@ -116,7 +116,10 @@ describe("CustomersView tax fields (F0b)", () => {
           billing_address_parts: null,
           credit_term_days: null,
           // the untouched address keeps its text, now sent as parts
-          address_parts: { line: "1 Road", subdistrict: null, district: null, province: null, postal_code: null },
+          address_parts: {
+            house_no: null, building: null, floor: null, room: null, moo: null, soi: null, road: null,
+            line: "1 Road", subdistrict: null, district: null, province: null, postal_code: null,
+          },
         }),
       }),
     );

@@ -7,18 +7,21 @@ import { formatBusinessDateTime, formatStoredWallClock } from "./format";
  * of quantities across products (those have different units).
  */
 
-/** The eight count tiles the design defines. */
-export type KpiKey = "low" | "near" | "expired" | "approvals" | "pick" | "skus" | "receipts" | "mine";
+/** The count tiles the design defines (eight show at a time, by role). */
+export type KpiKey =
+  | "low" | "near" | "expired" | "approvals" | "pick" | "skus" | "receipts" | "mine" | "transfers";
 
 /**
- * Tile order per role, exactly as the design: admin watches approvals and the
- * catalogue, warehouse its receiving work and its own requests. Phones show
- * the first four.
+ * UI pack 3c (canvas board 17): eight tiles in two groups, the same for both
+ * roles except the first: an admin reviews everyone's adjustment requests, a
+ * warehouse user follows their own. "Work waiting" opens the queue to work
+ * on; "Stock health" opens the list behind each count.
  */
-export function kpiKeysFor(admin: boolean): readonly KpiKey[] {
-  return admin
-    ? ["low", "near", "expired", "approvals", "pick", "skus"]
-    : ["low", "near", "expired", "pick", "receipts", "mine"];
+export function kpiGroupsFor(admin: boolean): { work: readonly KpiKey[]; health: readonly KpiKey[] } {
+  return {
+    work: [admin ? "approvals" : "mine", "pick", "receipts", "transfers"],
+    health: ["low", "expired", "near", "skus"],
+  };
 }
 
 /** "Lots expiring in 90 days": the same window as the near-expiry report's default. */
@@ -115,3 +118,27 @@ export function greetingPart(now: Date = new Date()): "morning" | "afternoon" | 
   return "evening";
 }
 
+
+/** A lot as the expiry card lists it (near-expiry and expired-stock report rows). */
+export interface ExpiryLot {
+  batch_id: number;
+  product_id: number;
+  lot_no?: string | null;
+  quantity: string;
+  expiry_date: string | null;
+  days_to_expiry: number | null;
+  product_name?: string | null;
+  sku?: string | null;
+  unit_name?: string | null;
+}
+
+/**
+ * The lots to act on first: every expired lot, then lots inside the 90-day
+ * window, soonest first; at most `limit`. Lots further out never show here.
+ */
+export function lotsToActOn(near: readonly ExpiryLot[], expired: readonly ExpiryLot[], limit = 3): ExpiryLot[] {
+  const byDate = (a: ExpiryLot, b: ExpiryLot) =>
+    (a.expiry_date ?? "").localeCompare(b.expiry_date ?? "") || a.batch_id - b.batch_id;
+  const soon = near.filter((r) => r.days_to_expiry !== null && r.days_to_expiry >= 0 && r.days_to_expiry <= NEAR_EXPIRY_WINDOW_DAYS);
+  return [...[...expired].sort(byDate), ...[...soon].sort(byDate)].slice(0, limit);
+}

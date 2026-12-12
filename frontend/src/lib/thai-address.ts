@@ -1,8 +1,11 @@
 import { z } from "zod";
 
 /**
- * UI pack 3b: an address as separate parts (house number and street,
- * subdistrict, district, province, postal code).
+ * UI pack 3b/3c: an address as separate parts. 3c (migration i01) added
+ * house number, building / village, floor, room, moo, soi and road, in the
+ * order of the Revenue Department and Thailand Post forms; the 3b street
+ * line stays as "more details" and keeps every address written before 3c
+ * whole (nothing is split by guessing).
  *
  * The API keeps the printed one-line address and writes it from these parts
  * on every save (app/core/thai_address.py). `composeAddress` here is the same
@@ -14,13 +17,22 @@ import { z } from "zod";
  * free text, so a missing or renamed area never blocks saving.
  */
 
-export const ADDRESS_PART_NAMES = ["line", "subdistrict", "district", "province", "postal_code"] as const;
+export const DETAIL_PART_NAMES = ["house_no", "building", "floor", "room", "moo", "soi", "road"] as const;
+export type DetailPartName = (typeof DETAIL_PART_NAMES)[number];
+export const ADDRESS_PART_NAMES = [...DETAIL_PART_NAMES, "line", "subdistrict", "district", "province", "postal_code"] as const;
 export type AddressPartName = (typeof ADDRESS_PART_NAMES)[number];
 export type AddressPartsValue = Record<AddressPartName, string>;
 export type AddressStyle = "auto" | "th" | "en";
 
 export const POSTAL_CODE_MESSAGE = "Postal code must be 5 digits";
 export const ADDRESS_LIMITS: Record<AddressPartName, number> = {
+  house_no: 30,
+  building: 150,
+  floor: 20,
+  room: 20,
+  moo: 10,
+  soi: 100,
+  road: 100,
   line: 300,
   subdistrict: 100,
   district: 100,
@@ -29,7 +41,7 @@ export const ADDRESS_LIMITS: Record<AddressPartName, number> = {
 };
 
 export function emptyAddressParts(): AddressPartsValue {
-  return { line: "", subdistrict: "", district: "", province: "", postal_code: "" };
+  return Object.fromEntries(ADDRESS_PART_NAMES.map((n) => [n, ""])) as AddressPartsValue;
 }
 
 /** API parts (nullable) → form value (strings). */
@@ -57,6 +69,35 @@ const TYPED_PREFIX: Record<"subdistrict" | "district" | "province", string[]> = 
   province: ["จังหวัด", "จ."],
 };
 
+// Detail parts: [printed prefix, prefixes a typed value may already carry]
+const TH_DETAIL: Record<"floor" | "room" | "moo" | "soi" | "road", [string, string[]]> = {
+  floor: ["ชั้น ", ["ชั้น"]],
+  room: ["ห้อง ", ["ห้อง"]],
+  moo: ["หมู่ที่ ", ["หมู่", "ม."]],
+  soi: ["ซอย", ["ซอย", "ซ.", "ตรอก"]],
+  road: ["ถนน", ["ถนน", "ถ."]],
+};
+const EN_DETAIL: Record<"floor" | "room" | "moo" | "soi", [string, string[]]> = {
+  floor: ["Fl. ", ["fl", "floor"]],
+  room: ["Rm. ", ["rm", "room", "unit"]],
+  moo: ["Moo ", ["moo", "village no"]],
+  soi: ["Soi ", ["soi", "lane"]],
+};
+const EN_ROAD_ENDINGS = ["road", "rd", "rd.", "street", "st", "st.", "avenue", "ave", "ave.", "highway", "hwy"];
+const STREET_PARTS = ["floor", "room", "moo", "soi", "road"] as const;
+
+function detailTh(value: string, name: (typeof STREET_PARTS)[number]): string {
+  const [prefix, typed] = TH_DETAIL[name];
+  return typed.some((x) => value.startsWith(x)) ? value : `${prefix}${value}`;
+}
+
+function detailEn(value: string, name: (typeof STREET_PARTS)[number]): string {
+  const lower = value.toLowerCase();
+  if (name === "road") return EN_ROAD_ENDINGS.some((x) => lower.endsWith(x)) ? value : `${value} Rd.`;
+  const [prefix, typed] = EN_DETAIL[name];
+  return typed.some((x) => lower.startsWith(x)) ? value : `${prefix}${value}`;
+}
+
 /** One part as the API stores it: trimmed, inner spaces collapsed, blank → null. */
 function clean(name: AddressPartName, value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
@@ -72,13 +113,18 @@ export function composeAddress(parts: Partial<AddressPartsValue>, style: Address
     string | null
   >;
   if (ADDRESS_PART_NAMES.every((n) => p[n] === null)) return "";
-  const thai =
-    style === "th" ||
-    (style === "auto" && [p.subdistrict, p.district, p.province].some((v) => v !== null && THAI_CHAR.test(v)));
+  const area = [p.subdistrict, p.district, p.province];
+  const scriptOf = area.some((v) => v !== null) ? area : ADDRESS_PART_NAMES.map((n) => p[n]);
+  const thai = style === "th" || (style === "auto" && scriptOf.some((v) => v !== null && THAI_CHAR.test(v)));
   if (thai) {
     const province = (p.province ?? "").replace(/^จังหวัด/, "").replace(/^จ\./, "").trim();
     const bangkok = BANGKOK.has(province);
-    const pieces: (string | null)[] = [p.line];
+    const pieces: (string | null)[] = [p.house_no, p.building];
+    for (const name of STREET_PARTS) {
+      const v = p[name];
+      if (v) pieces.push(detailTh(v, name));
+    }
+    pieces.push(p.line);
     for (const name of ["subdistrict", "district", "province"] as const) {
       const v = p[name];
       if (!v) continue;
@@ -87,7 +133,15 @@ export function composeAddress(parts: Partial<AddressPartsValue>, style: Address
     pieces.push(p.postal_code);
     return pieces.filter(Boolean).join(" ");
   }
-  const head = [p.line, p.subdistrict, p.district, p.province].filter(Boolean).join(", ");
+  const street: string[] = STREET_PARTS.filter((n) => p[n]).map((n) => detailEn(p[n]!, n));
+  if (p.line) street.push(p.line);
+  if (p.building || street.length === 0) {
+    street.unshift([p.house_no, p.building].filter(Boolean).join(" "));
+  } else if (p.house_no) {
+    // "1 Rama 4 Rd.", "7 Moo 2": the number leads the first street piece
+    street[0] = `${p.house_no} ${street[0]}`;
+  }
+  const head = [...street, p.subdistrict, p.district, p.province].filter(Boolean).join(", ");
   return [head, p.postal_code].filter(Boolean).join(" ");
 }
 
@@ -117,6 +171,13 @@ export const addressPartsField = z
     },
     z
       .object({
+        house_no: z.string().max(ADDRESS_LIMITS.house_no, "House number must be 30 characters or fewer").nullable(),
+        building: z.string().max(ADDRESS_LIMITS.building, "Building must be 150 characters or fewer").nullable(),
+        floor: z.string().max(ADDRESS_LIMITS.floor, "Floor must be 20 characters or fewer").nullable(),
+        room: z.string().max(ADDRESS_LIMITS.room, "Room must be 20 characters or fewer").nullable(),
+        moo: z.string().max(ADDRESS_LIMITS.moo, "Moo must be 10 characters or fewer").nullable(),
+        soi: z.string().max(ADDRESS_LIMITS.soi, "Soi must be 100 characters or fewer").nullable(),
+        road: z.string().max(ADDRESS_LIMITS.road, "Road must be 100 characters or fewer").nullable(),
         line: z.string().max(ADDRESS_LIMITS.line, "Address must be 300 characters or fewer").nullable(),
         subdistrict: z.string().max(100, "Subdistrict must be 100 characters or fewer").nullable(),
         district: z.string().max(100, "District must be 100 characters or fewer").nullable(),
@@ -221,13 +282,45 @@ export async function searchThaiAddress(query: string, limit = 8): Promise<Addre
 }
 
 /**
- * English names for a Thai address (subdistrict, district, province), for the
- * company's English address. The street line is left for the user to write.
- * Names with no English counterpart in the dataset stay as they are.
+ * The company's English address from its Thai one (UI pack 3c). Numbers
+ * carry over as they are (house number, moo, floor, room) and the area names
+ * are translated from the dataset; building, soi and road are names the user
+ * writes in English, so they stay empty and the form shows the Thai value as
+ * a hint. Names with no English counterpart in the dataset stay as they are.
  */
 export async function englishAreaNames(parts: AddressPartsValue): Promise<AddressPartsValue> {
   const m = await loadDataset();
-  const tr = async (v: string) => (v.trim() ? m.translateWord(v.trim()) : "");
-  const [subdistrict, district, province] = await Promise.all([tr(parts.subdistrict), tr(parts.district), tr(parts.province)]);
-  return { line: "", subdistrict, district, province, postal_code: parts.postal_code };
+  // Look the area up level by level (province, then its districts, then their
+  // subdistricts): a word-by-word translation picked the wrong place for names
+  // inside other names (วัฒนา gave "Thawi Watthana").
+  const bare = (v: string, prefixes: string[]) => {
+    const t = v.trim();
+    const p = prefixes.find((x) => t.startsWith(x));
+    return (p ? t.slice(p.length) : t).trim();
+  };
+  const provinceTh = bare(parts.province, TYPED_PREFIX.province);
+  const districtTh = bare(parts.district, TYPED_PREFIX.district);
+  const subdistrictTh = bare(parts.subdistrict, TYPED_PREFIX.subdistrict);
+  const provinces = provinceTh ? await m.getProvinces() : [];
+  const province = provinces.find((p) => p.nameTh === (BANGKOK.has(provinceTh) ? "กรุงเทพมหานคร" : provinceTh));
+  const districts = province && districtTh ? await m.getDistricts(province.code) : [];
+  const district = districts.find((d) => d.nameTh === districtTh);
+  const subdistricts = district && subdistrictTh ? await m.getSubDistricts(district.code) : [];
+  const matches = subdistricts.filter((s) => s.nameTh === subdistrictTh);
+  const subdistrict = matches.find((s) => s.postalCode === parts.postal_code.trim()) ?? matches[0];
+  return {
+    ...emptyAddressParts(),
+    house_no: parts.house_no,
+    moo: parts.moo,
+    floor: parts.floor,
+    room: parts.room,
+    // a name the dataset does not know stays as typed, for the user to write in English
+    subdistrict: subdistrict?.nameEn ?? parts.subdistrict.trim(),
+    district: district?.nameEn ?? parts.district.trim(),
+    province: province?.nameEn ?? parts.province.trim(),
+    postal_code: parts.postal_code,
+  };
 }
+
+/** The parts a user writes in English by hand after "fill from the Thai address". */
+export const ENGLISH_BY_HAND: readonly DetailPartName[] = ["building", "soi", "road"];

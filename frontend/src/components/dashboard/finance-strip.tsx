@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarClock, Hourglass, TrendingUp, type LucideIcon } from "lucide-react";
 
 import { businessToday } from "@/lib/business-date";
-import { compareDecimals, subtractDecimals } from "@/lib/decimal";
+import { compareDecimals, ratio, subtractDecimals } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { useRevenueSummary } from "@/lib/query/invoices";
@@ -18,6 +18,7 @@ function MoneyCard({
   value,
   sub,
   warn,
+  share,
 }: {
   href: string;
   icon: LucideIcon;
@@ -26,10 +27,12 @@ function MoneyCard({
   value: string | null | undefined;
   sub?: string;
   warn?: boolean;
+  /** 0..1: a thin bar under the figure (revenue: the part received) */
+  share?: number;
 }) {
   const t = useT();
   return (
-    <Link href={href} className="wc-kpi" data-tone={warn ? "warning" : "accent"} data-finance>
+    <Link href={href} className="wc-fin-cell" data-tone={warn ? "warning" : "accent"} data-finance>
       <span className="wc-kpi-top">
         <span className="wc-kpi-label">{label}</span>
         <span aria-hidden className="wc-kpi-icon">
@@ -45,14 +48,20 @@ function MoneyCard({
       ) : (
         <span className="wc-kpi-value tnum text-[22px]">{value}</span>
       )}{" "}
+      {share !== undefined ? (
+        <span aria-hidden className="wc-fin-bar">
+          <i style={{ width: `${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` }} />
+        </span>
+      ) : null}
       {sub ? <span className="wc-kpi-hint">{sub}</span> : null}
     </Link>
   );
 }
 
 /**
- * UI pack 3 (board 6, X6): admins see what customers owe, what is owed to
- * suppliers and this year's revenue under the counts. Each card opens its page.
+ * UI pack 3 (board 6, X6), 3c (board 17): admins see what customers owe, what
+ * is owed to suppliers and this year's revenue as one band under the counts.
+ * Each part opens its page.
  */
 export function FinanceStrip() {
   const t = useT();
@@ -69,46 +78,54 @@ export function FinanceStrip() {
   const apLate = compareDecimals(apOverdue, "0") > 0;
 
   return (
-    <section className="grid grid-cols-3 gap-3 max-[767.98px]:grid-cols-1" aria-label={t("dashboard.financeAria")}>
-      <MoneyCard
-        href="/ar-aging"
-        icon={Hourglass}
-        label={t("dashboard.finAr")}
-        value={ar.isError ? null : arTotals ? formatMoney(arTotals.total) : undefined}
-        sub={
-          arTotals
-            ? arLate
-              ? t("dashboard.finOverdue", { n: arTotals.invoice_count, amount: formatMoney(arOverdue) })
-              : t("dashboard.finArNoneOverdue", { n: arTotals.invoice_count })
-            : undefined
-        }
-        warn={arLate}
-      />
-      <MoneyCard
-        href="/ap-aging"
-        icon={CalendarClock}
-        label={t("dashboard.finAp")}
-        value={ap.isError ? null : apTotals ? formatMoney(apTotals.total) : undefined}
-        sub={
-          apTotals
-            ? apLate
-              ? t("dashboard.finApOverdue", { n: apTotals.bill_count, amount: formatMoney(apOverdue) })
-              : t("dashboard.finApNoneOverdue", { n: apTotals.bill_count })
-            : undefined
-        }
-        warn={apLate}
-      />
-      <MoneyCard
-        href="/invoices"
-        icon={TrendingUp}
-        label={t("dashboard.finRevenue")}
-        value={revenue.isError ? null : revenue.data ? formatMoney(revenue.data.net_revenue) : undefined}
-        sub={
-          revenue.data?.received_total !== undefined
-            ? t("dashboard.finReceived", { amount: formatMoney(revenue.data.received_total) })
-            : undefined
-        }
-      />
+    <section className="wc-fin" aria-label={t("dashboard.financeAria")}>
+      <h2 className="wc-kpi-group-title">{t("dashboard.financeTitle")}</h2>
+      <div className="wc-fin-band">
+        <MoneyCard
+          href="/ar-aging"
+          icon={Hourglass}
+          label={t("dashboard.finAr")}
+          value={ar.isError ? null : arTotals ? formatMoney(arTotals.total) : undefined}
+          sub={
+            arTotals
+              ? arLate
+                ? t("dashboard.finOverdue", { n: arTotals.invoice_count, amount: formatMoney(arOverdue) })
+                : t("dashboard.finArNoneOverdue", { n: arTotals.invoice_count })
+              : undefined
+          }
+          warn={arLate}
+        />
+        <MoneyCard
+          href="/ap-aging"
+          icon={CalendarClock}
+          label={t("dashboard.finAp")}
+          value={ap.isError ? null : apTotals ? formatMoney(apTotals.total) : undefined}
+          sub={
+            apTotals
+              ? apLate
+                ? t("dashboard.finApOverdue", { n: apTotals.bill_count, amount: formatMoney(apOverdue) })
+                : t("dashboard.finApNoneOverdue", { n: apTotals.bill_count })
+              : undefined
+          }
+          warn={apLate}
+        />
+        <MoneyCard
+          href="/invoices"
+          icon={TrendingUp}
+          label={t("dashboard.finRevenue")}
+          value={revenue.isError ? null : revenue.data ? formatMoney(revenue.data.net_revenue) : undefined}
+          sub={
+            revenue.data?.received_total !== undefined
+              ? t("dashboard.finReceived", { amount: formatMoney(revenue.data.received_total) })
+              : undefined
+          }
+          share={
+            revenue.data?.received_total !== undefined && compareDecimals(revenue.data.net_revenue, "0") > 0
+              ? ratio(revenue.data.received_total, revenue.data.net_revenue)
+              : undefined
+          }
+        />
+      </div>
     </section>
   );
 }

@@ -29,6 +29,7 @@ const SUMMARY = {
   sales: { DRAFT: 1, CONFIRMED: 1, PICKING: 1, PACKING: 0, READY_TO_SHIP: 1, shipped_today: 2, attention_required: 0 },
   purchase_orders: { DRAFT: 1, CONFIRMED: 0, PARTIALLY_RECEIVED: 1, received_today: 2, pending_receiving: 1 },
   transfers: { DRAFT: 1, IN_TRANSIT: 1, PARTIALLY_RECEIVED: 1, completed_today: 1 },
+  inventory_products: { with_stock: 6, available: 6, reserved: 2, in_transit: 1, expired: 1, near_expiry: 3 },
   generated_at: "2026-11-19T15:30:14.819963+00:00",
   as_of_date: "2026-11-19",
 };
@@ -45,12 +46,21 @@ const ATTENTION = {
   transfers_partially_received: 1,
   as_of_date: "2026-11-19",
 };
-const batch = (days_to_expiry: number, batch_id: number) => ({
-  batch_id, product_id: 1, lot_no: `LOT-${batch_id}`, quantity: "1.000", expiry_date: "2027-01-01", days_to_expiry,
+const batch = (days_to_expiry: number, batch_id: number, expiry_date = "2027-01-01", extra: Record<string, unknown> = {}) => ({
+  batch_id, product_id: 1, lot_no: `LOT-${batch_id}`, quantity: "1.000", expiry_date, days_to_expiry, ...extra,
 });
+const FLOUR = { sku: "FL-1KG", product_name: "All-Purpose Flour 1kg", unit_name: "bag" };
 // d30: 0 and 25 · d60: 45 · d90: 75 · later: 220
-const NEAR = { items: [batch(0, 1), batch(25, 2), batch(45, 3), batch(75, 4), batch(220, 5)] };
-const EXPIRED = { items: [batch(-9, 6)] };
+const NEAR = {
+  items: [
+    batch(0, 1, "2026-11-19"),
+    batch(25, 2, "2026-12-14", { sku: "SALT-500", product_name: null, unit_name: null }),
+    batch(45, 3, "2027-01-03"),
+    batch(75, 4, "2027-02-02"),
+    batch(220, 5, "2027-06-27"),
+  ],
+};
+const EXPIRED = { items: [batch(-9, 6, "2026-11-10", { ...FLOUR, quantity: "140.000" })] };
 
 const ledgerRow = (over: Record<string, unknown>) => ({
   id: 1, product_id: 7, batch_id: 9, warehouse_id: 1, location_id: 1,
@@ -140,38 +150,42 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe("DashboardView — UI-1 KPI strip", () => {
-  it("admin sees the design's six counts, in order, each linking to the list it counts", () => {
+describe("DashboardView — KPI groups (UI pack 3c, board 17)", () => {
+  it("admin sees eight counts in two groups, in order, each linking to the list it counts", () => {
     renderDashboard();
+    const region = screen.getByRole("region", { name: "Key figures" });
+    expect(within(region).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Work waiting",
+      "Stock health",
+    ]);
     expect(kpis().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Below reorder point 3 Reorder →", "/reports/low-stock"],
-      ["Lots expiring in 90 days 4 See lots →", "/reports/near-expiry?days=90"],
-      ["Expired lots on hand 1 Needs action →", "/reports/expired"],
       ["Awaiting approval 4 Review now →", "/stock-adjustments?status=PENDING"],
       ["Orders to pick 2 Start picking →", "/picking"],
+      ["POs awaiting receipt 1 Receive →", "/purchase-orders"],
+      ["Transfers to receive 2 See transfers →", "/transfers"],
+      ["Below reorder point 3 Reorder →", "/reports/low-stock"],
+      ["Expired lots on hand 1 Needs action →", "/reports/expired"],
+      ["Lots expiring in 90 days 4 See lots →", "/reports/near-expiry?days=90"],
       ["Active SKUs 128 See products →", "/products"],
     ]);
   });
 
-  it("warehouse sees receiving and its own open requests instead of approvals and the catalogue", () => {
+  it("warehouse sees its own open requests in place of approvals", () => {
     role = "warehouse";
     renderDashboard();
-    expect(kpis().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Below reorder point 3 Reorder →", "/reports/low-stock"],
-      ["Lots expiring in 90 days 4 See lots →", "/reports/near-expiry?days=90"],
-      ["Expired lots on hand 1 Needs action →", "/reports/expired"],
-      ["Orders to pick 2 Start picking →", "/picking"],
-      ["POs awaiting receipt 1 Receive →", "/purchase-orders"],
-      ["My open requests 4 See requests →", "/stock-adjustments?status=PENDING"],
-    ]);
+    expect(kpis().map((a) => a.textContent)[0]).toBe("My open requests 4 See requests →");
+    expect(kpis()).toHaveLength(8);
+    expect(screen.queryByText(/Awaiting approval/)).toBeNull();
   });
 
   it("UI pack 3: a non-zero count takes its urgency colour; a zero is calm and says nothing is waiting", () => {
     sources.pending = ok({ items: [], pagination: { page: 1, page_size: 1, total_items: 0, total_pages: 0 } });
     renderDashboard();
     const tiles = kpis();
-    expect(tiles.map((a) => a.getAttribute("data-tone"))).toEqual(["warning", "warning", "danger", "neutral", "accent", "success"]);
-    expect(tiles[3]).toHaveTextContent("Awaiting approval 0 Nothing waiting");
+    expect(tiles.map((a) => a.getAttribute("data-tone"))).toEqual([
+      "neutral", "accent", "accent", "accent", "warning", "danger", "warning", "success",
+    ]);
+    expect(tiles[0]).toHaveTextContent("Awaiting approval 0 Nothing waiting");
     // with nothing to review the header button no longer shouts
     expect(screen.getByRole("link", { name: "Review approvals · 0" })).not.toHaveClass("bg-[var(--accent)]");
   });
@@ -179,9 +193,15 @@ describe("DashboardView — UI-1 KPI strip", () => {
   it("a failed source shows a dash with a spoken reason; the other tiles still show", () => {
     sources.pending = failed();
     renderDashboard();
-    const approvals = kpis()[3];
-    expect(approvals).toHaveTextContent("Awaiting approval —This figure could not be loaded");
-    expect(kpis()[0]).toHaveTextContent("Below reorder point 3");
+    expect(kpis()[0]).toHaveTextContent("Awaiting approval —This figure could not be loaded");
+    expect(kpis()[4]).toHaveTextContent("Below reorder point 3");
+  });
+
+  it("each count shows once: the old attention, queue and today cards are gone", () => {
+    renderDashboard();
+    expect(screen.queryByRole("heading", { name: "Needs attention" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Queues" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
   });
 });
 
@@ -216,13 +236,42 @@ describe("DashboardView — UI-1 quick actions", () => {
   });
 });
 
-describe("DashboardView — UI-1 expiry horizon", () => {
+describe("DashboardView — expiry card (UI pack 3c)", () => {
   it("counts lots per bucket and in total", () => {
     renderDashboard();
     const list = screen.getByRole("list", { name: "Expiry horizon" });
     const counts = within(list).getAllByRole("listitem").map((li) => li.textContent);
-    expect(counts).toEqual(["Expired1", "Within 30 days2", "31–60 days1", "61–90 days1", "Over 90 days1"]);
-    expect(screen.getByText("6 lots")).toBeInTheDocument();
+    expect(counts).toEqual([
+      "1Expired",
+      "2≤ 30 daysWithin 30 days",
+      "131–6031–60 days",
+      "161–9061–90 days",
+      "1> 90 daysOver 90 days",
+    ]);
+    expect(within(list).getAllByRole("listitem").map((li) => li.getAttribute("data-tone"))).toEqual([
+      "danger", "warning", "warning", "info", "success",
+    ]);
+    expect(screen.getByText("6 lots with stock")).toBeInTheDocument();
+  });
+
+  it("lists the lots to act on first: expired, then the soonest, with product and unit", () => {
+    renderDashboard();
+    const list = screen.getByRole("list", { name: "Act on these first" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((li) => li.getAttribute("data-lot"))).toEqual(["6", "1", "2"]);
+    expect(rows[0]).toHaveTextContent("All-Purpose Flour 1kgLOT-6 · expired 10 Nov 2026140.000 bag");
+    expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/reports/expired");
+    expect(rows[1]).toHaveTextContent("LOT-1 · expires today");
+    // no product name: the SKU stands in; no unit: the quantity alone
+    expect(rows[2]).toHaveTextContent("SALT-500LOT-2 · 25 days left1.000");
+    expect(within(rows[2]).getByRole("link")).toHaveAttribute("href", "/reports/near-expiry?days=90");
+  });
+
+  it("says so when no lot needs action", () => {
+    sources.near = ok({ items: [batch(220, 5, "2027-06-27")] });
+    sources.expired = ok({ items: [] });
+    renderDashboard();
+    expect(screen.getByText("No lot is expired or expires within 90 days.")).toBeInTheDocument();
   });
 
   it("a failed report shows the error instead of zeros", () => {
@@ -230,6 +279,43 @@ describe("DashboardView — UI-1 expiry horizon", () => {
     renderDashboard();
     expect(screen.queryByRole("list", { name: "Expiry horizon" })).toBeNull();
     expect(screen.getAllByRole("button", { name: /try again/i }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("DashboardView — stock condition in products (UI pack 3c)", () => {
+  it("counts products per state, never adds quantities of different units", () => {
+    renderDashboard();
+    const list = screen.getByRole("list", { name: "Inventory condition" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Available to sell6 products",
+      "With reserved stock2 products",
+      "With stock in transit1 products",
+      "With expired lots1 products",
+      "With lots expiring within 90 days3 products",
+    ]);
+    expect(screen.getByText("6 products with stock")).toBeInTheDocument();
+    expect(screen.queryByText(/8,172\.000/)).toBeNull();
+    expect(screen.getByRole("link", { name: /See quantities per product/ })).toHaveAttribute("href", "/reports/operational-stock");
+  });
+
+  it("an empty stock says so", () => {
+    sources.summary = ok({ ...SUMMARY, inventory_products: { with_stock: 0, available: 0, reserved: 0, in_transit: 0, expired: 0, near_expiry: 0 } });
+    renderDashboard();
+    expect(screen.getByText("No stock on record.")).toBeInTheDocument();
+  });
+});
+
+describe("DashboardView — sales today (UI pack 3c)", () => {
+  it("shows the day's sales rows that are not counted elsewhere", () => {
+    renderDashboard();
+    expect(screen.getByText("3 orders in progress")).toBeInTheDocument();
+    const rows = document.querySelectorAll("[data-row]");
+    expect([...rows].map((r) => r.textContent)).toEqual([
+      "Confirmed, waiting to pick1",
+      "In picking1",
+      "PO received today2",
+      "Blocked sales0 · normal",
+    ]);
   });
 });
 
@@ -269,8 +355,13 @@ describe("DashboardView — UI-1 Thai", () => {
     expect(screen.getByText("พฤหัสบดี 19 พฤศจิกายน 2569 · เวลาทำการ UTC+7")).toBeInTheDocument();
     expect(screen.getByText("อัปเดต 22:30")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ตรวจคำขออนุมัติ · 4" })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "ตัวเลขสำคัญ" })).getAllByRole("link")[1]).toHaveTextContent("ล็อตหมดอายุใน 90 วัน 4");
+    const thaiKpis = within(screen.getByRole("region", { name: "ตัวเลขสำคัญ" })).getAllByRole("link");
+    expect(thaiKpis[6]).toHaveTextContent("ใกล้หมด 90 วัน 4");
+    expect(thaiKpis[2]).toHaveTextContent("รอรับเข้า PO 1");
+    expect(screen.getByRole("heading", { name: "งานที่รอทำ" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "สุขภาพสต็อก" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "ช่วงวันหมดอายุ" })).toBeInTheDocument();
+    expect(screen.getByText("LOT-6 · หมดเมื่อ 10 พ.ย. 2569")).toBeInTheDocument();
     expect(screen.getByText("18 พ.ย. 2569")).toBeInTheDocument();
     expect(screen.getAllByText("รับจากใบสั่งซื้อ").length).toBeGreaterThan(0);
   });

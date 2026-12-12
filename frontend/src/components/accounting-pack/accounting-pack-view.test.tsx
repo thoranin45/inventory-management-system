@@ -94,7 +94,8 @@ describe("accounting pack", () => {
 
   it("blocks a range longer than a year", () => {
     render(<AccountingPackView />);
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-01-01" } });
+    // UI pack 3c: one range field; a typed complete range applies at once
+    fireEvent.change(screen.getByLabelText("Date range"), { target: { value: "01/01/2025 – 28/02/2026" } });
     expect(screen.getByText("Choose a range of one year or less.")).toBeInTheDocument();
     expect(calls.at(-1)).toMatchObject({ enabled: false });
     expect(screen.getByRole("button", { name: "Export Excel" })).toBeDisabled();

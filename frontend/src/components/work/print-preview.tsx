@@ -37,6 +37,19 @@ function When({ iso }: { iso: string | null | undefined }) {
   return <span className="mono">{zoned ? formatBusinessDateTime(iso, locale) : <LocalDate iso={iso} isoInEnglish />}</span>;
 }
 
+/** UI pack 3c: our company as the sender, from today's company profile; says so when the profile is empty. */
+function Sender({ party }: { party: { name: string | null; address: string | null; phone: string | null } | null | undefined }) {
+  const t = useT();
+  if (!party?.name) return <span className="text-[var(--muted)]">{t("ship.senderMissing")}</span>;
+  return (
+    <span className="flex flex-col">
+      <span className="font-semibold">{party.name}</span>
+      {party.address ? <span>{party.address}</span> : null}
+      {party.phone ? <span className="mono">{party.phone}</span> : null}
+    </span>
+  );
+}
+
 function SlipDoc({ data, productName }: { data: PackingSlipData; productName: (id: number) => string }) {
   const t = useT();
   const statusLabel = useStatusLabel();
@@ -53,6 +66,9 @@ function SlipDoc({ data, productName }: { data: PackingSlipData; productName: (i
         </Field>
         <Field label={t("sales.shipmentNumber")}>
           <span className="mono">{dash(data.shipment_number)}</span>
+        </Field>
+        <Field label={t("ship.shipFrom")}>
+          <Sender party={data.sender} />
         </Field>
         <Field label={t("sales.customer")}>{dash(data.customer.name)}</Field>
         <Field label={t("ship.address")}>{dash(data.customer.address)}</Field>
@@ -83,7 +99,11 @@ function LabelDoc({ data }: { data: ShippingLabelData }) {
   return (
     <article aria-label={t("ship.shippingLabel")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
       <h3 className="wc-section-label mb-2">{t("ship.shippingLabel")}</h3>
-      <div className="mb-2 rounded-[var(--r-sm)] bg-[var(--surface-sunken)] p-2 text-[13px]">
+      <div className="mb-2 rounded-[var(--r-sm)] border border-[var(--border)] p-2 text-[13px]" data-party="from">
+        <div className="text-[12px] text-[var(--muted)]">{t("ship.shipFrom")}</div>
+        <Sender party={data.ship_from} />
+      </div>
+      <div className="mb-2 rounded-[var(--r-sm)] bg-[var(--surface-sunken)] p-2 text-[13px]" data-party="to">
         <div className="text-[12px] text-[var(--muted)]">{t("ship.shipTo")}</div>
         <div className="font-semibold">{dash(data.ship_to.name)}</div>
         <div>{dash(data.ship_to.address)}</div>

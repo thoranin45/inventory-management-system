@@ -102,7 +102,7 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
         label={t("palette.label")}
         shouldFilter={false}
         className="fixed left-1/2 top-[12vh] z-[80] w-[min(560px,92vw)] -translate-x-1/2 overflow-hidden rounded-[var(--r-lg)] border border-[var(--border-strong)] bg-[var(--surface-raised)] shadow-[var(--shadow-lg)]"
-        overlayClassName="fixed inset-0 z-[80] bg-[var(--overlay)]"
+        overlayClassName="wc-overlay fixed inset-0 z-[80] bg-[var(--overlay)]"
       >
         <div className="flex items-center gap-[10px] border-b border-[var(--border)] px-4">
           <Search aria-hidden className="h-4 w-4 flex-none text-[var(--faint)]" />

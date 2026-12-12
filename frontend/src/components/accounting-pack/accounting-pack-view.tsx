@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ScrollRegion } from "@/components/ui/scroll-region";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth, type PackSheet } from "@/lib/api/schemas/accounting-pack";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
@@ -81,13 +81,10 @@ export function AccountingPackView() {
         }
       />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex w-[180px] flex-col gap-1">
-          <label htmlFor="pack-from" className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.from")}</label>
-          <DateInput id="pack-from" value={from} max={to} rangeStart={from} rangeEnd={to} onChange={(v) => v && setFrom(v)} />
-        </div>
-        <div className="flex w-[180px] flex-col gap-1">
-          <label htmlFor="pack-to" className="text-[12px] font-semibold text-[var(--muted)]">{t("accountingPack.to")}</label>
-          <DateInput id="pack-to" value={to} min={from} rangeStart={from} rangeEnd={to} onChange={(v) => v && setTo(v)} />
+        <div className="flex w-[300px] max-w-full flex-col gap-1">
+          <label htmlFor="pack-range" className="text-[12px] font-semibold text-[var(--muted)]">{t("picker.dateRange")}</label>
+          <DateRangeInput id="pack-range" from={from} to={to} required
+            onChange={(r) => { setFrom(r.from); setTo(r.to); }} />
         </div>
         <Button variant="secondary" disabled={isLastMonth}
           onClick={() => { setFrom(lastMonth[0]); setTo(lastMonth[1]); }}>

@@ -25,14 +25,14 @@ import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import {
-  openInvoicePdf,
   useDeleteInvoiceDraft,
   useInvoice,
   useInvoiceAction,
   useSaveInvoiceDraft,
 } from "@/lib/query/invoices";
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
-import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, PdfButton, Row, Section, vatRegistered } from "./doc-parts";
+import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, Row, Section, vatRegistered } from "./doc-parts";
+import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 
 /** Preview of one line after its discount (server is authoritative). */
 export function discountedLinePreview(quantity: string, unitPrice: string, discount: string): string {
@@ -180,7 +180,25 @@ function InvoiceActions({ invoice, onEdit, onAdjust, onRecordPayment, onDeleted 
         {allowed.pay ? <Button variant="primary" onClick={() => onRecordPayment(invoice)}>{t("payments.recordPayment")}</Button> : null}
         {allowed.edit ? <Button variant="secondary" onClick={onEdit}>{t("invoices.edit")}</Button> : null}
         {allowed.adjust ? <Button variant="secondary" onClick={() => onAdjust(invoice)}>{t("invoices.newAdjustment")}</Button> : null}
-        {allowed.pdf ? <PdfButton open={() => openInvoicePdf(invoice.id)} label={t("invoices.openPdf")} failed={t("invoices.pdfFailed")} /> : null}
+        <DocPreview
+          docs={[
+            {
+              key: `inv-${invoice.id}`,
+              label: previewLabel(t, "invoice", invoice.invoice_number),
+              path: `/api/bff/invoices/${invoice.id}/pdf`,
+              version: previewVersion(invoice.status, invoice.updated_at),
+            },
+            ...(invoice.quotation_id
+              ? [
+                  {
+                    key: `qt-${invoice.quotation_id}`,
+                    label: previewLabel(t, "quotation", invoice.quotation_number),
+                    path: `/api/bff/quotations/${invoice.quotation_id}/pdf`,
+                  },
+                ]
+              : []),
+          ]}
+        />
         {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("invoices.void")}</Button> : null}
         {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("invoices.delete")}</Button> : null}
       </div>

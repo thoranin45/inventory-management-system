@@ -11,6 +11,17 @@ export const dashboardSummarySchema = z.object({
     near_expiry_quantity: decimalString,
     in_transit_quantity: decimalString,
   }),
+  // UI pack 3c: products with stock in each category (quantities mix units, so the card counts products).
+  inventory_products: z
+    .object({
+      with_stock: z.number(),
+      available: z.number(),
+      reserved: z.number(),
+      in_transit: z.number(),
+      expired: z.number(),
+      near_expiry: z.number(),
+    })
+    .optional(),
   sales: z.object({
     DRAFT: z.number(),
     CONFIRMED: z.number(),

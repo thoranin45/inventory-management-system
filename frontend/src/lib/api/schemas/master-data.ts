@@ -73,6 +73,14 @@ const optionalEmail = z
 
 /** UI pack 3b: stored address parts as the API returns them. */
 export const addressPartsRowSchema = z.object({
+  // UI pack 3c detail parts (zod drops unknown keys, so each must be listed)
+  house_no: z.string().nullish(),
+  building: z.string().nullish(),
+  floor: z.string().nullish(),
+  room: z.string().nullish(),
+  moo: z.string().nullish(),
+  soi: z.string().nullish(),
+  road: z.string().nullish(),
   line: z.string().nullish(),
   subdistrict: z.string().nullish(),
   district: z.string().nullish(),

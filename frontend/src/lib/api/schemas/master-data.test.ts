@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addressPartsRowSchema,
   batchListEnvelope,
   categoryInput,
   categoryListEnvelope,
@@ -100,8 +101,16 @@ describe("customerInput / supplierInput", () => {
       "address_parts.district": "",
       "address_parts.province": "เชียงใหม่",
       "address_parts.postal_code": "๕๐๒๐๐",
+      "address_parts.soi": " ซ.ร่วมฤดี ",
     });
     expect(parsed.address_parts).toEqual({
+      house_no: null,
+      building: null,
+      floor: null,
+      room: null,
+      moo: null,
+      soi: "ซ.ร่วมฤดี",
+      road: null,
       line: "99/1 หมู่ 3",
       subdistrict: "สุเทพ",
       district: null,
@@ -113,6 +122,11 @@ describe("customerInput / supplierInput", () => {
     expect(bad.success).toBe(false);
     expect(bad.error?.issues[0].path).toEqual(["address_parts", "postal_code"]);
     expect(supplierInput.parse({ supplier_name: "GHT", "address_parts.line": "1 Rd" }).address_parts?.line).toBe("1 Rd");
+  });
+  it("keeps the 3c detail parts of a row (house no. to road)", () => {
+    const parts = { house_no: "99/9", building: "Empire", floor: "12", room: "1203", moo: "3", soi: "21", road: "Sukhumvit",
+      line: null, subdistrict: "Khlong Toei Nuea", district: "Watthana", province: "Bangkok", postal_code: "10110" };
+    expect(addressPartsRowSchema.parse(parts)).toEqual(parts);
   });
   it("validates email only when present", () => {
     expect(customerInput.safeParse({ customer_name: "Acme", email: "not-an-email" }).success).toBe(false);

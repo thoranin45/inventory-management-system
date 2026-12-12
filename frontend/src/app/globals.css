@@ -6,8 +6,9 @@
    (tokens validated WCAG AA in both themes). Variable NAMES are
    unchanged so every component keeps working; only the values,
    the type families and the shell frame changed.
-   Type: Inter + Anuphan (UI pack 1, self-hosted); IBM Plex Mono for
-   codes (.mono). Plain zero. Tabular numerals for quantities.
+   Type: Inter + Anuphan only (self-hosted, app/app-fonts.ts), codes too
+   (UI pack 3c): .mono = Inter tabular figures. Plain zero. Tabular
+   numerals for quantities.
    Elevation: flat 1px hairlines; shadows only on overlays.
    ============================================================ */
 
@@ -84,9 +85,9 @@
   --font-display: var(--font-inter), var(--font-anuphan), "Inter", "Anuphan", "Segoe UI", system-ui, -apple-system,
     sans-serif;
   --font-body: var(--font-display);
-  /* --font-code (not --font-mono, which Tailwind's own theme defines) */
-  --font-code: var(--font-plex-mono), var(--font-anuphan), "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas,
-    monospace;
+  /* --font-code (not --font-mono, which Tailwind's own theme defines). UI pack 3c:
+     the same Inter + Anuphan as the text; .mono adds tabular figures. */
+  --font-code: var(--font-display);
 
   /* B fixed metrics: sidebar 236 · header 54 · detail pane 400 · content max 1680 (centred beyond it) */
   --sidebar-w: 236px;
@@ -400,7 +401,7 @@ textarea:focus-visible,
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "lnum" 1, "zero" 0;
 }
-/* B: SKUs, lots, document IDs and location codes in IBM Plex Mono */
+/* SKUs, lots, document IDs and location codes: Inter tabular figures (3c) */
 .mono {
   font-family: var(--font-code);
 }
@@ -428,6 +429,125 @@ textarea:focus-visible,
   display: none;
 }
 
+/* ---------- test-system banner (UI pack 3c) ----------
+   Drawn by the app when the container sets ENVIRONMENT_BANNER=uat
+   (app/layout.tsx sets --env-banner-h on <html>). The body starts below it
+   and the shell is the window height less the banner, so the page never
+   scrolls as a whole and opening a drawer cannot move it. Overlays and
+   drawers start below the banner, so their header and close button stay
+   visible. Production: the variable is 0 and nothing changes. */
+:root {
+  --env-banner-h: 0px;
+}
+.wc-env-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--env-banner-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: linear-gradient(180deg, #dc3b3b 0%, #c62828 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+}
+@media (max-width: 480px) {
+  .wc-env-banner {
+    font-size: 12.5px;
+    letter-spacing: 0;
+  }
+}
+html[data-env-banner] body {
+  padding-top: var(--env-banner-h);
+}
+html[data-env-banner] .min-h-dvh {
+  min-height: calc(100dvh - var(--env-banner-h));
+}
+.wc-overlay,
+.wc-drawer,
+.wc-sidebar-scrim {
+  top: var(--env-banner-h);
+}
+
+/* UI pack 3c (board 20): the document beside its drawer. Positioned against the
+   drawer (its containing block), so it slides in and out with it: from the
+   window's left edge to the drawer on wide screens, over everything when opened
+   full screen on narrower ones. It scrolls on its own. */
+.wc-doc-preview {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: calc(100vw - 100%);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface-sunken);
+  border-right: 1px solid var(--border-strong);
+}
+.wc-doc-preview[data-mode="full"] {
+  right: 0;
+  width: 100vw;
+  z-index: 2;
+  border-right: 0;
+}
+.wc-doc-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.wc-doc-preview-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.wc-doc-preview-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.wc-doc-pages {
+  display: flex;
+  min-width: min-content;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+}
+.wc-doc-page {
+  display: block;
+  flex: none;
+  background: #fff;
+  box-shadow: var(--shadow-md);
+}
+/* the frame a preview prints from: present but never seen */
+.wc-print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ---------- app shell — Concept B flat frame ----------
    Same grid and DOM as before (header row, sidebar column, content); B
    replaces the floating rounded panels with edge-to-edge hairlines:
@@ -440,8 +560,9 @@ textarea:focus-visible,
   /* UI pack 2 (canvas): the menu column slides between full and narrow */
   transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   grid-template-rows: var(--topbar-h) 1fr;
-  height: 100vh;
-  height: 100dvh;
+  /* exactly the window, less the test-system banner (0 on production) */
+  height: calc(100vh - var(--env-banner-h));
+  height: calc(100dvh - var(--env-banner-h));
   gap: var(--frame-gap);
   padding: var(--frame-pad);
   background: var(--bg);
@@ -625,7 +746,7 @@ textarea:focus-visible,
 .wc-sidebar-drawer {
   position: fixed;
   left: var(--frame-pad);
-  top: calc(var(--frame-pad) + var(--topbar-h) + var(--frame-gap));
+  top: calc(var(--env-banner-h) + var(--frame-pad) + var(--topbar-h) + var(--frame-gap));
   bottom: var(--frame-pad);
   width: 264px;
   z-index: 49;
@@ -637,7 +758,7 @@ textarea:focus-visible,
 @media (max-width: 767.98px) {
   .wc-sidebar-drawer {
     left: 0;
-    top: var(--topbar-h);
+    top: calc(var(--env-banner-h) + var(--topbar-h));
     bottom: 0;
     border-radius: 0;
     width: 264px;
@@ -810,6 +931,8 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 20px;
+  /* UI pack 3c: the dashboard's own width (not the window's) decides its columns, so an open or closed sidebar both fit */
+  container: dash / inline-size;
 }
 /* page-head actions: the stock buttons sit in the head from tablet up, as a large pair on phones */
 .wc-dash-desk-actions {
@@ -818,21 +941,17 @@ textarea:focus-visible,
 .wc-dash-phone-actions {
   display: none;
 }
-/* KPI strip: one bordered band of whole-number counts; the 1px gap draws the dividers */
+/* KPI strip: four whole-number counts per group */
 .wc-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 /* UI pack 3 (board 6): separate cards with an icon, an urgency tone and a hover lift */
 .wc-kpi {
   --kpi-ink: var(--muted);
   --kpi-tint: var(--surface-sunken);
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
   padding: 14px 16px;
   background: var(--surface);
   color: inherit;
@@ -844,6 +963,26 @@ textarea:focus-visible,
     box-shadow var(--dur-1, 140ms) ease,
     border-color var(--dur-1, 140ms) ease;
 }
+/* UI pack 3c: the label gets the card's full width (no early wrap), the icon sits beside the count */
+.wc-kpi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label label"
+    "value icon"
+    "hint hint";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.wc-kpi .wc-kpi-top {
+  display: contents;
+}
+.wc-kpi .wc-kpi-label { grid-area: label; }
+.wc-kpi .wc-kpi-icon { grid-area: icon; }
+.wc-kpi .wc-kpi-value,
+.wc-kpi .wc-kpi-skeleton { grid-area: value; }
+.wc-kpi .wc-kpi-hint { grid-area: hint; }
 .wc-kpi[data-tone="danger"] { --kpi-ink: var(--danger); --kpi-tint: var(--danger-subtle); }
 .wc-kpi[data-tone="warning"] { --kpi-ink: var(--warning); --kpi-tint: var(--warning-subtle); }
 .wc-kpi[data-tone="accent"] { --kpi-ink: var(--accent); --kpi-tint: var(--accent-subtle); }
@@ -906,37 +1045,123 @@ textarea:focus-visible,
   height: 27px;
   width: 48px;
 }
-.wc-dash-body {
+/* UI pack 3c (board 17): two KPI groups side by side ("work waiting" | "stock health"), four cards each */
+.wc-kpi-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@container dash (min-width: 1080px) {
+  .wc-kpi-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.wc-kpi-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.wc-kpi-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* money: one bordered band of three cells, dividers between them */
+.wc-fin {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
 }
-/* top band: queues · needs attention · expiry horizon */
-.wc-work-zone {
+.wc-fin-band {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+}
+.wc-fin-cell {
+  --kpi-ink: var(--accent);
+  --kpi-tint: var(--accent-subtle);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  color: inherit;
+  transition: background-color var(--dur-1, 140ms) ease;
+}
+.wc-fin-cell + .wc-fin-cell {
+  border-left: 1px solid var(--border);
+}
+.wc-fin-cell[data-tone="warning"] { --kpi-ink: var(--warning); --kpi-tint: var(--warning-subtle); }
+.wc-fin-cell:hover {
+  background: var(--row-hover);
+}
+.wc-fin-cell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.wc-fin-bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-sunken);
+}
+.wc-fin-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--success);
+}
+/* three cards in a row (sales today · expiry · stock condition); recent activity follows at full width */
+.wc-dash-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
 }
-/* lower band: recent activity beside inventory condition over today's summary */
-.wc-lower-zone {
+@container dash (min-width: 700px) {
+  .wc-dash-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wc-dash-cards > .wc-condition {
+    grid-column: 1 / -1;
+  }
+}
+@container dash (min-width: 1080px) {
+  .wc-dash-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wc-dash-cards > .wc-condition {
+    grid-column: auto;
+  }
+}
+@container dash (max-width: 699.98px) {
+  .wc-fin-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wc-fin-cell + .wc-fin-cell {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+/* sales today: the four outbound steps in a row; two by two when the card is narrow */
+.wc-sales-today {
+  container: sales / inline-size;
+}
+.wc-flow {
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  grid-template-rows: auto 1fr;
-  gap: 16px;
-  align-items: stretch;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
-.wc-lower-zone > .wc-activity {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-.wc-lower-zone > .wc-condition {
-  grid-column: 2;
-  grid-row: 1;
-}
-.wc-lower-zone > .wc-summary {
-  grid-column: 2;
-  grid-row: 2;
+@container sales (max-width: 300px) {
+  .wc-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .wc-panel-scroll .wc-act-table thead th {
   position: sticky;
@@ -944,87 +1169,45 @@ textarea:focus-visible,
   z-index: 1;
   background: var(--surface);
 }
-/* Desktop with enough height: the dashboard fits the window. The two bands
-   share the height below the KPI strip and each card scrolls inside itself,
-   so the page never scrolls and the columns end level. Shorter or narrower
-   windows fall back to the normal scrolling page. */
-@media (min-width: 1280px) and (min-height: 860px) {
-  .wc-dash {
-    height: 100%;
-    min-height: 0;
-  }
-  .wc-dash-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .wc-work-zone,
-  .wc-lower-zone {
-    min-height: 0;
-  }
-  .wc-lower-zone {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .wc-dash-body .wc-panel {
-    min-height: 0;
-    overflow: hidden;
-  }
-  .wc-dash-body .wc-panel-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  /* queue and attention rows share the card height instead of a fixed 14px padding */
-  .wc-dash-body .wc-queues .wc-panel-scroll > a,
-  .wc-dash-body .wc-attention .wc-panel-scroll > a {
-    flex: 1 0 auto;
-    padding-block: 8px;
-  }
-}
-/* header, quick actions and the KPI strip never shrink to make room */
-.wc-dash > :not(.wc-dash-body) {
-  flex-shrink: 0;
-}
-@media (max-width: 1279.98px) {
-  .wc-work-zone {
-    grid-template-columns: 1fr 1fr;
-  }
-  .wc-work-zone > .wc-expiry {
-    grid-column: 1 / -1;
-  }
-}
-/* expiry horizon: label, bar, count */
-.wc-hbar {
+/* expiry: five bucket chips, count over a short label */
+.wc-exp-chips {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, 40%) 34px;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
 }
-.wc-hbar-label {
-  display: inline-flex;
+.wc-exp-chip {
+  --chip-ink: var(--faint);
+  --chip-tint: var(--surface-sunken);
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--muted);
+  gap: 4px;
+  padding: 8px 4px 7px;
+  border-radius: var(--r-md);
+  background: var(--chip-tint);
+  color: var(--chip-ink);
+  text-align: center;
 }
-.wc-hbar-track {
-  height: 8px;
+.wc-exp-chip > span {
+  max-width: 100%;
+}
+.wc-exp-chip[data-tone="danger"] { --chip-ink: var(--danger); --chip-tint: var(--danger-subtle); }
+.wc-exp-chip[data-tone="warning"] { --chip-ink: var(--warning); --chip-tint: var(--warning-subtle); }
+.wc-exp-chip[data-tone="info"] { --chip-ink: var(--accent); --chip-tint: var(--accent-subtle); }
+.wc-exp-chip[data-tone="success"] { --chip-ink: var(--success); --chip-tint: var(--success-subtle); }
+/* stock condition: a thin bar under each row, relative to the products with stock */
+.wc-cond-track {
+  display: block;
+  height: 6px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--surface-sunken);
 }
-.wc-hbar-track > i {
+.wc-cond-track > i {
   display: block;
   height: 100%;
-  border-radius: 0 4px 4px 0;
-}
-.wc-hbar-count {
-  text-align: right;
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: 3px;
 }
 /* recent activity: a table from tablet up, a list on phones */
 .wc-act-table {
@@ -1107,24 +1290,7 @@ textarea:focus-visible,
     padding-right: 18px;
   }
 }
-@media (max-width: 1199.98px) {
-  .wc-kpi-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 1120px) {
-  .wc-work-zone,
-  .wc-lower-zone {
-    grid-template-columns: 1fr;
-  }
-  .wc-work-zone > .wc-expiry,
-  .wc-lower-zone > .wc-activity,
-  .wc-lower-zone > .wc-condition,
-  .wc-lower-zone > .wc-summary {
-    grid-column: 1;
-    grid-row: auto;
-  }
-}
+
 @media (max-width: 1023.98px) {
   .wc-dash {
     gap: 16px;
@@ -1144,10 +1310,6 @@ textarea:focus-visible,
   }
   .wc-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* phones show the role's first four tiles, as the design */
-  .wc-kpi:nth-child(n + 5) {
-    display: none;
   }
   .wc-kpi-value {
     font-size: 24px;

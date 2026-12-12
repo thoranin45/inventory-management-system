@@ -3,7 +3,9 @@
 import * as React from "react";
 
 import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
 import {
+  ADDRESS_LIMITS,
   composeAddress,
   preloadAddressData,
   searchThaiAddress,
@@ -11,21 +13,36 @@ import {
   type AddressPartsValue,
   type AddressStyle,
   type AddressSuggestion,
+  type DetailPartName,
 } from "@/lib/thai-address";
 import { cn } from "@/lib/utils";
 
 /**
- * UI pack 3b: one address as separate fields. Typing a subdistrict or a
- * postal code offers matching areas from the Thai address dataset; picking
- * one fills subdistrict, district, province and postal code. Every field
- * stays editable free text. A line under the fields shows how the address
- * will print on documents.
+ * UI pack 3b/3c: one address as separate fields, in the order of the
+ * Revenue Department and Thailand Post forms (canvas board 19): house no.,
+ * moo, floor, room; building / village; soi, road; then the area. Typing a
+ * subdistrict or a postal code offers matching areas from the Thai address
+ * dataset; picking one fills subdistrict, district, province and postal
+ * code. Every field stays editable free text. "More details" (the 3b street
+ * line, which holds every address written before 3c whole) shows only when
+ * it has text, or when the user asks for it. A line under the fields shows
+ * how the address will print on documents.
  */
 
 const inputCls =
   "min-h-11 w-full rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] disabled:opacity-70";
 
 const labelCls = "text-[12px] font-semibold text-[var(--muted)]";
+
+const DETAIL_LABEL: Record<DetailPartName, MessageKey> = {
+  house_no: "address.houseNo",
+  building: "address.building",
+  floor: "address.floor",
+  room: "address.room",
+  moo: "address.moo",
+  soi: "address.soi",
+  road: "address.road",
+};
 
 function SuggestInput({
   id,
@@ -200,6 +217,7 @@ export function AddressFields({
   style = "auto",
   suggest = true,
   action,
+  thaiHints = {},
 }: {
   /** element id prefix, e.g. "md-customer-address" */
   idPrefix: string;
@@ -216,8 +234,13 @@ export function AddressFields({
   suggest?: boolean;
   /** extra control under the legend, e.g. "fill from the Thai address" */
   action?: React.ReactNode;
+  /** the Thai value of parts to type in English by hand (company English address) */
+  thaiHints?: Partial<Record<AddressPartName, string>>;
 }) {
   const t = useT();
+  // "More details" stays once shown, so clearing it does not pull the field away mid-edit.
+  const [lineShown, setLineShown] = React.useState(false);
+  const showLine = lineShown || value.line.trim() !== "";
   const set = (name: AddressPartName, v: string) => onChange({ ...value, [name]: v });
   const fill = (s: AddressSuggestion) =>
     onChange({ ...value, subdistrict: s.subdistrict, district: s.district, province: s.province, postal_code: s.postal_code });
@@ -232,6 +255,34 @@ export function AddressFields({
     ) : null;
   const described = (name: AddressPartName) =>
     [errors[name] ? `${id(name)}-error` : null, suggest || hint ? hintId : null].filter(Boolean).join(" ") || undefined;
+  const detail = (name: DetailPartName, optional = false) => {
+    const thai = thaiHints[name]?.trim();
+    const thaiId = `${id(name)}-thai`;
+    return (
+      <label className="flex min-w-0 flex-col gap-1" htmlFor={id(name)}>
+        <span className={labelCls}>
+          {t(DETAIL_LABEL[name])}
+          {optional ? <span className="font-normal text-[var(--faint)]"> · {t("address.optional")}</span> : null}
+        </span>
+        <input
+          id={id(name)}
+          autoComplete="off"
+          className={inputCls}
+          maxLength={ADDRESS_LIMITS[name]}
+          aria-invalid={errors[name] ? true : undefined}
+          aria-describedby={[errors[name] ? `${id(name)}-error` : null, thai ? thaiId : null].filter(Boolean).join(" ") || undefined}
+          value={value[name]}
+          onChange={(e) => set(name, e.currentTarget.value)}
+        />
+        {thai ? (
+          <span id={thaiId} className="text-[11px] text-[var(--faint)]">
+            {t("address.typeInEnglish", { thai })}
+          </span>
+        ) : null}
+        {err(name)}
+      </label>
+    );
+  };
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-[var(--r-sm)] border border-[var(--border)] p-3" disabled={disabled}>
@@ -242,21 +293,17 @@ export function AddressFields({
         </p>
       ) : null}
       {action}
-      <label className="flex flex-col gap-1" htmlFor={id("line")}>
-        <span className={labelCls}>{t("address.line")}</span>
-        <textarea
-          id={id("line")}
-          rows={2}
-          className={`${inputCls} min-h-[56px] py-2`}
-          placeholder={t("address.linePlaceholder")}
-          autoComplete="off"
-          aria-invalid={errors.line ? true : undefined}
-          aria-describedby={errors.line ? `${id("line")}-error` : undefined}
-          value={value.line}
-          onChange={(e) => set("line", e.currentTarget.value)}
-        />
-        {err("line")}
-      </label>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {detail("house_no")}
+        {detail("moo", true)}
+        {detail("floor", true)}
+        {detail("room", true)}
+      </div>
+      {detail("building", true)}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {detail("soi", true)}
+        {detail("road", true)}
+      </div>
       <div className="relative grid gap-3 sm:grid-cols-2">
         <label className="flex min-w-0 flex-col gap-1" htmlFor={id("subdistrict")}>
           <span className={labelCls}>{t("address.subdistrict")}</span>
@@ -312,6 +359,34 @@ export function AddressFields({
           {err("postal_code")}
         </label>
       </div>
+      {showLine ? (
+        <label className="flex flex-col gap-1" htmlFor={id("line")}>
+          <span className={labelCls}>{t("address.line")}</span>
+          <textarea
+            id={id("line")}
+            rows={2}
+            className={`${inputCls} min-h-[56px] py-2`}
+            placeholder={t("address.linePlaceholder")}
+            autoComplete="off"
+            aria-invalid={errors.line ? true : undefined}
+            aria-describedby={[errors.line ? `${id("line")}-error` : null, `${id("line")}-hint`].filter(Boolean).join(" ")}
+            value={value.line}
+            onChange={(e) => set("line", e.currentTarget.value)}
+          />
+          <span id={`${id("line")}-hint`} className="text-[11px] text-[var(--faint)]">
+            {t("address.lineMoreHint")}
+          </span>
+          {err("line")}
+        </label>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setLineShown(true)}
+          className="self-start rounded-[var(--r-sm)] px-1 text-[12px] font-semibold text-[var(--accent)] hover:underline"
+        >
+          {t("address.addLine")}
+        </button>
+      )}
       {printed ? (
         <p className="text-[12px] text-[var(--muted)]" data-testid="address-prints-as">
           <span className="font-semibold">{t("address.printsAs")}</span> {printed}

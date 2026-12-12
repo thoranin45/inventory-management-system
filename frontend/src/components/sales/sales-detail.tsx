@@ -19,6 +19,9 @@ import { type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sal
 import { SalesLifecycle } from "./sales-lifecycle";
 import { SalesActions } from "./sales-actions";
 import { SalesDocuments } from "./sales-documents";
+import { DocPreview, previewLabel, previewVersion, type PreviewDoc } from "@/components/documents/doc-preview";
+import { useInvoices } from "@/lib/query/invoices";
+import { useQuotations } from "@/lib/query/quotations";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -104,6 +107,32 @@ function Lines({ detail, name }: { detail: SalesOrderDetail; name: (productId: n
       })}
     </ul>
   );
+}
+
+/**
+ * UI pack 3c (board 20): a sales order has no PDF of its own, so its drawer
+ * previews the invoices and the quotation made for it, if any (Admin only,
+ * as those documents are).
+ */
+function LinkedDocumentsPreview({ orderId }: { orderId: number }) {
+  const t = useT();
+  const invoices = useInvoices({ sales_order_id: orderId, page: 1, page_size: 5 });
+  const quotations = useQuotations({ sales_order_id: orderId, page: 1, page_size: 5 });
+  const docs: PreviewDoc[] = [
+    ...(invoices.data?.items ?? []).map((inv) => ({
+      key: `inv-${inv.id}`,
+      label: previewLabel(t, "invoice", inv.invoice_number),
+      path: `/api/bff/invoices/${inv.id}/pdf`,
+      version: previewVersion(inv.status, inv.updated_at),
+    })),
+    ...(quotations.data?.items ?? []).map((q) => ({
+      key: `qt-${q.id}`,
+      label: previewLabel(t, "quotation", q.quotation_number),
+      path: `/api/bff/quotations/${q.id}/pdf`,
+      version: previewVersion(q.status, q.updated_at),
+    })),
+  ];
+  return <DocPreview docs={docs} />;
 }
 
 function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role; onDone: () => void }) {
@@ -210,8 +239,9 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
         </>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 mt-1 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="mt-1 flex flex-col gap-2 border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
         <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} onDone={onDone} />
+        {isAdmin(role) ? <LinkedDocumentsPreview orderId={row.id} /> : null}
       </div>
     </div>
   );

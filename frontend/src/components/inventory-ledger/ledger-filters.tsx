@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { SearchInput } from "@/components/ui/search-input";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { Select } from "@/components/ui/select";
 import { useProducts } from "@/lib/query/hooks";
 import { useWarehouses } from "@/lib/query/warehouses";
@@ -182,28 +182,14 @@ export function LedgerFilters({
         </Labeled>
       </div>
 
-      <Labeled label={t("reports.from")} htmlFor="lf-from">
-        <DateInput
-          id="lf-from"
-          className="w-[170px]"
+      <Labeled label={t("picker.dateRange")} htmlFor="lf-range">
+        <DateRangeInput
+          id="lf-range"
+          className="w-[290px]"
           compact
-          value={values.from_date ?? ""}
-          max={values.to_date ?? undefined}
-          rangeStart={values.from_date ?? undefined}
-          rangeEnd={values.to_date ?? undefined}
-          onChange={(v) => onChange({ from_date: v || null })}
-        />
-      </Labeled>
-      <Labeled label={t("reports.to")} htmlFor="lf-to">
-        <DateInput
-          id="lf-to"
-          className="w-[170px]"
-          compact
-          value={values.to_date ?? ""}
-          min={values.from_date ?? undefined}
-          rangeStart={values.from_date ?? undefined}
-          rangeEnd={values.to_date ?? undefined}
-          onChange={(v) => onChange({ to_date: v || null })}
+          from={values.from_date ?? ""}
+          to={values.to_date ?? ""}
+          onChange={(r) => onChange({ from_date: r.from || null, to_date: r.to || null })}
         />
       </Labeled>
 
