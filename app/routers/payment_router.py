@@ -4,18 +4,15 @@ The AR aging report lives under /api/v1/invoices/ar-aging (invoice_router).
 """
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import select
 
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.exceptions import AppException
 from app.core.pagination import ListParams, list_params
-from app.models import BillingNote, Invoice, PaymentReceipt, User
+from app.models import BillingNote, PaymentReceipt, User
 from app.schemas.invoice_schema import VoidInput
 from app.schemas.payment_schema import BillingNoteInput, PaymentReceiptInput
 from app.services import payment_service as service
-from app.services import quotation_service
-from app.services.company_profile_service import get_company_logo_png
-from app.services.payment_pdf import render_billing_pdf, render_receipt_pdf
+from app.services import document_pdf, quotation_service
 
 receipt_router = APIRouter(dependencies=[Depends(require_admin)], prefix="/payment-receipts",
                            tags=["Payment receipts"])
@@ -63,12 +60,7 @@ def receipt_pdf(receipt_id: int, db: DatabaseSession):
     receipt = db.get(PaymentReceipt, receipt_id)
     if receipt is None:
         raise AppException("Receipt not found", 404)
-    ids = [a.invoice_id for a in receipt.allocations]
-    rows = db.execute(select(Invoice.id, Invoice.invoice_number, Invoice.issue_date)
-                      .where(Invoice.id.in_(ids))).all() if ids else []
-    return _pdf(render_receipt_pdf(receipt, {r.id: r.invoice_number for r in rows},
-                                   {r.id: r.issue_date for r in rows}, logo=get_company_logo_png(db)),
-                receipt.receipt_number)
+    return _pdf(document_pdf.receipt_pdf(db, receipt), receipt.receipt_number)
 
 
 # ---------------------------------------------------------------- billing notes
@@ -119,7 +111,4 @@ def billing_pdf(note_id: int, db: DatabaseSession):
     parties = quotation_service.draft_parties(db, note.customer_id) if note.status == "DRAFT" else None
     if note.status not in {"ISSUED", "VOID"} and parties is None:
         raise AppException("Issue the billing note before printing it", 409)
-    ids = [i.invoice_id for i in note.items]
-    invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
-    return _pdf(render_billing_pdf(note, invoices, logo=get_company_logo_png(db), parties=parties),
-                note.billing_number or "billing-draft")
+    return _pdf(document_pdf.billing_pdf(db, note, parties), note.billing_number or "billing-draft")

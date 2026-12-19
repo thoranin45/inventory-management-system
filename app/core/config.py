@@ -98,6 +98,24 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = Field(default=8, ge=1, le=20)
     webhook_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
+    # ---- Email (I1) -------------------------------------------------------
+    # Documents are emailed through any SMTP server (Gmail / Google Workspace,
+    # Microsoft 365, the hosting company's mail server, ...). Email is "set up"
+    # when SMTP_HOST and EMAIL_FROM are both given. The password lives only in
+    # the environment file, never in the database. OUTBOUND_MODE still decides
+    # whether anything is really sent (``simulate`` builds the email, PDF
+    # included, but never connects to the server).
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    # starttls (port 587), ssl (port 465) or none (a local relay only).
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    email_from: str | None = None
+    email_from_name: str | None = None
+    email_reply_to: str | None = None
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``
@@ -170,6 +188,25 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().lower() or "off"
         return value
+
+    @field_validator("smtp_host", "smtp_username", "smtp_password", "email_from", "email_from_name",
+                     "email_reply_to", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("smtp_security", mode="before")
+    @classmethod
+    def _normalize_smtp_security(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or "starttls"
+        return value
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host and self.email_from)
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -272,6 +309,12 @@ class Settings(BaseSettings):
             errors.append(
                 "Production CORS origins must use https:// "
                 f"(offending: {insecure})"
+            )
+
+        if self.smtp_password and self.smtp_security == "none":
+            errors.append(
+                "SMTP_SECURITY=none would send the SMTP password unencrypted; "
+                "use starttls (port 587) or ssl (port 465)"
             )
 
         if errors:

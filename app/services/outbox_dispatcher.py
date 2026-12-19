@@ -20,6 +20,7 @@ on the ``X-IMS-Delivery`` header or the event ``id``.
 from __future__ import annotations
 
 import json
+import smtplib
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -60,6 +61,7 @@ class Result:
     error: str | None = None
     simulated: bool = False
     cancel: bool = False
+    permanent: bool = False  # retrying cannot help (a refused address, a wrong password): DEAD now
 
 
 Sender = Callable[[Claimed], Result]
@@ -152,6 +154,46 @@ def _simulate(message: Claimed) -> Result:
     return Result(ok=True, simulated=True)
 
 
+def email_sender(session_factory, *, simulate: bool = False, transport=None) -> Sender:
+    """I1: build the email (PDF rendered now) and, unless simulating, send it by SMTP."""
+    from app.services import email_service
+
+    deliver = transport or email_service.smtp_send
+
+    def send(message: Claimed) -> Result:
+        if not simulate and not settings.email_configured:
+            return Result(ok=False, permanent=True, error="Email is not set up on this server (SMTP_HOST, EMAIL_FROM)")
+        try:
+            with session_factory() as db:
+                msg = email_service.build_message(db, message.id, message.event_type, message.payload)
+        except email_service.CancelSend as exc:
+            return Result(ok=False, cancel=True, error=str(exc))
+        if simulate:
+            return Result(ok=True, simulated=True)
+        try:
+            deliver(msg)
+        except smtplib.SMTPAuthenticationError as exc:
+            return Result(ok=False, permanent=True, status_code=exc.smtp_code,
+                          error="The SMTP server refused the login (check SMTP_USERNAME and SMTP_PASSWORD)")
+        except smtplib.SMTPRecipientsRefused as exc:
+            codes = sorted({code for code, _ in exc.recipients.values()})
+            return Result(ok=False, permanent=all(c >= 500 for c in codes), status_code=codes[0] if codes else None,
+                          error=f"The SMTP server refused {len(exc.recipients)} recipient(s)")
+        except smtplib.SMTPResponseException as exc:  # sender refused, data refused, ...
+            text = exc.smtp_error.decode(errors="replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
+            return Result(ok=False, permanent=exc.smtp_code >= 500, status_code=exc.smtp_code,
+                          error=f"SMTP {exc.smtp_code}: {text}"[:300])
+        except (smtplib.SMTPException, OSError) as exc:  # connection refused, timeout, TLS failure, ...
+            return Result(ok=False, error=f"{type(exc).__name__}: {exc}"[:300])
+        return Result(ok=True, status_code=250)
+
+    return send
+
+
+def _no_sender(message: Claimed) -> Result:
+    return Result(ok=False, permanent=True, error=f"No sender for channel {message.channel}")
+
+
 def _record(session_factory, message: Claimed, result: Result, now: datetime) -> str:
     with session_factory() as db:
         row = db.execute(
@@ -169,7 +211,7 @@ def _record(session_factory, message: Claimed, result: Result, now: datetime) ->
             row.status = "SIMULATED" if result.simulated else "SENT"
             row.sent_at = now
             row.last_error = None
-        elif row.attempts >= settings.outbox_max_attempts:
+        elif result.permanent or row.attempts >= settings.outbox_max_attempts:
             row.status = "DEAD"
             row.last_error = (result.error or "Failed")[:500]
         else:
@@ -181,8 +223,12 @@ def _record(session_factory, message: Claimed, result: Result, now: datetime) ->
 
 
 def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sender | None = None,
-                 now: datetime | None = None, limit: int | None = None) -> dict[str, int]:
-    """Send one batch of due messages; returns a count per final status."""
+                 now: datetime | None = None, limit: int | None = None, email_transport=None) -> dict[str, int]:
+    """Send one batch of due messages; returns a count per final status.
+
+    ``sender`` replaces the webhook sender and ``email_transport`` the SMTP
+    call (tests); both are ignored in ``simulate`` mode.
+    """
     mode = mode or settings.outbound_mode
     if mode == "off":
         return {}
@@ -194,10 +240,16 @@ def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sende
     outcome: dict[str, int] = {}
     client: httpx.Client | None = None
     try:
-        if mode == "live" and sender is None:
-            client = httpx.Client(timeout=settings.webhook_timeout_seconds, follow_redirects=False)
-            sender = http_sender(client)
-        send = _simulate if mode == "simulate" else sender
+        if mode == "simulate":
+            senders = {"webhook": _simulate, "email": email_sender(session_factory, simulate=True)}
+        else:
+            if sender is None:
+                client = httpx.Client(timeout=settings.webhook_timeout_seconds, follow_redirects=False)
+                sender = http_sender(client)
+            senders = {"webhook": sender, "email": email_sender(session_factory, transport=email_transport)}
+
+        def send(message: Claimed) -> Result:
+            return senders.get(message.channel, _no_sender)(message)
         for message in claimed:
             if message.channel == "webhook" and not message.endpoint_active:
                 result = Result(ok=False, cancel=True, error="Webhook turned off or removed")

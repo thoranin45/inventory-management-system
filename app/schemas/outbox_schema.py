@@ -83,3 +83,69 @@ class WebhookUpdate(BaseModel):
     @classmethod
     def _events(cls, value):
         return None if value is None else _check_events(value)
+
+
+# ---------------------------------------------------------------- I1: email
+
+MAX_EMAIL_RECIPIENTS = 5
+# A practical address check (the SMTP server has the last word): one @, no
+# spaces, commas or angle brackets, and a dot in the domain.
+_EMAIL_PATTERN = re.compile(r"^[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[^@\s,;<>\"']+$")
+
+
+def _check_addresses(values: list[str], field: str) -> list[str]:
+    seen: list[str] = []
+    for raw in values:
+        value = raw.strip()
+        if not value:
+            continue
+        if len(value) > 254 or not _EMAIL_PATTERN.match(value):
+            raise ValueError(f"Not an email address: {value[:80]}")
+        if value.lower() not in (v.lower() for v in seen):
+            seen.append(value)
+    if len(seen) > MAX_EMAIL_RECIPIENTS:
+        raise ValueError(f"At most {MAX_EMAIL_RECIPIENTS} addresses in {field}")
+    return seen
+
+
+class DocumentEmailCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = Field(min_length=1, max_length=32)
+    doc_id: int = Field(gt=0)
+    to: list[str] = Field(min_length=1, max_length=20)
+    cc: list[str] = Field(default_factory=list, max_length=20)
+    subject: str = Field(min_length=1, max_length=200)
+    message: str = Field(default="", max_length=4000)
+
+    @field_validator("to")
+    @classmethod
+    def _to(cls, values: list[str]) -> list[str]:
+        checked = _check_addresses(values, "To")
+        if not checked:
+            raise ValueError("Add at least one recipient")
+        return checked
+
+    @field_validator("cc")
+    @classmethod
+    def _cc(cls, values: list[str]) -> list[str]:
+        return _check_addresses(values, "Cc")
+
+    @field_validator("subject")
+    @classmethod
+    def _subject(cls, value: str) -> str:
+        value = " ".join(value.split())  # one line: no header injection
+        if not value:
+            raise ValueError("A subject is required")
+        return value
+
+
+class TestEmailCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    to: str = Field(min_length=3, max_length=254)
+
+    @field_validator("to")
+    @classmethod
+    def _to(cls, value: str) -> str:
+        return _check_addresses([value], "To")[0]

@@ -1,4 +1,4 @@
-# Integrations (I0): outbox queue and signed webhooks
+# Integrations: outbox queue, signed webhooks (I0) and email (I1)
 
 IMS can tell other systems (n8n, an accounting connector, a chat bot) when
 something happens in the business: an invoice is issued, a payment is
@@ -126,8 +126,56 @@ bytes.
   example n8n on the same machine). That is intended; keep the Admin role to
   trusted people.
 
-## Not in I0
+## Email (I1)
+
+An Admin opens an issued document (quotation, invoice, adjustment note,
+billing note, receipt, purchase order or payment voucher) and presses
+**Email**. The form starts with the customer's or supplier's email address and
+a Thai subject and message; up to 5 addresses in To and 5 in Cc.
+
+- Pressing **Send email** only queues the email (channel `email`, event
+  `email.document`) in the same outbox. The request answers at once.
+- The dispatcher builds the email when it sends it and renders the PDF then,
+  exactly as the document's PDF button does. A document voided in between is
+  not sent (the message becomes **Cancelled**).
+- Every email carries `Message-ID: <ims-outbox-{id}@{sender domain}>`, the
+  same on a retry, so a mail system can recognise a repeat.
+- The document shows its email history (status, recipients, errors) in the
+  email dialog; every email is also in the Integrations log.
+- The audit log records `EMAIL_DOCUMENT` on the document with the number of
+  recipients, not the addresses.
+
+### Settings (server environment file, then restart the API)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SMTP_HOST` | (none) | The mail server, e.g. `smtp.gmail.com` or `smtp.office365.com` |
+| `SMTP_PORT` | `587` | `587` with `starttls`, `465` with `ssl` |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `ssl`, or `none` (a local relay only; refused in production when a password is set) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | (none) | The mailbox login. For Google use an app password. Kept only in the env file. |
+| `EMAIL_FROM` | (none) | The sender address. Email counts as set up when `SMTP_HOST` and `EMAIL_FROM` are both given. |
+| `EMAIL_FROM_NAME` | (none) | Shown as the sender's name, e.g. the company name in Thai |
+| `EMAIL_REPLY_TO` | (none) | Where replies go, if not the sender |
+| `SMTP_TIMEOUT_SECONDS` | `20` | How long to wait for the server |
+
+The Integrations page shows the settings (never the password) and can send a
+test email. `OUTBOUND_MODE` decides what really happens:
+
+| Mode | Email |
+|---|---|
+| `off` | The Email button explains that sending is off; nothing can be queued. |
+| `simulate` | The email is built, PDF included (so a broken document shows up), but no server is contacted. Use on UAT. |
+| `live` | Sent through `SMTP_HOST`. Without the settings, queuing is refused. |
+
+### Failures
+
+A refused login, a refused sender or a permanently refused recipient (5xx) is
+not retried: the message is **Failed** at once with the reason. A busy server
+(4xx), a lost connection or a timeout is retried with the same back-off as
+webhooks. **Send again** on a failed message queues it once more.
+
+## Not yet
 
 API keys for other systems to call IMS arrive with I5 (accounting export),
-together with the first endpoints that use them. Email (I1) and LINE (I2) use
-the same queue with their own channels.
+together with the first endpoints that use them. LINE (I2) uses the same queue
+with its own channel.

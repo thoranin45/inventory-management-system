@@ -6,17 +6,15 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import select
 
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.exceptions import AppException
 from app.core.pagination import ListParams, list_params
-from app.models import PaymentVoucher, SupplierBill, User
+from app.models import PaymentVoucher, User
 from app.schemas.invoice_schema import VoidInput
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
+from app.services import document_pdf
 from app.services import payables_service as service
-from app.services.company_profile_service import get_company_logo_png
-from app.services.payables_pdf import render_voucher_pdf
 
 bill_router = APIRouter(dependencies=[Depends(require_admin)], prefix="/supplier-bills", tags=["Supplier bills"])
 voucher_router = APIRouter(dependencies=[Depends(require_admin)], prefix="/payment-vouchers",
@@ -122,8 +120,5 @@ def voucher_pdf(voucher_id: int, db: DatabaseSession):
     voucher = db.get(PaymentVoucher, voucher_id)
     if voucher is None:
         raise AppException("Payment voucher not found", 404)
-    ids = [a.supplier_bill_id for a in voucher.allocations]
-    bills = {b.id: b for b in db.execute(select(SupplierBill).where(SupplierBill.id.in_(ids))).scalars()} \
-        if ids else {}
-    return Response(content=render_voucher_pdf(voucher, bills, logo=get_company_logo_png(db)), media_type="application/pdf", headers={
+    return Response(content=document_pdf.voucher_pdf(db, voucher), media_type="application/pdf", headers={
         "Content-Disposition": f'inline; filename="{voucher.voucher_number}.pdf"', "Cache-Control": "no-store"})

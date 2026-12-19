@@ -1,10 +1,12 @@
-"""I0: /api/v1/integrations — webhooks and the outbound message log (Admin only)."""
+"""I0: /api/v1/integrations — webhooks and the outbound message log (Admin only).
+I1: /api/v1/integrations/email — email a document (PDF attached), its history, a test email."""
 from fastapi import APIRouter, Depends, Query
 
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.pagination import ListParams, list_params
 from app.models import User
-from app.schemas.outbox_schema import WebhookCreate, WebhookUpdate
+from app.schemas.outbox_schema import DocumentEmailCreate, TestEmailCreate, WebhookCreate, WebhookUpdate
+from app.services import email_service
 from app.services import outbox_service as service
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/integrations", tags=["Integrations"])
@@ -16,7 +18,7 @@ def _ok(message: str, data) -> dict:
 
 @router.get("/status")
 def integration_status():
-    return _ok("Integration status retrieved", service.status_service())
+    return _ok("Integration status retrieved", {**service.status_service(), "email": email_service.email_status()})
 
 
 @router.get("/webhooks")
@@ -58,3 +60,28 @@ def list_outbox(db: DatabaseSession, params: ListParams = Depends(list_params),
 @router.post("/outbox/{message_id}/retry")
 def retry_outbox_message(message_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("Message queued again", service.retry_message_service(db, message_id, user))
+
+
+# ---------------------------------------------------------------- I1: email
+
+
+@router.get("/email/defaults")
+def email_defaults(db: DatabaseSession, kind: str = Query(min_length=1, max_length=32),
+                   doc_id: int = Query(gt=0)):
+    return _ok("Email defaults retrieved", email_service.defaults_service(db, kind, doc_id))
+
+
+@router.get("/email/messages")
+def document_emails(db: DatabaseSession, kind: str = Query(min_length=1, max_length=32),
+                    doc_id: int = Query(gt=0)):
+    return _ok("Document emails retrieved", email_service.history_service(db, kind, doc_id))
+
+
+@router.post("/email/send", status_code=201)
+def send_document_email(data: DocumentEmailCreate, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Email queued", email_service.queue_document_service(db, data, user))
+
+
+@router.post("/email/test", status_code=201)
+def send_test_email(data: TestEmailCreate, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Test email queued", email_service.queue_test_service(db, data.to, user))
