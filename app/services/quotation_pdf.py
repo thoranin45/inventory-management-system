@@ -5,14 +5,15 @@ lines, totals), never from live master data, and never written to disk.
 """
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from io import BytesIO
 from xml.sax.saxutils import escape
 
+from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
+from reportlab.lib.units import inch, mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.core.config import settings
@@ -99,6 +100,37 @@ LOGO_MAX_WIDTH = 45 * mm
 LOGO_MAX_HEIGHT = 16 * mm
 
 
+# Pixels per inch kept for the printed logo: sharp on a laser printer, small in the file.
+LOGO_PRINT_DPI = 300
+
+
+@lru_cache(maxsize=4)
+def logo_for_print(png: bytes) -> tuple[bytes, int, int]:
+    """The stored logo shrunk to what the logo box needs at ``LOGO_PRINT_DPI``.
+
+    UAT rc.14: a 1200 px logo was embedded at full size in every PDF (about
+    1.4 MB a document and 0.7 s to build). The box is 45 x 16 mm, so at most
+    about 531 x 189 px are ever printed. Proportions and transparency are
+    kept; a logo already small enough is returned unchanged. Also returns the
+    original width and height, so the drawn size keeps the exact proportions
+    (whole pixels after shrinking can be a hair off). Cached, because every
+    document prints the same logo until it is replaced.
+    """
+    box_w = round(LOGO_MAX_WIDTH / inch * LOGO_PRINT_DPI)
+    box_h = round(LOGO_MAX_HEIGHT / inch * LOGO_PRINT_DPI)
+    with PILImage.open(BytesIO(png)) as source:
+        source.load()
+        original = (source.width, source.height)
+        scale = min(box_w / source.width, box_h / source.height)
+        if scale >= 1:
+            return png, *original
+        image = source if source.mode in ("RGB", "RGBA") else source.convert("RGBA")
+        size = (max(1, round(source.width * scale)), max(1, round(source.height * scale)))
+        out = BytesIO()
+        image.resize(size, PILImage.Resampling.LANCZOS).save(out, format="PNG")
+    return out.getvalue(), *original
+
+
 def logo_flowable(png: bytes | None) -> Image | None:
     """The logo scaled to fit the logo box, keeping its proportions, or None.
 
@@ -107,9 +139,9 @@ def logo_flowable(png: bytes | None) -> Image | None:
     if not png:
         return None
     try:
-        width, height = ImageReader(BytesIO(png)).getSize()
+        printed, width, height = logo_for_print(png)
         scale = min(LOGO_MAX_WIDTH / width, LOGO_MAX_HEIGHT / height)
-        image = Image(BytesIO(png), width=width * scale, height=height * scale)
+        image = Image(BytesIO(printed), width=width * scale, height=height * scale)
     except Exception:  # noqa: BLE001 - a broken logo must never block printing
         return None
     image.hAlign = "LEFT"

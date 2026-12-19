@@ -15,7 +15,6 @@ vi.mock("@/lib/pdf/pdfjs", () => ({ loadPdfjs: async () => ({ getDocument: (...a
 
 import { DocPreview, PREVIEW_WIDE_QUERY, previewLabel, relatedInvoices, type PreviewDoc } from "./doc-preview";
 import { LanguageProvider } from "@/lib/i18n/client";
-import { setDocPreviewHidden } from "@/lib/doc-preview-pref";
 import { translate } from "@/lib/i18n/translate";
 import { th } from "@/lib/i18n/dictionaries/th";
 
@@ -43,20 +42,32 @@ function wide(on: boolean) {
   })) as unknown as typeof window.matchMedia;
 }
 
-function show(docs = DOCS) {
-  return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+let client: QueryClient;
+function tree(docs: PreviewDoc[]) {
+  return (
+    <QueryClientProvider client={client}>
       <LanguageProvider initialLocale="en">
         <DocPreview docs={docs} />
       </LanguageProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function show(docs = DOCS) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(tree(docs));
+}
+
+/** Show, then press "View document": the document never opens by itself. */
+async function showOpen(docs = DOCS) {
+  const view = show(docs);
+  await userEvent.click(screen.getByRole("button", { name: "View document" }));
+  return view;
 }
 
 const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
   wide(false);
-  setDocPreviewHidden(false);
   binary.mockReset().mockImplementation(async (path: string) => ({
     blob: new Blob([`%PDF ${path}`], { type: "application/pdf" }),
     filename: path.includes("invoices") ? "INV-2569-0004.pdf" : "QT-2569-0007.pdf",
@@ -80,6 +91,7 @@ describe("DocPreview", () => {
     await userEvent.click(screen.getByRole("button", { name: "View document" }));
     const pane = screen.getByRole("region", { name: "Document preview" });
     expect(pane).toHaveAttribute("data-mode", "full");
+    expect(pane).toHaveAttribute("data-state", "open");
     expect(await within(pane).findByRole("img", { name: "Invoice INV-2569-0004 page 1 of 2" })).toBeInTheDocument();
     expect(within(pane).getByRole("img", { name: "Invoice INV-2569-0004 page 2 of 2" })).toBeInTheDocument();
     expect(binary).toHaveBeenCalledWith("/api/bff/invoices/12/pdf");
@@ -88,22 +100,77 @@ describe("DocPreview", () => {
     expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
   });
 
-  it("wide screens: the pane shows beside the drawer at once; Hide is remembered", async () => {
+  it("wide screens: never opens by itself; the drawer button stays and toggles View / Hide document", async () => {
     wide(true);
     show();
-    const pane = await screen.findByRole("region", { name: "Document preview" });
-    expect(pane).toHaveAttribute("data-mode", "side");
-    await userEvent.click(within(pane).getByRole("button", { name: "Hide" }));
     expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    expect(window.localStorage.getItem("akk_doc_preview")).toBe("hidden");
-    await userEvent.click(screen.getByRole("button", { name: "View document" }));
-    expect(screen.getByRole("region", { name: "Document preview" })).toBeInTheDocument();
+    expect(binary).not.toHaveBeenCalled();
+    const toggle = screen.getByRole("button", { name: "View document" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(toggle);
+    const pane = screen.getByRole("region", { name: "Document preview" });
+    expect(pane).toHaveAttribute("data-mode", "side");
+    // the same button, now the way to put the document away
+    expect(toggle).toHaveTextContent("Hide document");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", pane.id);
+    expect(screen.queryByRole("button", { name: "View document" })).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+    expect(toggle).toHaveTextContent("View document");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(window.localStorage.getItem("akk_doc_preview")).toBeNull();
+  });
+
+  it("wide screens: the pane's own X hides it too", async () => {
+    wide(true);
+    await showOpen();
+    const pane = screen.getByRole("region", { name: "Document preview" });
+    await userEvent.click(within(pane).getByRole("button", { name: "Hide document" }));
+    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
+  });
+
+  it("hiding plays the closing animation before the pane goes", async () => {
+    wide(true);
+    // a browser with motion: the pane reports its closing animation until it ends
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = real(el, pseudo);
+      if (el instanceof HTMLElement && el.classList.contains("wc-doc-preview") && el.dataset.state === "closed") {
+        return new Proxy(style, {
+          get: (target, prop) => {
+            if (prop === "animationName") return "wc-doc-out";
+            const value = Reflect.get(target, prop, target) as unknown;
+            return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+          },
+        });
+      }
+      return style;
+    });
+    await showOpen();
+    await userEvent.click(screen.getByRole("button", { name: "Hide document", expanded: true }));
+    const pane = screen.getByRole("region", { name: "Document preview" });
+    expect(pane).toHaveAttribute("data-state", "closed");
+    expect(screen.getByRole("button", { name: "View document" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.animationEnd(pane);
+    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+  });
+
+  it("another record in the same drawer starts closed again", async () => {
+    wide(true);
+    const view = await showOpen();
+    expect(screen.getByRole("region", { name: "Document preview" })).toBeInTheDocument();
+    view.rerender(tree([DOCS[1]]));
+    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
   });
 
   it("tabs switch between related documents, by click or arrow key", async () => {
     wide(true);
-    show();
+    await showOpen();
     const tabs = within(screen.getByRole("tablist", { name: "Related documents" })).getAllByRole("tab");
     expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
       ["Invoice INV-2569-0004", "true"],
@@ -119,7 +186,7 @@ describe("DocPreview", () => {
 
   it("zoom steps from 50% to 200% and redraws the pages bigger", async () => {
     wide(true);
-    show([DOCS[0]]);
+    await showOpen([DOCS[0]]);
     await screen.findByRole("img", { name: /page 1 of 2/ });
     await waitFor(() => expect(render_).toHaveBeenCalled());
     const widthAt = () => (render_.mock.lastCall?.[0] as { viewport: { width: number } }).viewport.width;
@@ -142,7 +209,7 @@ describe("DocPreview", () => {
       expect(this.download).toBe("INV-2569-0004.pdf");
       expect(this.href).toBe("blob:pdf-1");
     });
-    show([DOCS[0]]);
+    await showOpen([DOCS[0]]);
     const download = await screen.findByRole("button", { name: "Download" });
     await waitFor(() => expect(download).toBeEnabled());
     await userEvent.click(download);
@@ -153,7 +220,7 @@ describe("DocPreview", () => {
   it("a failed fetch shows the error with a retry; a PDF pdf.js cannot read says so", async () => {
     wide(true);
     binary.mockRejectedValueOnce(Object.assign(new Error("gone"), { kind: "not_found" })); // not retried by itself
-    show([DOCS[0]]);
+    await showOpen([DOCS[0]]);
     expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();
 
     getDocument.mockImplementation(() => ({ promise: Promise.reject(new Error("bad pdf")), destroy }));

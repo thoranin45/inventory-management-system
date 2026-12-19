@@ -582,7 +582,7 @@ export const en = {
   // UI pack 3c: document preview beside a drawer
   preview: {
     show: "View document",
-    hide: "Hide",
+    hideDoc: "Hide document",
     close: "Close",
     region: "Document preview",
     tabs: "Related documents",

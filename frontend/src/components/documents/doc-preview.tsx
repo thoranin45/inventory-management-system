@@ -8,7 +8,6 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { bffBinary, type BinaryResult } from "@/lib/api/binary";
-import { setDocPreviewHidden, useDocPreviewHidden } from "@/lib/doc-preview-pref";
 import { useMediaQuery } from "@/lib/hooks/use-viewport";
 import { useT } from "@/lib/i18n/client";
 import { loadPdfjs } from "@/lib/pdf/pdfjs";
@@ -43,47 +42,98 @@ const RETRY_ONCE_NOT_AUTH = (failureCount: number, error: unknown) => {
 /**
  * UI pack 3c (board 20): the document itself, beside its detail drawer.
  *
- * Wide screens (≥1280px) show the pane to the left of the drawer at once; it
- * scrolls on its own, and "Hide" (remembered per browser) leaves a "View
- * document" button in the drawer. Narrower screens show only the button,
- * which opens the preview full screen. Put this where the old "Open PDF"
+ * Owner, UAT rc.14: the document never opens by itself. The button in the
+ * drawer stays where it is and toggles between "View document" and "Hide
+ * document". Wide screens (≥1280px) show the pane to the left of the drawer,
+ * scrolling on its own; narrower screens open it full screen with its own
+ * Close. Hiding plays a short fold into the drawer before the pane goes, and
+ * closing the drawer with the document open folds the document away first,
+ * then the drawer (CSS in globals.css: `.wc-doc-preview`). A different record
+ * in the same drawer starts closed again. Put this where the old "Open PDF"
  * button was: the pane is positioned against the drawer, not its parent.
  */
 export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
   const t = useT();
   const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
-  const hidden = useDocPreviewHidden();
-  const [full, setFull] = React.useState(false);
+  const paneId = React.useId();
+  const docsKey = docs.map((d) => d.key).join("|");
+  const [state, setState] = React.useState<{ key: string; phase: "open" | "closing" } | null>(null);
+  const phase = state?.key === docsKey ? state.phase : null;
   if (docs.length === 0) return null;
-  const showing = wide ? !hidden : full;
-  if (showing) {
-    return (
-      <DocPreviewPane
-        docs={docs}
-        mode={wide ? "side" : "full"}
-        onHide={() => (wide ? setDocPreviewHidden(true) : setFull(false))}
-      />
-    );
-  }
+  const open = phase === "open";
+  const hide = () => setState({ key: docsKey, phase: "closing" });
+  // only a pane that is still closing goes away; one opened again meanwhile stays
+  const gone = () => setState((s) => (s?.phase === "closing" ? null : s));
   return (
-    <Button variant="secondary" onClick={() => (wide ? setDocPreviewHidden(false) : setFull(true))}>
-      <FileText aria-hidden className="h-4 w-4" />
-      {t("preview.show")}
-    </Button>
+    <>
+      <Button
+        variant="secondary"
+        aria-expanded={open}
+        aria-controls={phase ? paneId : undefined}
+        onClick={() => (open ? hide() : setState({ key: docsKey, phase: "open" }))}
+      >
+        {open ? <EyeOff aria-hidden className="h-4 w-4" /> : <FileText aria-hidden className="h-4 w-4" />}
+        {open ? t("preview.hideDoc") : t("preview.show")}
+      </Button>
+      {phase ? (
+        <DocPreviewPane
+          id={paneId}
+          docs={docs}
+          mode={wide ? "side" : "full"}
+          closing={phase === "closing"}
+          onHide={hide}
+          onGone={gone}
+        />
+      ) : null}
+    </>
   );
 }
 
+/** Longest closing animation of the pane (globals.css) plus a margin: the pane goes even if no animationend arrives. */
+const CLOSE_FALLBACK_MS = 400;
+
 export function DocPreviewPane({
+  id: paneId,
   docs,
   mode,
+  closing = false,
   onHide,
+  onGone,
 }: {
+  id?: string;
   docs: PreviewDoc[];
   mode: "side" | "full";
+  /** Plays the closing animation, then calls onGone (at once when there is no animation, e.g. reduced motion). */
+  closing?: boolean;
   onHide: () => void;
+  onGone?: () => void;
 }) {
   const t = useT();
   const id = React.useId();
+  const sectionRef = React.useRef<HTMLElement>(null);
+  const goneRef = React.useRef(onGone);
+  React.useEffect(() => {
+    goneRef.current = onGone;
+  });
+  React.useEffect(() => {
+    if (!closing) return;
+    const el = sectionRef.current;
+    const name = el ? window.getComputedStyle(el).animationName : "";
+    if (!name || name === "none") {
+      goneRef.current?.();
+      return;
+    }
+    // a native listener: React's onAnimationEnd may listen under a vendor-prefixed name
+    const onEnd = (event: Event) => {
+      if (event.target === el) goneRef.current?.();
+    };
+    el?.addEventListener("animationend", onEnd);
+    const timer = window.setTimeout(() => goneRef.current?.(), CLOSE_FALLBACK_MS);
+    return () => {
+      el?.removeEventListener("animationend", onEnd);
+      window.clearTimeout(timer);
+    };
+  }, [closing]);
   const [activeKey, setActiveKey] = React.useState(docs[0].key);
   const active = docs.find((d) => d.key === activeKey) ?? docs[0];
   const [zoomIndex, setZoomIndex] = React.useState(ZOOM_100);
@@ -152,7 +202,14 @@ export function DocPreviewPane({
 
   const tool = "h-8 px-[10px] text-[12px]";
   return (
-    <section className="wc-doc-preview" data-mode={mode} aria-label={t("preview.region")}>
+    <section
+      ref={sectionRef}
+      id={paneId}
+      className="wc-doc-preview"
+      data-mode={mode}
+      data-state={closing ? "closed" : "open"}
+      aria-label={t("preview.region")}
+    >
       <div className="wc-doc-preview-bar">
         <div role="tablist" aria-label={t("preview.tabs")} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {docs.map((doc, index) => {
@@ -214,10 +271,16 @@ export function DocPreviewPane({
             <Download aria-hidden className="h-4 w-4" />
             {t("preview.download")}
           </Button>
-          <Button variant="secondary" className={tool} onClick={onHide}>
-            {mode === "side" ? <EyeOff aria-hidden className="h-4 w-4" /> : <X aria-hidden className="h-4 w-4" />}
-            {mode === "side" ? t("preview.hide") : t("preview.close")}
-          </Button>
+          {mode === "side" ? (
+            <Button size="icon" variant="secondary" aria-label={t("preview.hideDoc")} title={t("preview.hideDoc")} onClick={onHide}>
+              <X aria-hidden className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button variant="secondary" className={tool} onClick={onHide}>
+              <X aria-hidden className="h-4 w-4" />
+              {t("preview.close")}
+            </Button>
+          )}
         </div>
       </div>
       <div

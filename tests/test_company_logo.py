@@ -1,5 +1,6 @@
 """UI pack 3b: company logo upload (stored in the database) and printed on documents."""
 import io
+import random
 import re
 from decimal import Decimal
 from uuid import uuid4
@@ -10,7 +11,7 @@ from sqlalchemy import text
 
 from app.models import Customer, Product
 from app.services.company_profile_service import LOGO_MAX_SIDE, normalize_logo
-from app.services.quotation_pdf import LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH, logo_flowable
+from app.services.quotation_pdf import LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH, logo_flowable, logo_for_print
 from tests.conftest import TestingSessionLocal
 
 LOGO = "/api/v1/company-profile/logo"
@@ -171,6 +172,54 @@ def test_logo_box_keeps_proportions_and_ignores_broken_bytes():
     assert tall.drawHeight == pytest.approx(LOGO_MAX_HEIGHT)
     assert logo_flowable(b"broken") is None
     assert logo_flowable(None) is None
+
+
+def _detailed_logo(size=(1200, 1200), patch=480) -> bytes:
+    """A 1200 px RGBA logo of about 1 MB (a detailed patch that does not compress), like the Owner's on UAT."""
+    image = Image.new("RGBA", size, (29, 88, 214, 255))
+    noise = Image.frombytes("RGBA", (patch, patch), random.Random(7).randbytes(patch * patch * 4))
+    image.paste(noise, (100, 100))
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def test_logo_is_shrunk_to_the_printed_box_before_it_is_embedded():
+    """UAT rc.14: a 1200 px logo made every PDF about 1.4 MB. The box needs at most ~531 x 189 px."""
+    big = _detailed_logo()
+    printed, width, height = logo_for_print(big)
+    assert (width, height) == (1200, 1200)
+    with Image.open(io.BytesIO(printed)) as small:
+        assert small.size == (189, 189)  # 16 mm at 300 dpi; square logo, so the height decides
+        assert small.mode == "RGBA"  # transparency kept
+    assert len(big) > 800_000
+    assert len(printed) < len(big) / 4
+    wide, _, _ = logo_for_print(_image(size=(1200, 100)))
+    with Image.open(io.BytesIO(wide)) as small:
+        assert small.size == (531, 44)  # 45 mm at 300 dpi; proportions kept
+    already_small = _image(size=(120, 40))
+    assert logo_for_print(already_small)[0] is already_small
+    # the drawn size in the PDF does not change
+    image = logo_flowable(big)
+    assert image.drawHeight == pytest.approx(LOGO_MAX_HEIGHT)
+    assert image.drawWidth == pytest.approx(LOGO_MAX_HEIGHT)
+
+
+def test_a_large_logo_keeps_the_pdf_small(client, admin_headers, db_session):
+    customer = Customer(customer_name=f"ลูกค้าโลโก้ใหญ่ {uuid4().hex[:6]}", address="1 ถนนสุขุมวิท")
+    product = Product(sku=f"LG-{uuid4().hex[:10]}", product_name="สินค้า", price=Decimal("10.00"), stock_qty=0)
+    db_session.add_all([customer, product])
+    db_session.commit()
+    draft = client.post("/api/v1/quotations", json={
+        "customer_id": customer.id, "items": [{"product_id": product.id, "quantity": "1", "unit_price": "10"}],
+    }, headers=admin_headers).json()["data"]
+    assert _upload(client, admin_headers, _detailed_logo()).status_code == 200
+    pdf = client.get(f"/api/v1/quotations/{draft['id']}/pdf", headers=admin_headers)
+    assert pdf.status_code == 200
+    assert _image_count(pdf.content) >= 1
+    widths = [int(w) for w in re.findall(rb"/Width (\d+)", pdf.content)]
+    assert widths and max(widths) <= 531
+    assert len(pdf.content) < 400_000
 
 
 def test_quotation_pdf_prints_the_current_logo(client, admin_headers, db_session):

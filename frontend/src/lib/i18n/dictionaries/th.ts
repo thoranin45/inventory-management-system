@@ -584,7 +584,7 @@ export const th: Dictionary = {
   // UI pack 3c: document preview beside a drawer
   preview: {
     show: "ดูเอกสาร",
-    hide: "ซ่อน",
+    hideDoc: "เก็บเอกสาร",
     close: "ปิด",
     region: "พรีวิวเอกสาร",
     tabs: "เอกสารที่เกี่ยวข้อง",
