@@ -1993,6 +1993,8 @@ class CompanyProfile(Base):
         # UI pack 3b (h01a00000001): both addresses as separate parts.
         CheckConstraint("address_th_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_th_postal_code_format"),
         CheckConstraint("address_en_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_en_postal_code_format"),
+        # I3 (m01a00000001): 13-digit tax id or 10-digit mobile number.
+        CheckConstraint("promptpay_id ~ '^(0[0-9]{9}|[0-9]{13})$'", name="ck_company_profile_promptpay_id_format"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=False)
@@ -2009,6 +2011,9 @@ class CompanyProfile(Base):
     prices_include_vat = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # F2a: invoice due date = issue date + credit days (0 = cash).
     default_credit_days = Column(SmallInteger, nullable=False, default=30, server_default=text("30"))
+    # I3 (m01a00000001): the id the company's bank account is registered with on
+    # PromptPay; invoices and billing notes print a payment QR for it. None = no QR.
+    promptpay_id = Column(String(13), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_by_user_id = Column(
         Integer,

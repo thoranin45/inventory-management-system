@@ -5,6 +5,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.core.thai_address import AddressParts, AddressPartsOut, check_address_request
+from app.services.promptpay import normalize_promptpay_id
 
 
 _THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
@@ -59,6 +60,9 @@ class CompanyProfileUpdate(BaseModel):
     vat_rate: Decimal = Field(default=Decimal("7.00"), ge=0, le=100, max_digits=5, decimal_places=2)
     prices_include_vat: bool = False
     default_credit_days: int = Field(default=30, ge=0, le=365)
+    # I3: the id the company's bank account is registered with on PromptPay
+    # (13-digit tax id, or a 10-digit mobile). Blank = no payment QR on documents.
+    promptpay_id: str | None = Field(default=None, max_length=20)
     # UI pack 3b: each address as parts (preferred) or as one string (older
     # clients). Thai parts print the Thai way, English parts comma-separated.
     address_th_parts: AddressParts | None = None
@@ -66,6 +70,7 @@ class CompanyProfileUpdate(BaseModel):
 
     _tax_id = field_validator("tax_id")(normalize_tax_id)
     _branch_code = field_validator("branch_code")(normalize_branch_code)
+    _promptpay_id = field_validator("promptpay_id")(normalize_promptpay_id)
 
     @model_validator(mode="after")
     def _addresses(self):
@@ -98,9 +103,23 @@ class CompanyProfileResponse(BaseModel):
     vat_rate: Decimal = Decimal("7.00")
     prices_include_vat: bool = False
     default_credit_days: int = 30
+    promptpay_id: str | None = None
     updated_at: datetime | None = None
     address_th_parts: AddressPartsOut | None = None
     address_en_parts: AddressPartsOut | None = None
     logo: CompanyLogoInfo | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PromptPayCheckResponse(BaseModel):
+    """I3: a 1-baht QR for the saved PromptPay id, so an admin can scan it with a
+    banking app and see whose account it is before customers pay to it."""
+
+    promptpay_id: str
+    promptpay_id_display: str
+    payee: str | None = None
+    amount: Decimal
+    payload: str
+    # One string per row, "1" = dark module; no quiet zone.
+    modules: list[str]

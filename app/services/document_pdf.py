@@ -10,12 +10,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.batch_eligibility import business_today
 from app.models import (
     AdjustmentNote,
     BillingNote,
+    CompanyProfile,
     Customer,
     Invoice,
     PaymentReceipt,
@@ -27,11 +31,40 @@ from app.models import (
     Supplier,
     SupplierBill,
 )
-from app.services.company_profile_service import get_company_logo_png
+from app.services import invoice_service
+from app.services.company_profile_service import PROFILE_ID, get_company_logo_png
 from app.services.invoice_pdf import render_adjustment_pdf, render_invoice_pdf
 from app.services.payables_pdf import render_voucher_pdf
 from app.services.payment_pdf import render_billing_pdf, render_receipt_pdf
+from app.services.promptpay import PromptPayRequest, request_for
 from app.services.quotation_pdf import render_quotation_pdf
+
+
+def promptpay_for(db: Session, amount: Decimal | None) -> PromptPayRequest | None:
+    """I3: a payment QR for ``amount`` to the company's PromptPay, as the profile is now (like the logo).
+
+    None when no PromptPay id is saved or nothing is left to pay.
+    """
+    profile = db.get(CompanyProfile, PROFILE_ID)
+    if profile is None or not profile.promptpay_id:
+        return None
+    return request_for(profile.promptpay_id, amount, profile.legal_name_th or profile.legal_name_en)
+
+
+def invoice_payment(db: Session, invoice: Invoice) -> PromptPayRequest | None:
+    """An issued invoice asks for its balance today (after receipts and credit notes)."""
+    if invoice.status != "ISSUED":
+        return None
+    return promptpay_for(db, invoice_service.invoice_balance(db, invoice))
+
+
+def billing_payment(db: Session, note: BillingNote, invoices: dict[int, Invoice]) -> PromptPayRequest | None:
+    """An issued billing note asks for what its invoices still owe today (voided invoices owe nothing)."""
+    if note.status != "ISSUED":
+        return None
+    owed = sum((invoice_service.invoice_balance(db, invoice) for invoice in invoices.values()
+                if invoice.status == "ISSUED"), Decimal("0"))
+    return promptpay_for(db, max(owed, Decimal("0")))
 
 
 def quotation_pdf(db: Session, quotation: Quotation, parties: tuple[dict, dict] | None = None) -> bytes:
@@ -42,7 +75,8 @@ def invoice_pdf(db: Session, invoice: Invoice, parties: tuple[dict, dict] | None
     so_number = db.execute(select(SalesOrder.so_number).where(SalesOrder.id == invoice.sales_order_id)).scalar()
     qt_number = db.execute(select(Quotation.quotation_number).where(Quotation.id == invoice.quotation_id)).scalar() \
         if invoice.quotation_id else None
-    return render_invoice_pdf(invoice, so_number, qt_number, logo=get_company_logo_png(db), parties=parties)
+    return render_invoice_pdf(invoice, so_number, qt_number, logo=get_company_logo_png(db), parties=parties,
+                              payment=invoice_payment(db, invoice), today=business_today())
 
 
 def adjustment_pdf(db: Session, note: AdjustmentNote, parties: tuple[dict, dict] | None = None) -> bytes:
@@ -64,7 +98,8 @@ def receipt_pdf(db: Session, receipt: PaymentReceipt) -> bytes:
 def billing_pdf(db: Session, note: BillingNote, parties: tuple[dict, dict] | None = None) -> bytes:
     ids = [i.invoice_id for i in note.items]
     invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
-    return render_billing_pdf(note, invoices, logo=get_company_logo_png(db), parties=parties)
+    return render_billing_pdf(note, invoices, logo=get_company_logo_png(db), parties=parties,
+                              payment=billing_payment(db, note, invoices), today=business_today())
 
 
 def voucher_pdf(db: Session, voucher: PaymentVoucher) -> bytes:

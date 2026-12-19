@@ -254,6 +254,48 @@ A third-party article reports that from 1 Feb 2027 LINE Thailand limits free
 Reply API messages to 25,000 a month per OA and asks businesses to register
 through an agency partner; check LINE's own notice before going live.
 
+## PromptPay QR on invoices and billing notes (I3)
+
+Issued invoices and billing notes print a PromptPay QR under the totals, with
+the amount filled in. The customer scans it with any Thai banking app and pays
+straight into the company's account. No bank contract, fee or server setting
+is needed; nothing is sent anywhere, so `OUTBOUND_MODE` does not apply.
+
+Set it up once in **Company profile → PromptPay QR payments**:
+
+1. Enter the PromptPay id of the company's bank account: the company's
+   13-digit tax ID (a juristic account registered for PromptPay by tax ID), or
+   a 10-digit mobile number. A tax ID is checked against its check digit, so a
+   typo is refused. The page warns when the id is not the company tax ID above
+   or is a mobile number (usually a personal account).
+2. Save, then scan the 1-baht check QR shown beside the field with a banking
+   app and read the payee name. **Do not confirm the transfer.** If the name is
+   not the company, clear the field and save.
+
+What is printed:
+
+- The amount is the balance still due when the PDF is made: grand total minus
+  issued receipts and credit notes (a billing note: what its invoices still
+  owe). When that differs from the printed total, the box says it is the
+  balance on that date. Nothing is printed for drafts, voided documents or
+  documents with nothing left to pay.
+- The QR is drawn from today's profile, like the logo: change the id and
+  every reprint (and every PDF sent by email or LINE) uses the new one.
+- The box also prints the id and the payee name (the company's Thai legal
+  name), and asks the payer to check the name in the app before paying.
+
+The payment does not mark the invoice paid by itself: record the receipt as
+before (I6 will match bank statements to invoices).
+
+Every change of the id is in the audit log with the last 4 digits of the old
+and new id ("PromptPay ...2641 -> ...5678"). Only admins can change it.
+
+Format: Thai QR Payment / EMVCo merchant-presented mode, PromptPay AID
+`A000000677010111`, dynamic QR (point of initiation 12) with currency 764 and
+the amount in field 54, CRC-16/CCITT-FALSE. The QR carries the full balance:
+customers who withhold tax pay less, so they transfer the net amount as before
+(whether a banking app lets the payer change a filled-in amount varies by app).
+
 ## Not yet
 
 API keys for other systems to call IMS arrive with I5 (accounting export),

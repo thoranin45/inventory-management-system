@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 
 from app.core.dependencies import DatabaseSession, require_admin, require_warehouse
 from app.models import User
-from app.schemas.company_profile_schema import CompanyProfileResponse, CompanyProfileUpdate
+from app.schemas.company_profile_schema import CompanyProfileResponse, CompanyProfileUpdate, PromptPayCheckResponse
 from app.schemas.response import ApiResponse
 from app.services.company_profile_service import (
     delete_company_logo_service,
     get_company_logo_png,
     get_company_profile_service,
+    promptpay_check_service,
     save_company_logo_service,
     update_company_profile_service,
 )
@@ -37,6 +38,15 @@ def update_company_profile(
         message="Company profile updated successfully",
         data=update_company_profile_service(db, data, current_user),
     )
+
+
+@router.get("/promptpay-check", response_model=ApiResponse[PromptPayCheckResponse])
+def promptpay_check(
+    db: DatabaseSession,
+    current_user: User = Depends(require_admin),
+) -> ApiResponse[PromptPayCheckResponse]:
+    """I3: a 1-baht QR for the saved PromptPay id, to scan and see whose account it is."""
+    return ApiResponse(message="PromptPay check QR built", data=promptpay_check_service(db))
 
 
 @router.get(
