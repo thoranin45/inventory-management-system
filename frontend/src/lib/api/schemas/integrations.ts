@@ -13,11 +13,25 @@ export type OutboundMode = (typeof OUTBOUND_MODES)[number];
 export const OUTBOX_STATUSES = ["PENDING", "SENDING", "SENT", "SIMULATED", "DEAD", "CANCELLED"] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 
+/** I1: email settings as the server reports them (never the password). */
+export const emailStatusSchema = z.object({
+  mode: z.string(),
+  configured: z.boolean(),
+  from_address: z.string().nullish(),
+  from_name: z.string().nullish(),
+  reply_to: z.string().nullish(),
+  host: z.string().nullish(),
+  port: z.number().nullish(),
+  security: z.string().nullish(),
+});
+export type EmailStatus = z.infer<typeof emailStatusSchema>;
+
 export const integrationStatusSchema = z.object({
   outbound_mode: z.string(),
   event_types: z.array(z.string()),
   max_attempts: z.number(),
   signature_header: z.string(),
+  email: emailStatusSchema.optional(),
 });
 export type IntegrationStatus = z.infer<typeof integrationStatusSchema>;
 
@@ -83,3 +97,108 @@ export const webhookFormSchema = z.object({
 });
 export type WebhookForm = z.input<typeof webhookFormSchema>;
 export type WebhookInput = z.output<typeof webhookFormSchema>;
+
+/* ---------------------------------------------------------------- I1: email a document */
+
+/** Mirrors app/services/document_pdf.py KINDS. */
+export const DOCUMENT_KINDS = [
+  "quotation",
+  "invoice",
+  "adjustment_note",
+  "billing_note",
+  "payment_receipt",
+  "purchase_order",
+  "payment_voucher",
+] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+export const MAX_EMAIL_RECIPIENTS = 5;
+
+export const documentEmailSchema = z.object({
+  id: z.number(),
+  event_type: z.string(),
+  kind: z.string().nullish(),
+  doc_id: z.number().nullish(),
+  number: z.string().nullish(),
+  to: z.array(z.string()),
+  cc: z.array(z.string()),
+  subject: z.string().nullish(),
+  requested_by: z.string().nullish(),
+  status: z.string(),
+  attempts: z.number(),
+  last_error: z.string().nullish(),
+  created_at: z.string().nullish(),
+  sent_at: z.string().nullish(),
+});
+export type DocumentEmail = z.infer<typeof documentEmailSchema>;
+
+export const emailDefaultsSchema = z.object({
+  kind: z.string(),
+  doc_id: z.number(),
+  number: z.string().nullish(),
+  status: z.string(),
+  sendable: z.boolean(),
+  party: z.enum(["customer", "supplier"]),
+  party_name: z.string().nullish(),
+  to: z.array(z.string()),
+  subject: z.string(),
+  message: z.string(),
+  email: emailStatusSchema,
+});
+export type EmailDefaults = z.infer<typeof emailDefaultsSchema>;
+
+export const documentEmailEnvelope = apiEnvelope(documentEmailSchema);
+export const documentEmailsEnvelope = apiEnvelope(z.array(documentEmailSchema));
+export const emailDefaultsEnvelope = apiEnvelope(emailDefaultsSchema);
+
+// Same practical check as app/schemas/outbox_schema.py (_EMAIL_PATTERN).
+const EMAIL_PATTERN = /^[^@\s,;<>"']+@[^@\s,;<>"']+\.[^@\s,;<>"']+$/;
+
+/** Addresses typed one per line, or separated by commas / semicolons; duplicates dropped. */
+export function splitAddresses(text: string): string[] {
+  const out: string[] = [];
+  for (const part of text.split(/[\s,;]+/)) {
+    const value = part.trim();
+    if (value && !out.some((v) => v.toLowerCase() === value.toLowerCase())) out.push(value);
+  }
+  return out;
+}
+
+const addressList = (required: boolean) =>
+  z
+    .string()
+    .transform(splitAddresses)
+    .refine((list) => !required || list.length > 0, "integrations.errEmailTo")
+    .refine((list) => list.every((a) => a.length <= 254 && EMAIL_PATTERN.test(a)), "integrations.errEmailAddress")
+    .refine((list) => list.length <= MAX_EMAIL_RECIPIENTS, "integrations.errEmailMany");
+
+/** The "email this document" form. Each message is a dictionary key. */
+export const documentEmailFormSchema = z.object({
+  to: addressList(true),
+  cc: addressList(false),
+  subject: z
+    .string()
+    .transform((v) => v.split(/\s+/).filter(Boolean).join(" "))
+    .refine((v) => v.length > 0, "integrations.errEmailSubject")
+    .refine((v) => v.length <= 200, "integrations.errEmailSubjectLong"),
+  message: z.string().refine((v) => v.length <= 4000, "integrations.errEmailMessageLong"),
+});
+export type DocumentEmailForm = z.input<typeof documentEmailFormSchema>;
+export type DocumentEmailInput = z.output<typeof documentEmailFormSchema> & { kind: DocumentKind; doc_id: number };
+
+export const testEmailFormSchema = z.object({ to: addressList(true).refine((l) => l.length === 1, "integrations.errEmailOne") });
+
+/** Statuses in which a document can be emailed (app/services/document_pdf.py ``sendable``). */
+const EMAILABLE: Record<DocumentKind, readonly string[]> = {
+  quotation: ["ISSUED", "ACCEPTED", "REJECTED", "CONVERTED"],
+  invoice: ["ISSUED"],
+  adjustment_note: ["ISSUED"],
+  billing_note: ["ISSUED"],
+  payment_receipt: ["ISSUED"],
+  purchase_order: ["CONFIRMED", "PARTIALLY_RECEIVED", "RECEIVED"],
+  payment_voucher: ["ISSUED"],
+};
+
+export function canEmail(kind: DocumentKind, status: string | null | undefined): boolean {
+  return !!status && EMAILABLE[kind].includes(status);
+}

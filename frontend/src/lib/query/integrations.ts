@@ -5,12 +5,19 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { bffJson } from "@/lib/api/browser";
 import {
   deletedEnvelope,
+  documentEmailEnvelope,
+  documentEmailsEnvelope,
+  emailDefaultsEnvelope,
   integrationStatusEnvelope,
   outboxMessageEnvelope,
   outboxPageEnvelope,
   webhookEnvelope,
   webhooksEnvelope,
   webhookWithSecretEnvelope,
+  type DocumentEmail,
+  type DocumentEmailInput,
+  type DocumentKind,
+  type EmailDefaults,
   type IntegrationStatus,
   type OutboxMessage,
   type Webhook,
@@ -113,5 +120,45 @@ export function useTestWebhook() {
 export function useRetryOutboxMessage() {
   return useIntegrationMutation<number, OutboxMessage>(async (id) =>
     (await bffJson(`/api/bff/integrations/outbox/${id}/retry`, outboxMessageEnvelope, { method: "POST" })).data,
+  );
+}
+
+/* ---------------------------------------------------------------- I1: email a document */
+
+export function useEmailDefaults(kind: DocumentKind, id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<EmailDefaults>({
+    queryKey: queryKeys.integrations.emailDefaults(kind, id),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/email/defaults?kind=${kind}&doc_id=${id}`, emailDefaultsEnvelope, { signal })).data,
+    staleTime: 0,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+const WAITING = new Set(["PENDING", "SENDING"]);
+
+export function useDocumentEmails(kind: DocumentKind, id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<DocumentEmail[]>({
+    queryKey: queryKeys.integrations.documentEmails(kind, id),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/email/messages?kind=${kind}&doc_id=${id}`, documentEmailsEnvelope, { signal })).data,
+    staleTime: 5_000,
+    // While an email waits in the queue its status changes on its own.
+    refetchInterval: (query) => ((query.state.data ?? []).some((m) => WAITING.has(m.status)) ? 5_000 : false),
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useSendDocumentEmail() {
+  return useIntegrationMutation<DocumentEmailInput, DocumentEmail>(async (json) =>
+    (await bffJson("/api/bff/integrations/email/send", documentEmailEnvelope, { method: "POST", json })).data,
+  );
+}
+
+export function useSendTestEmail() {
+  return useIntegrationMutation<string, DocumentEmail>(async (to) =>
+    (await bffJson("/api/bff/integrations/email/test", documentEmailEnvelope, { method: "POST", json: { to } })).data,
   );
 }

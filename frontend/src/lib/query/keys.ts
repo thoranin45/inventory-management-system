@@ -137,6 +137,8 @@ export const queryKeys = {
     status: ["integrations", "status"] as const,
     webhooks: ["integrations", "webhooks"] as const,
     outbox: (params: Record<string, unknown>) => ["integrations", "outbox", params] as const,
+    emailDefaults: (kind: string, id: number) => ["integrations", "email", "defaults", kind, id] as const,
+    documentEmails: (kind: string, id: number) => ["integrations", "email", "messages", kind, id] as const,
   },
   /** Phase 14C: the viewer id is part of the key — redaction is per user. */
   inventoryLedger: {

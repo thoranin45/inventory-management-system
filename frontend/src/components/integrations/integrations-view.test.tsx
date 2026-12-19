@@ -90,6 +90,7 @@ const rotateMut = mut();
 const deleteMut = mut();
 const testMut = mut();
 const retryMut = mut();
+const sendTestMut = mut();
 vi.mock("@/lib/query/integrations", () => ({
   useIntegrationStatus: () => status,
   useWebhooks: () => webhooks,
@@ -103,6 +104,7 @@ vi.mock("@/lib/query/integrations", () => ({
   useDeleteWebhook: () => deleteMut,
   useTestWebhook: () => testMut,
   useRetryOutboxMessage: () => retryMut,
+  useSendTestEmail: () => sendTestMut,
 }));
 
 import { IntegrationsView } from "./integrations-view";
@@ -272,6 +274,30 @@ describe("IntegrationsView (I0)", () => {
     const strip = screen.getByRole("tablist", { name: "Filter by status" });
     await user.click(within(strip).getByRole("tab", { name: "Failed" }));
     expect(outboxCalls.at(-1)).toEqual({ page: 1, status: "DEAD" });
+  });
+
+  it("I1: shows the email card and an email's recipients in the log", () => {
+    const saved = outbox.data.items;
+    outbox.data.items = [
+      message(21, "SIMULATED", {
+        channel: "email",
+        event_type: "email.document",
+        webhook_id: null,
+        webhook_name: null,
+        payload: { kind: "invoice", doc_id: 7, to: ["buyer@example.com", "acc@example.com"] },
+      }),
+    ];
+    const withEmail = status.data as typeof status.data & { email?: unknown };
+    withEmail.email = { mode: "simulate", configured: false, from_address: null, host: null, port: 587, security: "starttls" };
+    try {
+      render(<IntegrationsView />);
+      expect(screen.getByRole("heading", { name: "Email (SMTP)" })).toBeInTheDocument();
+      expect(screen.getAllByText("Document email").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("buyer@example.com, acc@example.com").length).toBeGreaterThan(0);
+    } finally {
+      outbox.data.items = saved;
+      delete withEmail.email;
+    }
   });
 
   it("warehouse staff see an admins-only notice", () => {

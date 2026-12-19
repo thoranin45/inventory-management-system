@@ -120,6 +120,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
   });
 
+  it("I1: allows the document email routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/email/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/email/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/send")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/test")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/defaults")).toBe(false);
+    expect(isAllowed("GET", "integrations/email/send")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/email/messages")).toBe(false);
+    expect(isAllowed("POST", "integrations/email/send/1")).toBe(false);
+  });
+
   it("I0: allows the integrations routes and nothing wider", () => {
     expect(isAllowed("GET", "integrations/status")).toBe(true);
     expect(isAllowed("GET", "integrations/webhooks")).toBe(true);

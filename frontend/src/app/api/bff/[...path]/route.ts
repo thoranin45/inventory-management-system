@@ -250,6 +250,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^integrations\/webhooks\/\d+\/test$/ },
   { method: "GET", pattern: /^integrations\/outbox$/ },
   { method: "POST", pattern: /^integrations\/outbox\/\d+\/retry$/ },
+  // I1: email a document (PDF attached), its history, a test email
+  { method: "GET", pattern: /^integrations\/email\/defaults$/ },
+  { method: "GET", pattern: /^integrations\/email\/messages$/ },
+  { method: "POST", pattern: /^integrations\/email\/send$/ },
+  { method: "POST", pattern: /^integrations\/email\/test$/ },
 
   // Binary XLSX FileResponse exports.
   { method: "GET", pattern: /^reports\/export\/stock$/ },

@@ -15,7 +15,6 @@ import { Panel, PanelHead } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { passwordFieldClass } from "@/components/account/change-password-form";
-import { isApiError } from "@/lib/api/errors";
 import {
   webhookFormSchema,
   type OutboxMessage,
@@ -26,7 +25,7 @@ import {
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
+import type { MessageKey } from "@/lib/i18n/translate";
 import {
   useCreateWebhook,
   useDeleteWebhook,
@@ -38,8 +37,9 @@ import {
   useUpdateWebhook,
   useWebhooks,
 } from "@/lib/query/integrations";
-import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { EmailSettingsPanel } from "./document-email";
+import { errorOf, FormAlert, MessageStatus, ModeNotice, STATUS_VIEW, type FormError, type T } from "./parts";
 
 /**
  * I0: the Admin's Integrations page. Webhooks receive signed business events
@@ -49,7 +49,6 @@ import { cn } from "@/lib/utils";
  * page shows which one is in force, every webhook, and the delivery log.
  */
 
-type T = (key: MessageKey, vars?: MessageVars) => string;
 
 const EVENT_LABEL: Record<string, MessageKey> = {
   "invoice.issued": "integrations.evInvoiceIssued",
@@ -59,26 +58,20 @@ const EVENT_LABEL: Record<string, MessageKey> = {
   "sales_order.confirmed": "integrations.evOrderConfirmed",
   "sales_order.shipped": "integrations.evOrderShipped",
   "webhook.test": "integrations.evTest",
+  "email.document": "integrations.evEmailDocument",
+  "email.test": "integrations.evEmailTest",
 };
+
+/** Where a message goes: the webhook's name, or an email's addresses. */
+function destination(m: OutboxMessage): string {
+  if (m.webhook_name) return m.webhook_name;
+  const to = (m.payload as { to?: unknown } | null)?.to;
+  return Array.isArray(to) && to.length ? to.join(", ") : "—";
+}
 
 function eventText(t: T, event: string): string {
   const key = EVENT_LABEL[event];
   return key ? t(key) : event;
-}
-
-const STATUS_VIEW: Record<string, { tone: Tone; label: MessageKey }> = {
-  PENDING: { tone: "info", label: "integrations.stPending" },
-  SENDING: { tone: "info", label: "integrations.stSending" },
-  SENT: { tone: "success", label: "integrations.stSent" },
-  SIMULATED: { tone: "accent", label: "integrations.stSimulated" },
-  DEAD: { tone: "danger", label: "integrations.stDead" },
-  CANCELLED: { tone: "neutral", label: "integrations.stCancelled" },
-};
-
-function MessageStatus({ status }: { status: string }) {
-  const { t } = useI18n();
-  const view = STATUS_VIEW[status];
-  return <StatusBadge tone={view?.tone ?? "neutral"} label={view ? t(view.label) : status} />;
 }
 
 const MENU_ITEM =
@@ -91,72 +84,6 @@ type Pending =
   | { kind: "delete"; webhook: Webhook }
   | { kind: "secret"; result: WebhookWithSecret; rotated: boolean }
   | null;
-
-interface FormError {
-  message: string;
-  requestId?: string;
-}
-
-/** Server messages from app/services/outbox_service.py that have a translation. */
-const SERVER_MESSAGE: [RegExp, MessageKey][] = [
-  [/^Webhook not found$/, "integrations.errNotFound"],
-  [/^Message not found$/, "integrations.errMessageNotFound"],
-  [/^Turn the webhook on before/, "integrations.errTurnOnFirst"],
-  [/only a failed or cancelled one can be retried$/, "integrations.errNotRetryable"],
-];
-
-function errorOf(t: T, error: unknown): FormError {
-  if (!isApiError(error)) return { message: t("common.somethingWrong") };
-  const known = SERVER_MESSAGE.find(([pattern]) => pattern.test(error.message));
-  return {
-    message: known ? t(known[1]) : error.userMessage || t("common.somethingWrong"),
-    requestId: error.requestId,
-  };
-}
-
-function FormAlert({ error }: { error: FormError | null }) {
-  const { t } = useI18n();
-  if (!error) return null;
-  return (
-    <div
-      role="alert"
-      className="flex flex-col gap-1 rounded-[var(--r-sm)] border border-[color-mix(in_srgb,var(--danger)_35%,transparent)] bg-[var(--danger-subtle)] px-3 py-2 text-[12px] text-[var(--danger)]"
-    >
-      <span>{error.message}</span>
-      {error.requestId ? (
-        <span className="text-[11px] text-[var(--muted)]">
-          {t("common.requestId")} <span className="mono select-all">{error.requestId}</span>
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/** Which mode the server runs in, in words (the mode itself is a server setting). */
-function ModeNotice({ mode }: { mode: string | undefined }) {
-  const { t } = useI18n();
-  if (!mode) return null;
-  const view =
-    mode === "live"
-      ? { tone: "success" as const, title: t("integrations.modeLiveTitle"), body: t("integrations.modeLiveBody") }
-      : mode === "simulate"
-        ? { tone: "warning" as const, title: t("integrations.modeSimulateTitle"), body: t("integrations.modeSimulateBody") }
-        : { tone: "neutral" as const, title: t("integrations.modeOffTitle"), body: t("integrations.modeOffBody") };
-  return (
-    <div
-      data-mode={mode}
-      className={cn(
-        "flex flex-col gap-1 rounded-[var(--r-md)] border px-4 py-3 text-[13px]",
-        view.tone === "success" && "border-[color-mix(in_srgb,var(--success)_30%,transparent)] bg-[var(--success-subtle)]",
-        view.tone === "warning" && "border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[var(--warning-subtle)]",
-        view.tone === "neutral" && "border-[var(--border)] bg-[var(--surface-sunken)]",
-      )}
-    >
-      <span className="font-semibold">{view.title}</span>
-      <span className="text-[var(--muted)]">{view.body}</span>
-    </div>
-  );
-}
 
 function WebhookDialog({
   webhook,
@@ -543,7 +470,7 @@ function OutboxLog({ enabled }: { enabled: boolean }) {
         </span>
       ),
     },
-    { key: "to", header: t("integrations.colTo"), cell: (m) => m.webhook_name ?? "—", secondary: true },
+    { key: "to", header: t("integrations.colTo"), cell: (m) => destination(m), secondary: true },
     { key: "status", header: t("integrations.colStatus"), cell: (m) => <MessageStatus status={m.status} /> },
     { key: "attempts", header: t("integrations.colAttempts"), cell: (m) => <span className="tnum">{m.attempts}</span>, align: "right" },
     { key: "result", header: t("integrations.colResult"), cell: result, secondary: true },
@@ -593,7 +520,7 @@ function OutboxLog({ enabled }: { enabled: boolean }) {
             meta: (
               <>
                 <span className="tnum">{when(m)}</span>
-                <span>{m.webhook_name ?? "—"}</span>
+                <span>{destination(m)}</span>
                 {result(m)}
                 <span className="ml-auto">{retryCell(m)}</span>
               </>
@@ -623,7 +550,7 @@ export function IntegrationsView() {
     );
   }
 
-  const events = status.data?.event_types ?? Object.keys(EVENT_LABEL).filter((e) => e !== "webhook.test");
+  const events = status.data?.event_types ?? Object.keys(EVENT_LABEL).filter((e) => e !== "webhook.test" && !e.startsWith("email."));
   const nameCell = (w: Webhook) => (
     <span className="flex min-w-0 flex-col leading-tight">
       <span className="font-semibold">{w.name}</span>
@@ -697,6 +624,8 @@ export function IntegrationsView() {
           ),
         })}
       />
+
+      <EmailSettingsPanel email={status.data?.email} />
 
       <OutboxLog enabled={admin} />
 
