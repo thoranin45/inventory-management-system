@@ -58,7 +58,7 @@
     "fake-indexeddb": "^6.2.6",
     "jsdom": "^30.0.1",
     "tailwindcss": "^4",
-    "typescript": "^5",
+    "typescript": "^7",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.0.0"
   }
