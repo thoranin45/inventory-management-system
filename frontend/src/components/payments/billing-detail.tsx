@@ -14,7 +14,8 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { useBillingAction, useBillingNote, useDeleteBillingDraft } from "@/lib/query/payments";
 import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
-import { canEmail } from "@/lib/api/schemas/integrations";
+import { LineDocumentButton } from "@/components/integrations/line-document";
+import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 
 type Pending = "issue" | "void" | "delete" | null;
 
@@ -68,6 +69,7 @@ function BillingActions({ note, onEdit, onDeleted }: { note: BillingDetail; onEd
         ]}
       />
       {canEmail("billing_note", note.status) ? <EmailDocumentButton kind="billing_note" docId={note.id} /> : null}
+      {canSendLine("billing_note", note.status) ? <LineDocumentButton kind="billing_note" docId={note.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("billing.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("billing.delete")}</Button> : null}
       <ConfirmAction

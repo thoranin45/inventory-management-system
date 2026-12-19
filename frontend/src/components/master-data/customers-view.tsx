@@ -13,12 +13,13 @@ import {
   useUpdateCustomer,
 } from "@/lib/query/master-data";
 import * as React from "react";
-import { Lock, UserRound } from "lucide-react";
+import { Lock, MessageCircle, UserRound } from "lucide-react";
 
 import { useT, type I18nValue } from "@/lib/i18n/client";
 import { formatTaxId } from "@/lib/thai-tax-id";
 import { flatAddressForm } from "@/lib/thai-address";
 import { isAdmin } from "@/lib/auth/permissions";
+import { CustomerLinePanel } from "@/components/integrations/customer-line";
 import { businessToday } from "@/lib/business-date";
 import { isZero } from "@/lib/decimal";
 import { useArAging } from "@/lib/query/payments";
@@ -41,6 +42,16 @@ function PersonChip({ label }: { label: string }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--surface-sunken)] px-[6px] py-[1px] text-[11px] font-medium text-[var(--muted)]">
       <UserRound aria-hidden className="h-3 w-3" />
+      {label}
+    </span>
+  );
+}
+
+/** I2: the person linked LINE, so documents can be sent there. */
+function LineChip({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--success-subtle)] px-[6px] py-[1px] text-[11px] font-medium text-[var(--success)]">
+      <MessageCircle aria-hidden className="h-3 w-3" />
       {label}
     </span>
   );
@@ -146,6 +157,7 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
             <span className="flex flex-wrap items-center gap-x-2 font-medium">
               {r.customer_name}
               {r.customer_type === "INDIVIDUAL" ? <PersonChip label={t("masterData.typeIndividualShort")} /> : null}
+              {r.line_status === "LINKED" ? <LineChip label={t("integrations.lineLinkedChip")} /> : null}
             </span>
             {r.tax_id ? <span className="mono block text-[11px] text-[var(--faint)]">{formatTaxId(r.tax_id)}</span> : null}
           </span>
@@ -225,6 +237,7 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
       </>
     ),
   }),
+  editExtra: (r) => <CustomerLinePanel customerId={r.id} customerName={r.customer_name} />,
   useList: useCustomers,
   useCreate: useCreateCustomer,
   useUpdate: useUpdateCustomer,

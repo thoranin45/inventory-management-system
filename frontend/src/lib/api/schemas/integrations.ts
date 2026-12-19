@@ -26,12 +26,26 @@ export const emailStatusSchema = z.object({
 });
 export type EmailStatus = z.infer<typeof emailStatusSchema>;
 
+/** I2: the server's LINE Official Account settings (never the secret or token). */
+export const lineStatusSchema = z.object({
+  mode: z.string(),
+  configured: z.boolean(),
+  oa_basic_id: z.string().nullish(),
+  add_friend_url: z.string().nullish(),
+  public_base_url: z.string().nullish(),
+  webhook_url: z.string().nullish(),
+  document_link_days: z.number(),
+  link_code_days: z.number(),
+});
+export type LineStatus = z.infer<typeof lineStatusSchema>;
+
 export const integrationStatusSchema = z.object({
   outbound_mode: z.string(),
   event_types: z.array(z.string()),
   max_attempts: z.number(),
   signature_header: z.string(),
   email: emailStatusSchema.optional(),
+  line: lineStatusSchema.optional(),
 });
 export type IntegrationStatus = z.infer<typeof integrationStatusSchema>;
 
@@ -202,3 +216,96 @@ const EMAILABLE: Record<DocumentKind, readonly string[]> = {
 export function canEmail(kind: DocumentKind, status: string | null | undefined): boolean {
   return !!status && EMAILABLE[kind].includes(status);
 }
+
+/* ---------------------------------------------------------------- I2: LINE */
+
+/** Customer documents (LINE goes to customers only). Mirrors app/services/line_service.py. */
+export const LINE_KINDS = ["quotation", "invoice", "adjustment_note", "billing_note", "payment_receipt"] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+
+export function canSendLine(kind: DocumentKind, status: string | null | undefined): boolean {
+  return (LINE_KINDS as readonly string[]).includes(kind) && canEmail(kind, status);
+}
+
+export const LINE_LINK_STATUSES = ["NONE", "LINKED", "BLOCKED"] as const;
+export type LineLinkStatus = (typeof LINE_LINK_STATUSES)[number];
+
+export const customerLineSchema = z.object({
+  customer_id: z.number(),
+  status: z.enum(LINE_LINK_STATUSES),
+  linked_at: z.string().nullish(),
+  unfollowed_at: z.string().nullish(),
+  open_code_expires_at: z.string().nullish(),
+  line: lineStatusSchema,
+});
+export type CustomerLine = z.infer<typeof customerLineSchema>;
+
+export const lineLinkCodeSchema = z.object({
+  customer_id: z.number(),
+  code: z.string(),
+  expires_at: z.string(),
+  line: lineStatusSchema,
+});
+export type LineLinkCode = z.infer<typeof lineLinkCodeSchema>;
+
+export const lineDefaultsSchema = z.object({
+  kind: z.string(),
+  doc_id: z.number(),
+  number: z.string().nullish(),
+  status: z.string(),
+  sendable: z.boolean(),
+  customer_id: z.number().nullish(),
+  customer_name: z.string().nullish(),
+  customer_line_status: z.enum(LINE_LINK_STATUSES),
+  preview: z.string(),
+  line: lineStatusSchema,
+});
+export type LineDefaults = z.infer<typeof lineDefaultsSchema>;
+
+export const lineMessageSchema = z.object({
+  id: z.number(),
+  event_type: z.string(),
+  kind: z.string().nullish(),
+  doc_id: z.number().nullish(),
+  number: z.string().nullish(),
+  customer_id: z.number().nullish(),
+  customer_name: z.string().nullish(),
+  link_id: z.number().nullish(),
+  requested_by: z.string().nullish(),
+  status: z.string(),
+  attempts: z.number(),
+  last_error: z.string().nullish(),
+  created_at: z.string().nullish(),
+  sent_at: z.string().nullish(),
+});
+export type LineMessage = z.infer<typeof lineMessageSchema>;
+
+export const documentLinkSchema = z.object({
+  id: z.number(),
+  kind: z.string(),
+  doc_id: z.number(),
+  state: z.enum(["ACTIVE", "EXPIRED", "REVOKED"]),
+  created_by: z.string().nullish(),
+  created_at: z.string().nullish(),
+  expires_at: z.string(),
+  revoked_at: z.string().nullish(),
+  revoked_by: z.string().nullish(),
+  open_count: z.number(),
+  last_opened_at: z.string().nullish(),
+});
+export type DocumentLink = z.infer<typeof documentLinkSchema>;
+
+export const MAX_LINE_NOTE = 1000;
+export interface LineDocumentInput {
+  kind: LineKind;
+  doc_id: number;
+  note?: string | null;
+}
+
+export const customerLineEnvelope = apiEnvelope(customerLineSchema);
+export const lineLinkCodeEnvelope = apiEnvelope(lineLinkCodeSchema);
+export const lineDefaultsEnvelope = apiEnvelope(lineDefaultsSchema);
+export const lineMessageEnvelope = apiEnvelope(lineMessageSchema);
+export const lineMessagesEnvelope = apiEnvelope(z.array(lineMessageSchema));
+export const documentLinkEnvelope = apiEnvelope(documentLinkSchema);
+export const documentLinksEnvelope = apiEnvelope(z.array(documentLinkSchema));

@@ -14,7 +14,8 @@ import { useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/
 import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section, vatRegistered } from "./doc-parts";
 import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
-import { canEmail } from "@/lib/api/schemas/integrations";
+import { LineDocumentButton } from "@/components/integrations/line-document";
+import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 
 type Pending = "issue" | "void" | "delete" | null;
 
@@ -70,6 +71,7 @@ function NoteActions({ note, onEdit, onDeleted }: { note: AdjustmentDetail; onEd
         ]}
       />
       {canEmail("adjustment_note", note.status) ? <EmailDocumentButton kind="adjustment_note" docId={note.id} /> : null}
+      {canSendLine("adjustment_note", note.status) ? <LineDocumentButton kind="adjustment_note" docId={note.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("adjustments.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("adjustments.delete")}</Button> : null}
       <ConfirmAction

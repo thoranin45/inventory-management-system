@@ -139,6 +139,10 @@ export const queryKeys = {
     outbox: (params: Record<string, unknown>) => ["integrations", "outbox", params] as const,
     emailDefaults: (kind: string, id: number) => ["integrations", "email", "defaults", kind, id] as const,
     documentEmails: (kind: string, id: number) => ["integrations", "email", "messages", kind, id] as const,
+    lineDefaults: (kind: string, id: number) => ["integrations", "line", "defaults", kind, id] as const,
+    lineMessages: (kind: string, id: number) => ["integrations", "line", "messages", kind, id] as const,
+    documentLinks: (kind: string, id: number) => ["integrations", "line", "links", kind, id] as const,
+    customerLine: (id: number) => ["integrations", "line", "customer", id] as const,
   },
   /** Phase 14C: the viewer id is part of the key — redaction is per user. */
   inventoryLedger: {

@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-/** Pieces shared by the Integrations page (I0) and the "email this document" dialog (I1). */
+/** Pieces shared by the Integrations page (I0), the "email this document" dialog (I1) and LINE (I2). */
 
 export type T = (key: MessageKey, vars?: MessageVars) => string;
 
@@ -41,6 +41,15 @@ const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/^Sending is turned off on this server/, "integrations.errSendingOff"],
   [/^Email is not set up on this server/, "integrations.errEmailNotSetUp"],
   [/only an issued one that is not voided can be emailed$/, "integrations.errNotSendable"],
+  // I2: LINE
+  [/^LINE is not set up on this server/, "integrations.errLineNotSetUp"],
+  [/^PUBLIC_BASE_URL is not set/, "integrations.errLineNoPublicUrl"],
+  [/^This customer has not linked LINE yet$/, "integrations.errLineNotLinked"],
+  [/blocked or removed the shop's LINE account$/, "integrations.errLineBlocked"],
+  [/only an issued one that is not voided can be sent$/, "integrations.errLineNotSendable"],
+  [/^Only documents for customers can be sent through LINE$/, "integrations.errLineCustomersOnly"],
+  [/^Link not found$/, "integrations.errLinkNotFound"],
+  [/^Customer not found$/, "integrations.errCustomerNotFound"],
 ];
 
 export function errorOf(t: T, error: unknown): FormError {

@@ -54,6 +54,10 @@ vi.mock("@/lib/query/payments", () => ({
   useArAging: () => ({ data: { as_of: "2026-12-11", buckets: [], rows: agingRows, totals: {} } }),
 }));
 vi.mock("@/lib/query/company-profile", () => ({ useCompanyProfile: () => ({ data: { default_credit_days: 45 } }) }));
+// I2: the LINE link has its own tests (integrations/line-document.test.tsx); here only where it sits.
+vi.mock("@/components/integrations/customer-line", () => ({
+  CustomerLinePanel: ({ customerId }: { customerId: number }) => <section aria-label="LINE">customer {customerId}</section>,
+}));
 
 import { CustomersView } from "./customers-view";
 
@@ -164,6 +168,17 @@ describe("CustomersView — UI pack 3 table", () => {
     expect(screen.queryByRole("button", { name: /^delete /i })).toBeNull();
     expect(within(rowOf("Acme")).getByRole("button", { name: "Actions for Acme" })).toBeInTheDocument();
   });
+
+  it("I2: marks customers who linked LINE", () => {
+    listResult.data.items = [
+      { ...row, line_status: "LINKED" } as typeof row,
+      { ...row, id: 8, customer_name: "Green Leaf Café", line_status: "BLOCKED" } as typeof row,
+    ];
+    render(<CustomersView />);
+    const rowOf = (name: string) => screen.getAllByText(name).map((n) => n.closest("tr")).find(Boolean)!;
+    expect(within(rowOf("Acme")).getByText("LINE", { selector: "span" })).toBeInTheDocument();
+    expect(within(rowOf("Green Leaf Café")).queryByText("LINE", { selector: "span" })).toBeNull();
+  });
 });
 
 describe("CustomersView — C1 individual customers", () => {
@@ -201,6 +216,7 @@ describe("CustomersView — C1 individual customers", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/^Branch code/)).toHaveValue("00001");
+    expect(within(dialog).getByRole("region", { name: "LINE" })).toHaveTextContent("customer 7"); // I2
     await userEvent.click(within(dialog).getByRole("radio", { name: /^Individual/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: /save changes/i }));
     await waitFor(() =>

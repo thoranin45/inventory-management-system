@@ -23,6 +23,20 @@ import {
   type Webhook,
   type WebhookInput,
   type WebhookWithSecret,
+  customerLineEnvelope,
+  documentLinkEnvelope,
+  documentLinksEnvelope,
+  lineDefaultsEnvelope,
+  lineLinkCodeEnvelope,
+  lineMessageEnvelope,
+  lineMessagesEnvelope,
+  type CustomerLine,
+  type DocumentLink,
+  type LineDefaults,
+  type LineDocumentInput,
+  type LineKind,
+  type LineLinkCode,
+  type LineMessage,
 } from "@/lib/api/schemas/integrations";
 import { queryKeys } from "./keys";
 
@@ -160,5 +174,92 @@ export function useSendDocumentEmail() {
 export function useSendTestEmail() {
   return useIntegrationMutation<string, DocumentEmail>(async (to) =>
     (await bffJson("/api/bff/integrations/email/test", documentEmailEnvelope, { method: "POST", json: { to } })).data,
+  );
+}
+
+/* ---------------------------------------------------------------- I2: LINE */
+
+export function useCustomerLine(customerId: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<CustomerLine>({
+    queryKey: queryKeys.integrations.customerLine(customerId),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/line/customers/${customerId}`, customerLineEnvelope, { signal })).data,
+    staleTime: 0,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** Link changes also change the customer rows (their LINE status). */
+function useLineLinkMutation<Vars, Result>(run: (vars: Vars) => Promise<Result>) {
+  const qc = useQueryClient();
+  return useMutation<Result, unknown, Vars>({
+    mutationFn: run,
+    retry: false,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.integrations.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.customers.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
+    },
+  });
+}
+
+export function useCreateLineLinkCode() {
+  return useLineLinkMutation<number, LineLinkCode>(async (customerId) =>
+    (await bffJson(`/api/bff/integrations/line/customers/${customerId}/link-code`, lineLinkCodeEnvelope, { method: "POST" }))
+      .data,
+  );
+}
+
+export function useRemoveLineLink() {
+  return useLineLinkMutation<number, CustomerLine>(async (customerId) =>
+    (await bffJson(`/api/bff/integrations/line/customers/${customerId}/link`, customerLineEnvelope, { method: "DELETE" })).data,
+  );
+}
+
+export function useLineDefaults(kind: LineKind, id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<LineDefaults>({
+    queryKey: queryKeys.integrations.lineDefaults(kind, id),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/line/defaults?kind=${kind}&doc_id=${id}`, lineDefaultsEnvelope, { signal })).data,
+    staleTime: 0,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useLineMessages(kind: LineKind, id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<LineMessage[]>({
+    queryKey: queryKeys.integrations.lineMessages(kind, id),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/line/messages?kind=${kind}&doc_id=${id}`, lineMessagesEnvelope, { signal })).data,
+    staleTime: 5_000,
+    refetchInterval: (query) => ((query.state.data ?? []).some((m) => WAITING.has(m.status)) ? 5_000 : false),
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useDocumentLinks(kind: LineKind, id: number, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<DocumentLink[]>({
+    queryKey: queryKeys.integrations.documentLinks(kind, id),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (await bffJson(`/api/bff/integrations/line/document-links?kind=${kind}&doc_id=${id}`, documentLinksEnvelope, { signal }))
+        .data,
+    staleTime: 5_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useSendLineDocument() {
+  return useIntegrationMutation<LineDocumentInput, LineMessage>(async (json) =>
+    (await bffJson("/api/bff/integrations/line/send", lineMessageEnvelope, { method: "POST", json })).data,
+  );
+}
+
+export function useRevokeDocumentLink() {
+  return useIntegrationMutation<number, DocumentLink>(async (id) =>
+    (await bffJson(`/api/bff/integrations/line/document-links/${id}/revoke`, documentLinkEnvelope, { method: "POST" })).data,
   );
 }

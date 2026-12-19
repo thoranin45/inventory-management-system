@@ -39,6 +39,7 @@ import {
 } from "@/lib/query/integrations";
 import { cn } from "@/lib/utils";
 import { EmailSettingsPanel } from "./document-email";
+import { LineSettingsPanel } from "./line-document";
 import { errorOf, FormAlert, MessageStatus, ModeNotice, STATUS_VIEW, type FormError, type T } from "./parts";
 
 /**
@@ -60,12 +61,18 @@ const EVENT_LABEL: Record<string, MessageKey> = {
   "webhook.test": "integrations.evTest",
   "email.document": "integrations.evEmailDocument",
   "email.test": "integrations.evEmailTest",
+  "line.document": "integrations.evLineDocument",
+  "line.reply": "integrations.evLineReply",
 };
 
-/** Where a message goes: the webhook's name, or an email's addresses. */
+/** Where a message goes: the webhook's name, an email's addresses, or a LINE customer. */
 function destination(m: OutboxMessage): string {
   if (m.webhook_name) return m.webhook_name;
-  const to = (m.payload as { to?: unknown } | null)?.to;
+  const payload = m.payload as { to?: unknown; customer_name?: unknown } | null;
+  if (m.event_type.startsWith("line.")) {
+    return typeof payload?.customer_name === "string" ? `LINE · ${payload.customer_name}` : "LINE";
+  }
+  const to = payload?.to;
   return Array.isArray(to) && to.length ? to.join(", ") : "—";
 }
 
@@ -550,7 +557,7 @@ export function IntegrationsView() {
     );
   }
 
-  const events = status.data?.event_types ?? Object.keys(EVENT_LABEL).filter((e) => e !== "webhook.test" && !e.startsWith("email."));
+  const events = status.data?.event_types ?? Object.keys(EVENT_LABEL).filter((e) => e !== "webhook.test" && !e.startsWith("email.") && !e.startsWith("line."));
   const nameCell = (w: Webhook) => (
     <span className="flex min-w-0 flex-col leading-tight">
       <span className="font-semibold">{w.name}</span>
@@ -626,6 +633,7 @@ export function IntegrationsView() {
       />
 
       <EmailSettingsPanel email={status.data?.email} />
+      <LineSettingsPanel line={status.data?.line} />
 
       <OutboxLog enabled={admin} />
 

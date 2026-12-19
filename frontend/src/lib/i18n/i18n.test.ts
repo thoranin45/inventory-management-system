@@ -19,6 +19,8 @@ const SAME_IN_BOTH = new Set([
   "shell.homeLink", "product.sku", "lookup.skuLabel",
   // C1: brand names
   "masterData.lineId", "masterData.facebook", "sales.channelLine", "sales.channelFacebook",
+  // I2: brand names
+  "integrations.lineSection", "integrations.lineLinkedChip", "integrations.linePanelTitle", "integrations.lineOa",
 ]);
 
 describe("i18n dictionaries", () => {

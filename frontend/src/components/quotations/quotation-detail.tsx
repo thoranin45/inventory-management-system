@@ -6,7 +6,8 @@ import { toast } from "sonner";
 
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
-import { canEmail } from "@/lib/api/schemas/integrations";
+import { LineDocumentButton } from "@/components/integrations/line-document";
+import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -142,6 +143,7 @@ function QuotationActions({
         ]}
       />
       {canEmail("quotation", q.status) ? <EmailDocumentButton kind="quotation" docId={q.id} /> : null}
+      {canSendLine("quotation", q.status) ? <LineDocumentButton kind="quotation" docId={q.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("quotations.void")}</Button> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("quotations.delete")}</Button> : null}
 

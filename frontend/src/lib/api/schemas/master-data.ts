@@ -132,6 +132,9 @@ export const customerRowSchema = z.object({
   customer_type: z.string().nullish().transform((v) => (v === "INDIVIDUAL" ? "INDIVIDUAL" : "JURISTIC") as CustomerType),
   line_id: z.string().nullish(),
   facebook: z.string().nullish(),
+  // I2: whether a person linked LINE (the LINE user id itself is never sent).
+  line_status: z.enum(["NONE", "LINKED", "BLOCKED"]).nullish(),
+  line_linked_at: z.string().nullish(),
   personal_data_hidden: z.boolean().nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;

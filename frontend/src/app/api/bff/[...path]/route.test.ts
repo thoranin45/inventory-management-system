@@ -131,6 +131,23 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "integrations/email/send/1")).toBe(false);
   });
 
+  it("I2: allows the LINE admin routes and nothing wider; the webhook and links stay out of the BFF", () => {
+    expect(isAllowed("GET", "integrations/line/customers/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/customers/3/link-code")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/send")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/document-links")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/document-links/12/revoke")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/customers/abc")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link-code")).toBe(false);
+    expect(isAllowed("POST", "integrations/line/defaults")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/document-links/12")).toBe(false);
+    expect(isAllowed("POST", "line/webhook")).toBe(false);
+    expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
+  });
+
   it("I0: allows the integrations routes and nothing wider", () => {
     expect(isAllowed("GET", "integrations/status")).toBe(true);
     expect(isAllowed("GET", "integrations/webhooks")).toBe(true);

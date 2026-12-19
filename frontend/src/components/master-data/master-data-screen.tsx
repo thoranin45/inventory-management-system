@@ -88,6 +88,8 @@ export interface MasterDataConfig<Row, Input> {
   useCreate: () => Mutation<Input>;
   useUpdate: () => Mutation<{ id: number; patch: Input }>;
   useDelete: () => Mutation<number>;
+  /** Extra content shown below the fields when an existing row is edited (I2: the customer's LINE link). */
+  editExtra?: (row: Row) => React.ReactNode;
 }
 
 /* ------------------------------------------------------------------- form === */
@@ -281,6 +283,8 @@ function MasterForm<Row, Input>({
           </label>
         );
       })}
+
+      {mode === "edit" && row && cfg.editExtra ? cfg.editExtra(row) : null}
 
       {formError ? (
         <p role="alert" className="rounded-[var(--r-sm)] bg-[var(--danger-subtle)] p-2 text-[12px] text-[var(--danger)]">
