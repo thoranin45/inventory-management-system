@@ -829,6 +829,9 @@ class Customer(Base):
         # C1 (k01a00000001): individual (retail) customers.
         CheckConstraint("customer_type = 'JURISTIC' OR customer_type = 'INDIVIDUAL'", name="ck_customers_customer_type"),
         CheckConstraint("customer_type = 'JURISTIC' OR branch_code IS NULL", name="ck_customers_individual_no_branch"),
+        # I2 (l01a00000001): the LINE user who linked this customer.
+        CheckConstraint("line_user_id ~ '^U[0-9a-f]{32}$'", name="ck_customers_line_user_id_format"),
+        Index("ix_customers_line_user_id", "line_user_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -846,6 +849,17 @@ class Customer(Base):
     customer_type = Column(String(16), nullable=False, default="JURISTIC", server_default=text("'JURISTIC'"))
     line_id = Column(String(100), nullable=True)
     facebook = Column(String(150), nullable=True)
+    # I2 (l01a00000001): set only by the LINE webhook when the person sends this
+    # customer's link code to the OA. Never typed by staff, never shown in the API.
+    line_user_id = Column(String(33), nullable=True)
+    line_linked_at = Column(DateTime(timezone=True), nullable=True)
+    line_unfollowed_at = Column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def line_status(self) -> str:
+        if not self.line_user_id:
+            return "NONE"
+        return "BLOCKED" if self.line_unfollowed_at else "LINKED"
 
     # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` and
     # ``billing_address`` stay the printed text, written from these parts on every save.
@@ -2684,3 +2698,55 @@ class OutboxMessage(Base):
     last_error = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     sent_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LineLinkCode(Base):
+    """I2 (l01a00000001): a one-time code a customer sends to the shop's LINE OA
+    to link their LINE account. Only an HMAC of the code is stored."""
+
+    __tablename__ = "line_link_codes"
+    __table_args__ = (
+        UniqueConstraint("code_hash", name="uq_line_link_codes_code_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_line_link_codes_expiry"),
+        Index("uq_line_link_codes_one_open_per_customer", "customer_id", unique=True,
+              postgresql_where=text("used_at IS NULL AND revoked_at IS NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id", name="fk_line_link_codes_customer", ondelete="CASCADE"), nullable=False)
+    code_hash = Column(String(64), nullable=False)
+    created_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+DOCUMENT_LINK_KINDS = ("quotation", "invoice", "adjustment_note", "billing_note", "payment_receipt")
+
+
+class DocumentLink(Base):
+    """I2 (l01a00000001): a link to one document's PDF sent to a customer.
+    The token is derived from the server secret key and the id (not stored)."""
+
+    __tablename__ = "document_links"
+    __table_args__ = (
+        CheckConstraint(" OR ".join(f"kind = '{k}'" for k in DOCUMENT_LINK_KINDS), name="ck_document_links_kind"),
+        CheckConstraint("expires_at > created_at", name="ck_document_links_expiry"),
+        CheckConstraint("open_count >= 0", name="ck_document_links_open_count_nonnegative"),
+        Index("ix_document_links_kind_doc_id", "kind", "doc_id"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    kind = Column(String(32), nullable=False)
+    doc_id = Column(Integer, nullable=False)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id", name="fk_document_links_customer", ondelete="SET NULL"), nullable=True)
+    created_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_by = Column(String(100), nullable=True)
+    open_count = Column(Integer, nullable=False, server_default=text("0"), default=0)
+    last_opened_at = Column(DateTime(timezone=True), nullable=True)

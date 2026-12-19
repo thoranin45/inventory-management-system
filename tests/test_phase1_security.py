@@ -29,7 +29,10 @@ from tests.test_stock import _create_product
 
 # Include every business route, including aliases, exports, labels, and invoices.
 # Expectations below are independent of the application's dependency declarations.
-PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/"}
+# I2: the LINE webhook checks LINE's signature and a document link checks its
+# token instead of a sign-in (tests/test_line_oa.py covers both).
+PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
+                "/api/v1/line/webhook", "/api/v1/public/documents/{token}"}
 BUSINESS_ROUTES = sorted({
     (method, route.path)
     for route in app.routes

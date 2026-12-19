@@ -50,6 +50,7 @@ from app.routers.payment_router import billing_router, receipt_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.health_router import router as health_router
 from app.routers.integration_router import router as integration_router
+from app.routers.line_router import router as line_router
 from app.routers.system_router import router as system_router
 from app.routers.label_router import router as label_router
 from app.routers.product_router import router as product_router
@@ -304,6 +305,8 @@ app.include_router(accounting_pack_router, prefix=API_V1_PREFIX)
 app.include_router(data_import_router, prefix=API_V1_PREFIX)
 
 app.include_router(integration_router, prefix=API_V1_PREFIX)
+# I2: LINE webhook + document links (no sign-in; signature / token instead)
+app.include_router(line_router, prefix=API_V1_PREFIX)
 
 app.include_router(
     stock_router,

@@ -9,6 +9,7 @@ Secret values are never logged or echoed by this module.
 """
 from __future__ import annotations
 
+import re
 from enum import Enum
 from typing import Literal
 
@@ -116,6 +117,26 @@ class Settings(BaseSettings):
     email_from_name: str | None = None
     email_reply_to: str | None = None
 
+    # ---- LINE Official Account (I2) -----------------------------------------
+    # A Messaging API channel of the shop's LINE OA. LINE is "set up" when the
+    # channel secret (checks that a webhook call really comes from LINE) and a
+    # long-lived channel access token (sends messages) are both given. Both
+    # live only in the environment file. OUTBOUND_MODE still decides whether
+    # anything is really sent.
+    line_channel_secret: str | None = Field(default=None, repr=False)
+    line_channel_access_token: str | None = Field(default=None, repr=False)
+    # The OA's basic id ("@" + letters/digits), for the add-friend link shown
+    # with a link code. Optional.
+    line_oa_basic_id: str | None = None
+    # The address customers reach this system at (https://...): document links
+    # sent through LINE and the webhook address shown to the admin are built
+    # from it. Required to send documents through LINE.
+    public_base_url: str | None = None
+    # How long a document link sent through LINE keeps working.
+    document_link_days: int = Field(default=14, ge=1, le=90)
+    # How long a link code (customer sends it to the OA to link) keeps working.
+    line_link_code_days: int = Field(default=7, ge=1, le=30)
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``
@@ -207,6 +228,38 @@ class Settings(BaseSettings):
     @property
     def email_configured(self) -> bool:
         return bool(self.smtp_host and self.email_from)
+
+    @field_validator("line_channel_secret", "line_channel_access_token", "line_oa_basic_id", "public_base_url",
+                     mode="before")
+    @classmethod
+    def _line_blank_is_unset(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("line_oa_basic_id")
+    @classmethod
+    def _check_line_oa_basic_id(cls, value):
+        if value is None:
+            return value
+        value = value if value.startswith("@") else f"@{value}"
+        if not re.fullmatch(r"@[A-Za-z0-9._-]{3,40}", value):
+            raise ValueError("LINE_OA_BASIC_ID must look like @abc1234")
+        return value.lower()
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _check_public_base_url(cls, value):
+        if value is None:
+            return value
+        value = value.rstrip("/")
+        if not re.fullmatch(r"https?://[^\s/?#]+(/[^\s?#]*)?", value):
+            raise ValueError("PUBLIC_BASE_URL must be an address like https://shop.example.com")
+        return value
+
+    @property
+    def line_configured(self) -> bool:
+        return bool(self.line_channel_secret and self.line_channel_access_token)
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -315,6 +368,17 @@ class Settings(BaseSettings):
             errors.append(
                 "SMTP_SECURITY=none would send the SMTP password unencrypted; "
                 "use starttls (port 587) or ssl (port 465)"
+            )
+
+        if (self.public_base_url and self.outbound_mode == "live"
+                and not self.public_base_url.startswith("https://")):
+            errors.append(
+                "PUBLIC_BASE_URL must use https:// when OUTBOUND_MODE=live "
+                "(document links sent to customers)"
+            )
+        if bool(self.line_channel_secret) != bool(self.line_channel_access_token):
+            errors.append(
+                "Set both LINE_CHANNEL_SECRET and LINE_CHANNEL_ACCESS_TOKEN, or neither"
             )
 
         if errors:

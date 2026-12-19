@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -131,6 +132,10 @@ class CustomerResponse(BaseModel):
     customer_type: CustomerType = "JURISTIC"
     line_id: str | None = None
     facebook: str | None = None
+    # I2: whether a person linked LINE to this customer (the LINE user id itself
+    # is never returned). NONE / LINKED / BLOCKED (they blocked the shop's OA).
+    line_status: Literal["NONE", "LINKED", "BLOCKED"] | None = "NONE"
+    line_linked_at: datetime | None = None
     # C1 (PDPA): True when contact details of a person were left out because
     # the viewer does not need them (warehouse staff; see customer_view).
     personal_data_hidden: bool = False
@@ -144,7 +149,7 @@ class CustomerResponse(BaseModel):
 # They still see the ship-to of each order they pack and ship.
 PERSONAL_FIELDS = (
     "phone", "email", "address", "billing_address", "address_parts", "billing_address_parts",
-    "tax_id", "line_id", "facebook",
+    "tax_id", "line_id", "facebook", "line_status", "line_linked_at",
 )
 
 

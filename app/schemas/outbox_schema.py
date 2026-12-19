@@ -149,3 +149,21 @@ class TestEmailCreate(BaseModel):
     @classmethod
     def _to(cls, value: str) -> str:
         return _check_addresses([value], "To")[0]
+
+
+class LineDocumentCreate(BaseModel):
+    """I2: send one customer document through LINE (a link to its PDF)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = Field(min_length=1, max_length=32)
+    doc_id: int = Field(gt=0)
+    # An optional line shown above the document details.
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None

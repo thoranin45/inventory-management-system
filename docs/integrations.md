@@ -1,4 +1,4 @@
-# Integrations: outbox queue, signed webhooks (I0) and email (I1)
+# Integrations: outbox queue, signed webhooks (I0), email (I1) and LINE (I2)
 
 IMS can tell other systems (n8n, an accounting connector, a chat bot) when
 something happens in the business: an invoice is issued, a payment is
@@ -174,8 +174,88 @@ not retried: the message is **Failed** at once with the reason. A busy server
 (4xx), a lost connection or a timeout is retried with the same back-off as
 webhooks. **Send again** on a failed message queues it once more.
 
+## LINE Official Account (I2)
+
+Customers who use the shop's LINE OA can get documents in their LINE chat.
+
+### Linking a customer (once per customer)
+
+1. An Admin opens the customer and presses **Link LINE**. IMS shows a one-time
+   code such as `IMS-7K3P-Q9XD` (valid 7 days; a new code cancels the old one)
+   and the OA's add-friend link.
+2. The person adds the OA and sends the code in the chat (spaces, dashes and
+   small letters are fine).
+3. LINE calls the IMS webhook. IMS checks LINE's signature, finds the
+   customer by the code and stores the person's LINE user id on the customer.
+   The chat answers "เชื่อมต่อ LINE ... เรียบร้อยแล้ว" (a free reply message).
+
+Staff never type or see the LINE user id; the customer shows **Linked**,
+**Blocked** (the person blocked or removed the OA; nothing is sent) or nothing.
+Only an HMAC of each code is stored. Other chat messages are left alone for
+staff to answer in LINE OA Manager. **Unlink** forgets the LINE user.
+
+### Sending a document
+
+**LINE** on an issued quotation, invoice, adjustment note, billing note or
+receipt (customer documents only) queues one message (channel `line`, event
+`line.document`). LINE cannot carry a PDF file, so the message carries the
+number, the amount, the date that matters and a **link to the PDF** that works
+for 14 days (`DOCUMENT_LINK_DAYS`). The link:
+
+- is `PUBLIC_BASE_URL/d/{id}-{32 characters}`; the characters are an HMAC of
+  the id with `SECRET_KEY` (not stored). Changing `SECRET_KEY` breaks all
+  links. Anyone who has the link can open the PDF until it stops working, so
+  treat it like the PDF itself;
+- stops working when it expires, when an Admin presses **Cancel link**, or
+  when the document is voided;
+- counts how many times it was opened. `/api/v1/public/*` allows 30 requests
+  a minute per address.
+
+The message is built when it is sent: a document voided, a customer unlinked
+or blocked, or a link cancelled in between, and the message is **Cancelled**.
+Each push carries `X-Line-Retry-Key` (the message's event id), so a retry
+after a lost answer is delivered once. LINE keeps that key for 24 hours, so a
+push is not retried after 23 hours (send the document again instead).
+LINE's answers: 409 (already accepted) counts as sent; a used-up monthly
+quota, a refused token (401/403) or a refused request (other 4xx) fail at
+once; 5xx, other 429s and timeouts are retried.
+
+### Settings (server environment file, then restart the API)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LINE_CHANNEL_SECRET` | (none) | Messaging API channel secret: checks that a webhook call comes from LINE |
+| `LINE_CHANNEL_ACCESS_TOKEN` | (none) | Long-lived channel access token: sends messages. LINE counts as set up when both are given (production refuses one without the other). |
+| `LINE_OA_BASIC_ID` | (none) | e.g. `@yourshop`, for the add-friend link shown with a code |
+| `PUBLIC_BASE_URL` | (none) | The https address customers reach IMS at. Needed to send documents; must be https when `OUTBOUND_MODE=live`. |
+| `DOCUMENT_LINK_DAYS` | `14` | How long a document link works (1–90) |
+| `LINE_LINK_CODE_DAYS` | `7` | How long a link code works (1–30) |
+
+In the LINE Developers console: set the webhook URL to the one the
+Integrations page shows (`PUBLIC_BASE_URL/api/line/webhook`), turn on **Use
+webhook**, and press **Verify**. Keep chat on in LINE OA Manager so staff can
+still answer customers.
+
+| Mode | LINE |
+|---|---|
+| `off` | Sending is refused. Links from the webhook still work, without the reply. |
+| `simulate` | Messages are built (link included) but LINE is not called. Use on UAT. |
+| `live` | Calls the Messaging API. |
+
+UAT is not reachable from the internet, so LINE cannot call its webhook. Test
+the whole flow with a separate test OA only, never the shop's real OA.
+
+### Cost (checked 19 Dec 2026, Thailand, before VAT)
+
+Pushes (documents) count toward the OA's monthly messages; replies (the link
+confirmation) do not. Free plan: 300 messages a month, no extra messages.
+Basic: 1,280 THB a month for 15,000. Pro: 1,780 THB a month for 35,000.
+A third-party article reports that from 1 Feb 2027 LINE Thailand limits free
+Reply API messages to 25,000 a month per OA and asks businesses to register
+through an agency partner; check LINE's own notice before going live.
+
 ## Not yet
 
 API keys for other systems to call IMS arrive with I5 (accounting export),
-together with the first endpoints that use them. LINE (I2) uses the same queue
-with its own channel.
+together with the first endpoints that use them. Facebook Messenger is a later
+step (I7).

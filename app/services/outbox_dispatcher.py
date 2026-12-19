@@ -10,6 +10,8 @@ One call of :func:`dispatch_due` handles one batch:
 3. **Record** the result: ``SENT`` / ``SIMULATED``, or back to ``PENDING`` with
    a growing delay, or ``DEAD`` after ``OUTBOX_MAX_ATTEMPTS``.
 
+Channels: ``webhook`` (I0), ``email`` (I1), ``line`` (I2).
+
 ``OUTBOUND_MODE`` decides step 2: ``live`` sends, ``simulate`` marks each
 message ``SIMULATED`` without any network call (UAT), ``off`` dispatches nothing.
 
@@ -52,6 +54,7 @@ class Claimed:
     url: str | None
     secret_version: int | None
     endpoint_active: bool
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -108,6 +111,7 @@ def claim_due(session_factory, now: datetime, limit: int) -> list[Claimed]:
                 url=endpoint.url if endpoint else None,
                 secret_version=endpoint.secret_version if endpoint else None,
                 endpoint_active=bool(endpoint and endpoint.is_active),
+                created_at=row.created_at,
             ))
         db.commit()
         return claimed
@@ -190,6 +194,87 @@ def email_sender(session_factory, *, simulate: bool = False, transport=None) -> 
     return send
 
 
+def _line_result(status_code: int, body: dict) -> Result:
+    """What a Messaging API answer means for the outbox (LINE's retry guidance)."""
+    detail = str(body.get("message") or "")[:200]
+    if 200 <= status_code < 300:
+        return Result(ok=True, status_code=status_code)
+    if status_code == 409:  # "The retry key is already accepted": sent before
+        return Result(ok=True, status_code=status_code)
+    if status_code == 429:
+        if "monthly limit" in detail.lower():
+            return Result(ok=False, permanent=True, status_code=status_code,
+                          error="The LINE OA used up this month's message quota")
+        return Result(ok=False, status_code=status_code, error=f"LINE rate limit: {detail}".rstrip(": "))
+    if status_code >= 500:
+        return Result(ok=False, status_code=status_code, error=f"LINE HTTP {status_code}")
+    if status_code in (401, 403):
+        return Result(ok=False, permanent=True, status_code=status_code,
+                      error="LINE refused the channel access token (check LINE_CHANNEL_ACCESS_TOKEN)")
+    return Result(ok=False, permanent=True, status_code=status_code,
+                  error=f"LINE HTTP {status_code}: {detail}".rstrip(": "))
+
+
+def line_sender(session_factory, *, simulate: bool = False, transport=None, now=None) -> Sender:
+    """I2: replies to link codes and documents sent to linked customers."""
+    from app.services import line_service
+
+    call = transport or line_service.http_transport
+    clock = now or _now
+
+    def send(message: Claimed) -> Result:
+        if not simulate and not settings.line_configured:
+            return Result(ok=False, permanent=True,
+                          error="LINE is not set up on this server (LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN)")
+        payload = message.payload or {}
+        if message.event_type == line_service.REPLY_EVENT:
+            received = payload.get("received_at")
+            try:
+                age = (clock() - datetime.fromisoformat(str(received).replace("Z", "+00:00"))).total_seconds()
+            except ValueError:
+                age = None
+            if age is None or age > line_service.REPLY_WINDOW_SECONDS:
+                return Result(ok=False, cancel=True, error="The reply window (about 1 minute) passed")
+            if simulate:
+                return Result(ok=True, simulated=True)
+            path = "/v2/bot/message/reply"
+            body = {"replyToken": payload.get("reply_token"),
+                    "messages": [{"type": "text", "text": payload.get("text") or ""}]}
+            retry_key = None
+        elif message.event_type == line_service.DOCUMENT_EVENT:
+            created = message.created_at
+            if created is not None and clock() - (created if created.tzinfo else created.replace(
+                    tzinfo=timezone.utc)) > line_service.PUSH_RETRY_WINDOW:
+                return Result(ok=False, permanent=True,
+                              error="Not retried after 23 hours (LINE keeps the retry key for 24 hours); "
+                                    "send the document again instead")
+            try:
+                with session_factory() as db:
+                    to, text = line_service.build_push(db, payload)
+            except line_service.CancelSend as exc:
+                return Result(ok=False, cancel=True, error=str(exc))
+            if simulate:
+                return Result(ok=True, simulated=True)
+            path = "/v2/bot/message/push"
+            body = {"to": to, "messages": [{"type": "text", "text": text}]}
+            retry_key = message.event_id  # the same key on every attempt: LINE sends it once
+        else:
+            return Result(ok=False, permanent=True, error=f"Unknown LINE event {message.event_type}")
+        try:
+            status_code, answer = call(path, body, retry_key)
+        except httpx.TimeoutException:
+            return Result(ok=False, error=f"No answer from LINE within {settings.webhook_timeout_seconds:g} s")
+        except httpx.HTTPError as exc:
+            return Result(ok=False, error=f"{type(exc).__name__}: {exc}"[:300])
+        if message.event_type == line_service.REPLY_EVENT and not 200 <= status_code < 300:
+            # A reply token works once and only briefly: retrying cannot help.
+            result = _line_result(status_code, answer)
+            return Result(ok=False, permanent=True, status_code=status_code, error=result.error)
+        return _line_result(status_code, answer)
+
+    return send
+
+
 def _no_sender(message: Claimed) -> Result:
     return Result(ok=False, permanent=True, error=f"No sender for channel {message.channel}")
 
@@ -223,11 +308,13 @@ def _record(session_factory, message: Claimed, result: Result, now: datetime) ->
 
 
 def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sender | None = None,
-                 now: datetime | None = None, limit: int | None = None, email_transport=None) -> dict[str, int]:
+                 now: datetime | None = None, limit: int | None = None, email_transport=None,
+                 line_transport=None) -> dict[str, int]:
     """Send one batch of due messages; returns a count per final status.
 
-    ``sender`` replaces the webhook sender and ``email_transport`` the SMTP
-    call (tests); both are ignored in ``simulate`` mode.
+    ``sender`` replaces the webhook sender, ``email_transport`` the SMTP call
+    and ``line_transport`` the Messaging API call (tests); all are ignored in
+    ``simulate`` mode.
     """
     mode = mode or settings.outbound_mode
     if mode == "off":
@@ -241,12 +328,14 @@ def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sende
     client: httpx.Client | None = None
     try:
         if mode == "simulate":
-            senders = {"webhook": _simulate, "email": email_sender(session_factory, simulate=True)}
+            senders = {"webhook": _simulate, "email": email_sender(session_factory, simulate=True),
+                       "line": line_sender(session_factory, simulate=True, now=clock)}
         else:
             if sender is None:
                 client = httpx.Client(timeout=settings.webhook_timeout_seconds, follow_redirects=False)
                 sender = http_sender(client)
-            senders = {"webhook": sender, "email": email_sender(session_factory, transport=email_transport)}
+            senders = {"webhook": sender, "email": email_sender(session_factory, transport=email_transport),
+                       "line": line_sender(session_factory, transport=line_transport, now=clock)}
 
         def send(message: Claimed) -> Result:
             return senders.get(message.channel, _no_sender)(message)

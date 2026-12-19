@@ -8,6 +8,9 @@ Independent buckets:
   password, so it gets the same strict limits, in a bucket of its own: a
   burst of first sign-ins (each followed by a forced password change) must
   not use up the sign-in allowance.
+* **public links** — ``/api/v1/public/*`` (I2 document links opened from
+  LINE, no sign-in). 30 requests / 60 s / IP: a person opens a few PDFs; a
+  script guessing tokens gets nowhere fast (they are not guessable anyway).
 * **general** — everything else. Generous, so barcode scanning and normal
   warehouse traffic are never throttled. Default: 300 requests / 60s / IP.
 
@@ -44,6 +47,10 @@ _AUTH_PATHS = {
 _PASSWORD_CHANGE_PATHS = {
     "/api/v1/auth/change-password",
 }
+
+_PUBLIC_PREFIX = "/api/v1/public/"
+PUBLIC_MAX_REQUESTS = 30
+PUBLIC_WINDOW_SECONDS = 60
 
 _MAX_TRACKED_IPS = 10_000
 
@@ -128,6 +135,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 now,
             )
             retry_after = self.auth_window_seconds
+        elif path.startswith(_PUBLIC_PREFIX):
+            allowed = self._check(
+                f"pub:{client_ip}",
+                PUBLIC_MAX_REQUESTS,
+                PUBLIC_WINDOW_SECONDS,
+                now,
+            )
+            retry_after = PUBLIC_WINDOW_SECONDS
         else:
             allowed = self._check(
                 f"gen:{client_ip}",

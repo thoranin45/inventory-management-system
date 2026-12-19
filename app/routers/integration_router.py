@@ -1,12 +1,15 @@
 """I0: /api/v1/integrations — webhooks and the outbound message log (Admin only).
-I1: /api/v1/integrations/email — email a document (PDF attached), its history, a test email."""
+I1: /api/v1/integrations/email — email a document (PDF attached), its history, a test email.
+I2: /api/v1/integrations/line — link customers to LINE, send documents (a link to the PDF), the links."""
 from fastapi import APIRouter, Depends, Query
 
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.pagination import ListParams, list_params
 from app.models import User
-from app.schemas.outbox_schema import DocumentEmailCreate, TestEmailCreate, WebhookCreate, WebhookUpdate
-from app.services import email_service
+from app.schemas.outbox_schema import (
+    DocumentEmailCreate, LineDocumentCreate, TestEmailCreate, WebhookCreate, WebhookUpdate,
+)
+from app.services import email_service, line_service
 from app.services import outbox_service as service
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/integrations", tags=["Integrations"])
@@ -18,7 +21,8 @@ def _ok(message: str, data) -> dict:
 
 @router.get("/status")
 def integration_status():
-    return _ok("Integration status retrieved", {**service.status_service(), "email": email_service.email_status()})
+    return _ok("Integration status retrieved", {**service.status_service(), "email": email_service.email_status(),
+                                                "line": line_service.line_status()})
 
 
 @router.get("/webhooks")
@@ -85,3 +89,46 @@ def send_document_email(data: DocumentEmailCreate, db: DatabaseSession, user: Us
 @router.post("/email/test", status_code=201)
 def send_test_email(data: TestEmailCreate, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("Test email queued", email_service.queue_test_service(db, data.to, user))
+
+
+# ---------------------------------------------------------------- I2: LINE
+
+
+@router.get("/line/customers/{customer_id}")
+def customer_line(customer_id: int, db: DatabaseSession):
+    return _ok("LINE link retrieved", line_service.customer_line_service(db, customer_id))
+
+
+@router.post("/line/customers/{customer_id}/link-code", status_code=201)
+def create_line_link_code(customer_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("LINE link code created", line_service.create_link_code_service(db, customer_id, user))
+
+
+@router.delete("/line/customers/{customer_id}/link")
+def remove_line_link(customer_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("LINE link removed", line_service.unlink_service(db, customer_id, user))
+
+
+@router.get("/line/defaults")
+def line_defaults(db: DatabaseSession, kind: str = Query(min_length=1, max_length=32), doc_id: int = Query(gt=0)):
+    return _ok("LINE defaults retrieved", line_service.defaults_service(db, kind, doc_id))
+
+
+@router.get("/line/messages")
+def line_messages(db: DatabaseSession, kind: str = Query(min_length=1, max_length=32), doc_id: int = Query(gt=0)):
+    return _ok("LINE messages retrieved", line_service.history_service(db, kind, doc_id))
+
+
+@router.post("/line/send", status_code=201)
+def send_line_document(data: LineDocumentCreate, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("LINE message queued", line_service.queue_document_service(db, data, user))
+
+
+@router.get("/line/document-links")
+def document_links(db: DatabaseSession, kind: str = Query(min_length=1, max_length=32), doc_id: int = Query(gt=0)):
+    return _ok("Document links retrieved", line_service.links_service(db, kind, doc_id))
+
+
+@router.post("/line/document-links/{link_id}/revoke")
+def revoke_document_link(link_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Document link cancelled", line_service.revoke_link_service(db, link_id, user))
