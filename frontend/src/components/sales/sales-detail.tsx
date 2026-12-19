@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BookOpen, TriangleAlert } from "lucide-react";
+import { BookOpen, MapPin, TriangleAlert } from "lucide-react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { LocalDate } from "@/components/ui/local-date";
@@ -14,8 +14,11 @@ import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { attentionMessage } from "@/lib/order-copy";
-import { useProductLookup, useSalesOrder } from "@/lib/query/sales";
-import { type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
+import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { channelLabelKey, ShipToDialog, ShipToSummary } from "./ship-to-fields";
 import { SalesLifecycle } from "./sales-lifecycle";
 import { SalesActions } from "./sales-actions";
 import { SalesDocuments } from "./sales-documents";
@@ -135,6 +138,31 @@ function LinkedDocumentsPreview({ orderId }: { orderId: number }) {
   return <DocPreview docs={docs} />;
 }
 
+/** C1: who and where the order ships; an admin can change it until it ships. */
+function ShipToSection({ detail, role }: { detail: SalesOrderDetail; role: Role }) {
+  const t = useT();
+  const save = useUpdateShipTo();
+  const [editing, setEditing] = React.useState(false);
+  const editable =
+    isAdmin(role) && (SHIP_TO_EDITABLE_STATUSES as readonly string[]).includes(detail.status.toUpperCase());
+  return (
+    <Section title={t("sales.shipTo")}>
+      <div className="flex items-start justify-between gap-3 py-[9px]">
+        <ShipToSummary shipTo={detail.ship_to} />
+        {editable ? (
+          <Button size="sm" variant="ghost" className="flex-none" onClick={() => setEditing(true)}>
+            <MapPin aria-hidden className="h-4 w-4" />
+            {t("sales.shipToEdit")}
+          </Button>
+        ) : null}
+      </div>
+      <Dialog open={editing} onOpenChange={setEditing}>
+        {editing ? <ShipToDialog orderId={detail.id} shipTo={detail.ship_to} save={save} onClose={() => setEditing(false)} /> : null}
+      </Dialog>
+    </Section>
+  );
+}
+
 function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role; onDone: () => void }) {
   const t = useT();
   const q = useSalesOrder(row.id);
@@ -172,6 +200,7 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
 
       <Section title={t("sales.summary")}>
         <Row label={t("sales.customer")}>{customerName}</Row>
+        <Row label={t("sales.channel")}>{t(channelLabelKey(detail?.sales_channel ?? row.sales_channel))}</Row>
         <Row label={t("sales.created")}>
           <span className="mono">
             <LocalDate iso={detail?.created_at ?? row.created_at} isoInEnglish />
@@ -201,6 +230,8 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
             <Lines detail={detail} name={name} />
             {!allocated ? <p className="pb-3 text-[12px] text-[var(--muted)]">{t("sales.noAllocation")}</p> : null}
           </Section>
+
+          <ShipToSection detail={detail} role={role} />
 
           {/* D-R5-7: supported timestamps only — the backend gives user ids, not names */}
           <Section title={t("sales.fulfillment")}>

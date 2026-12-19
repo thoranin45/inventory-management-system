@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { cleanBranchCode, cleanTaxId, isValidThaiTaxId } from "@/lib/thai-tax-id";
+import { cleanBranchCode, cleanPromptPayId, cleanTaxId, isValidPromptPayId, isValidThaiTaxId } from "@/lib/thai-tax-id";
 
 /**
  * F0b: shared form fields for seller / customer tax data.
@@ -15,6 +15,7 @@ export const TAX_ID_MESSAGE = "Enter a valid 13-digit Thai tax ID";
 export const BRANCH_CODE_MESSAGE = "Branch code must be 5 digits (00000 = head office)";
 export const CREDIT_TERM_MESSAGE = "Credit term must be a whole number of days from 0 to 365";
 export const VAT_RATE_MESSAGE = "VAT rate must be a number from 0 to 100 with up to 2 decimals";
+export const PROMPTPAY_MESSAGE = "Enter a valid 13-digit tax ID or a 10-digit mobile number starting with 0";
 
 /** null / undefined → "", numbers → their string form, strings unchanged. */
 const asText = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "number" ? String(v) : v);
@@ -23,6 +24,12 @@ export const taxIdField = z
   .preprocess(asText, z.string())
   .transform((v) => cleanTaxId(v))
   .refine((v) => v === null || isValidThaiTaxId(v), TAX_ID_MESSAGE);
+
+/** I3: the company's PromptPay id (13-digit tax id or 10-digit mobile); blank → null. */
+export const promptPayField = z
+  .preprocess(asText, z.string())
+  .transform((v) => cleanPromptPayId(v))
+  .refine((v) => v === null || isValidPromptPayId(v), PROMPTPAY_MESSAGE);
 
 export const branchCodeField = z
   .preprocess(asText, z.string())

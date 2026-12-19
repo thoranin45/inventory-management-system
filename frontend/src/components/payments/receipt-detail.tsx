@@ -14,6 +14,9 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { useReceipt, useVoidReceipt } from "@/lib/query/payments";
 import { methodLabel } from "./payment-parts";
 import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
+import { EmailDocumentButton } from "@/components/integrations/document-email";
+import { LineDocumentButton } from "@/components/integrations/line-document";
+import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 
 function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
   const t = useT();
@@ -46,6 +49,8 @@ function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
           ...relatedInvoices(t, receipt.allocations),
         ]}
       />
+      {canEmail("payment_receipt", receipt.status) ? <EmailDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
+      {canSendLine("payment_receipt", receipt.status) ? <LineDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
       <ConfirmAction
         open={confirming}

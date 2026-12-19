@@ -12,6 +12,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelBody, PanelHead } from "@/components/ui/panel";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
+import { PromptPayPanel } from "./promptpay-panel";
 import { isApiError } from "@/lib/api/errors";
 import {
   companyProfileInput,
@@ -48,7 +49,7 @@ const inputCls =
 
 type TextKey = Exclude<
   keyof CompanyProfileForm,
-  "vat_registered" | "prices_include_vat" | "address_th_parts" | "address_en_parts"
+  "vat_registered" | "prices_include_vat" | "address_th_parts" | "address_en_parts" | "promptpay_id"
 >;
 
 interface TextField {
@@ -413,6 +414,16 @@ function ProfileForm({ profile, canEdit }: { profile: CompanyProfile; canEdit: b
           </label>
         </PanelBody>
       </Panel>
+
+      <PromptPayPanel
+        value={String(values.promptpay_id ?? "")}
+        onChange={(v) => set("promptpay_id", v)}
+        error={errors.promptpay_id}
+        savedId={profile.promptpay_id ?? null}
+        taxId={String(values.tax_id ?? "")}
+        canEdit={canEdit}
+        inputClassName={inputCls}
+      />
 
       {formError ? (
         <p role="alert" className="rounded-[var(--r-sm)] bg-[var(--danger-subtle)] p-2 text-[12px] text-[var(--danger)]">

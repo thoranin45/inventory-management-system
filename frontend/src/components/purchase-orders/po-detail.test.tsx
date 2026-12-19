@@ -16,6 +16,8 @@ vi.mock("@/lib/query/sales", () => ({
     },
   }),
 }));
+const me = { id: 1, username: "owner", role: "ADMIN", is_active: true, must_change_password: false };
+vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: me, logout: vi.fn() }) }));
 vi.mock("./po-actions", () => ({
   PurchaseOrderActions: (p: { id: number; status: string; poNumber: string | null; role: string }) => (
     <div data-testid="actions" data-id={p.id} data-status={p.status} data-po={p.poNumber ?? ""} data-role={p.role} />
@@ -101,5 +103,16 @@ describe("PurchaseOrderDetailDrawer — characterization (R5.0)", () => {
     detailState = { isLoading: false, isError: true, error: new Error("boom") };
     open();
     expect(screen.getByRole("button", { name: /retry|try again/i })).toBeInTheDocument();
+  });
+
+  it("I1: an admin can email a confirmed purchase order to the supplier; warehouse staff cannot", () => {
+    me.role = "ADMIN";
+    const { unmount } = open("admin");
+    expect(screen.getByRole("button", { name: "Email" })).toBeInTheDocument();
+    unmount();
+    me.role = "WAREHOUSE";
+    open("warehouse");
+    expect(screen.queryByRole("button", { name: "Email" })).toBeNull();
+    me.role = "ADMIN";
   });
 });

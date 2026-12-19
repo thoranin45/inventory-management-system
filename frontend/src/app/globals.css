@@ -806,6 +806,31 @@ html[data-env-banner] .min-h-dvh {
   .wc-sidebar-scrim[data-state="closed"] {
     animation: wc-fade-out 200ms ease-in forwards;
   }
+  /* document preview beside a drawer (Owner, UAT rc.14): it slides out from
+     behind the drawer when opened and back in when hidden; full screen it fades */
+  .wc-doc-preview[data-state="open"] {
+    animation: wc-doc-in 300ms var(--ease-out-soft);
+  }
+  .wc-doc-preview[data-state="closed"],
+  .wc-drawer[data-state="closed"] .wc-doc-preview {
+    animation: wc-doc-out 220ms var(--ease-in-soft) forwards;
+  }
+  .wc-doc-preview[data-mode="full"][data-state="open"] {
+    animation: wc-dialog-in 220ms var(--ease-out-soft);
+  }
+  .wc-doc-preview[data-mode="full"][data-state="closed"],
+  .wc-drawer[data-state="closed"] .wc-doc-preview[data-mode="full"] {
+    animation: wc-fade-out 200ms ease-in forwards;
+  }
+  /* closing a drawer while its document is open: the document goes first, then
+     the drawer slides out and the backdrop fades (Radix keeps both mounted until
+     their own, delayed animation ends) */
+  .wc-drawer[data-state="closed"]:has(.wc-doc-preview) {
+    animation-delay: 220ms;
+  }
+  body:has(.wc-drawer[data-state="closed"] .wc-doc-preview) .wc-overlay[data-state="closed"] {
+    animation-delay: 220ms;
+  }
   /* the split view's detail pane, each time another item is chosen */
   .wc-pane-in {
     animation: wc-pane-in 280ms var(--ease-out-soft);
@@ -862,6 +887,29 @@ html[data-env-banner] .min-h-dvh {
 @keyframes wc-fade-out {
   to {
     opacity: 0;
+  }
+}
+/* the pane moves right by its own width while its right part is clipped at the
+   drawer's edge, so it looks like it slides in under the drawer */
+@keyframes wc-doc-in {
+  from {
+    transform: translateX(100%);
+    clip-path: inset(0 100% 0 0);
+  }
+  /* both ends spelled out: "none" does not interpolate to inset() and would jump halfway */
+  to {
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes wc-doc-out {
+  from {
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    transform: translateX(100%);
+    clip-path: inset(0 100% 0 0);
   }
 }
 @keyframes wc-pane-in {

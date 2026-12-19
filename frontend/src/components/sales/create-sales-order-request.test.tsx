@@ -52,6 +52,36 @@ describe("CreateSalesOrderDrawer — request characterization (R5.0)", () => {
     });
   });
 
+  it("C1: a LINE order shipping elsewhere sends its channel and ship-to; the receiver is required", async () => {
+    const user = userEvent.setup();
+    render(<CreateSalesOrderDrawer open onOpenChange={() => {}} onCreated={() => {}} />);
+    await pickFrom(user, /search customers/i, /Acme Foods/);
+    await pickFrom(user, /search products for line 1/i, /Sea Salt 500g/);
+    await user.type(screen.getByLabelText("Quantity"), "2");
+    await user.type(screen.getByLabelText("Unit price"), "10");
+    await user.selectOptions(screen.getByLabelText("Sales channel"), "LINE");
+    await user.click(screen.getByRole("radio", { name: "Someone else or another address" }));
+    // the receiver starts as the customer; emptied, the order is not sent
+    const receiver = screen.getByLabelText(/^Receiver \*/);
+    expect(receiver).toHaveValue("Acme Foods");
+    await user.clear(receiver);
+    await user.click(screen.getByRole("button", { name: /create draft order/i }));
+    expect(await screen.findByText("Enter who receives the parcel")).toBeInTheDocument();
+    expect(createMutate).not.toHaveBeenCalled();
+
+    await user.type(receiver, "Khun Mae");
+    await user.type(screen.getByLabelText("Receiver's phone"), "0899999999");
+    await user.type(screen.getByLabelText("Delivery note"), "leave with the guard");
+    await user.click(screen.getByRole("button", { name: /create draft order/i }));
+    await vi.waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+    expect(createMutate.mock.calls[0][0]).toEqual({
+      customer_id: 3,
+      items: [{ product_id: 5, quantity: "2", unit_price: "10" }],
+      sales_channel: "LINE",
+      ship_to: { name: "Khun Mae", phone: "0899999999", address_parts: null, note: "leave with the guard" },
+    });
+  });
+
   it("disables the submit while pending (no second request)", () => {
     createState = { isPending: true, isError: false, error: undefined };
     render(<CreateSalesOrderDrawer open onOpenChange={() => {}} onCreated={() => {}} />);

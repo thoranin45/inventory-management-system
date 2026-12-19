@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 // P0-A5: the upstream FastAPI client, mocked so a test sees exactly what the proxy forwards.
-vi.mock("@/lib/api/server", () => ({ getSessionToken: vi.fn(), rawRequest: vi.fn() }));
+vi.mock("@/lib/api/server", () => ({ getSessionToken: vi.fn(), rawRequest: vi.fn(), withUpstreamTimeout: vi.fn() }));
 
+import { ApiError, TIMEOUT_MESSAGE } from "@/lib/api/errors";
 import { rawRequest } from "@/lib/api/server";
 import { applyCachePolicy, GET, isAllowed, POST } from "./route";
 
@@ -27,6 +28,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "company-profile")).toBe(false);
     expect(isAllowed("DELETE", "company-profile")).toBe(false);
     expect(isAllowed("GET", "company-profile/1")).toBe(false);
+  });
+
+  it("I3: allows only GET of the PromptPay check QR", () => {
+    expect(isAllowed("GET", "company-profile/promptpay-check")).toBe(true);
+    expect(isAllowed("POST", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("PUT", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("GET", "company-profile/promptpay-check/1")).toBe(false);
   });
 
   it("G2: allows the user-management routes and nothing wider", () => {
@@ -118,6 +126,61 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "invoices/gross-profit")).toBe(true);
     expect(isAllowed("GET", "invoices/gross-profit/export")).toBe(true);
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
+  });
+
+  it("I1: allows the document email routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/email/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/email/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/send")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/test")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/defaults")).toBe(false);
+    expect(isAllowed("GET", "integrations/email/send")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/email/messages")).toBe(false);
+    expect(isAllowed("POST", "integrations/email/send/1")).toBe(false);
+  });
+
+  it("I2: allows the LINE admin routes and nothing wider; the webhook and links stay out of the BFF", () => {
+    expect(isAllowed("GET", "integrations/line/customers/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/customers/3/link-code")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/send")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/document-links")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/document-links/12/revoke")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/customers/abc")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link-code")).toBe(false);
+    expect(isAllowed("POST", "integrations/line/defaults")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/document-links/12")).toBe(false);
+    expect(isAllowed("POST", "line/webhook")).toBe(false);
+    expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
+  });
+
+  it("I0: allows the integrations routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/status")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("PATCH", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/rotate-secret")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/test")).toBe(true);
+    expect(isAllowed("GET", "integrations/outbox")).toBe(true);
+    expect(isAllowed("POST", "integrations/outbox/12/retry")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("PUT", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/webhooks")).toBe(false);
+    expect(isAllowed("PATCH", "integrations/webhooks/abc")).toBe(false);
+    expect(isAllowed("GET", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("POST", "integrations/status")).toBe(false);
+  });
+
+  it("C1: allows changing an order's ship-to and nothing wider", () => {
+    expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
   });
 
   it("allows the F5 accounting pack reads only", () => {
@@ -293,5 +356,42 @@ describe("BFF sales return — Idempotency-Key forwarding (P0-A5)", () => {
     const res = await GET(new Request("http://localhost/api/bff/sales-orders/63/return"), ctx(returnPath));
     expect(res.status).toBe(404);
     expect(rawRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("BFF upstream timeout (S1)", () => {
+  const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) }) as Parameters<typeof POST>[1];
+  const stockOut = () =>
+    new Request("http://localhost/api/bff/stock/out-fifo", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "so-out-1" },
+      body: JSON.stringify({ product_id: 1, quantity: "1.000" }),
+    });
+
+  beforeEach(() => {
+    vi.mocked(rawRequest).mockReset();
+  });
+
+  it("answers 504 with no request id when FastAPI does not answer in time", async () => {
+    vi.mocked(rawRequest).mockRejectedValue(ApiError.timeout());
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(504);
+    // No request id: the browser must treat the outcome as unknown, not as "not applied".
+    await expect(res.json()).resolves.toEqual({ success: false, message: TIMEOUT_MESSAGE });
+  });
+
+  it("answers 504 when the timeout hits while the body is still streaming", async () => {
+    const slow = new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    vi.spyOn(slow, "text").mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    vi.mocked(rawRequest).mockResolvedValue(slow);
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(504);
+    await expect(res.json()).resolves.toEqual({ success: false, message: TIMEOUT_MESSAGE });
+  });
+
+  it("keeps 502 for other transport failures", async () => {
+    vi.mocked(rawRequest).mockRejectedValue(new TypeError("fetch failed"));
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(502);
   });
 });

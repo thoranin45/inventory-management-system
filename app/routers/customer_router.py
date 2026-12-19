@@ -12,8 +12,10 @@ from app.schemas.customer_schema import (
     CustomerCreate,
     CustomerResponse,
     CustomerUpdate,
+    customer_view,
 )
 from app.schemas.response import ApiResponse
+from app.services.adjustment_visibility import is_admin
 from app.services.customer_service import (
     create_customer_service,
     delete_customer_service,
@@ -55,9 +57,10 @@ def create_customer(
 @router.get("")
 def get_customers(
     customer_repo: CustomerRepositoryDependency,
+    current_user: User = Depends(require_warehouse),
     params: ListParams = Depends(list_params),
 ) -> dict:
-    return get_customers_service(customer_repo=customer_repo, params=params)
+    return get_customers_service(customer_repo=customer_repo, params=params, admin=is_admin(current_user))
 
 
 @router.get(
@@ -67,6 +70,7 @@ def get_customers(
 def get_customer(
     customer_id: int,
     customer_repo: CustomerRepositoryDependency,
+    current_user: User = Depends(require_warehouse),
 ) -> ApiResponse[CustomerResponse]:
     customer = get_customer_service(
         customer_repo=customer_repo,
@@ -75,7 +79,7 @@ def get_customer(
 
     return ApiResponse(
         message="Customer retrieved successfully",
-        data=customer,
+        data=customer_view(customer, admin=is_admin(current_user)),
     )
 
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { addressPartsField, addressPartsToForm, type AddressPartsValue } from "@/lib/thai-address";
 import { apiEnvelope, decimalString } from "./common";
-import { branchCodeField, nullableText, taxIdField, VAT_RATE_MESSAGE } from "./finance-fields";
+import { branchCodeField, nullableText, promptPayField, taxIdField, VAT_RATE_MESSAGE } from "./finance-fields";
 import { addressPartsRowSchema } from "./master-data";
 
 /**
@@ -24,6 +24,8 @@ export const companyProfileSchema = z.object({
   vat_rate: decimalString,
   prices_include_vat: z.boolean(),
   default_credit_days: z.number().optional(),
+  // I3: PromptPay id for the payment QR on invoices and billing notes (null = no QR)
+  promptpay_id: z.string().nullish(),
   updated_at: z.string().nullish(),
   // UI pack 3b: both addresses as parts, and the stored logo (bytes via GET /company-profile/logo)
   address_th_parts: addressPartsRowSchema.nullish(),
@@ -61,6 +63,7 @@ export const companyProfileInput = z.object({
     .trim()
     .refine((v) => /^\d{1,3}$/.test(v) && Number(v) <= 365, "Enter 0 to 365 days")
     .transform(Number),
+  promptpay_id: promptPayField,
 });
 /** What the form holds (strings, booleans and the two address part sets). */
 export type CompanyProfileForm = Omit<z.input<typeof companyProfileInput>, "address_th_parts" | "address_en_parts"> & {
@@ -84,5 +87,18 @@ export function companyProfileToForm(p: CompanyProfile): CompanyProfileForm {
     vat_rate: p.vat_rate,
     prices_include_vat: p.prices_include_vat,
     default_credit_days: String(p.default_credit_days ?? 30),
+    promptpay_id: p.promptpay_id ?? "",
   };
 }
+
+/** I3: GET /company-profile/promptpay-check — a 1-baht QR for the saved id (rows of "0"/"1"). */
+export const promptPayCheckSchema = z.object({
+  promptpay_id: z.string(),
+  promptpay_id_display: z.string(),
+  payee: z.string().nullish(),
+  amount: decimalString,
+  payload: z.string(),
+  modules: z.array(z.string()),
+});
+export type PromptPayCheck = z.infer<typeof promptPayCheckSchema>;
+export const promptPayCheckEnvelope = apiEnvelope(promptPayCheckSchema);

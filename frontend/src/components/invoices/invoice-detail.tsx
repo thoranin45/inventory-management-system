@@ -33,6 +33,9 @@ import {
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, Row, Section, vatRegistered } from "./doc-parts";
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
+import { EmailDocumentButton } from "@/components/integrations/document-email";
+import { LineDocumentButton } from "@/components/integrations/line-document";
+import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 
 /** Preview of one line after its discount (server is authoritative). */
 export function discountedLinePreview(quantity: string, unitPrice: string, discount: string): string {
@@ -199,6 +202,8 @@ function InvoiceActions({ invoice, onEdit, onAdjust, onRecordPayment, onDeleted 
               : []),
           ]}
         />
+        {canEmail("invoice", invoice.status) ? <EmailDocumentButton kind="invoice" docId={invoice.id} /> : null}
+        {canSendLine("invoice", invoice.status) ? <LineDocumentButton kind="invoice" docId={invoice.id} /> : null}
         {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("invoices.void")}</Button> : null}
         {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("invoices.delete")}</Button> : null}
       </div>

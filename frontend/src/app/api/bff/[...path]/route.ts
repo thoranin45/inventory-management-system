@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { ApiError } from "@/lib/api/errors";
-import { getSessionToken, rawRequest } from "@/lib/api/server";
+import { ApiError, TIMEOUT_MESSAGE, isTimeout } from "@/lib/api/errors";
+import { getSessionToken, rawRequest, withUpstreamTimeout } from "@/lib/api/server";
 import { serverConfig } from "@/lib/config";
 
 export const runtime = "nodejs";
@@ -65,6 +65,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^sales-orders$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/confirm$/ },
   { method: "PUT", pattern: /^sales-orders\/\d+\/cancel$/ },
+  // C1: change where an order ships, until it ships (admin; the API decides).
+  { method: "PUT", pattern: /^sales-orders\/\d+\/ship-to$/ },
   { method: "GET", pattern: /^customers$/ },
 
   // Phase 4 — Picking / Packing / Scanner (all warehouse+admin on the backend).
@@ -141,6 +143,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },
   // UI pack 3b — company logo: GET = signed-in (PNG bytes), PUT (multipart) / DELETE = require_admin.
+  // I3: a 1-baht QR for the saved PromptPay id (admin), to scan and check whose account it is
+  { method: "GET", pattern: /^company-profile\/promptpay-check$/ },
   { method: "GET", pattern: /^company-profile\/logo$/ },
   { method: "PUT", pattern: /^company-profile\/logo$/ },
   { method: "DELETE", pattern: /^company-profile\/logo$/ },
@@ -240,6 +244,34 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^reports\/chart\/sales$/ },
   { method: "GET", pattern: /^reports\/chart\/stock$/ },
   { method: "GET", pattern: /^reports\/chart\/expiry$/ },
+  // I0: webhooks and the outbound message log (all require_admin on the backend).
+  { method: "GET", pattern: /^integrations\/status$/ },
+  { method: "GET", pattern: /^integrations\/webhooks$/ },
+  { method: "POST", pattern: /^integrations\/webhooks$/ },
+  { method: "PATCH", pattern: /^integrations\/webhooks\/\d+$/ },
+  { method: "DELETE", pattern: /^integrations\/webhooks\/\d+$/ },
+  { method: "POST", pattern: /^integrations\/webhooks\/\d+\/rotate-secret$/ },
+  { method: "POST", pattern: /^integrations\/webhooks\/\d+\/test$/ },
+  { method: "GET", pattern: /^integrations\/outbox$/ },
+  { method: "POST", pattern: /^integrations\/outbox\/\d+\/retry$/ },
+  // I1: email a document (PDF attached), its history, a test email
+  { method: "GET", pattern: /^integrations\/email\/defaults$/ },
+  { method: "GET", pattern: /^integrations\/email\/messages$/ },
+  { method: "POST", pattern: /^integrations\/email\/send$/ },
+  { method: "POST", pattern: /^integrations\/email\/test$/ },
+  // I2 — LINE OA: a customer's link (code, unlink), send a customer document
+  // as a link, the document's links (cancel one). Admin only (backend-enforced).
+  // The LINE webhook and document links are NOT here: they have their own
+  // routes (/api/line/webhook, /d/{token}) because they work without a session.
+  { method: "GET", pattern: /^integrations\/line\/customers\/\d+$/ },
+  { method: "POST", pattern: /^integrations\/line\/customers\/\d+\/link-code$/ },
+  { method: "DELETE", pattern: /^integrations\/line\/customers\/\d+\/link$/ },
+  { method: "GET", pattern: /^integrations\/line\/defaults$/ },
+  { method: "GET", pattern: /^integrations\/line\/messages$/ },
+  { method: "POST", pattern: /^integrations\/line\/send$/ },
+  { method: "GET", pattern: /^integrations\/line\/document-links$/ },
+  { method: "POST", pattern: /^integrations\/line\/document-links\/\d+\/revoke$/ },
+
   // Binary XLSX FileResponse exports.
   { method: "GET", pattern: /^reports\/export\/stock$/ },
   { method: "GET", pattern: /^reports\/export\/sales$/ },
@@ -270,15 +302,20 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
   // Static product images live at the FastAPI server root, not under /api/v1.
   if (path.startsWith("uploads/")) {
     const token = await getSessionToken();
-    const upstream = await fetch(`${serverConfig.apiBaseUrl}/${path}`, {
-      headers: token ? { authorization: `Bearer ${token}` } : {},
-      cache: "no-store",
-    });
-    const buf = await upstream.arrayBuffer();
-    return new NextResponse(buf, {
-      status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/octet-stream" },
-    });
+    try {
+      const upstream = await fetch(`${serverConfig.apiBaseUrl}/${path}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+        signal: withUpstreamTimeout(),
+      });
+      const buf = await upstream.arrayBuffer();
+      return new NextResponse(buf, {
+        status: upstream.status,
+        headers: { "content-type": upstream.headers.get("content-type") ?? "application/octet-stream" },
+      });
+    } catch (e) {
+      return upstreamFailure(e);
+    }
   }
 
   const query = Object.fromEntries(new URL(req.url).searchParams.entries());
@@ -343,14 +380,24 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
     if (rid) res.headers.set("x-request-id", rid);
     return res;
   } catch (e) {
-    if (e instanceof ApiError) {
-      return NextResponse.json(
-        { success: false, message: e.userMessage, request_id: e.requestId },
-        { status: e.status && e.status >= 400 ? e.status : 502 },
-      );
-    }
-    return NextResponse.json({ success: false, message: "Upstream request failed." }, { status: 502 });
+    return upstreamFailure(e);
   }
+}
+
+/**
+ * JSON error for a FastAPI call that failed in transport. A timeout (also one
+ * that hits while the body streams) is 504 and carries no request id, so the
+ * client treats the outcome as unknown, never as "nothing happened".
+ */
+function upstreamFailure(e: unknown): NextResponse {
+  if (e instanceof ApiError) {
+    return NextResponse.json(
+      { success: false, message: e.userMessage, request_id: e.requestId },
+      { status: e.status && e.status >= 400 ? e.status : 502 },
+    );
+  }
+  if (isTimeout(e)) return NextResponse.json({ success: false, message: TIMEOUT_MESSAGE }, { status: 504 });
+  return NextResponse.json({ success: false, message: "Upstream request failed." }, { status: 502 });
 }
 
 /**

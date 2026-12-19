@@ -122,12 +122,29 @@ export class ApiError extends Error {
   }
 
   static network(cause: unknown): ApiError {
+    if (isTimeout(cause)) return ApiError.timeout(cause);
     return new ApiError({ kind: "network", cause });
+  }
+
+  /**
+   * FastAPI did not answer within `API_TIMEOUT_MS`. Still a "network" kind:
+   * the request may have been applied, so callers must treat the outcome as
+   * unknown (idempotency keys make the retry safe). Status 504 for the BFF.
+   */
+  static timeout(cause?: unknown): ApiError {
+    return new ApiError({ kind: "network", status: 504, message: TIMEOUT_MESSAGE, cause });
   }
 
   static parse(cause: unknown, requestId?: string): ApiError {
     return new ApiError({ kind: "parse", requestId, cause });
   }
+}
+
+export const TIMEOUT_MESSAGE = "The server took too long to answer. Check the result before trying again.";
+
+/** An abort caused by `AbortSignal.timeout(...)` (fetch or a body read). */
+export function isTimeout(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { name?: unknown }).name === "TimeoutError";
 }
 
 export function isApiError(e: unknown): e is ApiError {

@@ -3,20 +3,28 @@
 Rendered on the fly from the document's own snapshots, never from live master
 data, and never written to disk. Same layout as the quotation PDF.
 """
+from datetime import date
 from decimal import Decimal
 from io import BytesIO
 
+from reportlab.graphics.shapes import Drawing, Rect
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core.batch_eligibility import business_today
 from app.core.pdf_fonts import build_document, thai_style
 from app.models import AdjustmentNote, Invoice
+from app.services.promptpay import PromptPayRequest, matrix
 from app.services.quotation_pdf import (
     DRAFT_NUMBER, _date, _money, _p, _qty, baht_text, customer_box, document_marks, seller_lines,
 )
+
+# I3: the printed payment QR. 4 modules of white around it, as the QR standard asks.
+QR_SIZE = 32 * mm
+QR_QUIET_MODULES = 4
 
 _LINE_STYLE = TableStyle([
     ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.black),
@@ -41,10 +49,54 @@ def _styles(prefix: str) -> dict:
     }
 
 
+def qr_drawing(text: str, size: float = QR_SIZE) -> Drawing:
+    """The QR as vector squares (sharp at any print size); dark runs in a row are one rectangle."""
+    modules = matrix(text)
+    count = len(modules) + 2 * QR_QUIET_MODULES
+    unit = size / count
+    drawing = Drawing(size, size)
+    drawing.add(Rect(0, 0, size, size, fillColor=colors.white, strokeColor=None))
+    for r, row in enumerate(modules):
+        y = size - (r + QR_QUIET_MODULES + 1) * unit
+        c = 0
+        while c < len(row):
+            if not row[c]:
+                c += 1
+                continue
+            start = c
+            while c < len(row) and row[c]:
+                c += 1
+            drawing.add(Rect((start + QR_QUIET_MODULES) * unit, y, (c - start) * unit, unit,
+                             fillColor=colors.black, strokeColor=None, strokeWidth=0))
+    return drawing
+
+
+def payment_block(payment: PromptPayRequest, printed_total, today: date, s: dict) -> KeepTogether:
+    """I3: "pay by PromptPay QR" box under the totals: the QR, the amount, the id and the payee."""
+    text = [_p("ชำระด้วย QR พร้อมเพย์ / Pay by PromptPay QR", s["bold"]),
+            _p(f"ยอดที่ต้องชำระ / Amount to pay: {_money(payment.amount)} บาท (THB)", s["body"])]
+    if Decimal(printed_total) != payment.amount:
+        text.append(_p(f"ยอดคงค้าง ณ วันที่ {_date(today)} หลังหักยอดที่ชำระหรือลดหนี้แล้ว / "
+                       f"Balance on {_date(today)} after payments and credit notes", s["small"]))
+    text.append(_p(f"พร้อมเพย์ / PromptPay: {payment.target_display}", s["body"]))
+    if payment.payee:
+        text.append(_p(f"ผู้รับเงิน / Payee: {payment.payee}", s["body"]))
+    text.append(_p("สแกนด้วยแอปธนาคาร แล้วตรวจชื่อผู้รับให้ตรงก่อนยืนยันการโอน / "
+                   "Scan with a banking app and check the payee name before you confirm.", s["small"]))
+    box = Table([[qr_drawing(payment.payload), text]], colWidths=[QR_SIZE + 4 * mm, 180 * mm - QR_SIZE - 4 * mm])
+    box.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#BBBBBB")),
+        ("LEFTPADDING", (0, 0), (0, 0), 2 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 2 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm),
+    ]))
+    return KeepTogether([box, Spacer(1, 8)])
+
+
 def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Table, totals: list,
            grand_total, notes: str | None, signatures: tuple[str, str], s: dict, pdf_title: str,
            party_label: str = "ลูกค้า / Customer", sales_document: bool = True, logo: bytes | None = None,
-           draft: bool = False) -> bytes:
+           draft: bool = False, payment: PromptPayRequest | None = None, today: date | None = None) -> bytes:
     head_right = [_p(title, s["title"]), Spacer(1, 4)] + [_p(text, s["right"]) for text in head]
     header = Table([[seller_lines(seller, s["body"], s["small"], s["seller"], logo), head_right]],
                    colWidths=[105 * mm, 75 * mm])
@@ -56,6 +108,8 @@ def _build(title: str, head: list[str], seller: dict, customer: dict, lines: Tab
     story = [header, Spacer(1, 8), customer_box(customer, s["body"], s["small"], s["bold"], party_label), Spacer(1, 8),
              lines, Spacer(1, 4), totals_table, Spacer(1, 4),
              _p(f"({baht_text(Decimal(grand_total))})", s["right"]), Spacer(1, 10)]
+    if payment is not None:
+        story.append(payment_block(payment, grand_total, today or business_today(), s))
     if notes:
         story += [_p("หมายเหตุ / Notes", s["bold"]), _p(notes, s["body"]), Spacer(1, 8)]
     if sales_document and not seller.get("vat_registered"):
@@ -83,7 +137,8 @@ def _vat_rows(document, seller: dict, s: dict) -> list:
 
 
 def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None,
-                       logo: bytes | None = None, parties: tuple[dict, dict] | None = None) -> bytes:
+                       logo: bytes | None = None, parties: tuple[dict, dict] | None = None,
+                       payment: PromptPayRequest | None = None, today: date | None = None) -> bytes:
     s = _styles("inv")
     seller, customer = parties or (invoice.seller_snapshot or {}, invoice.customer_snapshot or {})
     head = [f"เลขที่ / No. {invoice.invoice_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(invoice.issue_date)}",
@@ -123,7 +178,8 @@ def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotati
                    _p(_money(invoice.grand_total), s["right_bold"])])
     return _build("ใบแจ้งหนี้ / INVOICE", head, seller, customer, lines, totals,
                   invoice.grand_total, invoice.notes, ("ผู้วางบิล / Issued by", "ผู้รับวางบิล / Received by"),
-                  s, f"Invoice {invoice.invoice_number or 'draft'}", logo=logo, draft=invoice.status == "DRAFT")
+                  s, f"Invoice {invoice.invoice_number or 'draft'}", logo=logo, draft=invoice.status == "DRAFT",
+                  payment=payment, today=today)
 
 
 def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number: str | None,

@@ -19,6 +19,7 @@ vi.mock("next/headers", () => ({
   cookies: () => cookiesMock(),
 }));
 
+import { ApiError, TIMEOUT_MESSAGE } from "./errors";
 import { rawRequest } from "./server";
 
 function inbound(entries: Record<string, string>) {
@@ -89,6 +90,63 @@ describe("forwardedClientHeaders (via rawRequest)", () => {
     await rawRequest("/audit-logs", { auth: false });
     for (const call of fetchSpy.mock.calls) {
       expect(String(call[0])).toMatch(/^http:\/\/[^/]+\/api\/v1\//);
+    }
+  });
+});
+
+describe("upstream timeout (S1)", () => {
+  const ok = () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+
+  it("sends every FastAPI call with a live abort signal", async () => {
+    inbound({});
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok());
+    await rawRequest("/sales-orders", { auth: false });
+    const signal = fetchSpy.mock.calls[0][1]!.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal!.aborted).toBe(false);
+  });
+
+  it("turns a timeout into a 504 network error with a clear message", async () => {
+    inbound({});
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    const error = await rawRequest("/stock/out-fifo", { auth: false, method: "POST" }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    // Still "network": the request may have been applied, so callers treat it as unknown.
+    expect(error).toMatchObject({ kind: "network", status: 504, message: TIMEOUT_MESSAGE });
+  });
+
+  it("keeps a caller's own abort as a plain network error", async () => {
+    inbound({});
+    const controller = new AbortController();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      controller.abort();
+      throw init!.signal!.reason;
+    });
+    const error = await rawRequest("/sales-orders", { auth: false, signal: controller.signal }).catch((e) => e);
+    expect(error).toMatchObject({ kind: "network", status: 0 });
+  });
+
+  it("really aborts after API_TIMEOUT_MS", async () => {
+    vi.stubEnv("API_TIMEOUT_MS", "25");
+    vi.resetModules();
+    try {
+      const fresh = await import("./server");
+      const freshErrors = await import("./errors");
+      inbound({});
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+          }),
+      );
+      const started = Date.now();
+      const error = await fresh.rawRequest("/reports/export/stock", { auth: false }).catch((e) => e);
+      expect(error).toBeInstanceOf(freshErrors.ApiError);
+      expect(error).toMatchObject({ kind: "network", status: 504 });
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
     }
   });
 });

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { compareDecimals } from "@/lib/decimal";
 import { apiEnvelope, decimalString, paginated } from "./common";
+import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
+import { nullableText } from "./finance-fields";
+import { addressPartsRowSchema } from "./master-data";
 
 /**
  * Sales Order contracts — verified against real FastAPI responses (Phase 3
@@ -48,6 +51,41 @@ export const SO_STATUS_LABEL: Record<string, string> = {
   CANCELLED: "Cancelled",
 };
 
+/* ---------------- C1: sales channel + ship-to ---------------- */
+/** Where an order came from. DIRECT is the default and every order made before C1. */
+export const SALES_CHANNELS = ["DIRECT", "STORE", "PHONE", "LINE", "FACEBOOK", "OTHER"] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
+const channelField = z
+  .string()
+  .nullish()
+  .transform((v) => ((SALES_CHANNELS as readonly string[]).includes(v ?? "") ? v : "DIRECT") as SalesChannel);
+
+/** Statuses in which the ship-to can still change (the API decides; mirrors SHIP_TO_EDITABLE). */
+export const SHIP_TO_EDITABLE_STATUSES = ["DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP"] as const;
+
+export const shipToSchema = z.object({
+  name: z.string().nullish(),
+  phone: z.string().nullish(),
+  address: z.string().nullish(),
+  address_parts: addressPartsRowSchema.nullish(),
+  note: z.string().nullish(),
+  /** "order" = the order's own snapshot; "customer" = an order made before C1, the customer's current details */
+  source: z.string().nullish(),
+});
+export type ShipTo = z.infer<typeof shipToSchema>;
+
+/** C1: the ship-to an admin types (create or change). Blank texts are dropped. */
+export const shipToInput = z.preprocess(
+  (v) => foldAddressKeys(v, ["address"]),
+  z.object({
+    name: z.string().trim().min(1, "Enter who receives the parcel").max(255, "Use at most 255 characters"),
+    phone: nullableText(50, "Phone"),
+    address_parts: addressPartsField,
+    note: nullableText(300, "Delivery note"),
+  }),
+);
+export type ShipToInput = z.infer<typeof shipToInput>;
+
 /** attention_reason values seen from the backend (nullable). */
 export const SO_ATTENTION_LABEL: Record<string, string> = {
   expired_allocation: "Blocked — an allocated batch has expired. Re-allocation is required before this order can proceed.",
@@ -60,6 +98,7 @@ export const salesOrderRowSchema = z.object({
   customer_id: z.number().nullable(),
   customer_name: z.string().nullable(),
   status: z.string(),
+  sales_channel: channelField,
   item_count: z.number(),
   total_quantity: decimalString,
   total_amount: decimalString,
@@ -132,6 +171,8 @@ export const salesOrderDetailSchema = z.object({
   shipped_at: z.string().nullable(),
   shipped_by_user_id: z.number().nullable(),
   shipment_number: z.string().nullable(),
+  sales_channel: channelField,
+  ship_to: shipToSchema.nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;
 export const salesOrderDetailEnvelope = apiEnvelope(salesOrderDetailSchema);
@@ -167,6 +208,9 @@ export type SalesOrderLineInput = z.infer<typeof salesOrderLineInput>;
 
 export const createSalesOrderInput = z.object({
   customer_id: z.number().int().positive("Choose a customer"),
+  // C1: omitted -> DIRECT; no ship_to -> the API copies the customer's details
+  sales_channel: z.enum(SALES_CHANNELS).optional(),
+  ship_to: shipToInput.optional(),
   items: z
     .array(salesOrderLineInput)
     .min(1, "Add at least one product line")
@@ -302,6 +346,7 @@ export const packingSlipDataSchema = z.object({
     name: z.string().nullable(),
     address: z.string().nullable(),
     phone: z.string().nullable(),
+    note: z.string().nullish(), // C1: the order's delivery note
   }),
   items: z.array(
     z.object({
@@ -335,6 +380,7 @@ export const shippingLabelDataSchema = z.object({
     name: z.string().nullable(),
     address: z.string().nullable(),
     phone: z.string().nullable(),
+    note: z.string().nullish(), // C1: the order's delivery note
   }),
   total_quantity: numeric,
   order_barcode: z.string().nullable(),

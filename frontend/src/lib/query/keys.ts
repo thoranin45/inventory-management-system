@@ -28,6 +28,7 @@ export const queryKeys = {
   },
   scanResolve: (barcode: string, context: string) => ["scan", "resolve", context, barcode] as const,
   companyProfile: ["company-profile"] as const,
+  promptPayCheck: (promptpayId: string) => ["company-profile", "promptpay-check", promptpayId] as const,
   quotations: {
     all: ["quotations"] as const,
     list: (params: Record<string, unknown>) => ["quotations", "list", params] as const,
@@ -130,6 +131,19 @@ export const queryKeys = {
   /** Go-live G2: admin user management. */
   users: {
     all: ["users"] as const,
+  },
+  /** I0: webhooks and the outbound message log (Admin only). */
+  integrations: {
+    all: ["integrations"] as const,
+    status: ["integrations", "status"] as const,
+    webhooks: ["integrations", "webhooks"] as const,
+    outbox: (params: Record<string, unknown>) => ["integrations", "outbox", params] as const,
+    emailDefaults: (kind: string, id: number) => ["integrations", "email", "defaults", kind, id] as const,
+    documentEmails: (kind: string, id: number) => ["integrations", "email", "messages", kind, id] as const,
+    lineDefaults: (kind: string, id: number) => ["integrations", "line", "defaults", kind, id] as const,
+    lineMessages: (kind: string, id: number) => ["integrations", "line", "messages", kind, id] as const,
+    documentLinks: (kind: string, id: number) => ["integrations", "line", "links", kind, id] as const,
+    customerLine: (id: number) => ["integrations", "line", "customer", id] as const,
   },
   /** Phase 14C: the viewer id is part of the key — redaction is per user. */
   inventoryLedger: {

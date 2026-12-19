@@ -53,7 +53,7 @@ from app.models import (
     User,
 )
 from app.schemas.payment_schema import BillingNoteInput, PaymentReceiptInput
-from app.services import invoice_service, quotation_service
+from app.services import invoice_service, outbox_service, quotation_service
 
 RECEIPT_DOC = "RC"
 BILLING_DOC = "BN"
@@ -248,6 +248,8 @@ def create_receipt_service(db: Session, data: PaymentReceiptInput, user: User) -
         numbers = ", ".join(invoices[a.invoice_id].invoice_number for a in data.allocations)
         _audit(db, "payment_receipts", receipt.id, receipt.receipt_number, receipt.status, user,
                "CREATE_RECEIPT", f"Received {receipt.amount_total}, WHT {receipt.wht_total}; invoices {numbers}")
+        outbox_service.emit_receipt(db, "payment_receipt.issued", receipt,
+                                    [invoices[a.invoice_id].invoice_number for a in data.allocations])
         created = True
     db.refresh(receipt)
     return {**receipt_detail(db, receipt), "receipt_created": created}
@@ -268,6 +270,12 @@ def void_receipt_service(db: Session, receipt_id: int, reason: str, user: User) 
         receipt.voided_by_user_id = user.id
         _audit(db, "payment_receipts", receipt.id, receipt.receipt_number, receipt.status, user,
                "VOID_RECEIPT", f"Reason: {reason}")
+        outbox_service.emit_receipt(db, "payment_receipt.voided", receipt, [
+            number for (number,) in db.execute(
+                select(Invoice.invoice_number).join(PaymentReceiptAllocation,
+                                                    PaymentReceiptAllocation.invoice_id == Invoice.id)
+                .where(PaymentReceiptAllocation.payment_receipt_id == receipt.id)
+                .order_by(PaymentReceiptAllocation.line_no))])
     db.refresh(receipt)
     return receipt_detail(db, receipt)
 

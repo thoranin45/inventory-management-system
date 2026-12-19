@@ -6,8 +6,10 @@ import { bffUpload } from "@/lib/api/binary";
 import { bffJson } from "@/lib/api/browser";
 import {
   companyProfileEnvelope,
+  promptPayCheckEnvelope,
   type CompanyProfile,
   type CompanyProfileInput,
+  type PromptPayCheck,
 } from "@/lib/api/schemas/company-profile";
 import { queryKeys } from "./keys";
 
@@ -43,6 +45,20 @@ export function useUpdateCompanyProfile() {
       qc.setQueryData(queryKeys.companyProfile, data);
       void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
     },
+  });
+}
+
+/** I3: a 1-baht QR for the SAVED PromptPay id (admin), keyed on the id so a new id fetches anew. */
+export function usePromptPayCheck(promptpayId: string | null | undefined, enabled: boolean) {
+  return useQuery<PromptPayCheck>({
+    queryKey: queryKeys.promptPayCheck(promptpayId ?? ""),
+    queryFn: async ({ signal }) => {
+      const env = await bffJson("/api/bff/company-profile/promptpay-check", promptPayCheckEnvelope, { signal });
+      return env.data;
+    },
+    enabled: enabled && !!promptpayId,
+    staleTime: Infinity,
+    retry: RETRY_ONCE_NOT_AUTH,
   });
 }
 

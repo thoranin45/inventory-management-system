@@ -42,6 +42,7 @@ from app.models import (
     User,
 )
 from app.schemas.quotation_schema import QuotationDraftInput
+from app.services.sales_order_service import ship_to_from_customer
 
 DOC_TYPE = "QT"
 DEFAULT_VALID_DAYS = 30
@@ -438,8 +439,11 @@ def convert_quotation_service(db: Session, quotation_id: int, user: User) -> dic
                     _error(f"Line {item.line_no}: product is no longer active")
                 if item.line_total > SALES_ORDER_MAX:  # defensive: blocked when saved
                     _error(f"Line {item.line_no} is larger than a sales order line can hold")
+            customer = db.get(Customer, quotation.customer_id) if quotation.customer_id else None
             order = SalesOrder(so_number=None, customer_id=quotation.customer_id, status="DRAFT",
-                               total_amount=Decimal("0.00"))
+                               total_amount=Decimal("0.00"),
+                               # C1: ships to the customer's current details, editable until shipped.
+                               ship_to=ship_to_from_customer(customer) if customer is not None else None)
             db.add(order)
             db.flush()
             order.so_number = f"SO-{order.id:06d}"

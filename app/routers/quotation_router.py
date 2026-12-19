@@ -7,9 +7,8 @@ from app.core.exceptions import AppException
 from app.core.pagination import ListParams, list_params
 from app.models import Quotation, User
 from app.schemas.quotation_schema import QuotationDraftInput, QuotationVoidInput
+from app.services import document_pdf
 from app.services import quotation_service as service
-from app.services.company_profile_service import get_company_logo_png
-from app.services.quotation_pdf import render_quotation_pdf
 
 router = APIRouter(
     dependencies=[Depends(require_admin)],
@@ -96,7 +95,7 @@ def quotation_pdf(quotation_id: int, db: DatabaseSession):
     if quotation.status not in PRINTABLE and parties is None:
         raise AppException("Issue the quotation before printing it", 409)
     return Response(
-        content=render_quotation_pdf(quotation, logo=get_company_logo_png(db), parties=parties),
+        content=document_pdf.quotation_pdf(db, quotation, parties),
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="{quotation.quotation_number or "quotation-draft"}.pdf"',

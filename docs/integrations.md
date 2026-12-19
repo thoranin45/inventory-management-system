@@ -1,0 +1,303 @@
+# Integrations: outbox queue, signed webhooks (I0), email (I1) and LINE (I2)
+
+IMS can tell other systems (n8n, an accounting connector, a chat bot) when
+something happens in the business: an invoice is issued, a payment is
+received, a sales order ships. It does so with **webhooks**: an HTTPS `POST`
+with a small JSON body, signed so the receiver can prove it came from IMS.
+
+Admins manage webhooks on **Settings → Integrations** (`/integrations`).
+Every change (create, edit, turn on or off, replace secret, delete, test,
+send again) is written to the audit log.
+
+## How delivery works
+
+1. The business action and the queued event are saved in **one database
+   transaction** (the *outbox* pattern). If the action rolls back, no event is
+   queued; if it commits, the event is never lost, even if the receiver or the
+   network is down.
+2. A background loop inside the API process picks up due messages
+   (`SELECT … FOR UPDATE SKIP LOCKED`, so two API processes never take the
+   same message), sends them with no database transaction open, and records
+   the result.
+3. A failed attempt (no answer, a network error, a non-2xx answer, a redirect)
+   is retried after 1 min, 5 min, 15 min, 1 h, 3 h, 6 h, 12 h. After
+   `OUTBOX_MAX_ATTEMPTS` attempts (default 8) the message is **Failed** and an
+   Admin can press **Send again** after fixing the receiver.
+4. Turning a webhook off cancels its waiting messages. Deleting a webhook
+   deletes its delivery history.
+
+Delivery is **at least once**: after a timeout IMS cannot know whether the
+receiver processed the request, so it may send the same event again. Receivers
+must ignore a repeat. Use `X-IMS-Event-Id` (the same for every receiver of one
+event) or the body's `id`.
+
+The queue lives in PostgreSQL, so nothing is lost while the server is off; a
+waiting message is simply sent when the API is running again. On a laptop that
+sleeps, events go out when it wakes.
+
+## Sending mode (`OUTBOUND_MODE`)
+
+A server setting, shown at the top of the Integrations page:
+
+| Value      | What happens                                                                 | Use on            |
+|------------|------------------------------------------------------------------------------|-------------------|
+| `off`      | Default. The loop does not run; events wait in the queue.                     | production until a receiver is ready |
+| `simulate` | Each due message is marked **Simulated** with no network call.                | UAT / test        |
+| `live`     | Messages are really sent to each active webhook.                               | production        |
+
+UAT is a copy of production data and must never reach a real receiver, so its
+`compose.uat.yml` sets `OUTBOUND_MODE=simulate` on the `api` service. Other
+settings (all optional): `OUTBOX_POLL_SECONDS` (5), `OUTBOX_BATCH_SIZE` (20),
+`OUTBOX_MAX_ATTEMPTS` (8), `WEBHOOK_TIMEOUT_SECONDS` (10).
+
+## Events
+
+| Event                    | When                                   |
+|--------------------------|----------------------------------------|
+| `invoice.issued`         | an invoice is issued                   |
+| `invoice.voided`         | an invoice is voided                   |
+| `payment_receipt.issued` | a payment receipt is created           |
+| `payment_receipt.voided` | a payment receipt is voided            |
+| `sales_order.confirmed`  | a sales order is confirmed             |
+| `sales_order.shipped`    | a sales order ships                    |
+| `webhook.test`           | the **Send a test event** button only  |
+
+Body (keys sorted, no spaces, UTF-8):
+
+```json
+{"data":{"currency":"THB","customer_id":3,"customer_name":"บริษัท ตัวอย่าง จำกัด","due_date":"2027-01-18","grand_total":"10700.00","invoice_id":42,"invoice_number":"…","issue_date":"2026-12-19","sales_order_id":17,"status":"ISSUED"},"id":"6f1c…","occurred_at":"2026-12-19T04:10:00.123456Z","type":"invoice.issued"}
+```
+
+Money is a string with fixed decimals (never a float); times are UTC with `Z`.
+
+## Headers and signature
+
+| Header             | Value                                                    |
+|--------------------|----------------------------------------------------------|
+| `X-IMS-Event`      | the event type                                           |
+| `X-IMS-Event-Id`   | the event id (same for every receiver of one event)      |
+| `X-IMS-Delivery`   | this message's id (one per receiver)                     |
+| `X-IMS-Timestamp`  | Unix seconds when this attempt was signed                |
+| `X-IMS-Signature`  | `v1=` + hex HMAC-SHA256 of `"{timestamp}.{raw body}"`    |
+| `User-Agent`       | `IMS-Webhooks/1`                                         |
+
+The signing secret (`whsec_…`) is shown **once**, when the webhook is created
+or its secret replaced. IMS does not store it: it is derived from the server's
+`SECRET_KEY`, the webhook id and a version number. So:
+
+- a database dump or backup does not contain any webhook secret;
+- **Replace secret** stops the old one at once;
+- changing the server's `SECRET_KEY` changes **every** webhook secret: replace
+  each secret afterwards and give the new ones to the receivers;
+- UAT has its own `SECRET_KEY`, so its secrets never match production's.
+
+### Verifying in a receiver
+
+Python:
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: str, headers: dict, raw_body: bytes, tolerance: int = 300) -> bool:
+    ts = headers["X-IMS-Timestamp"]
+    if abs(time.time() - int(ts)) > tolerance:
+        return False  # too old: a replay
+    expected = "v1=" + hmac.new(secret.encode(), f"{ts}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, headers["X-IMS-Signature"])
+```
+
+n8n: turn on *Raw Body* in the Webhook node and check the signature in a
+Code node with the same steps (HMAC-SHA256 over the timestamp, a dot and the
+raw bytes; compare with `X-IMS-Signature`). The exact way to read the raw body,
+use `crypto` (`NODE_FUNCTION_ALLOW_BUILTIN=crypto`) and keep the secret depends
+on the n8n version: test it with **Send a test event** before relying on it.
+
+Always verify against the **raw** body; re-serialising parsed JSON changes the
+bytes.
+
+## Security notes
+
+- Only Admins can see or change webhooks.
+- Addresses must be `http://` or `https://` with a host and no user name or
+  password. Use `https://` for anything outside the machine or LAN.
+- IMS never follows a redirect and never stores or shows the receiver's answer
+  body, only its status code or a short error.
+- An Admin can point a webhook at an address inside the server's network (for
+  example n8n on the same machine). That is intended; keep the Admin role to
+  trusted people.
+
+## Email (I1)
+
+An Admin opens an issued document (quotation, invoice, adjustment note,
+billing note, receipt, purchase order or payment voucher) and presses
+**Email**. The form starts with the customer's or supplier's email address and
+a Thai subject and message; up to 5 addresses in To and 5 in Cc.
+
+- Pressing **Send email** only queues the email (channel `email`, event
+  `email.document`) in the same outbox. The request answers at once.
+- The dispatcher builds the email when it sends it and renders the PDF then,
+  exactly as the document's PDF button does. A document voided in between is
+  not sent (the message becomes **Cancelled**).
+- Every email carries `Message-ID: <ims-outbox-{id}@{sender domain}>`, the
+  same on a retry, so a mail system can recognise a repeat.
+- The document shows its email history (status, recipients, errors) in the
+  email dialog; every email is also in the Integrations log.
+- The audit log records `EMAIL_DOCUMENT` on the document with the number of
+  recipients, not the addresses.
+
+### Settings (server environment file, then restart the API)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SMTP_HOST` | (none) | The mail server, e.g. `smtp.gmail.com` or `smtp.office365.com` |
+| `SMTP_PORT` | `587` | `587` with `starttls`, `465` with `ssl` |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `ssl`, or `none` (a local relay only; refused in production when a password is set) |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | (none) | The mailbox login. For Google use an app password. Kept only in the env file. |
+| `EMAIL_FROM` | (none) | The sender address. Email counts as set up when `SMTP_HOST` and `EMAIL_FROM` are both given. |
+| `EMAIL_FROM_NAME` | (none) | Shown as the sender's name, e.g. the company name in Thai |
+| `EMAIL_REPLY_TO` | (none) | Where replies go, if not the sender |
+| `SMTP_TIMEOUT_SECONDS` | `20` | How long to wait for the server |
+
+The Integrations page shows the settings (never the password) and can send a
+test email. `OUTBOUND_MODE` decides what really happens:
+
+| Mode | Email |
+|---|---|
+| `off` | The Email button explains that sending is off; nothing can be queued. |
+| `simulate` | The email is built, PDF included (so a broken document shows up), but no server is contacted. Use on UAT. |
+| `live` | Sent through `SMTP_HOST`. Without the settings, queuing is refused. |
+
+### Failures
+
+A refused login, a refused sender or a permanently refused recipient (5xx) is
+not retried: the message is **Failed** at once with the reason. A busy server
+(4xx), a lost connection or a timeout is retried with the same back-off as
+webhooks. **Send again** on a failed message queues it once more.
+
+## LINE Official Account (I2)
+
+Customers who use the shop's LINE OA can get documents in their LINE chat.
+
+### Linking a customer (once per customer)
+
+1. An Admin opens the customer and presses **Link LINE**. IMS shows a one-time
+   code such as `IMS-7K3P-Q9XD` (valid 7 days; a new code cancels the old one)
+   and the OA's add-friend link.
+2. The person adds the OA and sends the code in the chat (spaces, dashes and
+   small letters are fine).
+3. LINE calls the IMS webhook. IMS checks LINE's signature, finds the
+   customer by the code and stores the person's LINE user id on the customer.
+   The chat answers "เชื่อมต่อ LINE ... เรียบร้อยแล้ว" (a free reply message).
+
+Staff never type or see the LINE user id; the customer shows **Linked**,
+**Blocked** (the person blocked or removed the OA; nothing is sent) or nothing.
+Only an HMAC of each code is stored. Other chat messages are left alone for
+staff to answer in LINE OA Manager. **Unlink** forgets the LINE user.
+
+### Sending a document
+
+**LINE** on an issued quotation, invoice, adjustment note, billing note or
+receipt (customer documents only) queues one message (channel `line`, event
+`line.document`). LINE cannot carry a PDF file, so the message carries the
+number, the amount, the date that matters and a **link to the PDF** that works
+for 14 days (`DOCUMENT_LINK_DAYS`). The link:
+
+- is `PUBLIC_BASE_URL/d/{id}-{32 characters}`; the characters are an HMAC of
+  the id with `SECRET_KEY` (not stored). Changing `SECRET_KEY` breaks all
+  links. Anyone who has the link can open the PDF until it stops working, so
+  treat it like the PDF itself;
+- stops working when it expires, when an Admin presses **Cancel link**, or
+  when the document is voided;
+- counts how many times it was opened. `/api/v1/public/*` allows 30 requests
+  a minute per address.
+
+The message is built when it is sent: a document voided, a customer unlinked
+or blocked, or a link cancelled in between, and the message is **Cancelled**.
+Each push carries `X-Line-Retry-Key` (the message's event id), so a retry
+after a lost answer is delivered once. LINE keeps that key for 24 hours, so a
+push is not retried after 23 hours (send the document again instead).
+LINE's answers: 409 (already accepted) counts as sent; a used-up monthly
+quota, a refused token (401/403) or a refused request (other 4xx) fail at
+once; 5xx, other 429s and timeouts are retried.
+
+### Settings (server environment file, then restart the API)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LINE_CHANNEL_SECRET` | (none) | Messaging API channel secret: checks that a webhook call comes from LINE |
+| `LINE_CHANNEL_ACCESS_TOKEN` | (none) | Long-lived channel access token: sends messages. LINE counts as set up when both are given (production refuses one without the other). |
+| `LINE_OA_BASIC_ID` | (none) | e.g. `@yourshop`, for the add-friend link shown with a code |
+| `PUBLIC_BASE_URL` | (none) | The https address customers reach IMS at. Needed to send documents; must be https when `OUTBOUND_MODE=live`. |
+| `DOCUMENT_LINK_DAYS` | `14` | How long a document link works (1–90) |
+| `LINE_LINK_CODE_DAYS` | `7` | How long a link code works (1–30) |
+
+In the LINE Developers console: set the webhook URL to the one the
+Integrations page shows (`PUBLIC_BASE_URL/api/line/webhook`), turn on **Use
+webhook**, and press **Verify**. Keep chat on in LINE OA Manager so staff can
+still answer customers.
+
+| Mode | LINE |
+|---|---|
+| `off` | Sending is refused. Links from the webhook still work, without the reply. |
+| `simulate` | Messages are built (link included) but LINE is not called. Use on UAT. |
+| `live` | Calls the Messaging API. |
+
+UAT is not reachable from the internet, so LINE cannot call its webhook. Test
+the whole flow with a separate test OA only, never the shop's real OA.
+
+### Cost (checked 19 Dec 2026, Thailand, before VAT)
+
+Pushes (documents) count toward the OA's monthly messages; replies (the link
+confirmation) do not. Free plan: 300 messages a month, no extra messages.
+Basic: 1,280 THB a month for 15,000. Pro: 1,780 THB a month for 35,000.
+A third-party article reports that from 1 Feb 2027 LINE Thailand limits free
+Reply API messages to 25,000 a month per OA and asks businesses to register
+through an agency partner; check LINE's own notice before going live.
+
+## PromptPay QR on invoices and billing notes (I3)
+
+Issued invoices and billing notes print a PromptPay QR under the totals, with
+the amount filled in. The customer scans it with any Thai banking app and pays
+straight into the company's account. No bank contract, fee or server setting
+is needed; nothing is sent anywhere, so `OUTBOUND_MODE` does not apply.
+
+Set it up once in **Company profile → PromptPay QR payments**:
+
+1. Enter the PromptPay id of the company's bank account: the company's
+   13-digit tax ID (a juristic account registered for PromptPay by tax ID), or
+   a 10-digit mobile number. A tax ID is checked against its check digit, so a
+   typo is refused. The page warns when the id is not the company tax ID above
+   or is a mobile number (usually a personal account).
+2. Save, then scan the 1-baht check QR shown beside the field with a banking
+   app and read the payee name. **Do not confirm the transfer.** If the name is
+   not the company, clear the field and save.
+
+What is printed:
+
+- The amount is the balance still due when the PDF is made: grand total minus
+  issued receipts and credit notes (a billing note: what its invoices still
+  owe). When that differs from the printed total, the box says it is the
+  balance on that date. Nothing is printed for drafts, voided documents or
+  documents with nothing left to pay.
+- The QR is drawn from today's profile, like the logo: change the id and
+  every reprint (and every PDF sent by email or LINE) uses the new one.
+- The box also prints the id and the payee name (the company's Thai legal
+  name), and asks the payer to check the name in the app before paying.
+
+The payment does not mark the invoice paid by itself: record the receipt as
+before (I6 will match bank statements to invoices).
+
+Every change of the id is in the audit log with the last 4 digits of the old
+and new id ("PromptPay ...2641 -> ...5678"). Only admins can change it.
+
+Format: Thai QR Payment / EMVCo merchant-presented mode, PromptPay AID
+`A000000677010111`, dynamic QR (point of initiation 12) with currency 764 and
+the amount in field 54, CRC-16/CCITT-FALSE. The QR carries the full balance:
+customers who withhold tax pay less, so they transfer the net amount as before
+(whether a banking app lets the payer change a filled-in amount varies by app).
+
+## Not yet
+
+API keys for other systems to call IMS arrive with I5 (accounting export),
+together with the first endpoints that use them. Facebook Messenger is a later
+step (I7).
