@@ -19,6 +19,7 @@ import ssl
 import uuid
 from datetime import datetime, timezone
 from email.headerregistry import Address
+from email import policy as email_policy
 from email.message import EmailMessage
 from email.utils import format_datetime
 from typing import NoReturn
@@ -202,6 +203,12 @@ def queue_test_service(db: Session, to: str, user: User) -> dict:
 # ------------------------------------------------------------------ building and sending
 
 
+# Headers fold only past RFC 5322's 998-character line limit. Python's folder
+# splits long Thai encoded words badly (it adds spaces inside the name or the
+# subject, and differs between 3.12 patch releases), so we never let it fold one.
+MESSAGE_POLICY = email_policy.SMTP.clone(max_line_length=998)
+
+
 def _sender_address() -> Address:
     addr = settings.email_from or FALLBACK_FROM
     username, _, domain = addr.partition("@")
@@ -211,7 +218,7 @@ def _sender_address() -> Address:
 def build_message(db: Session, message_id: int, event_type: str, payload: dict) -> EmailMessage:
     """The email as it will be sent. Raises :class:`CancelSend` when it must not go out."""
     sender = _sender_address()
-    msg = EmailMessage()
+    msg = EmailMessage(policy=MESSAGE_POLICY)
     msg["From"] = sender
     msg["To"] = ", ".join(payload.get("to") or [])
     if payload.get("cc"):

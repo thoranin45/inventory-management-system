@@ -222,6 +222,25 @@ def test_simulate_builds_the_email_but_never_sends(client, admin_headers, invoic
     assert rendered == [1] and _row(queued["id"]).status == "SIMULATED"
 
 
+def test_long_thai_names_and_subjects_reach_the_server_unchanged(client, admin_headers, invoice, smtp_settings,
+                                                               monkeypatch):
+    # Python's header folder split long Thai encoded words and added spaces
+    # inside them ("คลั งสินค้า"), differently on each 3.12 patch release.
+    name = "บริษัท ทดสอบคลังสินค้า จำกัด (สำนักงานใหญ่)"
+    subject = "ใบแจ้งหนี้ INV-2026-0004 จาก บริษัท ทดสอบคลังสินค้า จำกัด ครบกำหนด 16 ธันวาคม 2569"
+    monkeypatch.setattr(settings, "outbound_mode", "live")
+    monkeypatch.setattr(settings, "email_from_name", name)
+    _queue(client, admin_headers, _body(invoice, subject=subject))
+    transport = Transport()
+    assert _dispatch(transport=transport) == {"SENT": 1}
+    (msg,) = transport.sent
+    raw = msg.as_bytes()
+    assert max(len(line) for line in raw.split(b"\r\n")) <= 998
+    parsed = message_from_bytes(raw, policy=policy.default)
+    assert parsed["From"].addresses[0].display_name == name
+    assert parsed["Subject"] == subject
+
+
 def test_live_sends_the_pdf_with_thai_headers(client, admin_headers, invoice, smtp_settings, monkeypatch):
     monkeypatch.setattr(settings, "outbound_mode", "live")
     queued = _queue(client, admin_headers, _body(invoice, cc=["acc@example.com"]))
