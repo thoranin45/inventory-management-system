@@ -58,6 +58,7 @@ export function masterDataErrorKey(message: string | undefined): MessageKey | un
  */
 const FORM_FIXED: Record<string, MessageKey> = {
   "Enter a valid email address": "masterData.errEmail",
+  "Enter who receives the parcel": "sales.errShipToName", // C1 ship-to
   "Use letters, digits, dot, dash or underscore": "masterData.errSkuChars",
   "Use letters, digits or dashes only": "masterData.errBarcodeChars",
   "Price must be a number with up to 2 decimals": "masterData.errPriceFormat",
@@ -86,6 +87,9 @@ const FIELD: Record<string, MessageKey> = {
   "Supplier name": "masterData.supplierName",
   "Contact name": "masterData.contactName",
   Phone: "masterData.phone",
+  "LINE ID": "masterData.lineId",
+  "Delivery note": "sales.shipToNote",
+  Facebook: "masterData.facebook",
   Email: "masterData.email",
   Address: "masterData.address",
   SKU: "product.sku",

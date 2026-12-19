@@ -86,7 +86,23 @@ describe("finance form fields", () => {
       branch_code: "00000",
       billing_address_parts: null,
       credit_term_days: 30,
+      // C1: a company unless chosen otherwise; blank handles are sent as null so an edit can clear them
+      customer_type: "JURISTIC",
+      line_id: null,
+      facebook: null,
     });
+    expect(customerInput.parse(once)).toEqual(once);
+  });
+
+  it("C1: a person is sent without a branch code, typed handles trimmed, idempotently", () => {
+    const once = customerInput.parse({
+      customer_name: "สมหญิง",
+      customer_type: "INDIVIDUAL",
+      branch_code: "00001",
+      line_id: "  somying ",
+      facebook: "",
+    });
+    expect(once).toMatchObject({ customer_type: "INDIVIDUAL", branch_code: null, line_id: "somying", facebook: null });
     expect(customerInput.parse(once)).toEqual(once);
   });
 

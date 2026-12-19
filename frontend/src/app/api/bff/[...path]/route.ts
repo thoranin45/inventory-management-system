@@ -65,6 +65,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^sales-orders$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/confirm$/ },
   { method: "PUT", pattern: /^sales-orders\/\d+\/cancel$/ },
+  // C1: change where an order ships, until it ships (admin; the API decides).
+  { method: "PUT", pattern: /^sales-orders\/\d+\/ship-to$/ },
   { method: "GET", pattern: /^customers$/ },
 
   // Phase 4 — Picking / Packing / Scanner (all warehouse+admin on the backend).
