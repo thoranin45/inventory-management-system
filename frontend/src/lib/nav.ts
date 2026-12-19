@@ -33,6 +33,7 @@ import {
   Truck,
   UserCog,
   Users,
+  Webhook,
 } from "lucide-react";
 
 import type { MessageKey } from "@/lib/i18n/translate";
@@ -62,7 +63,7 @@ export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
   reports: ["reports", "gross-profit", "accounting-pack", "audit"],
-  settings: ["company-profile", "users", "imports"],
+  settings: ["company-profile", "users", "imports", "integrations"],
 };
 
 export interface NavItem {
@@ -114,6 +115,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "settings", adminOnly: true },
   // Excel import of products, customers, suppliers and opening stock (the backend is require_admin).
   { key: "imports", labelKey: "nav.imports", href: "/imports", icon: FileUp, group: "settings", adminOnly: true },
+  // I0: webhooks and the outbound message log (the backend is require_admin).
+  { key: "integrations", labelKey: "nav.integrations", href: "/integrations", icon: Webhook, group: "settings", adminOnly: true },
   { key: "reports", labelKey: "nav.reports", href: "/reports", icon: ClipboardCheck, group: "reports" },
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "sales", adminOnly: true },
   { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "purchasing", adminOnly: true },

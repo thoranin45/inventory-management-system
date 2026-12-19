@@ -240,6 +240,17 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^reports\/chart\/sales$/ },
   { method: "GET", pattern: /^reports\/chart\/stock$/ },
   { method: "GET", pattern: /^reports\/chart\/expiry$/ },
+  // I0: webhooks and the outbound message log (all require_admin on the backend).
+  { method: "GET", pattern: /^integrations\/status$/ },
+  { method: "GET", pattern: /^integrations\/webhooks$/ },
+  { method: "POST", pattern: /^integrations\/webhooks$/ },
+  { method: "PATCH", pattern: /^integrations\/webhooks\/\d+$/ },
+  { method: "DELETE", pattern: /^integrations\/webhooks\/\d+$/ },
+  { method: "POST", pattern: /^integrations\/webhooks\/\d+\/rotate-secret$/ },
+  { method: "POST", pattern: /^integrations\/webhooks\/\d+\/test$/ },
+  { method: "GET", pattern: /^integrations\/outbox$/ },
+  { method: "POST", pattern: /^integrations\/outbox\/\d+\/retry$/ },
+
   // Binary XLSX FileResponse exports.
   { method: "GET", pattern: /^reports\/export\/stock$/ },
   { method: "GET", pattern: /^reports\/export\/sales$/ },

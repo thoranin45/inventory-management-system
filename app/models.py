@@ -18,10 +18,11 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     Text,
+    BigInteger,
     text,
 )
 from sqlalchemy.sql import func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 from app.core.thai_address import address_parts_of
 
@@ -2598,3 +2599,70 @@ class PaymentVoucherAllocation(Base):
     amount = Column(Numeric(14, 2), nullable=False)
     wht_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
     wht_certificate_no = Column(String(50), nullable=True)
+
+
+class WebhookEndpoint(Base):
+    """I0 (j01a00000001): an address an admin wants business events sent to.
+
+    The signing secret is never stored: ``app.services.outbox_service`` derives
+    it from the server's secret key, ``id`` and ``secret_version``.
+    """
+
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (
+        # http(s), a host, no user:password@ part, no spaces.
+        CheckConstraint("url ~ '^https?://[^/?#@[:space:]]+([/?#][^[:space:]]*)?$'",
+                        name="ck_webhook_endpoints_url"),
+        CheckConstraint("cardinality(event_types) >= 1", name="ck_webhook_endpoints_event_types"),
+        CheckConstraint("secret_version >= 1", name="ck_webhook_endpoints_secret_version"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    url = Column(String(500), nullable=False)
+    event_types = Column(ARRAY(String(64)), nullable=False)
+    is_active = Column(Boolean, nullable=False, server_default=text("true"), default=True)
+    secret_version = Column(Integer, nullable=False, server_default=text("1"), default=1)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_webhook_endpoints_created_by"),
+                                nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class OutboxMessage(Base):
+    """I0 (j01a00000001): one message to send, written in the same transaction
+    as the business change it reports, then sent by the outbox dispatcher."""
+
+    __tablename__ = "outbox_messages"
+    __table_args__ = (
+        CheckConstraint("channel = 'webhook' OR channel = 'email' OR channel = 'line'",
+                        name="ck_outbox_messages_channel"),
+        CheckConstraint(
+            "status = 'PENDING' OR status = 'SENDING' OR status = 'SENT' OR status = 'SIMULATED' "
+            "OR status = 'DEAD' OR status = 'CANCELLED'",
+            name="ck_outbox_messages_status"),
+        CheckConstraint("channel <> 'webhook' OR webhook_endpoint_id IS NOT NULL",
+                        name="ck_outbox_messages_webhook_target"),
+        CheckConstraint("attempts >= 0", name="ck_outbox_messages_attempts_nonnegative"),
+        Index("ix_outbox_messages_due", "next_attempt_at", "id",
+              postgresql_where=text("status = 'PENDING' OR status = 'SENDING'")),
+        Index("ix_outbox_messages_created_at", "created_at"),
+        Index("ix_outbox_messages_webhook_endpoint_id", "webhook_endpoint_id"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    channel = Column(String(16), nullable=False)
+    event_type = Column(String(64), nullable=False)
+    event_id = Column(UUID(as_uuid=True), nullable=False)
+    webhook_endpoint_id = Column(
+        Integer, ForeignKey("webhook_endpoints.id", name="fk_outbox_messages_webhook_endpoint", ondelete="CASCADE"),
+        nullable=True)
+    payload = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False, server_default="PENDING", default="PENDING")
+    attempts = Column(Integer, nullable=False, server_default=text("0"), default=0)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+    last_status_code = Column(Integer, nullable=True)
+    last_error = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sent_at = Column(DateTime(timezone=True), nullable=True)

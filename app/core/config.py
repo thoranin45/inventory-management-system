@@ -10,6 +10,7 @@ Secret values are never logged or echoed by this module.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -84,6 +85,19 @@ class Settings(BaseSettings):
     # faint "ทดสอบ / TEST" watermark. Never set in production.
     pdf_test_watermark: bool = False
 
+    # ---- Integrations (I0) ----------------------------------------------------
+    # What the outbox dispatcher does with queued messages (webhooks; later
+    # email and LINE):
+    #   off      - nothing is dispatched; messages wait in the queue (default).
+    #   simulate - each message is marked SIMULATED without any network call
+    #              (UAT: never reach a real outside destination).
+    #   live     - really send.
+    outbound_mode: Literal["off", "simulate", "live"] = "off"
+    outbox_poll_seconds: float = Field(default=5.0, gt=0)
+    outbox_batch_size: int = Field(default=20, ge=1, le=200)
+    outbox_max_attempts: int = Field(default=8, ge=1, le=20)
+    webhook_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``
@@ -149,6 +163,13 @@ class Settings(BaseSettings):
             "testing": "test",
             "ci": "test",
         }.get(alias, alias)
+
+    @field_validator("outbound_mode", mode="before")
+    @classmethod
+    def _normalize_outbound_mode(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or "off"
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

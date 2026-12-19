@@ -21,7 +21,7 @@ from app.repositories.inventory_movement_repository import InventoryMovementRepo
 from app.repositories.product_repository import ProductRepository
 from app.schemas.sales_order_schema import SalesOrderCreate
 from app.schemas.sales_return_schema import SalesReturnCreate
-from app.services import cost_service
+from app.services import cost_service, outbox_service
 
 SO_STATUS_COMPLETED = "COMPLETED"
 TX_SALE_RETURN = "SALE_RETURN"
@@ -162,6 +162,7 @@ def confirm_sales_order_service(db: Session, sales_order_repo: SalesOrderReposit
                 raise InsufficientAvailableStockException()
         order.status = "CONFIRMED"
         _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
+        outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
     return _result(order)
 
 
@@ -350,6 +351,7 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
         order.shipped_by_user_id = current_user.id
         order.status = "SHIPPED"
         _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
+        outbox_service.emit_sales_order(db, "sales_order.shipped", order)
     return _result(order)
 
 

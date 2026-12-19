@@ -131,6 +131,13 @@ export const queryKeys = {
   users: {
     all: ["users"] as const,
   },
+  /** I0: webhooks and the outbound message log (Admin only). */
+  integrations: {
+    all: ["integrations"] as const,
+    status: ["integrations", "status"] as const,
+    webhooks: ["integrations", "webhooks"] as const,
+    outbox: (params: Record<string, unknown>) => ["integrations", "outbox", params] as const,
+  },
   /** Phase 14C: the viewer id is part of the key — redaction is per user. */
   inventoryLedger: {
     all: ["inventory-movements"] as const,

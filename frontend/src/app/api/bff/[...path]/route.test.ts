@@ -120,6 +120,25 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
   });
 
+  it("I0: allows the integrations routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/status")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("PATCH", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/rotate-secret")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/test")).toBe(true);
+    expect(isAllowed("GET", "integrations/outbox")).toBe(true);
+    expect(isAllowed("POST", "integrations/outbox/12/retry")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("PUT", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/webhooks")).toBe(false);
+    expect(isAllowed("PATCH", "integrations/webhooks/abc")).toBe(false);
+    expect(isAllowed("GET", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("POST", "integrations/status")).toBe(false);
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);
