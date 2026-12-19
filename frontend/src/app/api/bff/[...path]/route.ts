@@ -143,6 +143,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },
   // UI pack 3b — company logo: GET = signed-in (PNG bytes), PUT (multipart) / DELETE = require_admin.
+  // I3: a 1-baht QR for the saved PromptPay id (admin), to scan and check whose account it is
+  { method: "GET", pattern: /^company-profile\/promptpay-check$/ },
   { method: "GET", pattern: /^company-profile\/logo$/ },
   { method: "PUT", pattern: /^company-profile\/logo$/ },
   { method: "DELETE", pattern: /^company-profile\/logo$/ },

@@ -38,3 +38,23 @@ export function formatTaxId(value: string | null | undefined): string {
   if (!/^[0-9]{13}$/.test(value)) return value;
   return `${value[0]}-${value.slice(1, 5)}-${value.slice(5, 10)}-${value.slice(10, 12)}-${value[12]}`;
 }
+
+/**
+ * I3: the company's PromptPay id, mirroring normalize_promptpay_id
+ * (app/services/promptpay.py): a 13-digit tax id with a valid check digit, or a
+ * 10-digit mobile number starting with 0. Blank → null; dashes and spaces dropped.
+ */
+export function cleanPromptPayId(value: string): string | null {
+  return cleanTaxId(value);
+}
+
+export function isValidPromptPayId(value: string): boolean {
+  return /^0[0-9]{9}$/.test(value) || isValidThaiTaxId(value);
+}
+
+/** "0812345678" → "081-234-5678"; a tax id as formatTaxId. */
+export function formatPromptPayId(value: string | null | undefined): string {
+  if (!value) return "";
+  if (/^[0-9]{10}$/.test(value)) return `${value.slice(0, 3)}-${value.slice(3, 6)}-${value.slice(6)}`;
+  return formatTaxId(value);
+}

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { asciiDigits, cleanBranchCode, cleanTaxId, formatTaxId, isValidThaiTaxId } from "./thai-tax-id";
-import { branchCodeField, creditTermField, taxIdField } from "./api/schemas/finance-fields";
+import {
+  asciiDigits,
+  cleanBranchCode,
+  cleanPromptPayId,
+  cleanTaxId,
+  formatPromptPayId,
+  formatTaxId,
+  isValidPromptPayId,
+  isValidThaiTaxId,
+} from "./thai-tax-id";
+import { branchCodeField, creditTermField, promptPayField, taxIdField } from "./api/schemas/finance-fields";
 import { customerInput } from "./api/schemas/master-data";
 import { companyProfileInput } from "./api/schemas/company-profile";
 
@@ -144,6 +153,7 @@ describe("finance form fields", () => {
       phone: null,
       email: null,
       default_credit_days: 30,
+      promptpay_id: null,
     });
     expect(companyProfileInput.safeParse({ ...base, default_credit_days: "366" }).success).toBe(false);
     for (const bad of ["", "101", "7.001", "abc", "-1"]) {
@@ -152,3 +162,34 @@ describe("finance form fields", () => {
     expect(companyProfileInput.safeParse({ ...base, email: "nope" }).success).toBe(false);
   });
 });
+
+describe("I3: PromptPay id (mirrors normalize_promptpay_id)", () => {
+  it("takes a checked 13-digit tax id or a 10-digit mobile starting with 0", () => {
+    expect(cleanPromptPayId(" 081-234-5678 ")).toBe("0812345678");
+    expect(cleanPromptPayId("๐๑๐๕๕๓๖๐๙๒๖๔๑")).toBe("0105536092641");
+    expect(cleanPromptPayId("  ")).toBeNull();
+    expect(isValidPromptPayId("0812345678")).toBe(true);
+    expect(isValidPromptPayId("0105536092641")).toBe(true);
+    for (const bad of ["0105536092640", "1812345678", "081234567", "012345678901234", "08x2345678"]) {
+      expect(isValidPromptPayId(bad), bad).toBe(false);
+    }
+  });
+
+  it("formats both kinds for display", () => {
+    expect(formatPromptPayId("0812345678")).toBe("081-234-5678");
+    expect(formatPromptPayId("0105536092641")).toBe("0-1055-36092-64-1");
+    expect(formatPromptPayId(null)).toBe("");
+  });
+
+  it("the form field sends digits, null when blank, and refuses a typo", () => {
+    expect(promptPayField.parse("0-1055-36092-64-1")).toBe("0105536092641");
+    expect(promptPayField.parse("")).toBeNull();
+    expect(promptPayField.parse(null)).toBeNull();
+    const bad = promptPayField.safeParse("0105536092640");
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0].message).toBe(
+      "Enter a valid 13-digit tax ID or a 10-digit mobile number starting with 0",
+    );
+  });
+});
+

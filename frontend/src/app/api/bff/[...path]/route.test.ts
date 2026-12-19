@@ -29,6 +29,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "company-profile/1")).toBe(false);
   });
 
+  it("I3: allows only GET of the PromptPay check QR", () => {
+    expect(isAllowed("GET", "company-profile/promptpay-check")).toBe(true);
+    expect(isAllowed("POST", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("PUT", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("GET", "company-profile/promptpay-check/1")).toBe(false);
+  });
+
   it("G2: allows the user-management routes and nothing wider", () => {
     expect(isAllowed("GET", "users")).toBe(true);
     expect(isAllowed("POST", "users")).toBe(true);

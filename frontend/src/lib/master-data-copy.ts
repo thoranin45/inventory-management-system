@@ -72,9 +72,12 @@ const FORM_FIXED: Record<string, MessageKey> = {
   "Branch code must be 5 digits (00000 = head office)": "finance.errBranchCode",
   "Credit term must be a whole number of days from 0 to 365": "finance.errCreditTerm",
   "VAT rate must be a number from 0 to 100 with up to 2 decimals": "finance.errVatRate",
+  "Enter a valid 13-digit tax ID or a 10-digit mobile number starting with 0": "finance.errPromptPay", // I3
   // backend 422 wording for the same rules (app/schemas/company_profile_schema.py)
   "Value error, tax_id must be a valid 13-digit Thai tax ID": "finance.errTaxId",
   "Value error, branch_code must be 5 digits (00000 = head office)": "finance.errBranchCode",
+  "Value error, promptpay_id must be a valid 13-digit tax ID or a 10-digit mobile number starting with 0":
+    "finance.errPromptPay",
   // UI pack 3b address parts (lib/thai-address.ts and app/core/thai_address.py)
   "Postal code must be 5 digits": "address.errPostalCode",
   "Value error, postal_code must be 5 digits": "address.errPostalCode",

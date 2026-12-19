@@ -28,6 +28,7 @@ export const queryKeys = {
   },
   scanResolve: (barcode: string, context: string) => ["scan", "resolve", context, barcode] as const,
   companyProfile: ["company-profile"] as const,
+  promptPayCheck: (promptpayId: string) => ["company-profile", "promptpay-check", promptpayId] as const,
   quotations: {
     all: ["quotations"] as const,
     list: (params: Record<string, unknown>) => ["quotations", "list", params] as const,
