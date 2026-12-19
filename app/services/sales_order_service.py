@@ -19,12 +19,40 @@ from app.repositories.sales_order_repository import SalesOrderRepository
 from app.repositories.stock_balance_repository import StockBalanceRepository
 from app.repositories.inventory_movement_repository import InventoryMovementRepository
 from app.repositories.product_repository import ProductRepository
-from app.schemas.sales_order_schema import SalesOrderCreate
+from app.core.thai_address import address_parts_of, compose_address
+from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
 from app.services import cost_service, outbox_service
 
 SO_STATUS_COMPLETED = "COMPLETED"
 TX_SALE_RETURN = "SALE_RETURN"
+# C1: the ship-to can change until the order leaves the warehouse.
+SHIP_TO_EDITABLE = ("DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP")
+
+
+def ship_to_snapshot(data: ShipTo) -> dict:
+    """C1: the ship-to stored on an order (address printed from its parts)."""
+    parts = data.address_parts if data.address_parts is not None and not data.address_parts.is_empty() else None
+    return {"name": data.name, "phone": data.phone,
+            "address": compose_address(parts) if parts is not None else None,
+            "address_parts": parts.model_dump() if parts is not None else None,
+            "note": data.note}
+
+
+def ship_to_from_customer(customer) -> dict:
+    """C1: the customer's own name, phone and address as an order's ship-to."""
+    return {"name": customer.customer_name, "phone": customer.phone, "address": customer.address,
+            "address_parts": address_parts_of(customer, "address"), "note": None}
+
+
+def effective_ship_to(order, customer) -> dict | None:
+    """Where this order ships: its own snapshot, or (orders made before C1)
+    the customer's current details. ``source`` says which."""
+    if order.ship_to:
+        return {**order.ship_to, "source": "order"}
+    if customer is None:
+        return None
+    return {**ship_to_from_customer(customer), "source": "customer"}
 
 
 def _raise_error(message, status_code=409):
@@ -106,10 +134,13 @@ def _expiry(repo, allocation):
 
 def create_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
                                balance_repo: StockBalanceRepository, data: SalesOrderCreate, current_user: Any) -> dict:
-    if sales_order_repo.get_customer_by_id(data.customer_id) is None:
+    customer = sales_order_repo.get_customer_by_id(data.customer_id)
+    if customer is None:
         _raise_error("Customer not found", 404)
+    ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
     with UnitOfWork(db):
-        order = SalesOrder(so_number=None, customer_id=data.customer_id, status="DRAFT", total_amount=Decimal(0))
+        order = SalesOrder(so_number=None, customer_id=data.customer_id, status="DRAFT", total_amount=Decimal(0),
+                           sales_channel=data.sales_channel, ship_to=ship_to)
         sales_order_repo.create_sales_order(order)
         order.so_number = f"SO-{order.id:06d}"
         for line in data.items:
@@ -392,7 +423,7 @@ def _pct(numerator: Decimal, denominator: Decimal) -> float:
     return float((numerator / denominator * 100).quantize(Decimal("0.1")))
 
 
-def get_sales_orders_service(sales_order_repo, params) -> dict:
+def get_sales_orders_service(sales_order_repo, params, channel: str | None = None) -> dict:
     from app.core.batch_eligibility import business_today
     from app.core.pagination import paginate, paginated_body, resolve_ordering
     from app.models import SalesOrder as _SO
@@ -406,7 +437,7 @@ def get_sales_orders_service(sales_order_repo, params) -> dict:
     }
     ordering = resolve_ordering(params, sorts, "created_at", _SO.id)
     items, total = paginate(
-        sales_order_repo.list_query(search=params.search, status=params.status),
+        sales_order_repo.list_query(search=params.search, status=params.status, channel=channel),
         params,
         ordering,
     )
@@ -434,6 +465,7 @@ def get_sales_orders_service(sales_order_repo, params) -> dict:
             "customer_id": o.customer_id,
             "customer_name": names.get(o.customer_id),
             "status": o.status,
+            "sales_channel": o.sales_channel,
             "item_count": count,
             "total_quantity": total_qty,
             "total_amount": o.total_amount,
@@ -458,10 +490,23 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
                       "fulfillment_allocations": [{"id": a.id, "batch_id": a.batch_id, "stock_balance_id": a.stock_balance_id,
                           "quantity": a.quantity, "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
                           for a in allocations]})
+    customer = sales_order_repo.get_customer_by_id(order.customer_id) if order.customer_id else None
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
+            "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}
+
+
+def update_ship_to_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                           data: ShipTo, current_user: Any) -> dict:
+    """C1: change where an order ships, until it is shipped. Audited without the address itself."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, *SHIP_TO_EDITABLE)
+        order.ship_to = ship_to_snapshot(data)
+        _audit(db, order, current_user, "UPDATE_SHIP_TO", detail="Ship-to changed.")
+    return get_sales_order_service(sales_order_repo, sales_order_id)
 
 
 def _return_source(db, balance_repo, sales_order_repo, order, item, allocation=None):

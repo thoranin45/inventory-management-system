@@ -4,6 +4,7 @@ from fastapi import (
     APIRouter,
     Depends,
     Header,
+    Query,
 )
 
 from app.core.dependencies import (
@@ -18,7 +19,7 @@ from app.services.company_profile_service import sender_block
 from app.core.pagination import ListParams, list_params
 from app.models import User
 from app.schemas.sales_order_schema import (
-    SalesOrderCreate, CompleteFulfillment, FulfillmentScan, FulfillmentUndo,
+    SalesOrderCreate, CompleteFulfillment, FulfillmentScan, FulfillmentUndo, ShipTo,
 )
 from app.schemas.sales_return_schema import (
     SalesReturnCreate,
@@ -32,6 +33,7 @@ from app.services.sales_order_service import (
     ship_sales_order_service,
     confirm_sales_order_service, fulfillment_transition_service, scan_fulfillment_service,
     undo_fulfillment_service,
+    update_ship_to_service,
 )
 
 
@@ -67,8 +69,9 @@ def create_sales_order(
 def get_sales_orders(
     sales_order_repo: SalesOrderRepositoryDependency,
     params: ListParams = Depends(list_params),
+    channel: str | None = Query(default=None, max_length=100, description="C1: sales channel(s), comma separated"),
 ):
-    return get_sales_orders_service(sales_order_repo=sales_order_repo, params=params)
+    return get_sales_orders_service(sales_order_repo=sales_order_repo, params=params, channel=channel)
 
 
 @router.get("/{sales_order_id}")
@@ -96,7 +99,7 @@ def packing_slip_data(
     order = get_sales_order_service(
         sales_order_repo=sales_order_repo, sales_order_id=sales_order_id
     )
-    customer = sales_order_repo.get_customer_by_id(order["customer_id"])
+    ship_to = order.get("ship_to") or {}  # C1: the order's ship-to (older orders: the customer's)
     return success_response("Packing slip data", {
         "so_number": order["so_number"],
         "status": order["status"],
@@ -105,9 +108,10 @@ def packing_slip_data(
         "sender": sender_block(db),  # UI pack 3c
         "customer": {
             "id": order["customer_id"],
-            "name": getattr(customer, "customer_name", None),
-            "address": getattr(customer, "address", None),
-            "phone": getattr(customer, "phone", None),
+            "name": ship_to.get("name"),
+            "address": ship_to.get("address"),
+            "phone": ship_to.get("phone"),
+            "note": ship_to.get("note"),
         },
         "items": [
             {
@@ -130,7 +134,7 @@ def shipping_label_data(
     order = get_sales_order_service(
         sales_order_repo=sales_order_repo, sales_order_id=sales_order_id
     )
-    customer = sales_order_repo.get_customer_by_id(order["customer_id"])
+    ship_to = order.get("ship_to") or {}  # C1: the order's ship-to (older orders: the customer's)
     return success_response("Shipping label data", {
         "so_number": order["so_number"],
         "shipment_number": order.get("shipment_number"),
@@ -138,15 +142,32 @@ def shipping_label_data(
         "shipped_at": order.get("shipped_at"),
         "ship_from": sender_block(db),  # UI pack 3c
         "ship_to": {
-            "name": getattr(customer, "customer_name", None),
-            "address": getattr(customer, "address", None),
-            "phone": getattr(customer, "phone", None),
+            "name": ship_to.get("name"),
+            "address": ship_to.get("address"),
+            "phone": ship_to.get("phone"),
+            "note": ship_to.get("note"),
         },
         "total_quantity": sum(
             (item["quantity"] for item in order["items"]), 0
         ),
         "order_barcode": order["so_number"],
     })
+
+
+@router.put("/{sales_order_id}/ship-to")
+def update_ship_to(
+    sales_order_id: int,
+    data: ShipTo,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    """C1: change who and where an order ships to, until it has shipped."""
+    return success_response(
+        "Ship-to updated",
+        update_ship_to_service(db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id,
+                               data=data, current_user=current_user),
+    )
 
 
 @router.put("/{sales_order_id}/cancel")
