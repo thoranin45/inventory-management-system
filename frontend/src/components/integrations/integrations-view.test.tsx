@@ -181,7 +181,7 @@ describe("IntegrationsView (I0)", () => {
     expect(createMut.mutateAsync).not.toHaveBeenCalled();
 
     await user.type(within(dialog).getByLabelText("Name"), "  accounting ");
-    await user.type(within(dialog).getByLabelText("Address (URL)"), "https://user:pw@books.example.com/in");
+    await user.type(within(dialog).getByLabelText("Address (URL)"), "https://user:password@books.example.com/in");
     await user.click(within(dialog).getByRole("checkbox", { name: /Sales order shipped/ }));
     await user.click(within(dialog).getByRole("button", { name: "Add webhook" }));
     expect(within(dialog).getByText("The address must start with http:// or https:// and name a host")).toBeInTheDocument();
