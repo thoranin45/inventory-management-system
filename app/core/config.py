@@ -110,7 +110,7 @@ class Settings(BaseSettings):
     # starttls (port 587), ssl (port 465) or none (a local relay only).
     smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
     smtp_username: str | None = None
-    smtp_password: str | None = None
+    smtp_password: str | None = Field(default=None, repr=False)
     smtp_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     email_from: str | None = None
     email_from_name: str | None = None

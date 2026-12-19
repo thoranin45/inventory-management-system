@@ -112,6 +112,12 @@ def test_production_refuses_an_smtp_password_without_encryption():
     assert _settings(env="development", smtp_password="password", smtp_security="none").smtp_security == "none"
 
 
+def test_the_smtp_password_never_shows_in_the_settings_repr():
+    configured = _settings(smtp_host="smtp.example.com", smtp_password="s3cr3t-value-for-repr")
+    assert "s3cr3t-value-for-repr" not in repr(configured)
+    assert "s3cr3t-value-for-repr" not in str(configured)
+
+
 def test_only_admins_reach_document_email(client, warehouse_headers, invoice):
     for method, path, kwargs in [("get", f"/defaults?kind=invoice&doc_id={invoice['id']}", {}),
                                  ("get", f"/messages?kind=invoice&doc_id={invoice['id']}", {}),
