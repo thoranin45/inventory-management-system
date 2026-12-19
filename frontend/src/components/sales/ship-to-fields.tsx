@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { AddressFields } from "@/components/ui/address-fields";
@@ -200,6 +201,7 @@ export function ShipToDialog({
     if (!data) return;
     try {
       await save.mutateAsync({ id: orderId, shipTo: data });
+      toast.success(t("sales.shipToSaved"));
       onClose();
     } catch (error) {
       setFailure({

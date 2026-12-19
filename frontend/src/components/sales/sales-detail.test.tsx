@@ -9,6 +9,8 @@ let detail: unknown;
 let detailState = { isLoading: false, isError: false, error: undefined as unknown };
 const refetch = vi.fn();
 const shipToSave = { mutateAsync: vi.fn(), isPending: false };
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 vi.mock("@/lib/query/sales", () => ({
   useSalesOrder: () => ({ data: detail, ...detailState, refetch }),
   useUpdateShipTo: () => shipToSave,
@@ -221,6 +223,8 @@ describe("SalesDetailDrawer — C1 channel and ship-to", () => {
         shipTo: expect.objectContaining({ name: "Khun Mae", phone: "021234567", note: "leave with the guard" }),
       }),
     );
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Ship-to saved"));
+    expect(screen.queryByRole("dialog", { name: "Change where this order ships" })).toBeNull();
   });
 
   it("no change once shipped, and never for warehouse staff", () => {
