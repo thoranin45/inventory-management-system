@@ -19,7 +19,7 @@ Kubernetes, no inbound database or API ports.
  FastAPI / uvicorn --proxy-headers        (no host port, no auto-migrate)
         │
         ▼
- PostgreSQL 18.4         (named volume, no host port; image pinned)
+ PostgreSQL 18.7         (named volume, no host port; image pinned)
 ```
 
 Files: `compose.prod.yml`, `nginx/prod.conf`, `.env.production.example`,
@@ -207,12 +207,70 @@ gated step.
 
 ## PostgreSQL version
 
-`compose.prod.yml` pins the database image to a minor version (`postgres:18.4`).
-With the floating `postgres:18` tag, a `pull` before a release downloaded 18.7
-and a plain `up -d` would have recreated and restarted the database unplanned.
-To upgrade: back up first, change the image line in a reviewed PR, then
-`docker compose -f compose.prod.yml up -d db` in a planned window and check
-`/ready`. Minor versions keep the data format, so no dump/restore is needed.
+`compose.prod.yml` pins the database image to a minor version (`postgres:18.7`).
+With the floating `postgres:18` tag, a `pull` before a release downloaded a
+newer minor and a plain `up -d` would have recreated and restarted the database
+unplanned. Change the pin only in a reviewed PR, and upgrade in a planned window,
+on UAT first (Owner rule: every change goes to UAT before production).
+
+CI's service containers use the floating `postgres:18` on purpose, so the test
+suite meets new minor releases before production does.
+
+### Minor upgrade (same major, e.g. 18.4 → 18.7)
+
+Minor releases keep the on-disk format: no dump/restore and no `pg_upgrade`.
+Release notes can still ask for follow-up steps; for 18.4 → 18.7 (18.5 was
+never released) they were checked on 2026-12-19:
+
+* 18.6: three security fixes needing action only for custom logical decoding
+  output plugins, `pgcrypto` PGP data or psql scripts with a failing
+  `COPY … FROM STDIN` (none used here); `REINDEX` advice for GIN, `btree_gist`
+  and `ltree` indexes.
+* 18.7: `REINDEX` advice for `bpchar` btree, GIN, TOAST and `pg_trgm` GiST
+  indexes; take a new full backup afterwards.
+
+This schema uses only btree indexes on standard types, so nothing needs a
+`REINDEX`; step 3 proves it on the live database.
+
+Run each step against **one** stack (`compose.uat.yml` on UAT, then
+`compose.prod.yml` on production), with the same project name and env-file
+flags as every other deploy:
+
+1. **Backup** (see *Backups* below) and validate it with `pg_restore --list`.
+   Keep it until the upgrade has run for a week.
+2. **Record** the current version and the db container's start time (the
+   single quotes make the variables expand inside the container, in bash and
+   PowerShell alike):
+   ```bash
+   docker compose -f compose.prod.yml exec -T db sh -c \
+     'psql -U $POSTGRES_USER -d $POSTGRES_DB -At -c "SELECT version()"'
+   docker inspect -f '{{.State.StartedAt}}' inventory-prod-postgres
+   ```
+3. **Pre-check (read-only):** `scripts/pg_reindex_precheck.sql` lists the
+   indexes the release notes name. Expect no rows:
+   ```bash
+   docker compose -f compose.prod.yml exec -T db sh -c \
+     'psql -U $POSTGRES_USER -d $POSTGRES_DB -At -v ON_ERROR_STOP=1' < scripts/pg_reindex_precheck.sql
+   ```
+   PowerShell has no `<`: pipe it instead,
+   `Get-Content scripts\pg_reindex_precheck.sql | docker compose -f compose.prod.yml exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -At -v ON_ERROR_STOP=1'`.
+   Any row: plan `REINDEX INDEX CONCURRENTLY <name>` for it after step 6.
+4. **Stop the app** so nothing writes during the restart:
+   `docker compose -f compose.prod.yml stop api frontend`.
+5. **Change the image** line in the stack's compose file (production: merge
+   the PR and update the checkout), then pull it:
+   `docker compose -f compose.prod.yml pull db`.
+6. **Recreate only the database** on the same volume:
+   `docker compose -f compose.prod.yml up -d --no-deps db`, wait for it to be
+   healthy, then check `SELECT version()` shows the new minor.
+7. **Start the app**: `docker compose -f compose.prod.yml up -d --no-deps api frontend`,
+   restart nginx, and check `/ready` (`"database": "ok"`, migration unchanged)
+   and the smoke test.
+8. **New backup** right away (18.7 advice), and let the nightly job continue.
+
+**Rollback:** stop `api frontend`, set the image line back to the old minor,
+`up -d --no-deps db`, start the app. If the database does not start on the old
+binaries, restore the step 1 dump (then `scripts/app_db_role.py provision`).
 
 ## Backups
 

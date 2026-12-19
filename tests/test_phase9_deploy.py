@@ -67,3 +67,18 @@ def test_prod_postgres_image_is_pinned_to_a_minor_version():
     db_block = _read("compose.prod.yml").split("\n  db:", 1)[1].split("\n  api:", 1)[0]
     image = re.search(r"^\s*image:\s*(\S+)", db_block, re.M).group(1)
     assert re.fullmatch(r"postgres:\d+\.\d+", image), image
+
+
+def _prod_postgres_image() -> str:
+    import re
+
+    db_block = _read("compose.prod.yml").split("\n  db:", 1)[1].split("\n  api:", 1)[0]
+    return re.search(r"^\s*image:\s*(\S+)", db_block, re.M).group(1)
+
+
+def test_deployment_doc_names_the_pinned_postgres_version():
+    # The runbook and the diagram must not drift from the version prod runs.
+    version = _prod_postgres_image().split(":", 1)[1]
+    doc = _read("docs/deployment.md")
+    assert f"PostgreSQL {version} " in doc
+    assert f"(`postgres:{version}`)" in doc
