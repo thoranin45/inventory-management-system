@@ -68,4 +68,15 @@ describe("proxy", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-next")).toBe("1");
   });
+
+  it("I2: lets LINE's server-to-server webhook POST reach its route (it checks the signature itself)", () => {
+    const req = new NextRequest("https://ims.example.com/api/line/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-line-signature": "c2lnbmF0dXJl", "user-agent": "LineBotWebhook/2.0" },
+      body: "{}",
+    });
+    const res = proxy(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+  });
 });
