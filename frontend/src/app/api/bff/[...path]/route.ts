@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { ApiError } from "@/lib/api/errors";
-import { getSessionToken, rawRequest } from "@/lib/api/server";
+import { ApiError, TIMEOUT_MESSAGE, isTimeout } from "@/lib/api/errors";
+import { getSessionToken, rawRequest, withUpstreamTimeout } from "@/lib/api/server";
 import { serverConfig } from "@/lib/config";
 
 export const runtime = "nodejs";
@@ -270,15 +270,20 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
   // Static product images live at the FastAPI server root, not under /api/v1.
   if (path.startsWith("uploads/")) {
     const token = await getSessionToken();
-    const upstream = await fetch(`${serverConfig.apiBaseUrl}/${path}`, {
-      headers: token ? { authorization: `Bearer ${token}` } : {},
-      cache: "no-store",
-    });
-    const buf = await upstream.arrayBuffer();
-    return new NextResponse(buf, {
-      status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/octet-stream" },
-    });
+    try {
+      const upstream = await fetch(`${serverConfig.apiBaseUrl}/${path}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+        signal: withUpstreamTimeout(),
+      });
+      const buf = await upstream.arrayBuffer();
+      return new NextResponse(buf, {
+        status: upstream.status,
+        headers: { "content-type": upstream.headers.get("content-type") ?? "application/octet-stream" },
+      });
+    } catch (e) {
+      return upstreamFailure(e);
+    }
   }
 
   const query = Object.fromEntries(new URL(req.url).searchParams.entries());
@@ -343,14 +348,24 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
     if (rid) res.headers.set("x-request-id", rid);
     return res;
   } catch (e) {
-    if (e instanceof ApiError) {
-      return NextResponse.json(
-        { success: false, message: e.userMessage, request_id: e.requestId },
-        { status: e.status && e.status >= 400 ? e.status : 502 },
-      );
-    }
-    return NextResponse.json({ success: false, message: "Upstream request failed." }, { status: 502 });
+    return upstreamFailure(e);
   }
+}
+
+/**
+ * JSON error for a FastAPI call that failed in transport. A timeout (also one
+ * that hits while the body streams) is 504 and carries no request id, so the
+ * client treats the outcome as unknown, never as "nothing happened".
+ */
+function upstreamFailure(e: unknown): NextResponse {
+  if (e instanceof ApiError) {
+    return NextResponse.json(
+      { success: false, message: e.userMessage, request_id: e.requestId },
+      { status: e.status && e.status >= 400 ? e.status : 502 },
+    );
+  }
+  if (isTimeout(e)) return NextResponse.json({ success: false, message: TIMEOUT_MESSAGE }, { status: 504 });
+  return NextResponse.json({ success: false, message: "Upstream request failed." }, { status: 502 });
 }
 
 /**
