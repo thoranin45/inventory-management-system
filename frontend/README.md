@@ -8,7 +8,7 @@ for LAN development and the demo walkthrough.
 
 ## Requirements
 
-- Node.js 22, the version CI and the `Dockerfile` use.
+- Node.js 24, the version CI and the `Dockerfile` use.
 - A running backend for `npm run dev` (default `http://localhost:8081`).
 
 ## Commands
@@ -29,7 +29,7 @@ Run from `frontend/`:
 
 `.github/workflows/frontend.yml` runs the job **Frontend checks** on every pull
 request to `main`, every push to `main`, merge-queue runs and manual dispatch:
-`npm ci`, typecheck, lint, Vitest and `next build` on Node 22. It has no path
+`npm ci`, typecheck, lint, Vitest and `next build` on Node 24. It has no path
 filters and no skip conditions, so it always reports a real result, and it needs
 no secrets. Don't use `[skip ci]` on pull requests to `main`: a required check
 would then stay pending.

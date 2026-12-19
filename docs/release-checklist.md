@@ -27,7 +27,7 @@
       `https://<host>.<tailnet>.ts.net` origin.
 - [ ] Frontend CI job **Frontend checks** green on the release commit:
       `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`,
-      `npm run build` (locally: `npm run check` in `frontend/`, Node 22).
+      `npm run build` (locally: `npm run check` in `frontend/`, Node 24).
 - [ ] E2E job **Playwright smoke (E2E)** green on the release commit
       (`.github/workflows/e2e.yml`; fresh database; see
       `frontend/e2e/smoke/README.md`). Not a required check yet, so look at it.
