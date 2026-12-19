@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.request_logger import RequestLoggingMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
+from app.services.outbox_dispatcher import run_dispatcher
 
 from app.routers.attention_router import router as attention_router
 from app.routers.audit_router import router as audit_router
@@ -47,6 +49,8 @@ from app.routers.data_import_router import router as data_import_router
 from app.routers.payment_router import billing_router, receipt_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.health_router import router as health_router
+from app.routers.integration_router import router as integration_router
+from app.routers.line_router import router as line_router
 from app.routers.system_router import router as system_router
 from app.routers.label_router import router as label_router
 from app.routers.product_router import router as product_router
@@ -83,8 +87,21 @@ from app.routers.warehouse_router import (
 async def lifespan(app: FastAPI):
     logger.info("Application Started")
 
+    # I0: send queued outbox messages (webhooks) unless OUTBOUND_MODE is off.
+    # Tests drive the dispatcher directly and never start the loop.
+    stop = asyncio.Event()
+    dispatcher = None
+    if settings.outbound_mode != "off" and not settings.is_test:
+        dispatcher = asyncio.create_task(run_dispatcher(stop))
+
     yield
 
+    stop.set()
+    if dispatcher is not None:
+        try:
+            await asyncio.wait_for(dispatcher, timeout=settings.webhook_timeout_seconds + 5)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            dispatcher.cancel()
     logger.info("Application Shutdown")
 
 
@@ -286,6 +303,10 @@ app.include_router(voucher_router, prefix=API_V1_PREFIX)
 app.include_router(accounting_pack_router, prefix=API_V1_PREFIX)
 
 app.include_router(data_import_router, prefix=API_V1_PREFIX)
+
+app.include_router(integration_router, prefix=API_V1_PREFIX)
+# I2: LINE webhook + document links (no sign-in; signature / token instead)
+app.include_router(line_router, prefix=API_V1_PREFIX)
 
 app.include_router(
     stock_router,

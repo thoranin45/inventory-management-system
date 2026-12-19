@@ -75,6 +75,7 @@ function SlipDoc({ data, productName }: { data: PackingSlipData; productName: (i
         <Field label={t("ship.phone")}>
           <span className="mono">{dash(data.customer.phone)}</span>
         </Field>
+        {data.customer.note ? <Field label={t("sales.shipToNote")}>{data.customer.note}</Field> : null}
       </dl>
       <h4 className="mt-3 text-[12px] font-semibold text-[var(--muted)]">{t("sales.items")}</h4>
       {data.items.length === 0 ? (
@@ -108,6 +109,11 @@ function LabelDoc({ data }: { data: ShippingLabelData }) {
         <div className="font-semibold">{dash(data.ship_to.name)}</div>
         <div>{dash(data.ship_to.address)}</div>
         <div className="mono">{dash(data.ship_to.phone)}</div>
+        {data.ship_to.note ? (
+          <div className="mt-1 text-[12px]">
+            {t("sales.shipToNote")}: {data.ship_to.note}
+          </div>
+        ) : null}
       </div>
       <dl>
         <Field label={t("sales.colSoNumber")}>

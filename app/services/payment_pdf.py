@@ -2,11 +2,14 @@
 
 Rendered on the fly from the document's own snapshots; never written to disk.
 """
+from datetime import date
+
 from reportlab.lib.units import mm
 from reportlab.platypus import Table
 
 from app.models import BillingNote, PaymentReceipt
 from app.services.invoice_pdf import _LINE_STYLE, _build, _styles
+from app.services.promptpay import PromptPayRequest
 from app.services.quotation_pdf import DRAFT_NUMBER, _date, _money, _p
 
 METHOD_LABELS = {
@@ -67,7 +70,8 @@ def render_receipt_pdf(receipt: PaymentReceipt, invoice_numbers: dict[int, str |
 
 
 def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: bytes | None = None,
-                       parties: tuple[dict, dict] | None = None) -> bytes:
+                       parties: tuple[dict, dict] | None = None, payment: PromptPayRequest | None = None,
+                       today: date | None = None) -> bytes:
     s = _styles("bn")
     seller, customer = parties or (note.seller_snapshot or {}, note.customer_snapshot or {})
     head = [f"เลขที่ / No. {note.billing_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(note.issue_date)}"]
@@ -92,4 +96,5 @@ def render_billing_pdf(note: BillingNote, invoices: dict[int, object], logo: byt
                _p(_money(note.total_amount), s["right_bold"])]]
     return _build("ใบวางบิล / BILLING NOTE", head, seller, customer, lines, totals,
                   note.total_amount, note.notes, ("ผู้วางบิล / Billed by", "ผู้รับวางบิล / Received by"),
-                  s, f"Billing note {note.billing_number or 'draft'}", logo=logo, draft=note.status == "DRAFT")
+                  s, f"Billing note {note.billing_number or 'draft'}", logo=logo, draft=note.status == "DRAFT",
+                  payment=payment, today=today)

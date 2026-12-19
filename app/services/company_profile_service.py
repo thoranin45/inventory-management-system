@@ -18,7 +18,9 @@ from app.schemas.company_profile_schema import (
     CompanyLogoInfo,
     CompanyProfileResponse,
     CompanyProfileUpdate,
+    PromptPayCheckResponse,
 )
+from app.services import promptpay
 
 PROFILE_ID = 1
 LOGO_ID = 1
@@ -63,6 +65,11 @@ def _audit_field(name: str) -> str:
     return name
 
 
+def _promptpay_tail(value: str | None) -> str:
+    """How the audit names a PromptPay id: its last 4 digits, enough to trace a change."""
+    return f"...{value[-4:]}" if value else "none"
+
+
 def update_company_profile_service(
     db: Session,
     data: CompanyProfileUpdate,
@@ -90,6 +97,12 @@ def update_company_profile_service(
             _audit_field(name) for name, value in values.items()
             if created or getattr(profile, name) != value
         })
+        detail = ("Changed: " + ", ".join(changed)) if changed else "No field changed"
+        # I3: money goes to this id, so the audit line says which way it changed
+        # (first, so a long list of fields can never cut it off).
+        if profile.promptpay_id != values["promptpay_id"]:
+            detail = (f"PromptPay {_promptpay_tail(profile.promptpay_id)} -> "
+                      f"{_promptpay_tail(values['promptpay_id'])}; {detail}")
         for name, value in values.items():
             setattr(profile, name, value)
         profile.updated_by_user_id = current_user.id
@@ -100,11 +113,31 @@ def update_company_profile_service(
             action="CREATE_COMPANY_PROFILE" if created else "UPDATE_COMPANY_PROFILE",
             table_name="company_profile",
             record_id=PROFILE_ID,
-            description=(("Changed: " + ", ".join(changed)) if changed else "No field changed")[:500],
+            description=detail[:500],
         ))
 
     uow.refresh(profile)
     return _response(db, profile)
+
+
+CHECK_AMOUNT = Decimal("1.00")
+
+
+def promptpay_check_service(db: Session) -> PromptPayCheckResponse:
+    """I3: a 1-baht QR for the saved PromptPay id. Scanning it in a banking app
+    shows whose account receives the money; nobody needs to pay it."""
+    profile = db.get(CompanyProfile, PROFILE_ID)
+    if profile is None or not profile.promptpay_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No PromptPay id is saved")
+    text_ = promptpay.payload(profile.promptpay_id, CHECK_AMOUNT)
+    return PromptPayCheckResponse(
+        promptpay_id=profile.promptpay_id,
+        promptpay_id_display=promptpay.display_id(profile.promptpay_id),
+        payee=profile.legal_name_th or profile.legal_name_en,
+        amount=CHECK_AMOUNT,
+        payload=text_,
+        modules=["".join("1" if dark else "0" for dark in row) for row in promptpay.matrix(text_)],
+    )
 
 
 # ---------------------------------------------------------------------------

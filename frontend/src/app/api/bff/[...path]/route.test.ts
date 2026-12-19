@@ -30,6 +30,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "company-profile/1")).toBe(false);
   });
 
+  it("I3: allows only GET of the PromptPay check QR", () => {
+    expect(isAllowed("GET", "company-profile/promptpay-check")).toBe(true);
+    expect(isAllowed("POST", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("PUT", "company-profile/promptpay-check")).toBe(false);
+    expect(isAllowed("GET", "company-profile/promptpay-check/1")).toBe(false);
+  });
+
   it("G2: allows the user-management routes and nothing wider", () => {
     expect(isAllowed("GET", "users")).toBe(true);
     expect(isAllowed("POST", "users")).toBe(true);
@@ -119,6 +126,61 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "invoices/gross-profit")).toBe(true);
     expect(isAllowed("GET", "invoices/gross-profit/export")).toBe(true);
     expect(isAllowed("POST", "invoices/gross-profit")).toBe(false);
+  });
+
+  it("I1: allows the document email routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/email/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/email/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/send")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/test")).toBe(true);
+    expect(isAllowed("POST", "integrations/email/defaults")).toBe(false);
+    expect(isAllowed("GET", "integrations/email/send")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/email/messages")).toBe(false);
+    expect(isAllowed("POST", "integrations/email/send/1")).toBe(false);
+  });
+
+  it("I2: allows the LINE admin routes and nothing wider; the webhook and links stay out of the BFF", () => {
+    expect(isAllowed("GET", "integrations/line/customers/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/customers/3/link-code")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/defaults")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/messages")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/send")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/document-links")).toBe(true);
+    expect(isAllowed("POST", "integrations/line/document-links/12/revoke")).toBe(true);
+    expect(isAllowed("GET", "integrations/line/customers/abc")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/customers/3/link-code")).toBe(false);
+    expect(isAllowed("POST", "integrations/line/defaults")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/line/document-links/12")).toBe(false);
+    expect(isAllowed("POST", "line/webhook")).toBe(false);
+    expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
+  });
+
+  it("I0: allows the integrations routes and nothing wider", () => {
+    expect(isAllowed("GET", "integrations/status")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks")).toBe(true);
+    expect(isAllowed("PATCH", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/webhooks/3")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/rotate-secret")).toBe(true);
+    expect(isAllowed("POST", "integrations/webhooks/3/test")).toBe(true);
+    expect(isAllowed("GET", "integrations/outbox")).toBe(true);
+    expect(isAllowed("POST", "integrations/outbox/12/retry")).toBe(true);
+    expect(isAllowed("GET", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("PUT", "integrations/webhooks/3")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/webhooks")).toBe(false);
+    expect(isAllowed("PATCH", "integrations/webhooks/abc")).toBe(false);
+    expect(isAllowed("GET", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/outbox/12")).toBe(false);
+    expect(isAllowed("POST", "integrations/status")).toBe(false);
+  });
+
+  it("C1: allows changing an order's ship-to and nothing wider", () => {
+    expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
   });
 
   it("allows the F5 accounting pack reads only", () => {

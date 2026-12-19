@@ -19,6 +19,8 @@ import { type PurchaseOrderRow } from "@/lib/api/schemas/purchase-orders";
 import { PurchaseOrderLifecycle } from "./po-lifecycle";
 import { PurchaseOrderActions } from "./po-actions";
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
+import { EmailDocumentButton } from "@/components/integrations/document-email";
+import { canEmail } from "@/lib/api/schemas/integrations";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -181,6 +183,7 @@ function PurchaseOrderDetailBody({ row, role, onDone }: { row: PurchaseOrderRow;
             },
           ]}
         />
+        {role === "admin" && canEmail("purchase_order", status) ? <EmailDocumentButton kind="purchase_order" docId={row.id} /> : null}
       </div>
     </div>
   );

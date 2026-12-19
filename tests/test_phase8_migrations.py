@@ -12,7 +12,7 @@ from tests.database_support import migration_config
 from tests.test_migrations import migration_engine, upgrade
 
 PHASE7 = "e61a00000001"
-HEAD = "i01a00000001"
+HEAD = "m01a00000001"
 
 _EXPECTED_INDEXES = {
     "sales_orders": "ix_sales_orders_status_created_at",
@@ -74,6 +74,12 @@ _DETAIL_PARTS = ("house_no", "building", "floor", "room", "moo", "soi", "road")
 _ADDED_COLUMNS["customers"] |= {f"{a}_{p}" for a in ("address", "billing_address") for p in _DETAIL_PARTS}
 _ADDED_COLUMNS["suppliers"] |= {f"address_{p}" for p in _DETAIL_PARTS}
 _ADDED_COLUMNS["purchase_orders"] = {"seller_snapshot", "supplier_snapshot"}
+# C1 k01a00000001: every existing customer becomes JURISTIC with no contact
+# handles; every existing order becomes DIRECT with no ship-to snapshot.
+_ADDED_COLUMNS["customers"] |= {"customer_type", "line_id", "facebook"}
+_ADDED_COLUMNS["sales_orders"] |= {"sales_channel", "ship_to"}
+# I2 l01a00000001: no existing customer is linked to LINE.
+_ADDED_COLUMNS["customers"] |= {"line_user_id", "line_linked_at", "line_unfollowed_at"}
 
 
 def _columns(conn, table):

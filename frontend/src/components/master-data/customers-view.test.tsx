@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role: "admin" } }) }));
+const session = vi.hoisted(() => ({ role: "admin" }));
+vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: session }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/customers",
@@ -53,10 +54,15 @@ vi.mock("@/lib/query/payments", () => ({
   useArAging: () => ({ data: { as_of: "2026-12-11", buckets: [], rows: agingRows, totals: {} } }),
 }));
 vi.mock("@/lib/query/company-profile", () => ({ useCompanyProfile: () => ({ data: { default_credit_days: 45 } }) }));
+// I2: the LINE link has its own tests (integrations/line-document.test.tsx); here only where it sits.
+vi.mock("@/components/integrations/customer-line", () => ({
+  CustomerLinePanel: ({ customerId }: { customerId: number }) => <section aria-label="LINE">customer {customerId}</section>,
+}));
 
 import { CustomersView } from "./customers-view";
 
 beforeEach(() => {
+  session.role = "admin";
   agingRows = [];
   listResult.data.items = [row];
   createMut.mutateAsync.mockReset().mockResolvedValue(row);
@@ -161,5 +167,85 @@ describe("CustomersView — UI pack 3 table", () => {
     // no red delete icon on every row: one ⋯ menu instead
     expect(screen.queryByRole("button", { name: /^delete /i })).toBeNull();
     expect(within(rowOf("Acme")).getByRole("button", { name: "Actions for Acme" })).toBeInTheDocument();
+  });
+
+  it("I2: marks customers who linked LINE", () => {
+    listResult.data.items = [
+      { ...row, line_status: "LINKED" } as typeof row,
+      { ...row, id: 8, customer_name: "Green Leaf Café", line_status: "BLOCKED" } as typeof row,
+    ];
+    render(<CustomersView />);
+    const rowOf = (name: string) => screen.getAllByText(name).map((n) => n.closest("tr")).find(Boolean)!;
+    expect(within(rowOf("Acme")).getByText("LINE", { selector: "span" })).toBeInTheDocument();
+    expect(within(rowOf("Green Leaf Café")).queryByText("LINE", { selector: "span" })).toBeNull();
+  });
+});
+
+describe("CustomersView — C1 individual customers", () => {
+  it("a person: no branch code, a PDPA notice, saved with LINE and Facebook", async () => {
+    render(<CustomersView />);
+    await userEvent.click(screen.getByRole("button", { name: /new customer/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /^Company/ })).toBeChecked();
+    expect(within(dialog).getByLabelText(/^Branch code/)).toBeInTheDocument();
+    expect(within(dialog).queryByText("Personal data (PDPA)")).toBeNull();
+
+    await userEvent.click(within(dialog).getByRole("radio", { name: /^Individual/ }));
+    expect(within(dialog).queryByLabelText(/^Branch code/)).toBeNull();
+    expect(within(dialog).getByText("Personal data (PDPA)")).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/customer name/i), "Somying");
+    await userEvent.type(within(dialog).getByLabelText(/^LINE ID/), " somying.shop ");
+    await userEvent.type(within(dialog).getByLabelText(/^Facebook/), "Somying Jaidee");
+    await userEvent.click(within(dialog).getByRole("button", { name: /create customer/i }));
+    await waitFor(() =>
+      expect(createMut.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customer_name: "Somying",
+          customer_type: "INDIVIDUAL",
+          branch_code: null,
+          line_id: "somying.shop",
+          facebook: "Somying Jaidee",
+        }),
+      ),
+    );
+  });
+
+  it("turning a company into a person drops the branch code it had", async () => {
+    render(<CustomersView />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Actions for Acme" })[0]);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Branch code/)).toHaveValue("00001");
+    expect(within(dialog).getByRole("region", { name: "LINE" })).toHaveTextContent("customer 7"); // I2
+    await userEvent.click(within(dialog).getByRole("radio", { name: /^Individual/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /save changes/i }));
+    await waitFor(() =>
+      expect(updateMut.mutateAsync).toHaveBeenCalledWith({
+        id: 7,
+        patch: expect.objectContaining({ customer_type: "INDIVIDUAL", branch_code: null }),
+      }),
+    );
+  });
+
+  it("warehouse staff see that a person's details are hidden", () => {
+    session.role = "warehouse";
+    listResult.data.items = [
+      {
+        ...row,
+        id: 9,
+        customer_name: "Somying",
+        phone: null,
+        address: null,
+        tax_id: null,
+        branch_code: null,
+        billing_address: null,
+        customer_type: "INDIVIDUAL",
+        personal_data_hidden: true,
+      } as typeof row,
+    ];
+    render(<CustomersView />);
+    const rowEl = screen.getAllByText("Somying").map((n) => n.closest("tr")).find(Boolean)!;
+    expect(within(rowEl).getByText("Personal details hidden")).toBeInTheDocument();
+    expect(within(rowEl).getByText("Individual")).toBeInTheDocument();
   });
 });

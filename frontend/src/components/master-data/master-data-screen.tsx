@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -32,13 +32,17 @@ export interface MasterField {
    * parts live in the form under "address_parts.line" etc. and the schema
    * folds them into `address_parts`.
    */
-  kind?: "text" | "email" | "tel" | "textarea" | "address";
+  kind?: "text" | "email" | "tel" | "textarea" | "address" | "choice" | "notice";
   placeholder?: string;
   autoComplete?: string;
   required?: boolean;
   hint?: string;
   /** on-screen keyboard hint, e.g. "numeric" for a tax ID */
   inputMode?: "numeric" | "text";
+  /** C1: kind "choice" only, one radio card per option */
+  options?: { value: string; label: string; hint?: string }[];
+  /** C1: show the field only when this returns true for the current form values */
+  showWhen?: (values: Record<string, string>) => boolean;
 }
 
 interface UseListResult<Row> {
@@ -84,6 +88,8 @@ export interface MasterDataConfig<Row, Input> {
   useCreate: () => Mutation<Input>;
   useUpdate: () => Mutation<{ id: number; patch: Input }>;
   useDelete: () => Mutation<number>;
+  /** Extra content shown below the fields when an existing row is edited (I2: the customer's LINE link). */
+  editExtra?: (row: Row) => React.ReactNode;
 }
 
 /* ------------------------------------------------------------------- form === */
@@ -171,6 +177,58 @@ function MasterForm<Row, Input>({
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       {cfg.fields.map((f) => {
         const id = `md-${cfg.resource}-${f.name}`;
+        if (f.showWhen && !f.showWhen(values)) return null;
+        if (f.kind === "notice") {
+          return (
+            <div
+              key={f.name}
+              id={id}
+              className="flex gap-2 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-sunken)] px-3 py-2 text-[12px]"
+            >
+              <ShieldCheck aria-hidden className="mt-[1px] h-4 w-4 flex-none text-[var(--accent)]" />
+              <span className="flex flex-col gap-[2px]">
+                <span className="font-semibold">{f.label}</span>
+                {f.hint ? <span className="text-[var(--muted)]">{f.hint}</span> : null}
+              </span>
+            </div>
+          );
+        }
+        if (f.kind === "choice") {
+          return (
+            <fieldset key={f.name} className="flex flex-col gap-1">
+              <legend className="mb-1 text-[12px] font-semibold text-[var(--muted)]">{f.label}</legend>
+              <div className="grid gap-2 min-[480px]:grid-cols-2" role="radiogroup" aria-label={f.label}>
+                {(f.options ?? []).map((o) => {
+                  const checked = (values[f.name] ?? "") === o.value;
+                  return (
+                    <label
+                      key={o.value}
+                      className={cn(
+                        "flex min-h-11 cursor-pointer items-start gap-2 rounded-[var(--r-sm)] border px-3 py-2 text-[13px]",
+                        checked
+                          ? "border-[var(--accent)] bg-[var(--accent-subtle)]"
+                          : "border-[var(--border-strong)] bg-[var(--surface)]",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={id}
+                        className="mt-[3px]"
+                        value={o.value}
+                        checked={checked}
+                        onChange={() => set(f.name, o.value)}
+                      />
+                      <span className="flex flex-col leading-tight">
+                        <span className="font-medium">{o.label}</span>
+                        {o.hint ? <span className="text-[11.5px] text-[var(--muted)]">{o.hint}</span> : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        }
         if (f.kind === "address") {
           const keys = addressFormKeys(f.name);
           const parts = Object.fromEntries(ADDRESS_PART_NAMES.map((n) => [n, values[keys[n]] ?? ""])) as AddressPartsValue;
@@ -225,6 +283,8 @@ function MasterForm<Row, Input>({
           </label>
         );
       })}
+
+      {mode === "edit" && row && cfg.editExtra ? cfg.editExtra(row) : null}
 
       {formError ? (
         <p role="alert" className="rounded-[var(--r-sm)] bg-[var(--danger-subtle)] p-2 text-[12px] text-[var(--danger)]">

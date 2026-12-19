@@ -18,10 +18,11 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     Text,
+    BigInteger,
     text,
 )
 from sqlalchemy.sql import func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 from app.core.thai_address import address_parts_of
 
@@ -825,6 +826,12 @@ class Customer(Base):
         # UI pack 3b (h01a00000001): both addresses as separate parts.
         CheckConstraint("address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_address_postal_code_format"),
         CheckConstraint("billing_address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_billing_address_postal_code_format"),
+        # C1 (k01a00000001): individual (retail) customers.
+        CheckConstraint("customer_type = 'JURISTIC' OR customer_type = 'INDIVIDUAL'", name="ck_customers_customer_type"),
+        CheckConstraint("customer_type = 'JURISTIC' OR branch_code IS NULL", name="ck_customers_individual_no_branch"),
+        # I2 (l01a00000001): the LINE user who linked this customer.
+        CheckConstraint("line_user_id ~ '^U[0-9a-f]{32}$'", name="ck_customers_line_user_id_format"),
+        Index("ix_customers_line_user_id", "line_user_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -837,6 +844,22 @@ class Customer(Base):
     branch_code = Column(String(5), nullable=True)
     billing_address = Column(Text, nullable=True)
     credit_term_days = Column(Integer, nullable=True)
+    # C1 (k01a00000001): a company or a person; contact handles typed by staff
+    # (not the LINE Messaging API user id, which arrives with I2).
+    customer_type = Column(String(16), nullable=False, default="JURISTIC", server_default=text("'JURISTIC'"))
+    line_id = Column(String(100), nullable=True)
+    facebook = Column(String(150), nullable=True)
+    # I2 (l01a00000001): set only by the LINE webhook when the person sends this
+    # customer's link code to the OA. Never typed by staff, never shown in the API.
+    line_user_id = Column(String(33), nullable=True)
+    line_linked_at = Column(DateTime(timezone=True), nullable=True)
+    line_unfollowed_at = Column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def line_status(self) -> str:
+        if not self.line_user_id:
+            return "NONE"
+        return "BLOCKED" if self.line_unfollowed_at else "LINKED"
 
     # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` and
     # ``billing_address`` stay the printed text, written from these parts on every save.
@@ -889,6 +912,12 @@ class SalesOrder(Base):
             "(fulfillment_claim_token_hash IS NOT NULL AND fulfillment_claim_user_id IS NOT NULL "
             "AND fulfillment_claim_phase IS NOT NULL AND fulfillment_claim_acquired_at IS NOT NULL)",
             name="ck_sales_orders_fulfillment_claim_complete"),
+        # C1 (k01a00000001): sales channel + ship-to snapshot.
+        CheckConstraint("sales_channel = 'DIRECT' OR sales_channel = 'STORE' OR sales_channel = 'PHONE' "
+                        "OR sales_channel = 'LINE' OR sales_channel = 'FACEBOOK' OR sales_channel = 'OTHER'",
+                        name="ck_sales_orders_sales_channel"),
+        CheckConstraint("ship_to IS NULL OR jsonb_typeof(ship_to) = 'object'", name="ck_sales_orders_ship_to_object"),
+        Index("ix_sales_orders_sales_channel", "sales_channel"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -902,6 +931,10 @@ class SalesOrder(Base):
     status = Column(String(50))
     total_amount = Column(Numeric(10, 2))
     created_at = Column(DateTime, server_default=func.now())
+    # C1 (k01a00000001): where the order came from, and who/where it ships to
+    # (copied from the customer at create; NULL on older orders = customer's current data).
+    sales_channel = Column(String(16), nullable=False, default="DIRECT", server_default=text("'DIRECT'"))
+    ship_to = Column(JSONB(none_as_null=True), nullable=True)  # None = SQL NULL, never JSON null
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -1960,6 +1993,8 @@ class CompanyProfile(Base):
         # UI pack 3b (h01a00000001): both addresses as separate parts.
         CheckConstraint("address_th_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_th_postal_code_format"),
         CheckConstraint("address_en_postal_code ~ '^[0-9]{5}$'", name="ck_company_profile_address_en_postal_code_format"),
+        # I3 (m01a00000001): 13-digit tax id or 10-digit mobile number.
+        CheckConstraint("promptpay_id ~ '^(0[0-9]{9}|[0-9]{13})$'", name="ck_company_profile_promptpay_id_format"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=False)
@@ -1976,6 +2011,9 @@ class CompanyProfile(Base):
     prices_include_vat = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # F2a: invoice due date = issue date + credit days (0 = cash).
     default_credit_days = Column(SmallInteger, nullable=False, default=30, server_default=text("30"))
+    # I3 (m01a00000001): the id the company's bank account is registered with on
+    # PromptPay; invoices and billing notes print a payment QR for it. None = no QR.
+    promptpay_id = Column(String(13), nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_by_user_id = Column(
         Integer,
@@ -2598,3 +2636,122 @@ class PaymentVoucherAllocation(Base):
     amount = Column(Numeric(14, 2), nullable=False)
     wht_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
     wht_certificate_no = Column(String(50), nullable=True)
+
+
+class WebhookEndpoint(Base):
+    """I0 (j01a00000001): an address an admin wants business events sent to.
+
+    The signing secret is never stored: ``app.services.outbox_service`` derives
+    it from the server's secret key, ``id`` and ``secret_version``.
+    """
+
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (
+        # http(s), a host, no user:password@ part, no spaces.
+        CheckConstraint("url ~ '^https?://[^/?#@[:space:]]+([/?#][^[:space:]]*)?$'",
+                        name="ck_webhook_endpoints_url"),
+        CheckConstraint("cardinality(event_types) >= 1", name="ck_webhook_endpoints_event_types"),
+        CheckConstraint("secret_version >= 1", name="ck_webhook_endpoints_secret_version"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    url = Column(String(500), nullable=False)
+    event_types = Column(ARRAY(String(64)), nullable=False)
+    is_active = Column(Boolean, nullable=False, server_default=text("true"), default=True)
+    secret_version = Column(Integer, nullable=False, server_default=text("1"), default=1)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_webhook_endpoints_created_by"),
+                                nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class OutboxMessage(Base):
+    """I0 (j01a00000001): one message to send, written in the same transaction
+    as the business change it reports, then sent by the outbox dispatcher."""
+
+    __tablename__ = "outbox_messages"
+    __table_args__ = (
+        CheckConstraint("channel = 'webhook' OR channel = 'email' OR channel = 'line'",
+                        name="ck_outbox_messages_channel"),
+        CheckConstraint(
+            "status = 'PENDING' OR status = 'SENDING' OR status = 'SENT' OR status = 'SIMULATED' "
+            "OR status = 'DEAD' OR status = 'CANCELLED'",
+            name="ck_outbox_messages_status"),
+        CheckConstraint("channel <> 'webhook' OR webhook_endpoint_id IS NOT NULL",
+                        name="ck_outbox_messages_webhook_target"),
+        CheckConstraint("attempts >= 0", name="ck_outbox_messages_attempts_nonnegative"),
+        Index("ix_outbox_messages_due", "next_attempt_at", "id",
+              postgresql_where=text("status = 'PENDING' OR status = 'SENDING'")),
+        Index("ix_outbox_messages_created_at", "created_at"),
+        Index("ix_outbox_messages_webhook_endpoint_id", "webhook_endpoint_id"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    channel = Column(String(16), nullable=False)
+    event_type = Column(String(64), nullable=False)
+    event_id = Column(UUID(as_uuid=True), nullable=False)
+    webhook_endpoint_id = Column(
+        Integer, ForeignKey("webhook_endpoints.id", name="fk_outbox_messages_webhook_endpoint", ondelete="CASCADE"),
+        nullable=True)
+    payload = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False, server_default="PENDING", default="PENDING")
+    attempts = Column(Integer, nullable=False, server_default=text("0"), default=0)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+    last_status_code = Column(Integer, nullable=True)
+    last_error = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LineLinkCode(Base):
+    """I2 (l01a00000001): a one-time code a customer sends to the shop's LINE OA
+    to link their LINE account. Only an HMAC of the code is stored."""
+
+    __tablename__ = "line_link_codes"
+    __table_args__ = (
+        UniqueConstraint("code_hash", name="uq_line_link_codes_code_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_line_link_codes_expiry"),
+        Index("uq_line_link_codes_one_open_per_customer", "customer_id", unique=True,
+              postgresql_where=text("used_at IS NULL AND revoked_at IS NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id", name="fk_line_link_codes_customer", ondelete="CASCADE"), nullable=False)
+    code_hash = Column(String(64), nullable=False)
+    created_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
+DOCUMENT_LINK_KINDS = ("quotation", "invoice", "adjustment_note", "billing_note", "payment_receipt")
+
+
+class DocumentLink(Base):
+    """I2 (l01a00000001): a link to one document's PDF sent to a customer.
+    The token is derived from the server secret key and the id (not stored)."""
+
+    __tablename__ = "document_links"
+    __table_args__ = (
+        CheckConstraint(" OR ".join(f"kind = '{k}'" for k in DOCUMENT_LINK_KINDS), name="ck_document_links_kind"),
+        CheckConstraint("expires_at > created_at", name="ck_document_links_expiry"),
+        CheckConstraint("open_count >= 0", name="ck_document_links_open_count_nonnegative"),
+        Index("ix_document_links_kind_doc_id", "kind", "doc_id"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    kind = Column(String(32), nullable=False)
+    doc_id = Column(Integer, nullable=False)
+    customer_id = Column(
+        Integer, ForeignKey("customers.id", name="fk_document_links_customer", ondelete="SET NULL"), nullable=True)
+    created_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_by = Column(String(100), nullable=True)
+    open_count = Column(Integer, nullable=False, server_default=text("0"), default=0)
+    last_opened_at = Column(DateTime(timezone=True), nullable=True)

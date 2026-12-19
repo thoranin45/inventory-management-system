@@ -16,6 +16,7 @@ import {
   salesReturnInput,
   scanResolveEnvelope,
   shippingLabelDataEnvelope,
+  shipToInput,
   type CompleteFulfillmentInput,
   type CreateSalesOrderInput,
   type CustomerRow,
@@ -28,6 +29,7 @@ import {
   type SalesReturnResult,
   type ScanResolve,
   type ShippingLabelData,
+  type ShipToInput,
 } from "@/lib/api/schemas/sales";
 import { productListEnvelope } from "@/lib/api/schemas/products";
 import { queryKeys } from "./keys";
@@ -114,6 +116,20 @@ export function useCreateSalesOrder() {
     },
     retry: false,
     onSuccess: (data) => invalidate(data.sales_order_id),
+  });
+}
+
+/** C1: change who and where an order ships to (admin, until it ships). */
+export function useUpdateShipTo() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; shipTo: ShipToInput }>({
+    mutationFn: async ({ id, shipTo }) => {
+      const json = shipToInput.parse(shipTo);
+      const env = await bffJson(`/api/bff/sales-orders/${id}/ship-to`, salesOrderDetailEnvelope, { method: "PUT", json });
+      return env.data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
   });
 }
 

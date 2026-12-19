@@ -15,6 +15,8 @@ import { useVoidVoucher, useVoucher } from "@/lib/query/payables";
 import { methodLabel } from "@/components/payments/payment-parts";
 import { billRef } from "./payables-parts";
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
+import { EmailDocumentButton } from "@/components/integrations/document-email";
+import { canEmail } from "@/lib/api/schemas/integrations";
 
 function VoucherActions({ voucher }: { voucher: VoucherDetail }) {
   const t = useT();
@@ -46,6 +48,7 @@ function VoucherActions({ voucher }: { voucher: VoucherDetail }) {
           },
         ]}
       />
+      {canEmail("payment_voucher", voucher.status) ? <EmailDocumentButton kind="payment_voucher" docId={voucher.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
       <ConfirmAction
         open={confirming}

@@ -71,7 +71,7 @@ from app.models import (
     User,
 )
 from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate
-from app.services import cost_service, quotation_service
+from app.services import cost_service, outbox_service, quotation_service
 
 INVOICE_DOC = "INV"
 ADJUSTMENT_DOC = "ADJ"
@@ -537,6 +537,7 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
         invoice.issued_by_user_id = user.id
         invoice.updated_at = func.now()
         _invoice_audit(db, invoice, user, "ISSUE_INVOICE", f"Total {invoice.grand_total}")
+        outbox_service.emit_invoice(db, "invoice.issued", invoice)
     db.refresh(invoice)
     return invoice_detail(db, invoice)
 
@@ -559,6 +560,7 @@ def void_invoice_service(db: Session, invoice_id: int, reason: str, user: User) 
         invoice.voided_by_user_id = user.id
         invoice.updated_at = func.now()
         _invoice_audit(db, invoice, user, "VOID_INVOICE", f"Reason: {reason}")
+        outbox_service.emit_invoice(db, "invoice.voided", invoice)
     db.refresh(invoice)
     return invoice_detail(db, invoice)
 

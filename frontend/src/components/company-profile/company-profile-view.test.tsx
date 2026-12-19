@@ -32,12 +32,19 @@ const query: { data: Record<string, unknown>; isLoading: boolean; isError: boole
 const updateMut = { mutateAsync: vi.fn(), isPending: false };
 const uploadMut = { mutateAsync: vi.fn(), isPending: false };
 const removeMut = { mutateAsync: vi.fn(), isPending: false };
+// I3: the 1-baht PromptPay check QR for the saved id
+const checkQuery: { data: Record<string, unknown> | undefined; isError: boolean; error: unknown } = {
+  data: undefined,
+  isError: false,
+  error: undefined,
+};
 
 vi.mock("@/lib/query/company-profile", () => ({
   useCompanyProfile: () => query,
   useUpdateCompanyProfile: () => updateMut,
   useUploadCompanyLogo: () => uploadMut,
   useDeleteCompanyLogo: () => removeMut,
+  usePromptPayCheck: () => checkQuery,
   companyLogoUrl: (v: string) => `/logo?v=${v}`,
 }));
 
@@ -49,6 +56,8 @@ beforeEach(() => {
   updateMut.mutateAsync.mockReset().mockResolvedValue({ ...profile, updated_at: "2026-11-26T07:00:00Z" });
   uploadMut.mutateAsync.mockReset().mockResolvedValue(profile);
   removeMut.mutateAsync.mockReset().mockResolvedValue(profile);
+  checkQuery.data = undefined;
+  checkQuery.isError = false;
 });
 
 describe("CompanyProfileView", () => {
@@ -75,6 +84,7 @@ describe("CompanyProfileView", () => {
         vat_rate: "7.00",
         prices_include_vat: false,
         default_credit_days: 30,
+        promptpay_id: null,
       }),
     );
   });

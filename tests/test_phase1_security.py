@@ -29,7 +29,10 @@ from tests.test_stock import _create_product
 
 # Include every business route, including aliases, exports, labels, and invoices.
 # Expectations below are independent of the application's dependency declarations.
-PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/"}
+# I2: the LINE webhook checks LINE's signature and a document link checks its
+# token instead of a sign-in (tests/test_line_oa.py covers both).
+PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
+                "/api/v1/line/webhook", "/api/v1/public/documents/{token}"}
 BUSINESS_ROUTES = sorted({
     (method, route.path)
     for route in app.routes
@@ -52,7 +55,7 @@ def _admin_only(method: str, path: str) -> bool:
     if path.startswith((
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
-        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports",
+        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations",
     )) or path == "/api/v1/auth/register":
         return True
     if method == "GET":
@@ -66,7 +69,7 @@ def _admin_only(method: str, path: str) -> bool:
         return not path.endswith("/receive")
     if path.startswith("/api/v1/stock-adjustment-requests"):
         return path.endswith(("/approve", "/reject"))
-    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete")))
+    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to")))
 
 
 def _missing_resource_url(path: str) -> str:
