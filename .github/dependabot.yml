@@ -1,0 +1,55 @@
+# Dependabot version updates (tech backlog, Dec 2026).
+#
+# Opens pull requests only; nothing merges by itself. Each PR runs the normal
+# CI and goes through the same review, UAT-first and merge rules as any change.
+# Minor and patch bumps are grouped per ecosystem to keep the PR count low;
+# major versions come one PR each, because they usually need code changes.
+# GitHub Actions stay pinned to full commit SHAs (Dependabot updates the SHA
+# and the "# vX.Y.Z" comment together).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # Base images of the API and frontend Dockerfiles (python:3.12-slim, node:24-alpine).
+  - package-ecosystem: docker
+    directories: [/, /frontend]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 3

@@ -88,8 +88,9 @@ describe("AddressFields", () => {
       await userEvent.type(screen.getByRole("combobox", { name: /^Postal code/ }), "50200");
       const list = await screen.findByRole("listbox", {}, { timeout: 4000 });
       // Only the list itself: scrolling an option too would stop the page's
-      // smooth scroll half way.
-      expect(calls).toEqual([list]);
+      // smooth scroll half way. The scroll runs in an effect after the list is
+      // in the DOM, so wait for it (a loaded CI runner can see the list first).
+      await waitFor(() => expect(calls).toEqual([list]));
       await userEvent.keyboard("{ArrowDown}{ArrowDown}");
       expect(calls).toEqual([list]);
       // Positioned against the grid of area fields, not the postal code input.
