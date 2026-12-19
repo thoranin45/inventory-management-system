@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { SalesChannel } from "@/lib/api/schemas/sales";
 
 /* R5.0 characterization — Sales Order detail drawer (previously untested). */
 
 let detail: unknown;
 let detailState = { isLoading: false, isError: false, error: undefined as unknown };
 const refetch = vi.fn();
+const shipToSave = { mutateAsync: vi.fn(), isPending: false };
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 vi.mock("@/lib/query/sales", () => ({
   useSalesOrder: () => ({ data: detail, ...detailState, refetch }),
+  useUpdateShipTo: () => shipToSave,
   useProductLookup: () => ({
     data: { 5: { id: 5, sku: "WH-SALT", product_name: "Sea Salt 500g", barcode: "880", track_batch: false, track_expiry: false } },
   }),
@@ -46,6 +52,7 @@ const ROW = {
   customer_id: 3,
   customer_name: "Acme Foods",
   status: "PACKING",
+  sales_channel: "DIRECT" as SalesChannel,
   item_count: 1,
   total_quantity: "2.500",
   total_amount: "1250.00",
@@ -86,6 +93,7 @@ const DETAIL = {
 };
 
 beforeEach(() => {
+  shipToSave.mutateAsync.mockReset().mockResolvedValue({});
   detail = DETAIL;
   detailState = { isLoading: false, isError: false, error: undefined };
   linkedInvoices = [];
@@ -170,5 +178,63 @@ describe("SalesDetailDrawer — linked documents preview (UI pack 3c)", () => {
     open(ROW, "warehouse");
     expect(screen.queryByTestId("preview")).toBeNull();
     expect(linkedCalls).not.toHaveBeenCalled();
+  });
+});
+
+describe("SalesDetailDrawer — C1 channel and ship-to", () => {
+  const SHIP_TO = {
+    name: "Khun Mae",
+    phone: "0899999999",
+    address: "12 ถนนนิมมานเหมินท์ ต.สุเทพ อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50200",
+    address_parts: { house_no: "12", road: "นิมมานเหมินท์", subdistrict: "สุเทพ", district: "เมืองเชียงใหม่", province: "เชียงใหม่", postal_code: "50200" },
+    note: "leave with the guard",
+    source: "order",
+  };
+
+  it("shows the channel and where the order ships", () => {
+    detail = { ...DETAIL, sales_channel: "LINE", ship_to: SHIP_TO };
+    open({ ...ROW, sales_channel: "LINE" as const });
+    expect(screen.getByText("LINE")).toBeInTheDocument();
+    expect(screen.getByText("Khun Mae")).toBeInTheDocument();
+    expect(screen.getByText(SHIP_TO.address)).toBeInTheDocument();
+    expect(screen.getByText("Delivery note: leave with the guard")).toBeInTheDocument();
+  });
+
+  it("an older order says its ship-to is the customer's current details", () => {
+    detail = { ...DETAIL, ship_to: { ...SHIP_TO, note: null, source: "customer" } };
+    open();
+    expect(screen.getByText(/From the customer's current details/)).toBeInTheDocument();
+  });
+
+  it("an admin changes the ship-to before the order ships", async () => {
+    const user = userEvent.setup();
+    detail = { ...DETAIL, sales_channel: "FACEBOOK", ship_to: SHIP_TO };
+    open();
+    await user.click(screen.getByRole("button", { name: "Change ship-to" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change where this order ships" });
+    const phone = within(dialog).getByLabelText("Receiver's phone");
+    expect(phone).toHaveValue("0899999999");
+    await user.clear(phone);
+    await user.type(phone, "021234567");
+    await user.click(within(dialog).getByRole("button", { name: "Save ship-to" }));
+    await waitFor(() =>
+      expect(shipToSave.mutateAsync).toHaveBeenCalledWith({
+        id: 7,
+        shipTo: expect.objectContaining({ name: "Khun Mae", phone: "021234567", note: "leave with the guard" }),
+      }),
+    );
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Ship-to saved"));
+    expect(screen.queryByRole("dialog", { name: "Change where this order ships" })).toBeNull();
+  });
+
+  it("no change once shipped, and never for warehouse staff", () => {
+    detail = { ...DETAIL, status: "SHIPPED", ship_to: SHIP_TO };
+    const { unmount } = open({ ...ROW, status: "SHIPPED" });
+    expect(screen.queryByRole("button", { name: "Change ship-to" })).toBeNull();
+    unmount();
+    detail = { ...DETAIL, ship_to: SHIP_TO };
+    open(ROW, "warehouse");
+    expect(screen.getByText("Khun Mae")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change ship-to" })).toBeNull();
   });
 });

@@ -1,10 +1,43 @@
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
+    field_validator,
     model_validator,
 )
+
+from app.core.thai_address import AddressParts, checked_length
+
+# C1: where an order came from. DIRECT is the default and every order made before C1.
+SalesChannel = Literal["DIRECT", "STORE", "PHONE", "LINE", "FACEBOOK", "OTHER"]
+SALES_CHANNELS: tuple[str, ...] = ("DIRECT", "STORE", "PHONE", "LINE", "FACEBOOK", "OTHER")
+
+
+class ShipTo(BaseModel):
+    """C1: who and where one order ships to (a snapshot on the order)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=255)
+    phone: str | None = Field(default=None, max_length=50)
+    address_parts: AddressParts | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("name", "phone", "note", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        if value is None:
+            return None
+        value = str(value).strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def _printed_length(self):
+        checked_length("address", self.address_parts, 500)
+        return self
 
 
 class SalesOrderItemCreate(BaseModel):
@@ -37,6 +70,10 @@ class SalesOrderCreate(BaseModel):
         ...,
         min_length=1,
     )
+
+    # C1: omitted -> DIRECT, and the ship-to is copied from the customer.
+    sales_channel: SalesChannel = "DIRECT"
+    ship_to: ShipTo | None = None
 
     @model_validator(mode="after")
     def validate_unique_products(self):

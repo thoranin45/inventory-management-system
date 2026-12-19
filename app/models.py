@@ -826,6 +826,9 @@ class Customer(Base):
         # UI pack 3b (h01a00000001): both addresses as separate parts.
         CheckConstraint("address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_address_postal_code_format"),
         CheckConstraint("billing_address_postal_code ~ '^[0-9]{5}$'", name="ck_customers_billing_address_postal_code_format"),
+        # C1 (k01a00000001): individual (retail) customers.
+        CheckConstraint("customer_type = 'JURISTIC' OR customer_type = 'INDIVIDUAL'", name="ck_customers_customer_type"),
+        CheckConstraint("customer_type = 'JURISTIC' OR branch_code IS NULL", name="ck_customers_individual_no_branch"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -838,6 +841,11 @@ class Customer(Base):
     branch_code = Column(String(5), nullable=True)
     billing_address = Column(Text, nullable=True)
     credit_term_days = Column(Integer, nullable=True)
+    # C1 (k01a00000001): a company or a person; contact handles typed by staff
+    # (not the LINE Messaging API user id, which arrives with I2).
+    customer_type = Column(String(16), nullable=False, default="JURISTIC", server_default=text("'JURISTIC'"))
+    line_id = Column(String(100), nullable=True)
+    facebook = Column(String(150), nullable=True)
 
     # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` and
     # ``billing_address`` stay the printed text, written from these parts on every save.
@@ -890,6 +898,12 @@ class SalesOrder(Base):
             "(fulfillment_claim_token_hash IS NOT NULL AND fulfillment_claim_user_id IS NOT NULL "
             "AND fulfillment_claim_phase IS NOT NULL AND fulfillment_claim_acquired_at IS NOT NULL)",
             name="ck_sales_orders_fulfillment_claim_complete"),
+        # C1 (k01a00000001): sales channel + ship-to snapshot.
+        CheckConstraint("sales_channel = 'DIRECT' OR sales_channel = 'STORE' OR sales_channel = 'PHONE' "
+                        "OR sales_channel = 'LINE' OR sales_channel = 'FACEBOOK' OR sales_channel = 'OTHER'",
+                        name="ck_sales_orders_sales_channel"),
+        CheckConstraint("ship_to IS NULL OR jsonb_typeof(ship_to) = 'object'", name="ck_sales_orders_ship_to_object"),
+        Index("ix_sales_orders_sales_channel", "sales_channel"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -903,6 +917,10 @@ class SalesOrder(Base):
     status = Column(String(50))
     total_amount = Column(Numeric(10, 2))
     created_at = Column(DateTime, server_default=func.now())
+    # C1 (k01a00000001): where the order came from, and who/where it ships to
+    # (copied from the customer at create; NULL on older orders = customer's current data).
+    sales_channel = Column(String(16), nullable=False, default="DIRECT", server_default=text("'DIRECT'"))
+    ship_to = Column(JSONB(none_as_null=True), nullable=True)  # None = SQL NULL, never JSON null
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))

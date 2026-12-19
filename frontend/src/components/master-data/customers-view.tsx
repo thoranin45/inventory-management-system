@@ -13,6 +13,7 @@ import {
   useUpdateCustomer,
 } from "@/lib/query/master-data";
 import * as React from "react";
+import { Lock, UserRound } from "lucide-react";
 
 import { useT, type I18nValue } from "@/lib/i18n/client";
 import { formatTaxId } from "@/lib/thai-tax-id";
@@ -34,6 +35,27 @@ interface CustomerExtras {
   defaultCreditDays?: number;
 }
 
+const isPerson = (v: Record<string, string>) => v.customer_type === "INDIVIDUAL";
+
+function PersonChip({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--surface-sunken)] px-[6px] py-[1px] text-[11px] font-medium text-[var(--muted)]">
+      <UserRound aria-hidden className="h-3 w-3" />
+      {label}
+    </span>
+  );
+}
+
+/** C1 (PDPA): warehouse staff do not get a person's contact details. */
+function HiddenNote({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-[12px] text-[var(--faint)]">
+      <Lock aria-hidden className="h-3 w-3" />
+      {label}
+    </span>
+  );
+}
+
 const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<CustomerRow, CustomerInput> => ({
   resource: "customer",
   noun: t("masterData.customerNoun"),
@@ -47,18 +69,47 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
   sortFields: CUSTOMER_SORT_FIELDS,
   schema: customerInput,
   fields: [
+    // C1: a company or a person (retail, e.g. through LINE OA or Facebook)
+    {
+      name: "customer_type",
+      label: t("masterData.customerType"),
+      kind: "choice",
+      options: [
+        { value: "JURISTIC", label: t("masterData.typeJuristic"), hint: t("masterData.typeJuristicHint") },
+        { value: "INDIVIDUAL", label: t("masterData.typeIndividual"), hint: t("masterData.typeIndividualHint") },
+      ],
+    },
     { name: "customer_name", label: t("masterData.customerName"), required: true, autoComplete: "off" },
+    {
+      name: "pdpa_notice",
+      label: t("masterData.pdpaTitle"),
+      hint: t("masterData.pdpaBody"),
+      kind: "notice",
+      showWhen: isPerson,
+    },
     { name: "phone", label: t("masterData.phone"), kind: "tel", autoComplete: "off" },
     { name: "email", label: t("masterData.email"), kind: "email", autoComplete: "off" },
+    { name: "line_id", label: t("masterData.lineId"), autoComplete: "off", hint: t("masterData.lineIdHint") },
+    { name: "facebook", label: t("masterData.facebook"), autoComplete: "off", hint: t("masterData.facebookHint") },
     { name: "address", label: t("masterData.address"), kind: "address" },
     // F0b: billing / tax data, all optional (used by quotations and invoices later)
     { name: "tax_id", label: t("finance.taxId"), inputMode: "numeric", autoComplete: "off", hint: t("finance.taxIdHint") },
-    { name: "branch_code", label: t("finance.branchCode"), inputMode: "numeric", autoComplete: "off", hint: t("finance.branchCodeHint") },
+    {
+      name: "branch_code",
+      label: t("finance.branchCode"),
+      inputMode: "numeric",
+      autoComplete: "off",
+      hint: t("finance.branchCodeHint"),
+      showWhen: (v) => !isPerson(v),
+    },
     { name: "billing_address", label: t("finance.billingAddress"), kind: "address", hint: t("finance.billingAddressHint") },
     { name: "credit_term_days", label: t("finance.creditTermDays"), inputMode: "numeric", autoComplete: "off", hint: t("finance.creditTermHint") },
   ],
   emptyForm: {
+    customer_type: "JURISTIC",
     customer_name: "",
+    line_id: "",
+    facebook: "",
     phone: "",
     email: "",
     ...flatAddressForm("address", null),
@@ -68,7 +119,10 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
     credit_term_days: "",
   },
   toForm: (r) => ({
+    customer_type: r.customer_type,
     customer_name: r.customer_name,
+    line_id: r.line_id ?? "",
+    facebook: r.facebook ?? "",
     phone: r.phone ?? "",
     email: r.email ?? "",
     ...flatAddressForm("address", r.address_parts ?? (r.address ? { line: r.address } : null)),
@@ -89,7 +143,10 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
         <span className="flex min-w-0 items-center gap-[10px]">
           <InitialsAvatar name={r.customer_name} />
           <span className="min-w-0">
-            <span className="block font-medium">{r.customer_name}</span>
+            <span className="flex flex-wrap items-center gap-x-2 font-medium">
+              {r.customer_name}
+              {r.customer_type === "INDIVIDUAL" ? <PersonChip label={t("masterData.typeIndividualShort")} /> : null}
+            </span>
             {r.tax_id ? <span className="mono block text-[11px] text-[var(--faint)]">{formatTaxId(r.tax_id)}</span> : null}
           </span>
         </span>
@@ -99,10 +156,14 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
       key: "contact",
       header: t("masterData.colContactInfo"),
       cell: (r) =>
-        r.phone || r.email ? (
+        r.personal_data_hidden ? (
+          <HiddenNote label={t("masterData.personalHidden")} />
+        ) : r.phone || r.email || r.line_id || r.facebook ? (
           <span className="block min-w-0 text-[var(--muted)]">
             {r.phone ? <span className="mono block">{r.phone}</span> : null}
             {r.email ? <span className="block break-all text-[11.5px]">{r.email}</span> : null}
+            {r.line_id ? <span className="block text-[11.5px]">LINE: {r.line_id}</span> : null}
+            {r.facebook ? <span className="block text-[11.5px]">Facebook: {r.facebook}</span> : null}
           </span>
         ) : (
           <span className="text-[var(--faint)]">—</span>
@@ -143,15 +204,24 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
       key: "address",
       header: t("masterData.address"),
       secondary: true,
-      cell: (r) => <span className="text-[var(--muted)] line-clamp-2">{r.address || "—"}</span>,
+      cell: (r) =>
+        r.personal_data_hidden ? (
+          <span className="text-[var(--faint)]">—</span>
+        ) : (
+          <span className="text-[var(--muted)] line-clamp-2">{r.address || "—"}</span>
+        ),
     },
   ],
   card: (r) => ({
     title: r.customer_name,
-    meta: (
+    badge: r.customer_type === "INDIVIDUAL" ? <PersonChip label={t("masterData.typeIndividualShort")} /> : undefined,
+    meta: r.personal_data_hidden ? (
+      <HiddenNote label={t("masterData.personalHidden")} />
+    ) : (
       <>
         <span className="mono">{r.phone || t("masterData.noPhone")}</span>
         <span className="break-all">{r.email || t("masterData.noEmail")}</span>
+        {r.line_id ? <span>LINE: {r.line_id}</span> : null}
       </>
     ),
   }),

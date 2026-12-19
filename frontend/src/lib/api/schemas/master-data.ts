@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
-import { branchCodeField, creditTermField, taxIdField } from "./finance-fields";
+import { branchCodeField, creditTermField, nullableText, taxIdField } from "./finance-fields";
 import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 
 /**
@@ -61,6 +61,10 @@ const optionalText = (max: number, label: string) =>
     .max(max, `${label} must be ${max} characters or fewer`)
     .optional()
     .transform((v) => (v ? v : undefined));
+
+/** C1: a company (default, and every customer made before C1) or a person. */
+export const CUSTOMER_TYPES = ["JURISTIC", "INDIVIDUAL"] as const;
+export type CustomerType = (typeof CUSTOMER_TYPES)[number];
 
 /** optional e-mail: validated only when non-empty (backend stores a plain string). */
 const optionalEmail = z
@@ -124,6 +128,11 @@ export const customerRowSchema = z.object({
   // UI pack 3b: the same addresses as separate parts
   address_parts: addressPartsRowSchema.nullish(),
   billing_address_parts: addressPartsRowSchema.nullish(),
+  // C1: company or person, contact handles; personal details left out for warehouse staff
+  customer_type: z.string().nullish().transform((v) => (v === "INDIVIDUAL" ? "INDIVIDUAL" : "JURISTIC") as CustomerType),
+  line_id: z.string().nullish(),
+  facebook: z.string().nullish(),
+  personal_data_hidden: z.boolean().nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;
 
@@ -145,7 +154,12 @@ export const customerInput = z.preprocess(
     branch_code: branchCodeField,
     billing_address_parts: addressPartsField,
     credit_term_days: creditTermField,
-  }),
+    // C1
+    customer_type: z.enum(CUSTOMER_TYPES).catch("JURISTIC"),
+    line_id: nullableText(100, "LINE ID"),
+    facebook: nullableText(150, "Facebook"),
+  }).transform((v) => (v.customer_type === "INDIVIDUAL" ? { ...v, branch_code: null } : v)),
+  // A person has no branch code (the form hides the field; a value typed before switching is dropped).
 );
 export type CustomerInput = z.infer<typeof customerInput>;
 

@@ -9,6 +9,7 @@ import {
   type UseFormRegister,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,11 +28,14 @@ import { useGlobalSearch } from "@/lib/query/hooks";
 import { useCreateSalesOrder, useCustomerSearch } from "@/lib/query/sales";
 import {
   createSalesOrderInput,
-  type CreateSalesOrderInput,
+  type SalesChannel,
   type SalesMutationResult,
 } from "@/lib/api/schemas/sales";
+import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, type ShipToForm } from "./ship-to-fields";
 
-type FormValues = CreateSalesOrderInput;
+// C1: channel and ship-to live beside the react-hook-form values and join them on submit.
+const orderLinesInput = createSalesOrderInput.omit({ sales_channel: true, ship_to: true });
+type FormValues = z.infer<typeof orderLinesInput>;
 
 const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "" };
 
@@ -187,7 +191,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
     reset,
     formState: { errors },
   } = useForm<FormValues>({
-    resolver: zodResolver(createSalesOrderInput),
+    resolver: zodResolver(orderLinesInput),
     defaultValues: { customer_id: 0, items: [{ ...EMPTY_LINE }] },
     mode: "onBlur",
   });
@@ -196,6 +200,11 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
 
   const [customer, setCustomer] = React.useState<ComboboxItem | null>(null);
   const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>({});
+  // C1
+  const [channel, setChannel] = React.useState<SalesChannel>("DIRECT");
+  const [shipElsewhere, setShipElsewhere] = React.useState(false);
+  const [shipForm, setShipForm] = React.useState<ShipToForm>(() => emptyShipToForm());
+  const [shipErrors, setShipErrors] = React.useState<Record<string, string>>({});
 
   const items = useWatch({ control, name: "items" });
   const grandTotal = sumDecimals(
@@ -216,12 +225,24 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
 
   // the request is unchanged: one submit → one un-keyed POST /sales-orders, never retried
   const onSubmit = (values: FormValues) => {
-    create.mutate(values, {
+    let shipTo;
+    if (shipElsewhere) {
+      const parsed = parseShipTo(shipForm);
+      setShipErrors(parsed.errors);
+      if (!parsed.data) return;
+      shipTo = parsed.data;
+    }
+    // DIRECT and "the customer's details" are the API defaults: the request then stays as it always was.
+    create.mutate({ ...values, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
       onSuccess: (data) => {
         toast.success(t("sales.createdToast", { order: data.so_number ?? t("sales.draft") }), { description: t("sales.createdHint") });
         reset({ customer_id: 0, items: [{ ...EMPTY_LINE }] });
         setCustomer(null);
         setProductLabels({});
+        setChannel("DIRECT");
+        setShipElsewhere(false);
+        setShipForm(emptyShipToForm());
+        setShipErrors({});
         onCreated(data);
       },
       onError: (error) => {
@@ -237,6 +258,41 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
       <CustomerField value={customer} onPick={pickCustomer} error={errors.customer_id?.message} />
+      <ChannelSelect id="so-channel" value={channel} onChange={setChannel} />
+
+      {/* C1: where this order ships (default: the customer's own details, copied when the order is created) */}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-[12px] font-semibold text-[var(--muted)]">{t("sales.shipTo")}</legend>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="radio" name="so-ship-mode" checked={!shipElsewhere} onChange={() => setShipElsewhere(false)} />
+          {t("sales.shipToCustomer")}
+        </label>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="radio"
+            name="so-ship-mode"
+            checked={shipElsewhere}
+            onChange={() => {
+              setShipElsewhere(true);
+              if (!shipForm.name && customer) setShipForm((f) => ({ ...f, name: customer.label }));
+            }}
+          />
+          {t("sales.shipToOther")}
+        </label>
+        {shipElsewhere ? (
+          <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
+            <ShipToFields
+              idPrefix="so-ship-to"
+              value={shipForm}
+              errors={shipErrors}
+              onChange={(next) => {
+                setShipForm(next);
+                setShipErrors({});
+              }}
+            />
+          </div>
+        ) : null}
+      </fieldset>
 
       <div className="flex flex-col gap-3">
         {fields.map((f, i) => (

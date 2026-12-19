@@ -19,6 +19,7 @@ import { filterTabKey } from "@/lib/order-copy";
 import { useSalesOrders } from "@/lib/query/sales";
 import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { SalesDetailDrawer } from "./sales-detail";
+import { ChannelChip } from "./ship-to-fields";
 import { CreateSalesOrderDrawer } from "./create-sales-order";
 
 export function SalesView() {
@@ -83,6 +84,7 @@ export function SalesView() {
       customer_id: null,
       customer_name: null,
       status: r.status,
+      sales_channel: "DIRECT",
       item_count: 0,
       total_quantity: "0",
       total_amount: r.total_amount ?? "0",
@@ -95,7 +97,17 @@ export function SalesView() {
     setDrawerOpen(true);
   };
 
-  const customer = (r: SalesOrderRow) => r.customer_name ?? (r.customer_id != null ? t("sales.customerRef", { id: r.customer_id }) : "—");
+  const customerName = (r: SalesOrderRow) => r.customer_name ?? (r.customer_id != null ? t("sales.customerRef", { id: r.customer_id }) : "—");
+  // C1: a chip for orders that did not come in directly (LINE, Facebook, shop counter, ...)
+  const customer = (r: SalesOrderRow) =>
+    (r.sales_channel ?? "DIRECT") === "DIRECT" ? (
+      customerName(r)
+    ) : (
+      <span className="flex flex-wrap items-center gap-x-2">
+        {customerName(r)}
+        <ChannelChip channel={r.sales_channel} />
+      </span>
+    );
   const progress = (r: SalesOrderRow) =>
     `${formatProgressPercent(r.picked_pct, soPickingComplete(r.status))} / ${formatProgressPercent(r.packed_pct, soPackingComplete(r.status))}`;
 
@@ -229,7 +241,7 @@ export function SalesView() {
           badge: <StatusBadge status={r.status.toUpperCase()} />,
           meta: (
             <>
-              <span>{r.customer_name ?? "—"}</span>
+              <span>{customer(r)}</span>
               <span>
                 <MoneyDisplay value={r.total_amount} className="font-medium" />
               </span>

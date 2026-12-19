@@ -91,6 +91,10 @@ describe("customerInput / supplierInput", () => {
       address_parts: null,
       billing_address_parts: null,
       credit_term_days: null,
+      // C1: the type defaults to a company; LINE / Facebook blank are explicit nulls (clear on edit)
+      customer_type: "JURISTIC",
+      line_id: null,
+      facebook: null,
     });
   });
   it("folds the form's flat address keys into parts, and re-parses its own output", () => {

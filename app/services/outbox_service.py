@@ -161,7 +161,7 @@ def emit_sales_order(db: Session, event_type: str, order) -> int:
     data = {
         "sales_order_id": order.id, "so_number": order.so_number, "status": order.status,
         "customer_id": order.customer_id, "customer_name": _customer_name(db, order.customer_id),
-        "total_amount": order.total_amount,
+        "total_amount": order.total_amount, "sales_channel": order.sales_channel,
     }
     if event_type == "sales_order.shipped":
         data["shipment_number"] = order.shipment_number

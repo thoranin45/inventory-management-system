@@ -364,8 +364,11 @@ class SalesOrderRepository:
                 .order_by(SalesOrderBatchAllocation.id).all())
 
     # ---------------- Phase 8 work-queue support (grouped, no N+1) --------- #
-    def list_query(self, *, search: str | None = None, status: str | None = None):
+    def list_query(self, *, search: str | None = None, status: str | None = None, channel: str | None = None):
         query = self.db.query(SalesOrder)
+        if channel:
+            wanted = [c.strip().upper() for c in channel.split(",") if c.strip()]
+            query = query.filter(SalesOrder.sales_channel.in_(wanted))
         if status:
             wanted = [s.strip().upper() for s in status.split(",") if s.strip()]
             query = query.filter(SalesOrder.status.in_(wanted))

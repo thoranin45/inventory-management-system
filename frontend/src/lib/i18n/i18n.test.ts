@@ -15,7 +15,11 @@ import { getLocale } from "./server";
 
 /** Values that are legitimately the same in both languages. */
 // "SKU" is a frozen term used verbatim in Thai copy too (it is also on the ratchet allow-list)
-const SAME_IN_BOTH = new Set(["shell.homeLink", "product.sku", "lookup.skuLabel"]);
+const SAME_IN_BOTH = new Set([
+  "shell.homeLink", "product.sku", "lookup.skuLabel",
+  // C1: brand names
+  "masterData.lineId", "masterData.facebook", "sales.channelLine", "sales.channelFacebook",
+]);
 
 describe("i18n dictionaries", () => {
   it("Thai and English have exactly the same namespaces and keys", () => {

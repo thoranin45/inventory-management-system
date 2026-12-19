@@ -150,6 +150,14 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "integrations/status")).toBe(false);
   });
 
+  it("C1: allows changing an order's ship-to and nothing wider", () => {
+    expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);
