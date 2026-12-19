@@ -39,7 +39,7 @@ pytest-cov==7.1.0
 python-barcode==0.16.0
 python-dotenv==1.2.2
 python-multipart==0.0.31
-qrcode==7.4.2
+qrcode==8.3
 reportlab==5.1.2
 six==1.17.0
 SQLAlchemy==2.0.50
