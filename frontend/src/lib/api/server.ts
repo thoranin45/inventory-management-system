@@ -117,11 +117,21 @@ export async function rawRequest(path: string, opts: ServerRequestOptions = {}):
       headers: finalHeaders,
       body: finalBody,
       cache,
-      signal,
+      signal: withUpstreamTimeout(signal),
     });
   } catch (cause) {
     throw ApiError.network(cause);
   }
+}
+
+/**
+ * Bound every FastAPI call by `serverConfig.apiTimeoutMs` (covers the body
+ * read too), together with any caller's own signal. On expiry fetch rejects
+ * with a `TimeoutError`, which {@link ApiError.network} turns into a 504.
+ */
+export function withUpstreamTimeout(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(serverConfig.apiTimeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 /**

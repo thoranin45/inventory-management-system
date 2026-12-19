@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 // P0-A5: the upstream FastAPI client, mocked so a test sees exactly what the proxy forwards.
-vi.mock("@/lib/api/server", () => ({ getSessionToken: vi.fn(), rawRequest: vi.fn() }));
+vi.mock("@/lib/api/server", () => ({ getSessionToken: vi.fn(), rawRequest: vi.fn(), withUpstreamTimeout: vi.fn() }));
 
+import { ApiError, TIMEOUT_MESSAGE } from "@/lib/api/errors";
 import { rawRequest } from "@/lib/api/server";
 import { applyCachePolicy, GET, isAllowed, POST } from "./route";
 
@@ -293,5 +294,42 @@ describe("BFF sales return — Idempotency-Key forwarding (P0-A5)", () => {
     const res = await GET(new Request("http://localhost/api/bff/sales-orders/63/return"), ctx(returnPath));
     expect(res.status).toBe(404);
     expect(rawRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("BFF upstream timeout (S1)", () => {
+  const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) }) as Parameters<typeof POST>[1];
+  const stockOut = () =>
+    new Request("http://localhost/api/bff/stock/out-fifo", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "so-out-1" },
+      body: JSON.stringify({ product_id: 1, quantity: "1.000" }),
+    });
+
+  beforeEach(() => {
+    vi.mocked(rawRequest).mockReset();
+  });
+
+  it("answers 504 with no request id when FastAPI does not answer in time", async () => {
+    vi.mocked(rawRequest).mockRejectedValue(ApiError.timeout());
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(504);
+    // No request id: the browser must treat the outcome as unknown, not as "not applied".
+    await expect(res.json()).resolves.toEqual({ success: false, message: TIMEOUT_MESSAGE });
+  });
+
+  it("answers 504 when the timeout hits while the body is still streaming", async () => {
+    const slow = new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    vi.spyOn(slow, "text").mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    vi.mocked(rawRequest).mockResolvedValue(slow);
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(504);
+    await expect(res.json()).resolves.toEqual({ success: false, message: TIMEOUT_MESSAGE });
+  });
+
+  it("keeps 502 for other transport failures", async () => {
+    vi.mocked(rawRequest).mockRejectedValue(new TypeError("fetch failed"));
+    const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
+    expect(res.status).toBe(502);
   });
 });
