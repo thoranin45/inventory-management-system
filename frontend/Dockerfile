@@ -14,14 +14,14 @@
 # Run:     provided by compose.demo.yml (frontend service, expose 3000 only)
 
 # ---- deps: install exact locked dependencies -------------------------------
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # ---- build: compile the production Next output ----------------------------
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
@@ -30,7 +30,7 @@ COPY . .
 RUN npm run build
 
 # ---- runtime: standalone server only -------------------------------------
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
