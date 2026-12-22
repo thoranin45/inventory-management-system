@@ -192,7 +192,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // F4b — supplier bills, payment vouchers and AP aging (require_admin for every method, reads included).
   { method: "GET", pattern: /^supplier-bills$/ },
   { method: "POST", pattern: /^supplier-bills$/ },
-  { method: "GET", pattern: /^supplier-bills\/(ap-aging|ap-aging\/export|po-lines|billable-pos)$/ },
+  { method: "GET", pattern: /^supplier-bills\/(ap-aging|ap-aging\/export|po-lines|billable-pos|expense-accounts)$/ },
   { method: "GET", pattern: /^supplier-bills\/\d+$/ },
   { method: "PUT", pattern: /^supplier-bills\/\d+$/ },
   { method: "DELETE", pattern: /^supplier-bills\/\d+$/ },

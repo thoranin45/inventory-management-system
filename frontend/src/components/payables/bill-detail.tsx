@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AttachmentsSection } from "@/components/documents/attachments";
 import { LedgerSection } from "@/components/gl/ledger-section";
+import { accountName } from "@/components/gl/parts";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
@@ -132,6 +133,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
             </div>
             <div className="text-[12px] text-[var(--muted)]">
               <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+              {item.expense_account ? <> · {t("payables.expense")}: {accountName(item.expense_account, locale)}</> : null}
             </div>
           </div>
         ))}

@@ -7,7 +7,9 @@ Supplier bills record what we owe a supplier (their invoice):
 - A bill belongs to one supplier. It may come from one purchase order: its
   lines then take received quantity of that PO's lines, and a PO line is
   never billed for more than was received (counting every non-void bill).
-  Free lines (freight, services) need a product or a description.
+  Free lines (freight, services) need a product or a description. A line
+  without a product can say which account it is a cost of (rent, electricity);
+  without one the ledger's BILL_EXPENSE rule decides.
 - grand_total = sum(lines) - discount_amount + vat_amount. The business is
   not VAT-registered, so supplier VAT is simply part of what we owe.
 - The supplier's own invoice number is unique per supplier among non-void
@@ -45,6 +47,8 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
     DocumentAttachment,
+    GlAccount,
+    GlPostingRule,
     PaymentVoucher,
     PaymentVoucherAllocation,
     Product,
@@ -57,7 +61,7 @@ from app.models import (
 )
 from app.repositories.attachment_repository import attachment_counts
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
-from app.services import bank_links, gl_document_posting, quotation_service
+from app.services import bank_links, gl_document_posting, gl_rules, quotation_service
 
 BILL_DOC = "BL"
 VOUCHER_DOC = "PV"
@@ -107,6 +111,12 @@ def supplier_snapshot(supplier: Supplier) -> dict:
 
 def _supplier_name(db: Session, supplier_id: int) -> str | None:
     return db.execute(select(Supplier.supplier_name).where(Supplier.id == supplier_id)).scalar_one_or_none()
+
+
+def _account_names(db: Session, account_ids) -> dict[int, dict]:
+    return {a.id: {"id": a.id, "code": a.code, "name_th": a.name_th, "name_en": a.name_en,
+                   "account_type": a.account_type}
+            for a in db.execute(select(GlAccount).where(GlAccount.id.in_(list(account_ids)))).scalars()}
 
 
 def _bill_label(bill: SupplierBill) -> str:
@@ -192,6 +202,7 @@ def bill_detail(db: Session, bill: SupplierBill) -> dict:
         .order_by(PaymentVoucher.id)
     ).all()
     paid = sum((a.amount + a.wht_amount for v, a in vouchers if v.status == "ISSUED"), ZERO)
+    accounts = _account_names(db, {i.expense_account_id for i in bill.items if i.expense_account_id})
     return phase8_json({
         **_bill_summary(bill, _supplier_name(db, bill.supplier_id), _po_number(db, bill.purchase_order_id), paid,
                         _today()),
@@ -204,8 +215,9 @@ def bill_detail(db: Session, bill: SupplierBill) -> dict:
         "voided_at": bill.voided_at,
         "items": [
             {"id": i.id, "line_no": i.line_no, "purchase_order_item_id": i.purchase_order_item_id,
-             "product_id": i.product_id, "description": i.description, "quantity": i.quantity,
-             "unit_price": i.unit_price, "line_total": i.line_total}
+             "product_id": i.product_id, "expense_account": accounts.get(i.expense_account_id),
+             "description": i.description, "quantity": i.quantity, "unit_price": i.unit_price,
+             "line_total": i.line_total}
             for i in bill.items
         ],
         "payments": [
@@ -352,6 +364,46 @@ def billable_pos_service(db: Session, supplier_id: int) -> dict:
     ]})
 
 
+def _expense_accounts():
+    """Accounts a free line can name: in use, not a group, not money, and not kept by another posting rule
+    (stock, VAT, receivables ... are booked by their own documents)."""
+    kept = select(GlPostingRule.account_id).where(GlPostingRule.role != "BILL_EXPENSE")
+    return select(GlAccount).where(
+        GlAccount.is_active, GlAccount.is_group.is_(False), GlAccount.is_money.is_(False),
+        GlAccount.account_type.in_(gl_rules.ROLE_BY_KEY["BILL_EXPENSE"].types), GlAccount.id.not_in(kept))
+
+
+def expense_accounts_service(db: Session, supplier_id: int | None = None) -> dict:
+    """The choices for a free line, the account used when none is chosen, and the one this supplier's
+    latest bill used (the same landlord is rent every month)."""
+    ids = list(db.execute(_expense_accounts().with_only_columns(GlAccount.id)).scalars())
+    names = _account_names(db, ids)
+    last = db.execute(
+        select(SupplierBillItem.expense_account_id)
+        .join(SupplierBill, SupplierBill.id == SupplierBillItem.supplier_bill_id)
+        .where(SupplierBill.supplier_id == supplier_id, SupplierBill.status != "VOID",
+               SupplierBillItem.expense_account_id.is_not(None))
+        .order_by(SupplierBill.id.desc(), SupplierBillItem.line_no).limit(1)).scalar_one_or_none()
+    default = gl_rules.accounts_by_role(db).get("BILL_EXPENSE")
+    return {
+        "items": sorted(names.values(), key=lambda a: (a["account_type"] != "EXPENSE", a["code"])),
+        "default_account": _account_names(db, [default]).get(default) if default else None,
+        "last_used_id": last if last in names else None,
+    }
+
+
+def _check_expense_accounts(db: Session, items) -> None:
+    """Every account the lines name can still be used. FOR SHARE: it stays so until this is saved."""
+    wanted = {i.expense_account_id for i in items if i.expense_account_id}
+    if not wanted:
+        return
+    usable = set(db.execute(_expense_accounts().with_only_columns(GlAccount.id).where(GlAccount.id.in_(wanted))
+                            .with_for_update(read=True, of=GlAccount)).scalars())
+    for number, item in enumerate(items, start=1):
+        if item.expense_account_id and item.expense_account_id not in usable:
+            _invalid(f"Line {number}: this expense account can't be used; choose another one")
+
+
 def _check_po_lines(db: Session, bill_id: int | None, supplier: Supplier, po: PurchaseOrder | None,
                     data: SupplierBillInput) -> dict[int, PurchaseOrderItem]:
     if po is None:
@@ -395,6 +447,7 @@ def _fill_bill(db: Session, bill: SupplierBill, supplier: Supplier, po: Purchase
                data: SupplierBillInput) -> None:
     po_items = _check_po_lines(db, bill.id, supplier, po, data)
     _check_duplicate(db, bill.id, supplier.id, data.supplier_invoice_no)
+    _check_expense_accounts(db, data.items)
     if data.supplier_invoice_date and data.supplier_invoice_date > _today():
         _invalid("The supplier's invoice date can't be in the future")
     product_ids = {line.product_id for line in data.items if line.product_id} | {
@@ -416,7 +469,7 @@ def _fill_bill(db: Session, bill: SupplierBill, supplier: Supplier, po: Purchase
         total = round_money(line.quantity * line.unit_price)
         bill.items.append(SupplierBillItem(
             line_no=number, purchase_order_item_id=line.purchase_order_item_id, product_id=product_id,
-            description=description[:300], quantity=line.quantity, unit_price=line.unit_price, line_total=total))
+            expense_account_id=line.expense_account_id, description=description[:300], quantity=line.quantity, unit_price=line.unit_price, line_total=total))
         subtotal += total
     if data.discount_amount > subtotal:
         _invalid("The discount is larger than the bill's lines")
@@ -507,6 +560,7 @@ def issue_bill_service(db: Session, bill_id: int, user: User) -> dict:
                 if item.quantity > left:
                     _error(f"Purchase order line {po_item.id}: only {left.quantize(QTY)} is left to bill")
         _check_duplicate(db, bill.id, supplier.id, bill.supplier_invoice_no)
+        _check_expense_accounts(db, bill.items)
         today = _today()
         bill.bill_date = bill.supplier_invoice_date or today
         bill.due_date = bill.bill_date + timedelta(days=bill.credit_days)

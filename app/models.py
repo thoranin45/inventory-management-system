@@ -2571,7 +2571,11 @@ class SupplierBillItem(Base):
         CheckConstraint("quantity > 0", name="ck_supplier_bill_items_quantity_positive"),
         CheckConstraint("unit_price >= 0", name="ck_supplier_bill_items_unit_price_nonnegative"),
         CheckConstraint("line_total >= 0", name="ck_supplier_bill_items_line_total_nonnegative"),
+        CheckConstraint("expense_account_id IS NULL OR (purchase_order_item_id IS NULL AND product_id IS NULL)",
+                        name="ck_supplier_bill_items_expense_free_line"),
         Index("ix_supplier_bill_items_po_item", "purchase_order_item_id"),
+        Index("ix_supplier_bill_items_expense_account", "expense_account_id",
+              postgresql_where=text("expense_account_id IS NOT NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -2582,6 +2586,9 @@ class SupplierBillItem(Base):
     purchase_order_item_id = Column(
         Integer, ForeignKey("purchase_order_items.id", name="fk_supplier_bill_items_po_item"), nullable=True)
     product_id = Column(Integer, ForeignKey("products.id", name="fk_supplier_bill_items_product"), nullable=True)
+    # Free lines only: what the line is a cost of. Empty = the BILL_EXPENSE posting rule decides.
+    expense_account_id = Column(
+        Integer, ForeignKey("gl_accounts.id", name="fk_supplier_bill_items_expense_account"), nullable=True)
     description = Column(String(300), nullable=False)
     quantity = Column(Numeric(18, 3), nullable=False)
     unit_price = Column(Numeric(14, 2), nullable=False)

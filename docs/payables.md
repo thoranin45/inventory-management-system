@@ -11,6 +11,7 @@ Admin only. The business is not VAT-registered, so supplier VAT is part of what 
   PO line is never billed beyond `received - already on non-void bills` (drafts count,
   so two drafts can't take the same goods). `GET /supplier-bills/po-lines?purchase_order_id=`
   prefills the form. Free lines (freight, services) need a product or a description.
+  A line without a product can say what it is a cost of; see *Expense category* below.
 - `grand_total = sum(line totals) - discount_amount + vat_amount`; each line is
   `quantity x unit_price` rounded half up to 0.01.
 - The supplier's invoice number is unique per supplier among non-void bills.
@@ -20,6 +21,21 @@ Admin only. The business is not VAT-registered, so supplier VAT is part of what 
 - Balance = `grand_total - ISSUED voucher allocations (cash + WHT)`; status UNPAID /
   PARTIAL / PAID; overdue when unpaid past `due_date`. A bill with an issued voucher
   can't be voided.
+
+### Expense category (v01a00000001)
+
+A line that is not goods (rent, electricity, a repair) can name an account of the
+chart in `expense_account_id`; the ledger then debits that account. Without one it
+goes to the account of the *other lines on supplier bills* posting rule (5215 in the
+template), as every such line did before.
+
+- `GET /supplier-bills/expense-accounts?supplier_id=` lists the choices: expense and
+  asset accounts that are on, are not a group, hold no money and are not used by
+  another posting rule (inventory, VAT, receivables are booked by their documents).
+- A new line starts with the category the supplier's latest bill used.
+- Lines of a purchase order or a product never have one (database check).
+- An account a bill names can be turned off but not deleted. A draft must then name
+  another one before it is issued. A bill already issued keeps its account.
 
 ## Payment voucher (PV-YYYY-NNNN)
 

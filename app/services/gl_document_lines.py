@@ -12,7 +12,8 @@ from the posting rules later. Every amount comes from the document itself
     PAYMENT_RECEIPT    cash / bank / cheque, WHT receivable      trade receivable (per invoice)
     GOODS_RECEIPT      inventory at the PO price                 goods not invoiced
     SUPPLIER_BILL      goods not invoiced at the PO price,       trade payable
-                       other lines, input VAT (+/- price difference)
+                       other lines (each can name its own
+                       account), input VAT (+/- price difference)
     PAYMENT_VOUCHER    trade payable (per bill)                  cash / bank / cheque, WHT payable
     SHIPMENT           cost of sales at the frozen cost          inventory
     SALES_RETURN       inventory                                 cost of sales, same frozen cost
@@ -74,8 +75,9 @@ class Lines:
         self._amounts: dict[tuple, Decimal] = defaultdict(Decimal)
 
     def debit(self, role: str, amount, *, note: str | None = None, customer_id: int | None = None,
-              supplier_id: int | None = None) -> None:
-        self._amounts[(role, note, customer_id, supplier_id)] += Decimal(amount)
+              supplier_id: int | None = None, account_id: int | None = None) -> None:
+        """``account_id``: an account the document itself names, used instead of the role's rule."""
+        self._amounts[(role, note, customer_id, supplier_id, account_id)] += Decimal(amount)
 
     def credit(self, role: str, amount, **party) -> None:
         self.debit(role, -Decimal(amount), **party)
@@ -83,12 +85,13 @@ class Lines:
     def result(self, *, swapped: bool = False) -> list[dict]:
         """JSON-ready lines, debits first."""
         rows = []
-        for (role, note, customer_id, supplier_id), amount in self._amounts.items():
+        for (role, note, customer_id, supplier_id, account_id), amount in self._amounts.items():
             amount = -amount if swapped else amount
             if amount:
                 rows.append({"role": role, "debit": str(max(amount, Decimal("0.00"))),
                              "credit": str(max(-amount, Decimal("0.00"))), "note": note,
-                             "customer_id": customer_id, "supplier_id": supplier_id})
+                             "customer_id": customer_id, "supplier_id": supplier_id,
+                             **({"account_id": account_id} if account_id else {})})
         return sorted(rows, key=lambda row: row["debit"] == "0.00")
 
 
@@ -200,7 +203,7 @@ def _supplier_bill(db: Session, source_id: int) -> Built:
         elif item.product_id:
             lines.debit("STOCK_WITHOUT_PO", item.line_total)
         else:
-            lines.debit("BILL_EXPENSE", item.line_total, note=item.description)
+            lines.debit("BILL_EXPENSE", item.line_total, note=item.description, account_id=item.expense_account_id)
     lines.credit("PRICE_DIFFERENCE", bill.discount_amount)
     # Only a VAT-registered business can claim the supplier's VAT; for others it is a cost.
     registered = bool(db.execute(select(CompanyProfile.vat_registered).where(CompanyProfile.id == 1)

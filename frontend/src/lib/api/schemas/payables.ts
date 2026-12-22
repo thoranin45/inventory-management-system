@@ -44,6 +44,25 @@ export const billRowSchema = z.object({
 export type BillRow = z.infer<typeof billRowSchema>;
 export const billListEnvelope = apiEnvelope(paginated(billRowSchema));
 
+/** What a line without a product is a cost of. */
+export const expenseAccountSchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  name_th: z.string(),
+  name_en: z.string().nullable(),
+  account_type: z.string(),
+});
+export type ExpenseAccount = z.infer<typeof expenseAccountSchema>;
+
+/** ``default_account``: used when a line names none. ``last_used_id``: what this supplier's latest bill was for. */
+export const expenseAccountsSchema = z.object({
+  items: z.array(expenseAccountSchema),
+  default_account: expenseAccountSchema.nullable(),
+  last_used_id: z.number().nullable(),
+});
+export type ExpenseAccounts = z.infer<typeof expenseAccountsSchema>;
+export const expenseAccountsEnvelope = apiEnvelope(expenseAccountsSchema);
+
 export const billDetailSchema = billRowSchema.extend({
   notes: z.string().nullish(),
   supplier_snapshot: snapshotSchema.nullish(),
@@ -58,6 +77,7 @@ export const billDetailSchema = billRowSchema.extend({
       line_no: z.number(),
       purchase_order_item_id: z.number().nullish(),
       product_id: z.number().nullish(),
+      expense_account: expenseAccountSchema.nullish(),
       description: z.string(),
       quantity: decimalString,
       unit_price: decimalString,
@@ -200,6 +220,8 @@ export const billLineInput = z
   .object({
     purchase_order_item_id: z.number().int().positive().nullable(),
     product_id: z.number().int().positive().nullable(),
+    /** Lines without a product only; null = the default expense account. */
+    expense_account_id: z.number().int().positive().nullable(),
     description: z.string().trim().max(300, "Description must be 300 characters or fewer"),
     quantity: z.string().trim().refine((v) => QTY_RE.test(v) && Number(v) > 0, "Enter a quantity above 0"),
     unit_price: z.string().trim().refine((v) => MONEY_RE.test(v), "Enter a price like 100.50"),
@@ -273,6 +295,7 @@ export function toBillPayload(form: BillForm) {
     items: form.items.map((l) => ({
       purchase_order_item_id: l.purchase_order_item_id,
       product_id: l.product_id,
+      expense_account_id: l.expense_account_id,
       description: l.description || null,
       quantity: l.quantity,
       unit_price: l.unit_price,

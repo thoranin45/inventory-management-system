@@ -14,6 +14,8 @@ checks (the chart changes rarely):
   holds no money, and can't be deleted: change that entry first.
 - An account a posting rule uses stays on, stays a posting account of a type
   the rule accepts, and can't be deleted: choose another one there first.
+- An account a supplier bill names can't become a group or be deleted. It can
+  be turned off: a draft must then choose another one before it is issued.
 """
 from fastapi import status
 from sqlalchemy import exists, func, select
@@ -21,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
 from app.core.unit_of_work import UnitOfWork
-from app.models import AuditLog, GlAccount, JournalLine, User
+from app.models import AuditLog, GlAccount, JournalLine, SupplierBillItem, User
 from app.schemas.gl_schema import GlAccountInput, GlAccountUpdate
 from app.services.gl_chart_template import MONEY_ACCOUNTS, THAI_SME, parent_code
 from app.services.gl_quick_entry_service import add_suggested, used_in_quick_entry
@@ -30,6 +32,7 @@ from app.services.gl_rules import ROLE_BY_KEY, rule_roles_of
 CHART_LOCK_KEY = 0x474C_0001  # "GL" 1
 IN_A_RULE = "A posting rule uses this account; choose another account there first"
 IN_A_QUICK_ENTRY = "An everyday entry uses this account; change or delete that entry first"
+ON_A_BILL = "A supplier bill uses this account; turn it off instead"
 
 
 def _error(message: str, code: int = status.HTTP_409_CONFLICT):
@@ -91,6 +94,10 @@ def list_accounts_service(db: Session) -> list[dict]:
 
 def _has_entries(db: Session, account_id: int) -> bool:
     return bool(db.execute(select(exists().where(JournalLine.account_id == account_id))).scalar())
+
+
+def _on_a_bill(db: Session, account_id: int) -> bool:
+    return bool(db.execute(select(exists().where(SupplierBillItem.expense_account_id == account_id))).scalar())
 
 
 def _account_view(db: Session, account: GlAccount) -> dict:
@@ -166,6 +173,8 @@ def update_account_service(db: Session, account_id: int, data: GlAccountUpdate, 
             _error("The type can't change once the account has journal entries or accounts inside it")
         if data.is_group and not account.is_group and used:
             _error("An account with journal entries can't become a group")
+        if data.is_group and not account.is_group and _on_a_bill(db, account.id):
+            _error(ON_A_BILL)
         if not data.is_group and children:
             _error("Move or delete the accounts inside this group first")
         if not data.is_active and any(children):
@@ -199,6 +208,8 @@ def delete_account_service(db: Session, account_id: int, user: User) -> dict:
             _error(IN_A_RULE)
         if used_in_quick_entry(db, account.id):
             _error(IN_A_QUICK_ENTRY)
+        if _on_a_bill(db, account.id):
+            _error(ON_A_BILL)
         _audit(db, user, "DELETE_LEDGER_ACCOUNT", account.id, _label(account))
         db.delete(account)
     return {"id": account_id, "deleted": True}

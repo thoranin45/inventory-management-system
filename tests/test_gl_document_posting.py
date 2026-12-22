@@ -319,6 +319,68 @@ def test_vat_registered_company_claims_input_vat(client, admin_headers, posting,
     assert _posted("SUPPLIER_BILL", bill["id"]) == {"1130": "7.00", "2101": "-107.00", "5215": "100.00"}
 
 
+def _choices(client, headers, **query):
+    data = _ok(client.get(f"{payables.BILLS}/expense-accounts", headers=headers, params=query))
+    return {account["code"]: account["id"] for account in data["items"]}, data
+
+
+def test_each_free_line_of_a_bill_names_its_own_expense(client, admin_headers, posting, supplier):  # noqa: F811
+    codes, data = _choices(client, admin_headers, supplier_id=supplier["id"])
+    assert data["default_account"]["code"] == "5215" and data["last_used_id"] is None
+    # Costs first, then things that last for years; never money, groups or what other documents keep.
+    assert {"5203", "5204", "5215", "1201"} <= set(codes)
+    assert not {"1101", "1103", "1110", "1120", "1130", "2101", "4101", "5101", "5103", "5200"} & set(codes)
+    assert list(codes)[0].startswith("5") and list(codes)[-1].startswith("1")
+
+    bill = payables._bill(client, admin_headers, supplier, items=[
+        {"description": "ค่าเช่า", "quantity": "1", "unit_price": "1000.00", "expense_account_id": codes["5203"]},
+        {"description": "ค่าไฟ", "quantity": "1", "unit_price": "200.00", "expense_account_id": codes["5204"]},
+        {"description": "ของจุกจิก", "quantity": "1", "unit_price": "30.00"}])
+    assert _posted("SUPPLIER_BILL", bill["id"]) == {
+        "2101": "-1230.00", "5203": "1000.00", "5204": "200.00", "5215": "30.00"}
+    assert [(i["expense_account"] or {}).get("code") for i in bill["items"]] == ["5203", "5204", None]
+    assert _choices(client, admin_headers, supplier_id=supplier["id"])[1]["last_used_id"] == codes["5203"]
+    assert _choices(client, admin_headers)[1]["last_used_id"] is None
+
+    _ok(_act(client, admin_headers, payables.BILLS, bill["id"], "void", json={"reason": "บิลผิด"}))
+    assert _amounts("SUPPLIER_BILL", bill["id"]) == {}
+    assert _choices(client, admin_headers, supplier_id=supplier["id"])[1]["last_used_id"] is None
+
+
+def test_an_expense_account_has_to_be_usable(client, admin_headers, posting, supplier):  # noqa: F811
+    codes, _ = _choices(client, admin_headers)
+    accounts = {a["code"]: a for a in _ok(client.get(f"{GL}/accounts", headers=admin_headers))}
+    product = costing._product(client, admin_headers, batch=False)
+
+    def bill(**line):
+        return client.post(payables.BILLS, headers=admin_headers, json={"supplier_id": supplier["id"], "items": [
+            {"description": "x", "quantity": "1", "unit_price": "1.00", **line}]})
+
+    for code in ("1101", "1120", "2101", "4101", "5200"):
+        assert "Line 1" in _refused(bill(expense_account_id=accounts[code]["id"]), 422)
+    assert "Line 1" in _refused(bill(expense_account_id=999_999_999), 422)
+    assert bill(expense_account_id=codes["5203"], product_id=product["id"]).status_code == 422
+
+    # A bill keeps its account: it can be turned off, not deleted. A draft must then name another one.
+    draft = _ok(bill(expense_account_id=codes["5203"]), 201)
+    url = f"{GL}/accounts/{codes['5203']}"
+    entry = next(e for e in _ok(client.get(f"{GL}/quick-entries", headers=admin_headers))
+                 if e["account_code"] == "5203")
+    _ok(client.delete(f"{GL}/quick-entries/{entry['id']}", headers=admin_headers))
+    assert "supplier bill" in _refused(client.delete(url, headers=admin_headers), 409)
+    body = {key: accounts["5203"][key] for key in ("code", "name_th", "name_en", "account_type", "parent_id",
+                                                   "description", "is_money")}
+    assert "supplier bill" in _refused(client.put(url, headers=admin_headers, json={
+        **body, "is_group": True, "is_active": True}), 409)
+    _ok(client.put(url, headers=admin_headers, json={**body, "is_group": False, "is_active": False}))
+    assert "Line 1" in _refused(client.post(f"{payables.BILLS}/{draft['id']}/issue", headers=admin_headers), 422)
+    line = {"description": "x", "quantity": "1", "unit_price": "1.00", "expense_account_id": codes["5204"]}
+    _ok(client.put(f"{payables.BILLS}/{draft['id']}", headers=admin_headers,
+                   json={"supplier_id": supplier["id"], "items": [line]}))
+    _ok(client.post(f"{payables.BILLS}/{draft['id']}/issue", headers=admin_headers))
+    assert _posted("SUPPLIER_BILL", draft["id"]) == {"2101": "-1.00", "5204": "1.00"}
+
+
 # ================================================================ stock
 
 

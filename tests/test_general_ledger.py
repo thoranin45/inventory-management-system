@@ -22,8 +22,10 @@ def empty_ledger():
     with TestingSessionLocal() as db:
         db.execute(text("TRUNCATE bank_transactions, bank_statements, bank_accounts, gl_quick_entries, gl_postings, "
                         "gl_posting_rules, gl_posting_settings, "
-                        "document_attachments, journal_lines, journal_entries, accounting_periods, fiscal_years, "
-                        "gl_accounts"))
+                        "document_attachments, journal_lines, journal_entries, accounting_periods, fiscal_years"))
+        # Lines of supplier bills point at accounts, so this table can't be truncated on its own.
+        db.execute(text("UPDATE supplier_bill_items SET expense_account_id = NULL"))
+        db.execute(text("DELETE FROM gl_accounts"))
         db.commit()
 
 

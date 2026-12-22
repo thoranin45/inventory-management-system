@@ -49,13 +49,14 @@ WAITING = ("WAITING", "REVERSE_WAITING")
 
 
 def _entry_lines(db: Session, posting: GlPosting) -> list[Posting]:
-    accounts = gl_rules.accounts_by_role(db)
-    missing = next((line["role"] for line in posting.lines if line["role"] not in accounts), None)
-    if missing:
+    rules = gl_rules.accounts_by_role(db)
+    accounts = [line.get("account_id") or rules.get(line["role"]) for line in posting.lines]
+    if None in accounts:
+        missing = posting.lines[accounts.index(None)]["role"]
         raise PostingRefused("RULE_MISSING", f"No account is chosen for {missing}", missing)
-    return [Posting(account_id=accounts[line["role"]], debit=Decimal(line["debit"]), credit=Decimal(line["credit"]),
+    return [Posting(account_id=account_id, debit=Decimal(line["debit"]), credit=Decimal(line["credit"]),
                     description=line["note"], customer_id=line["customer_id"], supplier_id=line["supplier_id"])
-            for line in posting.lines]
+            for line, account_id in zip(posting.lines, accounts)]
 
 
 def _post(db: Session, posting: GlPosting, user: User) -> None:

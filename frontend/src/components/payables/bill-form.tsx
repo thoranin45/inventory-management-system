@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { accountName } from "@/components/gl/parts";
 import { Button } from "@/components/ui/button";
 import type { ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -23,18 +24,20 @@ import {
   toBillPayload,
   type BillDetail,
   type BillForm,
+  type ExpenseAccounts,
   type PoLines,
 } from "@/lib/api/schemas/payables";
 import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { useI18n, useT } from "@/lib/i18n/client";
-import { useBillablePos, usePoLines, useSaveBillDraft } from "@/lib/query/payables";
+import { useBillablePos, useExpenseAccounts, usePoLines, useSaveBillDraft } from "@/lib/query/payables";
 import { SupplierPicker } from "./payables-parts";
 
 type Line = BillForm["items"][number];
 
-const freeLine = (): Line => ({
+const freeLine = (expenseAccountId: number | null): Line => ({
   purchase_order_item_id: null,
   product_id: null,
+  expense_account_id: expenseAccountId,
   description: "",
   quantity: "1",
   unit_price: "",
@@ -42,12 +45,13 @@ const freeLine = (): Line => ({
 });
 
 /** The lines a new form starts with: the draft's own lines, or what is left to bill on the PO. */
-function startingLines(draft: BillDetail | null, poId: number | null, po: PoLines | null): Line[] {
+function startingLines(draft: BillDetail | null, poId: number | null, po: PoLines | null, lastExpense: number | null): Line[] {
   const billable = new Map((po?.lines ?? []).map((l) => [l.purchase_order_item_id, l]));
   if (draft && (draft.purchase_order_id ?? null) === poId) {
     return draft.items.map((i) => ({
       purchase_order_item_id: i.purchase_order_item_id ?? null,
       product_id: i.product_id ?? null,
+      expense_account_id: i.expense_account?.id ?? null,
       description: i.description,
       quantity: i.quantity,
       unit_price: i.unit_price,
@@ -60,19 +64,60 @@ function startingLines(draft: BillDetail | null, poId: number | null, po: PoLine
       .map((l) => ({
         purchase_order_item_id: l.purchase_order_item_id,
         product_id: l.product_id,
+        expense_account_id: null,
         description: l.description,
         quantity: l.billable_quantity,
         unit_price: l.unit_price,
         max_quantity: l.billable_quantity,
       }));
   }
-  return [freeLine()];
+  return [freeLine(lastExpense)];
 }
 
-function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
+/** What a line without a product is a cost of, in the names of the chart of accounts. */
+function ExpenseField({ id, value, onChange, accounts, draft }: {
+  id: string;
+  value: number | null;
+  onChange: (id: number | null) => void;
+  accounts: ExpenseAccounts;
+  draft: BillDetail | null;
+}) {
+  const { t, locale } = useI18n();
+  const gone =
+    value === null || accounts.items.some((a) => a.id === value)
+      ? null
+      : draft?.items.find((i) => i.expense_account?.id === value)?.expense_account;
+  return (
+    <Field label={t("payables.expense")} hint={gone ? t("payables.expenseGone") : t("payables.expenseHint")} htmlFor={id}>
+      <Select
+        id={id}
+        value={value === null ? "" : String(value)}
+        onChange={(v) => onChange(v ? Number(v) : null)}
+        options={[
+          {
+            value: "",
+            label: accounts.default_account
+              ? t("payables.expenseDefault", { name: accountName(accounts.default_account, locale) })
+              : t("payables.expenseNone"),
+          },
+          ...(gone ? [{ value: String(gone.id), code: gone.code, label: accountName(gone, locale), disabled: true }] : []),
+          ...accounts.items.map((a) => ({
+            value: String(a.id),
+            code: a.code,
+            label: a.account_type === "ASSET" ? t("payables.expenseAsset", { name: accountName(a, locale) }) : accountName(a, locale),
+          })),
+        ]}
+      />
+    </Field>
+  );
+}
+
+function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }: {
   supplierId: number;
   poId: number | null;
   po: PoLines | null;
+  /** null when they could not be loaded: the bill can still be saved, and a draft keeps its choices */
+  expenses: ExpenseAccounts | null;
   draft: BillDetail | null;
   onCancel: () => void;
   onSaved: (bill: BillDetail) => void;
@@ -90,7 +135,7 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
       discount_amount: draft && draft.discount_amount !== "0.00" ? draft.discount_amount : "",
       vat_amount: draft && draft.vat_amount !== "0.00" ? draft.vat_amount : "",
       notes: draft?.notes ?? "",
-      items: startingLines(draft, poId, po),
+      items: startingLines(draft, poId, po, expenses?.last_used_id ?? null),
     },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
@@ -142,6 +187,7 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
           const line = items[i];
           const lineErr = errors.items?.[i];
           const fromPo = line?.purchase_order_item_id != null;
+          const showExpense = expenses !== null && expenses.items.length > 0 && !fromPo && line?.product_id == null;
           return (
             <fieldset key={f.id} className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] p-3">
               <legend className="px-1 text-[12px] font-semibold">{t("payables.lineN", { n: i + 1 })}</legend>
@@ -157,6 +203,15 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
                   <input id={`bl-desc-${i}`} className={inputCls} maxLength={300} {...register(`items.${i}.description`)} />
                 </Field>
               )}
+              {showExpense ? (
+                <Controller
+                  control={control}
+                  name={`items.${i}.expense_account_id`}
+                  render={({ field }) => (
+                    <ExpenseField id={`bl-expense-${i}`} value={field.value} onChange={field.onChange} accounts={expenses} draft={draft} />
+                  )}
+                />
+              ) : null}
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t("payables.quantity")} error={lineErr?.quantity?.message} htmlFor={`bl-qty-${i}`}>
                   <input id={`bl-qty-${i}`} inputMode="decimal" className={inputCls} {...register(`items.${i}.quantity`)} />
@@ -182,7 +237,7 @@ function LinesForm({ supplierId, poId, po, draft, onCancel, onSaved }: {
           <p className="text-[12px] text-[var(--danger)]">{t("payables.addALine")}</p>
         ) : null}
         <div>
-          <Button variant="secondary" onClick={() => append(freeLine())} disabled={fields.length >= 200}>
+          <Button variant="secondary" onClick={() => append(freeLine(expenses?.last_used_id ?? null))} disabled={fields.length >= 200}>
             {t("payables.addLine")}
           </Button>
         </div>
@@ -232,6 +287,7 @@ function PoStep({ supplierId, draft, onCancel, onSaved }: {
 }) {
   const t = useT();
   const billable = useBillablePos(supplierId);
+  const expenses = useExpenseAccounts(supplierId);
   const [poId, setPoId] = React.useState<number | null>(draft?.purchase_order_id ?? null);
   const lines = usePoLines(poId, draft?.id ?? null);
 
@@ -268,12 +324,15 @@ function PoStep({ supplierId, draft, onCancel, onSaved }: {
         <LoadingState label={t("payables.loadingPoLines")} />
       ) : poId !== null && (lines.isError || !lines.data) ? (
         <ErrorState error={lines.error} onRetry={() => void lines.refetch()} />
+      ) : expenses.isLoading ? (
+        <LoadingState label={t("payables.loadingExpenses")} />
       ) : (
         <LinesForm
           key={poId ?? "none"}
           supplierId={supplierId}
           poId={poId}
           po={poId !== null ? (lines.data ?? null) : null}
+          expenses={expenses.data ?? null}
           draft={draft}
           onCancel={onCancel}
           onSaved={onSaved}

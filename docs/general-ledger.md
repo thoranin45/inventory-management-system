@@ -64,7 +64,7 @@ Amounts come from the saved document. Rule names are in `gl_rules.py`.
 | Adjustment note issued | Issue date | Sales returns and discounts, output VAT | Trade receivables |
 | Receipt | Date received | Cash, bank, cheque or other; tax withheld by customers | Trade receivables, per invoice |
 | Goods received from a PO | Day received | Inventory at the PO price | Goods received, not billed yet |
-| Supplier bill issued | Bill date | Goods received, not billed yet (at the PO price); other lines; input VAT | Trade payables |
+| Supplier bill issued | Bill date | Goods received, not billed yet (at the PO price); other lines, each to its own expense category (see [payables](payables.md)); input VAT | Trade payables |
 | Payment voucher | Date paid | Trade payables, per bill | Cash, bank, cheque or other; tax withheld from suppliers |
 | Order shipped | Day shipped | Cost of sales at the cost frozen on the order | Inventory |
 | Sales return | Day returned | Inventory | Cost of sales, at the same frozen cost |

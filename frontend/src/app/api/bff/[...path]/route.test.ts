@@ -291,7 +291,7 @@ describe("BFF allow-list", () => {
 
   it("allows the F4b payables endpoints and nothing broader", () => {
     for (const path of ["supplier-bills", "supplier-bills/ap-aging", "supplier-bills/ap-aging/export", "supplier-bills/po-lines",
-      "supplier-bills/billable-pos", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {
+      "supplier-bills/billable-pos", "supplier-bills/expense-accounts", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {
       expect(isAllowed("GET", path), path).toBe(true);
     }
     expect(isAllowed("POST", "supplier-bills")).toBe(true);

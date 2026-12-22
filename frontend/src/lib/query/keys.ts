@@ -62,6 +62,7 @@ export const queryKeys = {
     poLines: (poId: number | string, excludeBillId: number | string) =>
       ["supplier-bills", "po-lines", String(poId), String(excludeBillId)] as const,
     billablePos: (supplierId: number | string) => ["supplier-bills", "billable-pos", String(supplierId)] as const,
+    expenseAccounts: (supplierId: number | string) => ["supplier-bills", "expense-accounts", String(supplierId)] as const,
   },
   vouchers: {
     all: ["payment-vouchers"] as const,
