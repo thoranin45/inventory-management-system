@@ -36,7 +36,8 @@ def refuse(why):
     raise SystemExit(2)
 
 
-if os.environ.get("SAMPLE_CONFIRM") != "1" or "sample" not in DB_NAME or not re.fullmatch(r"[a-z0-9_]+", DB_NAME):
+if os.environ.get("SAMPLE_CONFIRM") != "1" or not re.fullmatch(r"[a-z0-9_]+", DB_NAME) or (
+        "sample" not in DB_NAME and not UNITS_ONLY):
     refuse("set SAMPLE_CONFIRM=1 and SAMPLE_DB to a database whose name contains 'sample'")
 base, _, query = os.environ["DATABASE_URL"].partition("?")
 os.environ["DATABASE_URL"] = base.rsplit("/", 1)[0] + "/" + DB_NAME + ("?" + query if query else "")
@@ -350,6 +351,9 @@ def set_up():
             "vat_registered": True}
     if not body.get("address_th") and not body.get("address_th_parts"):
         body["address_th_parts"] = addr("99", "ถนนพระราม 9", "ห้วยขวาง", "ห้วยขวาง", "กรุงเทพมหานคร", "10310")
+    for lang in ("th", "en"):                       # the API takes one form of an address, not both
+        if body.get(f"address_{lang}") and body.get(f"address_{lang}_parts"):
+            body.pop(f"address_{lang}")
     call("PUT", "/company-profile", json=body)
 
     call("POST", "/gl/accounts/template", json={"template": "thai_sme"})
