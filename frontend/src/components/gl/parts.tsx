@@ -117,7 +117,7 @@ export function ConfirmDelete({
 }: {
   title: string;
   body: string;
-  run: () => Promise<unknown>;
+  run(): Promise<unknown>;
   onDone: () => void;
   onClose: () => void;
 }) {
