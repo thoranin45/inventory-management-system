@@ -34,6 +34,15 @@ export function columnLabel(columns: ImportColumn[], key: string | null, locale:
   return locale === "th" ? column.th : column.en;
 }
 
+/**
+ * The columns the preview shows. Separate address columns stay out: the address column already
+ * shows them put together, as documents will print it. One with a problem is shown.
+ */
+export function shownColumns(columns: ImportColumn[], rows: ImportRow[]): ImportColumn[] {
+  const bad = new Set(rows.flatMap((row) => row.problems.map((p) => p.column)));
+  return columns.filter((c) => !c.part_of || bad.has(c.key));
+}
+
 /** A problem in the UI language; codes this build doesn't know fall back to the server's English. */
 export function problemText(t: T, problem: ImportProblem, columns: ImportColumn[], locale: DateLocale): string {
   const name = `p_${problem.code}`;

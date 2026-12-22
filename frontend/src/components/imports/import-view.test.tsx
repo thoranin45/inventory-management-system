@@ -18,7 +18,7 @@ vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { r
 const exportRun = vi.fn();
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
-import { cellText, problemText } from "./import-copy";
+import { cellText, problemText, shownColumns } from "./import-copy";
 import { ImportView } from "./import-view";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -106,6 +106,24 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("separate address columns", () => {
+  const columns: ImportColumn[] = [
+    { key: "supplier_name", th: "ชื่อผู้จำหน่าย", en: "Supplier name", kind: "text", required: true },
+    { key: "address", th: "ที่อยู่", en: "Address", kind: "text", required: false },
+    { key: "address_house_no", th: "เลขที่", en: "House no.", kind: "part", required: false, part_of: "address" },
+    { key: "address_postal_code", th: "รหัสไปรษณีย์", en: "Postal code", kind: "postal", required: false, part_of: "address" },
+  ];
+  const row = (problems: { code: string; column: string; params: Record<string, unknown>; message: string }[]) =>
+    ({ row: 2, ok: !problems.length, values: {}, typed: {}, problems });
+
+  it("shows the printed address, and a separate column only when it needs fixing", () => {
+    expect(shownColumns(columns, [row([])]).map((c) => c.key)).toEqual(["supplier_name", "address"]);
+    const bad = row([{ code: "invalid_postal_code", column: "address_postal_code", params: {}, message: "x" }]);
+    expect(shownColumns(columns, [row([]), bad]).map((c) => c.key))
+      .toEqual(["supplier_name", "address", "address_postal_code"]);
+  });
 });
 
 describe("import page", () => {

@@ -31,7 +31,7 @@ import { useCommitImport, usePreviewImport } from "@/lib/query/imports";
 import { useReportExport } from "@/lib/query/reports";
 import { cn } from "@/lib/utils";
 
-import { KIND_HINT, KIND_LABEL, KIND_VIEW, columnLabel, problemText, rowCellText } from "./import-copy";
+import { KIND_HINT, KIND_LABEL, KIND_VIEW, columnLabel, problemText, rowCellText, shownColumns } from "./import-copy";
 
 const XLSX_ACCEPT = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const SECTION = "flex flex-col gap-3 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-4";
@@ -312,6 +312,7 @@ function PreviewPanel({
   }
   const hasProblems = data.error_rows > 0;
   const rows = hasProblems && onlyProblems ? data.rows.filter((r) => !r.ok) : data.rows;
+  const columns = shownColumns(data.columns, rows);
   return (
     <section className="flex flex-col gap-3" aria-label={t("imports.tableCaption", { file: fileName })}>
       {hasProblems ? (
@@ -356,7 +357,7 @@ function PreviewPanel({
             </div>
             <ProblemList row={row} columns={data.columns} />
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              {data.columns.map((c) => (
+              {columns.map((c) => (
                 <React.Fragment key={c.key}>
                   <dt className="text-[var(--muted)]">{locale === "th" ? c.th : c.en}</dt>
                   <dd className="min-w-0 break-words">{rowCellText(t, c, row, locale)}</dd>
@@ -376,7 +377,7 @@ function PreviewPanel({
               <th scope="col" className="px-3 py-2 font-semibold">{t("imports.colRow")}</th>
               <th scope="col" className="px-3 py-2 font-semibold">{t("imports.colStatus")}</th>
               <th scope="col" className="min-w-[220px] px-3 py-2 font-semibold">{t("imports.colProblems")}</th>
-              {data.columns.map((c) => (
+              {columns.map((c) => (
                 <th key={c.key} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
                   {locale === "th" ? c.th : c.en}
                 </th>
@@ -391,14 +392,18 @@ function PreviewPanel({
                   <th scope="row" className="px-3 py-2 text-left font-medium tabular-nums">{row.row}</th>
                   <td className="px-3 py-2"><RowStatus row={row} /></td>
                   <td className="px-3 py-2"><ProblemList row={row} columns={data.columns} /></td>
-                  {data.columns.map((c) => (
-                    <td key={c.key} className={cn(
-                      "max-w-[260px] px-3 py-2 break-words",
-                      bad.has(c.key) && "bg-[var(--danger-subtle)] font-medium text-[var(--danger)]",
-                    )}>
-                      {rowCellText(t, c, row, locale)}
-                    </td>
-                  ))}
+                  {columns.map((c) => {
+                    const text = rowCellText(t, c, row, locale);
+                    return (
+                      <td key={c.key} className={cn(
+                        "max-w-[260px] px-3 py-2 break-words",
+                        text.length > 20 && "min-w-[200px]",
+                        bad.has(c.key) && "bg-[var(--danger-subtle)] font-medium text-[var(--danger)]",
+                      )}>
+                        {text}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
