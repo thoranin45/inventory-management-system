@@ -27,7 +27,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import status
-from sqlalchemy import Date, String, and_, cast, func, literal, or_, select, union_all
+from sqlalchemy import Date, String, and_, case, cast, func, literal, or_, select, union_all
 from sqlalchemy.orm import Session, aliased
 
 from app.core import batch_eligibility
@@ -215,6 +215,12 @@ def not_recorded(db: Session, until: date | None = None) -> int:
     work = union_all(*_work_queries(start)).subquery()
     query = select(func.count()).select_from(work)
     return db.execute(query if until is None else query.where(work.c.day <= until)).scalar_one()
+
+
+def waiting_until(db: Session, until: date) -> int:
+    """How many entries due on or before ``until`` could not be posted (or reversed)."""
+    due = case((GlPosting.status == "REVERSE_WAITING", GlPosting.void_date), else_=GlPosting.entry_date)
+    return db.execute(select(func.count()).where(GlPosting.problem.is_not(None), due <= until)).scalar_one()
 
 
 def move_posting_service(db: Session, posting_id: int, entry_date: date, user: User) -> dict:

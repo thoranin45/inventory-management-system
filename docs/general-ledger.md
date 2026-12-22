@@ -9,7 +9,7 @@ later without code changes.
 | GL0 | Chart of accounts, fiscal years and periods, journal tables, posting service | this document |
 | GL1 | Posting rules an admin can edit; entries posted from every document that changes the accounts; the journal page | this document |
 | GL2 | Manual entries, opening balances, closing a period | this document |
-| GL3 | Ledger, trial balance, profit and loss, balance sheet, VAT and withholding tax reports | planned |
+| GL3 | Profit and loss, balance sheet, trial balance, account ledger, VAT and withholding tax reports, Excel | this document |
 
 Automatic posting is **off** until an admin turns it on. While it is off,
 documents work as before and the journal stays empty.
@@ -148,8 +148,69 @@ period, so figures already reported or filed stay the same.
   page. Reopen the period, or choose **Post in an open period** and a later
   date; the document keeps its own date.
 - The audit log keeps who closed or reopened what, when, and the reason.
-- A year needs no closing entry. The reports of GL3 bring the profit of earlier
-  years forward.
+- A year needs no closing entry. The reports bring the profit of earlier years
+  forward (see [Reports](#reports)).
+
+## Reports
+
+**Reports → Accounting reports** (`/accounting-reports`, admin only) has six
+tabs and one Excel button. Nothing is stored: every figure is worked out from
+the posted entries or the documents when the page opens.
+
+| Tab | Shows | Counted from |
+|---|---|---|
+| Profit and loss | Income, expenses, gross and net profit; the period and the year so far | ledger |
+| Balance sheet | Assets, liabilities and equity on the last day of the period | ledger |
+| Trial balance | Every account: brought forward, debit and credit in the period, balance | ledger |
+| Account ledger | One account line by line with the balance after each | ledger |
+| VAT | Sales and purchase VAT, document by document, and what is payable | documents |
+| Withholding tax | Tax withheld from suppliers (PND 3 / PND 53) and tax customers withheld from us | documents |
+
+The period:
+
+- Both dates or neither. Without dates it is this month up to today.
+- At most one year. The ledger reports also need it to lie inside one fiscal
+  year; the two tax reports may cross years.
+
+The ledger reports:
+
+- **Opening balances** are always brought forward, even in the month they are
+  dated in. In profit and loss they count in the year so far, not in the
+  period.
+- **Earlier years' profit** is one computed line in the trial balance and the
+  balance sheet, because no year-end entry is posted. Income and expense
+  accounts start each fiscal year from zero.
+- **A reversal** counts on its own date, so a corrected month keeps the figures
+  it had.
+- **Gross profit** is the group that holds the sales account less the group that
+  holds the cost of sales account, following the posting rules. It is left out
+  when either account is not inside such a group.
+- A notice says when automatic posting is off, when there are no opening
+  balances, and how many documents up to the end of the period are not in the
+  ledger.
+
+The VAT report:
+
+- **Sales** count when the company was VAT registered on the invoice itself
+  (the copy of the seller kept with the invoice). Adjustment notes count below
+  zero.
+- **Purchases** count when the bill was posted with VAT to claim back; a bill
+  that was never posted follows today's company profile. VAT that cannot be
+  claimed is only given as a count and a sum.
+- **A void** in the month of the document leaves it in the list with zero. A
+  void in a later month leaves that month as it was and takes the amount off in
+  the month of the void.
+- For whole months the ledger covers, the page says when the VAT accounts moved
+  by another amount than the documents.
+
+The withholding tax report guesses the form from the tax ID: PND 53 when it
+starts with 0 (a company), PND 3 otherwise, and no form without a tax ID. Vouchers
+and receipts voided in the month they were made are left out.
+
+**Export Excel** writes everything for the period in one file: cover, trial
+balance, profit and loss, balance sheet, general ledger (every account), sales
+VAT, purchase VAT and withholding tax. It is refused above 50,000 ledger lines;
+choose a shorter period then.
 
 ## Known limits
 
@@ -171,6 +232,10 @@ period, so figures already reported or filed stay the same.
 - **Opening balances from documents** count what was in force on the morning of
   the start date. A document entered later with an earlier date is in neither
   the ledger nor the saved balances: work them out again.
+
+- **Tax reports** are working papers, not the forms to file. The month of a
+  void, adjustment notes that lower output VAT, and PND 3 or PND 53 from the tax
+  ID are assumptions for the accountant to confirm.
 
 ## API
 
@@ -203,6 +268,13 @@ All under `/api/v1/gl`, Admin only, including reads.
 | POST | `/postings/{id}/move` | Post a document whose period is closed on a later date; `{"entry_date"}` |
 | POST | `/postings/run` | Post up to 100 of them; repeat with the returned `started_at` until `remaining` is 0 |
 | GET | `/documents/{source_type}/{id}` | The entries of one document |
+| GET | `/reports/trial-balance` | `date_from`, `date_to` |
+| GET | `/reports/profit-and-loss` | `date_from`, `date_to` |
+| GET | `/reports/balance-sheet` | `as_of` |
+| GET | `/reports/ledger` | One account, paged; `account_id`, `date_from`, `date_to` |
+| GET | `/reports/vat` | `date_from`, `date_to` |
+| GET | `/reports/withholding-tax` | `date_from`, `date_to` |
+| GET | `/reports/export` | All of them as `.xlsx`; `date_from`, `date_to`, `lang` (`en` or `th`) |
 
 ## How documents are posted (GL1)
 

@@ -136,8 +136,8 @@ def test_period_rules_and_admin_only(client, admin_headers, warehouse_headers):
         assert client.get(path).status_code == 401
 
 
-def test_split_vat_keeps_the_sum():
-    from app.services.accounting_pack_service import _split_vat
-    assert _split_vat(Decimal("107.00"), "107.00", "7.00") == (Decimal("100.00"), Decimal("7.00"))
-    assert _split_vat(Decimal("50.00"), "107.00", "7.00") == (Decimal("46.73"), Decimal("3.27"))
-    assert _split_vat(Decimal("200.00"), "200.00", "0.00") == (Decimal("200.00"), Decimal("0.00"))
+def testsplit_vat_keeps_the_sum():
+    from app.services.accounting_pack_service import split_vat
+    assert split_vat(Decimal("107.00"), "107.00", "7.00") == (Decimal("100.00"), Decimal("7.00"))
+    assert split_vat(Decimal("50.00"), "107.00", "7.00") == (Decimal("46.73"), Decimal("3.27"))
+    assert split_vat(Decimal("200.00"), "200.00", "0.00") == (Decimal("200.00"), Decimal("0.00"))

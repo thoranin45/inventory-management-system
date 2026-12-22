@@ -15,7 +15,7 @@ A year needs no closing entry: reports carry earlier years' profit forward.
 from datetime import date, timedelta
 
 from fastapi import status
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core import batch_eligibility
@@ -23,7 +23,7 @@ from app.core.exceptions import AppException
 from app.core.unit_of_work import UnitOfWork
 from app.models import AccountingPeriod, AuditLog, FiscalYear, GlPosting, GlPostingSettings, JournalEntry, User
 from app.schemas.gl_schema import FiscalYearInput
-from app.services.gl_document_posting import not_recorded
+from app.services.gl_document_posting import not_recorded, waiting_until
 from app.services.gl_posting_service import current_opening
 
 YEAR_LOCK_KEY = 0x474C_0002  # "GL" 2
@@ -144,16 +144,13 @@ def _to_close(db: Session, period: AccountingPeriod, *, lock: bool) -> list[Acco
 def _findings(db: Session, periods: list[AccountingPeriod]) -> tuple[list[dict], list[dict]]:
     """(what stops the periods from closing, what is worth a look first), as codes with counts."""
     first, until = periods[0].start_date, periods[-1].end_date
-    due = case((GlPosting.status == "REVERSE_WAITING", GlPosting.void_date), else_=GlPosting.entry_date)
-    waiting, cost_missing = db.execute(select(
-        func.count().filter(GlPosting.problem.is_not(None), due <= until),
-        func.count().filter(GlPosting.cost_note == "MISSING", or_(
-            GlPosting.status == "POSTED", GlPosting.status == "EMPTY"), GlPosting.entry_date.between(first, until)),
-    )).one()
+    cost_missing = db.execute(select(func.count()).where(
+        GlPosting.cost_note == "MISSING", or_(GlPosting.status == "POSTED", GlPosting.status == "EMPTY"),
+        GlPosting.entry_date.between(first, until))).scalar_one()
     settings = db.get(GlPostingSettings, 1, populate_existing=True)
     problems = {
         "NOT_ENDED": int(until >= batch_eligibility.business_today()),
-        "WAITING": waiting,
+        "WAITING": waiting_until(db, until),
         "NOT_RECORDED": not_recorded(db, until),
     }
     warnings = {

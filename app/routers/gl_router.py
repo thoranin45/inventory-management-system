@@ -1,16 +1,18 @@
-"""GL0-GL2: /api/v1/gl, the general ledger (Admin only, including reads).
+"""GL0-GL3: /api/v1/gl, the general ledger (Admin only, including reads).
 
 Chart of accounts, fiscal years and closing them, posting rules, the journal,
-entries made by hand and the opening balances. Entries from documents are
-posted by the documents themselves (``app.services.gl_document_posting``).
+entries made by hand, the opening balances and the reports. Entries from
+documents are posted by the documents themselves
+(``app.services.gl_document_posting``).
 """
 from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import Response
 
 from app.core.dependencies import DatabaseSession, require_admin
-from app.core.pagination import ListParams, list_params
+from app.core.pagination import ListParams, list_params, phase8_json
 from app.models import User
 from app.schemas.gl_schema import (
     ChartTemplateInput,
@@ -35,7 +37,10 @@ from app.services import (
     gl_opening_suggestion,
     gl_period_service,
     gl_posting_service,
+    gl_report_service,
+    gl_report_workbook,
     gl_rules,
+    gl_tax_report_service,
 )
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/gl", tags=["General ledger"])
@@ -198,3 +203,51 @@ def move_posting(posting_id: int, data: MovePostingInput, db: DatabaseSession, u
 def get_document_postings(source_type: GlSourceType, source_id: int, db: DatabaseSession):
     return _ok("Document entries retrieved",
                gl_document_posting.document_postings_service(db, source_type, source_id))
+
+
+# ================================================================ reports
+# No dates = the current month.
+
+
+@router.get("/reports/trial-balance")
+def get_trial_balance(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None):
+    return _ok("Trial balance retrieved", phase8_json(gl_report_service.trial_balance(db, date_from, date_to)))
+
+
+@router.get("/reports/profit-and-loss")
+def get_profit_and_loss(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None):
+    return _ok("Profit and loss retrieved", phase8_json(gl_report_service.profit_and_loss(db, date_from, date_to)))
+
+
+@router.get("/reports/balance-sheet")
+def get_balance_sheet(db: DatabaseSession, as_of: date | None = None):
+    return _ok("Balance sheet retrieved", phase8_json(gl_report_service.balance_sheet(db, as_of)))
+
+
+@router.get("/reports/ledger")
+def get_account_ledger(db: DatabaseSession, account_id: int = Query(ge=1, le=2_147_483_647),
+                       date_from: date | None = None, date_to: date | None = None,
+                       page: int = Query(1, ge=1, le=1_000_000), page_size: int = Query(50, ge=1, le=100)):
+    return _ok("Account ledger retrieved", phase8_json(
+        gl_report_service.account_ledger(db, account_id, date_from, date_to, page, page_size)))
+
+
+@router.get("/reports/vat")
+def get_vat_report(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None):
+    return _ok("VAT report retrieved", phase8_json(gl_tax_report_service.vat_report(db, date_from, date_to)))
+
+
+@router.get("/reports/withholding-tax")
+def get_withholding_tax_report(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None):
+    return _ok("Withholding tax report retrieved",
+               phase8_json(gl_tax_report_service.withholding_tax_report(db, date_from, date_to)))
+
+
+@router.get("/reports/export")
+def export_reports(db: DatabaseSession, date_from: date | None = None, date_to: date | None = None,
+                   lang: Literal["en", "th"] = "en"):
+    """Every report of the period in one workbook."""
+    filename, content = gl_report_workbook.reports_xlsx(db, date_from, date_to, lang)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
