@@ -129,7 +129,7 @@ def create_account_service(db: Session, data: GlAccountInput, user: User) -> dic
         account = GlAccount(**data.model_dump(), is_active=True)
         db.add(account)
         db.flush()
-        _audit(db, user, "CREATE_GL_ACCOUNT", account.id, f"{_label(account)} ({account.account_type})")
+        _audit(db, user, "CREATE_LEDGER_ACCOUNT", account.id, f"{_label(account)} ({account.account_type})")
     return _account_view(db, account)
 
 
@@ -166,7 +166,7 @@ def update_account_service(db: Session, account_id: int, data: GlAccountUpdate, 
             for name in changed:
                 setattr(account, name, getattr(data, name))
             account.updated_at = func.now()
-            _audit(db, user, "UPDATE_GL_ACCOUNT", account.id,
+            _audit(db, user, "UPDATE_LEDGER_ACCOUNT", account.id,
                    f"{before} -> {_label(account)}. Changed {', '.join(changed)}")
     return _account_view(db, account)
 
@@ -179,7 +179,7 @@ def delete_account_service(db: Session, account_id: int, user: User) -> dict:
             _error("An account with journal entries can't be deleted; turn it off instead")
         if db.execute(select(exists().where(GlAccount.parent_id == account.id))).scalar():
             _error("Move or delete the accounts inside this group first")
-        _audit(db, user, "DELETE_GL_ACCOUNT", account.id, _label(account))
+        _audit(db, user, "DELETE_LEDGER_ACCOUNT", account.id, _label(account))
         db.delete(account)
     return {"id": account_id, "deleted": True}
 
@@ -203,5 +203,5 @@ def install_template_service(db: Session, user: User) -> list[dict]:
                     db.flush()  # its id is needed by the accounts inside it
                 by_code[code] = account
         db.flush()
-        _audit(db, user, "INSTALL_GL_TEMPLATE", by_code["1000"].id, f"Template thai_sme: {len(by_code)} accounts")
+        _audit(db, user, "CREATE_CHART_OF_ACCOUNTS", by_code["1000"].id, f"Template thai_sme: {len(by_code)} accounts")
     return list_accounts_service(db)

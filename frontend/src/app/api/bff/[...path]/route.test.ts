@@ -156,6 +156,21 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
   });
 
+  it("GL0: allows the chart of accounts and fiscal years and nothing wider", () => {
+    expect(isAllowed("GET", "gl/accounts")).toBe(true);
+    expect(isAllowed("POST", "gl/accounts")).toBe(true);
+    expect(isAllowed("POST", "gl/accounts/template")).toBe(true);
+    expect(isAllowed("PUT", "gl/accounts/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/accounts/3")).toBe(true);
+    expect(isAllowed("GET", "gl/fiscal-years")).toBe(true);
+    expect(isAllowed("POST", "gl/fiscal-years")).toBe(true);
+    expect(isAllowed("DELETE", "gl/fiscal-years/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/accounts")).toBe(false);
+    expect(isAllowed("PUT", "gl/accounts/template")).toBe(false);
+    expect(isAllowed("PUT", "gl/fiscal-years/3")).toBe(false);
+    expect(isAllowed("POST", "gl/journal-entries")).toBe(false);
+  });
+
   it("I0: allows the integrations routes and nothing wider", () => {
     expect(isAllowed("GET", "integrations/status")).toBe(true);
     expect(isAllowed("GET", "integrations/webhooks")).toBe(true);

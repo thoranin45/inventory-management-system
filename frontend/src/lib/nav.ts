@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   FileUp,
   Files,
+  FolderTree,
   Hourglass,
   TrendingUp,
   FileInput,
@@ -63,7 +64,7 @@ export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
   reports: ["reports", "gross-profit", "accounting-pack", "audit"],
-  settings: ["company-profile", "users", "imports", "integrations"],
+  settings: ["company-profile", "accounting-setup", "users", "imports", "integrations"],
 };
 
 export interface NavItem {
@@ -111,6 +112,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "suppliers", labelKey: "nav.suppliers", href: "/suppliers", icon: Factory, group: "purchasing" },
   // F0b: finance is Admin-only for now (Owner, 26 Nov); the backend still lets every signed-in user read it.
   { key: "company-profile", labelKey: "nav.companyProfile", href: "/company-profile", icon: Building2, group: "settings", adminOnly: true },
+  // GL0: chart of accounts and fiscal years (the backend is require_admin).
+  { key: "accounting-setup", labelKey: "nav.accountingSetup", href: "/accounting-setup", icon: FolderTree, group: "settings", adminOnly: true },
   // Go-live G2: accounts, roles and password resets (the backend is require_admin).
   { key: "users", labelKey: "nav.users", href: "/users", icon: UserCog, group: "settings", adminOnly: true },
   // Excel import of products, customers, suppliers and opening stock (the backend is require_admin).

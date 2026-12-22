@@ -38,6 +38,7 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   stock_balances: "Stock balance",
   product_batches: "Batch",
   users: "User",
+  gl_accounts: "Ledger account",
 };
 
 export function auditEntityLabel(table: string | null): string {

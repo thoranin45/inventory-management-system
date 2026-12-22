@@ -161,7 +161,7 @@ def test_account_changes_are_audited_and_a_save_without_changes_is_not(client, a
     _delete(client, admin_headers, f"accounts/{account['id']}")
     logs = db_session.execute(select(AuditLog.action, AuditLog.description).where(
         AuditLog.table_name == "gl_accounts", AuditLog.record_id == account["id"]).order_by(AuditLog.id)).all()
-    assert [action for action, _ in logs] == ["CREATE_GL_ACCOUNT", "UPDATE_GL_ACCOUNT", "DELETE_GL_ACCOUNT"]
+    assert [action for action, _ in logs] == ["CREATE_LEDGER_ACCOUNT", "UPDATE_LEDGER_ACCOUNT", "DELETE_LEDGER_ACCOUNT"]
     assert logs[1].description == "1101 บัญชี 1101 -> 1109 บัญชี 1101. Changed code, name_en"
 
 

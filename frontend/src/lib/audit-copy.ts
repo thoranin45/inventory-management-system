@@ -88,6 +88,12 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   VOID_PAYMENT_VOUCHER: "auditCopy.act_VOID_PAYMENT_VOUCHER",
   USER_CREATE: "auditCopy.act_USER_CREATE",
   USER_UPDATE: "auditCopy.act_USER_UPDATE",
+  CREATE_CHART_OF_ACCOUNTS: "auditCopy.act_CREATE_CHART_OF_ACCOUNTS",
+  CREATE_LEDGER_ACCOUNT: "auditCopy.act_CREATE_LEDGER_ACCOUNT",
+  UPDATE_LEDGER_ACCOUNT: "auditCopy.act_UPDATE_LEDGER_ACCOUNT",
+  DELETE_LEDGER_ACCOUNT: "auditCopy.act_DELETE_LEDGER_ACCOUNT",
+  CREATE_FISCAL_YEAR: "auditCopy.act_CREATE_FISCAL_YEAR",
+  DELETE_FISCAL_YEAR: "auditCopy.act_DELETE_FISCAL_YEAR",
   USER_PASSWORD_RESET: "auditCopy.act_USER_PASSWORD_RESET",
   PASSWORD_CHANGE: "auditCopy.act_PASSWORD_CHANGE",
   PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
@@ -119,6 +125,8 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   payment_receipts: "auditCopy.ent_payment_receipts",
   payment_vouchers: "auditCopy.ent_payment_vouchers",
   supplier_bills: "auditCopy.ent_supplier_bills",
+  gl_accounts: "auditCopy.ent_gl_accounts",
+  fiscal_years: "auditCopy.ent_fiscal_years",
 };
 
 export function auditActionText(t: T, action: string | null): string {

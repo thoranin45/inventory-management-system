@@ -244,6 +244,15 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^reports\/chart\/sales$/ },
   { method: "GET", pattern: /^reports\/chart\/stock$/ },
   { method: "GET", pattern: /^reports\/chart\/expiry$/ },
+  // GL0: chart of accounts and fiscal years (all require_admin on the backend).
+  { method: "GET", pattern: /^gl\/accounts$/ },
+  { method: "POST", pattern: /^gl\/accounts$/ },
+  { method: "POST", pattern: /^gl\/accounts\/template$/ },
+  { method: "PUT", pattern: /^gl\/accounts\/\d+$/ },
+  { method: "DELETE", pattern: /^gl\/accounts\/\d+$/ },
+  { method: "GET", pattern: /^gl\/fiscal-years$/ },
+  { method: "POST", pattern: /^gl\/fiscal-years$/ },
+  { method: "DELETE", pattern: /^gl\/fiscal-years\/\d+$/ },
   // I0: webhooks and the outbound message log (all require_admin on the backend).
   { method: "GET", pattern: /^integrations\/status$/ },
   { method: "GET", pattern: /^integrations\/webhooks$/ },

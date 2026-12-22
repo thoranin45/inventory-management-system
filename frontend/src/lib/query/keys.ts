@@ -133,6 +133,12 @@ export const queryKeys = {
     all: ["users"] as const,
   },
   /** I0: webhooks and the outbound message log (Admin only). */
+  /** GL0: chart of accounts and fiscal years */
+  gl: {
+    all: ["gl"] as const,
+    accounts: ["gl", "accounts"] as const,
+    fiscalYears: ["gl", "fiscal-years"] as const,
+  },
   integrations: {
     all: ["integrations"] as const,
     status: ["integrations", "status"] as const,
