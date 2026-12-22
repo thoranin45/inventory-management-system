@@ -9,8 +9,11 @@ from app.core.dependencies import (
     require_warehouse,
 )
 from app.core.pagination import ListParams, list_params
+from app.models import User
+from app.services.adjustment_visibility import is_admin
 from app.services.attention_service import (
     QUEUE_TYPES,
+    get_attention_bell_service,
     get_attention_queue_service,
     get_attention_summary_service,
 )
@@ -31,6 +34,20 @@ def attention_summary(
     transfer_repo: InventoryTransferRepositoryDependency,
 ) -> dict:
     return get_attention_summary_service(db, balance_repo, sales_repo, po_repo, transfer_repo)
+
+
+@router.get("/bell")
+def attention_bell(
+    db: DatabaseSession,
+    balance_repo: StockBalanceRepositoryDependency,
+    sales_repo: SalesOrderRepositoryDependency,
+    po_repo: PurchaseOrderRepositoryDependency,
+    transfer_repo: InventoryTransferRepositoryDependency,
+    user: User = Depends(require_warehouse),
+) -> dict:
+    return get_attention_bell_service(
+        db, balance_repo, sales_repo, po_repo, transfer_repo, admin=is_admin(user)
+    )
 
 
 @router.get("/queues")
