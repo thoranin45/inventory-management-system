@@ -132,13 +132,19 @@ export const queryKeys = {
   users: {
     all: ["users"] as const,
   },
-  /** I0: webhooks and the outbound message log (Admin only). */
-  /** GL0: chart of accounts and fiscal years */
+  /** GL0-GL1: chart of accounts, fiscal years, posting rules and the journal (Admin only). */
   gl: {
     all: ["gl"] as const,
     accounts: ["gl", "accounts"] as const,
     fiscalYears: ["gl", "fiscal-years"] as const,
+    postingSetup: ["gl", "posting-setup"] as const,
+    postingStatus: ["gl", "posting-status"] as const,
+    postings: (query: Record<string, unknown>) => ["gl", "postings", query] as const,
+    journal: (query: Record<string, unknown>) => ["gl", "journal", query] as const,
+    journalEntry: (id: number) => ["gl", "journal-entry", id] as const,
+    document: (type: string, id: number, status: string) => ["gl", "document", type, id, status] as const,
   },
+  /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {
     all: ["integrations"] as const,
     status: ["integrations", "status"] as const,

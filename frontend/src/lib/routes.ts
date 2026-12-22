@@ -39,6 +39,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/suppliers$/, "suppliers"],
   [/^\/company-profile$/, "company-profile"],
   [/^\/accounting-setup$/, "accounting-setup"],
+  [/^\/journal$/, "journal"],
   [/^\/users$/, "users"],
   [/^\/imports$/, "imports"],
   [/^\/integrations$/, "integrations"],

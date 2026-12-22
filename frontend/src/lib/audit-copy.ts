@@ -94,6 +94,9 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   DELETE_LEDGER_ACCOUNT: "auditCopy.act_DELETE_LEDGER_ACCOUNT",
   CREATE_FISCAL_YEAR: "auditCopy.act_CREATE_FISCAL_YEAR",
   DELETE_FISCAL_YEAR: "auditCopy.act_DELETE_FISCAL_YEAR",
+  UPDATE_POSTING_RULE: "auditCopy.act_UPDATE_POSTING_RULE",
+  UPDATE_POSTING_SETTINGS: "auditCopy.act_UPDATE_POSTING_SETTINGS",
+  POST_WAITING_DOCUMENTS: "auditCopy.act_POST_WAITING_DOCUMENTS",
   USER_PASSWORD_RESET: "auditCopy.act_USER_PASSWORD_RESET",
   PASSWORD_CHANGE: "auditCopy.act_PASSWORD_CHANGE",
   PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
@@ -127,6 +130,9 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   supplier_bills: "auditCopy.ent_supplier_bills",
   gl_accounts: "auditCopy.ent_gl_accounts",
   fiscal_years: "auditCopy.ent_fiscal_years",
+  gl_posting_rules: "auditCopy.ent_gl_posting_rules",
+  gl_posting_settings: "auditCopy.ent_gl_posting_settings",
+  gl_postings: "auditCopy.ent_gl_postings",
 };
 
 export function auditActionText(t: T, action: string | null): string {

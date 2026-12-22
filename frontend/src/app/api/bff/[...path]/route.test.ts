@@ -171,6 +171,23 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "gl/journal-entries")).toBe(false);
   });
 
+  it("GL1: allows posting rules, catching up and reading the journal and nothing wider", () => {
+    expect(isAllowed("GET", "gl/posting-setup")).toBe(true);
+    expect(isAllowed("PUT", "gl/posting-setup/settings")).toBe(true);
+    expect(isAllowed("POST", "gl/posting-setup/default-rules")).toBe(true);
+    expect(isAllowed("PUT", "gl/posting-setup/rules/TRADE_RECEIVABLE")).toBe(true);
+    expect(isAllowed("GET", "gl/postings")).toBe(true);
+    expect(isAllowed("GET", "gl/postings/status")).toBe(true);
+    expect(isAllowed("POST", "gl/postings/run")).toBe(true);
+    expect(isAllowed("GET", "gl/documents/INVOICE/3")).toBe(true);
+    expect(isAllowed("GET", "gl/journal-entries")).toBe(true);
+    expect(isAllowed("GET", "gl/journal-entries/3")).toBe(true);
+    expect(isAllowed("PUT", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("DELETE", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("DELETE", "gl/posting-setup/rules/SALES")).toBe(false);
+    expect(isAllowed("PUT", "gl/posting-setup/rules/../settings")).toBe(false);
+  });
+
   it("I0: allows the integrations routes and nothing wider", () => {
     expect(isAllowed("GET", "integrations/status")).toBe(true);
     expect(isAllowed("GET", "integrations/webhooks")).toBe(true);

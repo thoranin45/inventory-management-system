@@ -244,7 +244,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^reports\/chart\/sales$/ },
   { method: "GET", pattern: /^reports\/chart\/stock$/ },
   { method: "GET", pattern: /^reports\/chart\/expiry$/ },
-  // GL0: chart of accounts and fiscal years (all require_admin on the backend).
+  // GL0-GL1: chart of accounts, fiscal years, posting and the journal (all require_admin on the backend).
   { method: "GET", pattern: /^gl\/accounts$/ },
   { method: "POST", pattern: /^gl\/accounts$/ },
   { method: "POST", pattern: /^gl\/accounts\/template$/ },
@@ -253,6 +253,16 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^gl\/fiscal-years$/ },
   { method: "POST", pattern: /^gl\/fiscal-years$/ },
   { method: "DELETE", pattern: /^gl\/fiscal-years\/\d+$/ },
+  { method: "GET", pattern: /^gl\/posting-setup$/ },
+  { method: "PUT", pattern: /^gl\/posting-setup\/settings$/ },
+  { method: "POST", pattern: /^gl\/posting-setup\/default-rules$/ },
+  { method: "PUT", pattern: /^gl\/posting-setup\/rules\/[A-Z_]+$/ },
+  { method: "GET", pattern: /^gl\/postings$/ },
+  { method: "GET", pattern: /^gl\/postings\/status$/ },
+  { method: "POST", pattern: /^gl\/postings\/run$/ },
+  { method: "GET", pattern: /^gl\/documents\/[A-Z_]+\/\d+$/ },
+  { method: "GET", pattern: /^gl\/journal-entries$/ },
+  { method: "GET", pattern: /^gl\/journal-entries\/\d+$/ },
   // I0: webhooks and the outbound message log (all require_admin on the backend).
   { method: "GET", pattern: /^integrations\/status$/ },
   { method: "GET", pattern: /^integrations\/webhooks$/ },

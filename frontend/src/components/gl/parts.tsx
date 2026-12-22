@@ -10,7 +10,7 @@ import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
-/** Pieces shared by the two tabs of the Accounting setup page (GL0). */
+/** Pieces shared by the tabs of the Accounting setup page and the journal. */
 
 export type T = (key: MessageKey, vars?: MessageVars) => string;
 
@@ -23,7 +23,7 @@ export const TYPE_LABEL: Record<AccountType, MessageKey> = {
 };
 
 /** The account's name in the page's language (the Thai name is always there). */
-export function accountName(account: GlAccount, locale: string): string {
+export function accountName(account: Pick<GlAccount, "name_th" | "name_en">, locale: string): string {
   return locale === "th" ? account.name_th : account.name_en || account.name_th;
 }
 
@@ -32,7 +32,7 @@ export interface FormError {
   requestId?: string;
 }
 
-/** Server messages from gl_account_service.py and gl_period_service.py. */
+/** Server messages from gl_account_service.py, gl_period_service.py and gl_rules.py. */
 const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/^Account code already exists$/, "gl.srvCodeTaken"],
   [/^Account not found$/, "gl.srvAccountGone"],
@@ -49,6 +49,12 @@ const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/^A fiscal year with journal entries can't be deleted$/, "gl.srvYearUsed"],
   [/^Only the first or the last fiscal year can be deleted$/, "gl.srvYearInMiddle"],
   [/^Fiscal year not found$/, "gl.srvYearGone"],
+  [/^Choose an account for every posting rule first/, "posting.srvRulesMissing"],
+  [/^No fiscal year covers/, "posting.srvNoYear"],
+  [/^The start date can't change once/, "posting.startDateLocked"],
+  [/^Account \S+ is turned off$/, "posting.srvAccountOff"],
+  [/^A posting rule uses this account/, "posting.srvInARule"],
+  [/^Posting is turned off$/, "posting.srvOff"],
 ];
 
 export function errorOf(t: T, error: unknown): FormError {

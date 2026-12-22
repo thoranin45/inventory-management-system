@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { apiEnvelope } from "./common";
+import { apiEnvelope, decimalString, paginated } from "./common";
 
-/** GL0: /api/v1/gl (Admin only). Mirrors app/services/gl_account_service.py and gl_period_service.py. */
+/** GL0-GL1: /api/v1/gl (Admin only). Mirrors the app/services/gl_*.py services. */
 
 export const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
@@ -75,3 +75,143 @@ export const glAccountEnvelope = apiEnvelope(glAccountSchema);
 export const fiscalYearsEnvelope = apiEnvelope(z.array(fiscalYearSchema));
 export const fiscalYearEnvelope = apiEnvelope(fiscalYearSchema);
 export const glDeletedEnvelope = apiEnvelope(z.object({ id: z.number(), deleted: z.boolean() }));
+
+/* ---------------------------------------------------------------- GL1: posting documents */
+
+/** What an entry's lines stand for; an admin chooses the account of each. In page order (gl_rules.py). */
+export const POSTING_ROLES = [
+  "TRADE_RECEIVABLE",
+  "SALES",
+  "SALES_REDUCTION",
+  "OUTPUT_VAT",
+  "TRADE_PAYABLE",
+  "GOODS_NOT_INVOICED",
+  "PRICE_DIFFERENCE",
+  "BILL_EXPENSE",
+  "INPUT_VAT",
+  "INPUT_VAT_NOT_CLAIMABLE",
+  "INVENTORY",
+  "COST_OF_SALES",
+  "STOCK_ADJUSTMENT",
+  "STOCK_ISSUED",
+  "STOCK_WITHOUT_PO",
+  "OPENING_STOCK",
+  "CASH",
+  "BANK_TRANSFER",
+  "CHEQUE_RECEIVED",
+  "CHEQUE_PAID",
+  "OTHER_MONEY",
+  "WHT_RECEIVABLE",
+  "WHT_PAYABLE",
+] as const;
+export type PostingRole = (typeof POSTING_ROLES)[number];
+
+export const ROLE_GROUPS = ["SALES", "PURCHASES", "STOCK", "MONEY"] as const;
+
+export const postingSetupSchema = z.object({
+  enabled: z.boolean(),
+  start_date: z.string().nullable(),
+  start_date_locked: z.boolean(),
+  rules: z.array(
+    z.object({
+      role: z.enum(POSTING_ROLES),
+      group: z.enum(ROLE_GROUPS),
+      account_types: z.array(z.enum(ACCOUNT_TYPES)),
+      account_id: z.number().nullable(),
+    }),
+  ),
+});
+export type PostingSetup = z.infer<typeof postingSetupSchema>;
+
+/** The documents that post entries (gl_schema.py). A void of an older document adds "_VOID". */
+export const SOURCE_TYPES = [
+  "INVOICE",
+  "ADJUSTMENT_NOTE",
+  "PAYMENT_RECEIPT",
+  "SUPPLIER_BILL",
+  "PAYMENT_VOUCHER",
+  "GOODS_RECEIPT",
+  "SHIPMENT",
+  "SALES_RETURN",
+  "STOCK_ADJUSTMENT",
+  "STOCK_IN",
+  "STOCK_OUT",
+  "OPENING_STOCK",
+] as const;
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+export const postingSchema = z.object({
+  id: z.number(),
+  source_type: z.string(),
+  source_id: z.number(),
+  document_number: z.string().nullable(),
+  description: z.string(),
+  entry_date: z.string(),
+  total: decimalString,
+  status: z.enum(["WAITING", "POSTED", "EMPTY", "CANCELLED", "REVERSE_WAITING", "REVERSED"]),
+  problem: z.enum(["RULE_MISSING", "ACCOUNT_OFF", "NO_FISCAL_YEAR", "PERIOD_CLOSED", "REFUSED"]).nullable(),
+  problem_detail: z.string().nullable(),
+  cost_note: z.enum(["MISSING", "ESTIMATED"]).nullable(),
+  journal_entry_id: z.number().nullable(),
+  entry_number: z.string().nullable(),
+  reversal_entry_id: z.number().nullable(),
+  reversal_entry_number: z.string().nullable(),
+});
+export type GlPosting = z.infer<typeof postingSchema>;
+
+export const postingStatusSchema = z.object({
+  enabled: z.boolean(),
+  start_date: z.string().nullable(),
+  waiting: z.number(),
+  not_recorded: z.number(),
+  cost_missing: z.number(),
+});
+export type PostingStatus = z.infer<typeof postingStatusSchema>;
+
+export const postingRunSchema = z.object({ started_at: z.string(), processed: z.number(), remaining: z.number() });
+export type PostingRun = z.infer<typeof postingRunSchema>;
+
+export const documentPostingsSchema = z.object({
+  state: z.enum(["RECORDED", "OFF", "NOT_DUE", "BEFORE_START", "NOT_RECORDED"]),
+  postings: z.array(postingSchema),
+});
+export type DocumentPostings = z.infer<typeof documentPostingsSchema>;
+
+export const journalEntrySchema = z.object({
+  id: z.number(),
+  entry_number: z.string(),
+  entry_date: z.string(),
+  source_type: z.string(),
+  source_id: z.number().nullable(),
+  document_number: z.string().nullable(),
+  description: z.string(),
+  total: decimalString,
+  reverses_entry_number: z.string().nullable(),
+  reversed_by_entry_number: z.string().nullable(),
+  posted_at: z.string(),
+});
+export type JournalEntryRow = z.infer<typeof journalEntrySchema>;
+
+export const journalEntryDetailSchema = journalEntrySchema.extend({
+  lines: z.array(
+    z.object({
+      line_no: z.number(),
+      account_id: z.number(),
+      account_code: z.string(),
+      account_name_th: z.string(),
+      account_name_en: z.string().nullable(),
+      debit: decimalString,
+      credit: decimalString,
+      description: z.string().nullable(),
+    }),
+  ),
+});
+export type JournalEntryDetail = z.infer<typeof journalEntryDetailSchema>;
+
+export const postingSetupEnvelope = apiEnvelope(postingSetupSchema);
+export const postingListEnvelope = apiEnvelope(paginated(postingSchema));
+export const postingStatusEnvelope = apiEnvelope(postingStatusSchema);
+export const postingRunEnvelope = apiEnvelope(postingRunSchema);
+export const documentPostingsEnvelope = apiEnvelope(documentPostingsSchema);
+export const journalListEnvelope = apiEnvelope(paginated(journalEntrySchema));
+export const journalEntryEnvelope = apiEnvelope(journalEntryDetailSchema);

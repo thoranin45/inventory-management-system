@@ -9,6 +9,7 @@ const me = vi.hoisted(() => ({ id: 1, username: "owner", role: "ADMIN", is_activ
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: me, logout: vi.fn() }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/business-date", async (original) => ({
   ...(await original<typeof import("@/lib/business-date")>()),
   businessToday: () => "2026-12-22",

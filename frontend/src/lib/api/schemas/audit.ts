@@ -39,6 +39,9 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   product_batches: "Batch",
   users: "User",
   gl_accounts: "Ledger account",
+  gl_posting_rules: "Posting rule",
+  gl_posting_settings: "Posting settings",
+  gl_postings: "Document posting",
 };
 
 export function auditEntityLabel(table: string | null): string {
