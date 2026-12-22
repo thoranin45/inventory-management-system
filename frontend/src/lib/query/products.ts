@@ -47,6 +47,8 @@ export function useProductInvalidation() {
     if (id !== undefined) void qc.invalidateQueries({ queryKey: queryKeys.products.detail(id) });
     void qc.invalidateQueries({ queryKey: queryKeys.stock.all });
     void qc.invalidateQueries({ queryKey: queryKeys.categories.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.units.all }); // the pages count the products of each
+    void qc.invalidateQueries({ queryKey: queryKeys.brands.all });
     void qc.invalidateQueries({ queryKey: queryKeys.batches.all });
     void qc.invalidateQueries({ queryKey: queryKeys.dashboardSummary });
     void qc.invalidateQueries({ queryKey: queryKeys.attentionSummary });

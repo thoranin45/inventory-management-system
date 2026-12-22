@@ -5,13 +5,17 @@ import userEvent from "@testing-library/user-event";
 import { productDetailResponse } from "@/test/fixtures";
 
 const updateMut = { mutate: vi.fn(), isPending: false };
-let detail = { ...productDetailResponse.data };
+let detail: typeof productDetailResponse.data & { base_unit_id?: number; unit_name?: string } = { ...productDetailResponse.data };
 
 vi.mock("@/lib/query/products", () => ({
   useProduct: () => ({ data: detail, isLoading: false, isError: false, error: undefined, refetch: vi.fn() }),
   useUpdateProduct: () => updateMut,
 }));
-vi.mock("@/lib/query/master-data", () => ({ useAllCategories: () => ({ data: [{ id: 2, category_name: "Beverages" }], isLoading: false }) }));
+vi.mock("@/lib/query/master-data", () => ({
+  useAllCategories: () => ({ data: [{ id: 2, category_name: "Beverages" }], isLoading: false }),
+  unitHooks: { useAll: () => ({ data: [{ id: 5, name: "box", product_count: 0 }], isLoading: false }) },
+  brandHooks: { useAll: () => ({ data: [], isLoading: false }) },
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 
 import { EditProductDrawer } from "./edit-product";
@@ -37,6 +41,16 @@ describe("EditProductDrawer", () => {
     await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
     await waitFor(() => expect(updateMut.mutate).toHaveBeenCalled());
     expect(updateMut.mutate.mock.calls[0][0]).toEqual({ id: 6, patch: { product_name: "Green Tea 250g" } });
+  });
+
+  it("keeps a unit that is past the loaded list, and can clear it", async () => {
+    detail = { ...detail, base_unit_id: 900, unit_name: "sack" };
+    render(<EditProductDrawer productId={6} open onOpenChange={() => {}} onSaved={() => {}} />);
+    await userEvent.click(screen.getByText("sack"));
+    await userEvent.click(within(await screen.findByRole("option", { name: "None" })).getByRole("button"));
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(updateMut.mutate).toHaveBeenCalled());
+    expect(updateMut.mutate.mock.calls[0][0]).toEqual({ id: 6, patch: { base_unit_id: null } });
   });
 
   it("locks batch tracking when the product already has stock history", () => {

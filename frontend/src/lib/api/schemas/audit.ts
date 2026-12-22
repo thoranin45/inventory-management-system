@@ -33,6 +33,8 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   inventory_transfers: "Transfer",
   products: "Product",
   categories: "Category",
+  units: "Unit",
+  brands: "Brand",
   customers: "Customer",
   suppliers: "Supplier",
   stock_balances: "Stock balance",

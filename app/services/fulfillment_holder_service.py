@@ -21,8 +21,7 @@ One effect per scan
   judged again.
 
 Every function here needs the sales-order row lock. The two services at the end
-take it themselves. The token-based claims in ``fulfillment_integrity_service``
-use the same columns and stay unmounted.
+take it themselves.
 """
 import hashlib
 import json

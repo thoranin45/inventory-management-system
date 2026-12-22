@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import or_
 
 from app.models import Product, ProductBatch, StockBalance, InventoryMovement, StockTransaction, SalesOrderBatchAllocation, SalesOrderItem
@@ -46,8 +46,12 @@ class ProductRepository(BaseRepository):
             Product.barcode == barcode
         ).first()
 
+    def _named(self):
+        """Products with their unit and brand loaded, one query each for the whole list."""
+        return self.db.query(Product).options(selectinload(Product.base_unit), selectinload(Product.brand))
+
     def search_active(self, keyword: str):
-        return self.db.query(Product).filter(
+        return self._named().filter(
             Product.is_active == True
         ).filter(
             or_(
@@ -59,7 +63,7 @@ class ProductRepository(BaseRepository):
 
     def list_query(self, *, search: str | None = None, status: str | None = None,
                    category_id: int | None = None):
-        query = self.db.query(Product)
+        query = self._named()
         if status == "inactive":
             query = query.filter(Product.is_active.is_(False))
         elif status != "all":
@@ -84,7 +88,7 @@ class ProductRepository(BaseRepository):
         ).first()
 
     def get_inactive_all(self):
-        return self.db.query(Product).filter(
+        return self._named().filter(
             Product.is_active == False
         ).all()
 

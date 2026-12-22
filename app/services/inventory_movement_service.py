@@ -1,6 +1,7 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import math
 
+from app.core.batch_eligibility import business_today
 from app.models import (
     InventoryMovement,
     InventoryTransferReceipt,
@@ -11,6 +12,8 @@ from app.repositories.inventory_movement_repository import (
     InventoryMovementRepository,
 )
 from app.schemas.inventory_movement_schema import (
+    DailyInOut,
+    DailyInOutDay,
     InventoryLedgerItem,
     InventoryMovementListResponse,
     InventoryMovementPagination,
@@ -31,6 +34,25 @@ def get_inventory_movements_service(
     repo: InventoryMovementRepository,
 ) -> list[InventoryMovement]:
     return repo.get_all()
+
+
+def daily_in_out_service(repo: InventoryMovementRepository, days: int, product_id: int | None) -> DailyInOut:
+    """The last ``days`` business days, today included, every day present.
+
+    Quantities only for one product: adding pieces to kilograms means nothing.
+    """
+    last = business_today()
+    first = last - timedelta(days=days - 1)
+    found = repo.daily_in_out(first, last, product_id)
+    rows = []
+    for offset in range(days):
+        day = first + timedelta(days=offset)
+        lines_in, lines_out, quantity_in, quantity_out = found.get(day, (0, 0, 0, 0))
+        rows.append(DailyInOutDay(
+            date=day, lines_in=lines_in, lines_out=lines_out,
+            quantity_in=quantity_in if product_id is not None else None,
+            quantity_out=quantity_out if product_id is not None else None))
+    return DailyInOut(from_date=first, to_date=last, days=rows)
 
 
 def _redacted_legacy_items(

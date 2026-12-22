@@ -72,9 +72,11 @@ _MESSAGES = {
     "not_whole_number": "Must be a whole number",
     "invalid_date": "Not a date (use 31/12/2026 or 2026-12-31)",
     "invalid_bool": "Use Yes or No",
+    "invalid_customer_type": "Use Company or Individual",
     "invalid_email": "Not a valid email address",
     "invalid_tax_id": "Not a valid 13-digit Thai tax ID",
     "invalid_branch_code": "Branch code must be 5 digits (00000 = head office)",
+    "branch_for_company": "Only a company has a branch code: leave it blank for an individual",
     "invalid_postal_code": "Must be 5 digits",
     "became_date": "Excel turned this into a date; format the cell as Text and type it again",
     "address_twice": "Use this one cell or the separate address columns, not both",
@@ -122,7 +124,7 @@ class Column:
     key: str
     th: str
     en: str
-    kind: str  # text | money | qty | cost | days | bool | date | email | tax_id | branch | part | postal
+    kind: str  # text | money | qty | cost | days | bool | date | email | tax_id | branch | part | postal | customer_type
     required: bool = False
     max_len: int | None = None
     hint_th: str = ""
@@ -138,6 +140,13 @@ class Column:
 
 YES_NO_HINT_TH = "ใช่ หรือ ไม่ใช่ (เว้นว่าง = ไม่ใช่)"
 YES_NO_HINT_EN = "Yes or No (blank = No)"
+
+# What a cell may say for each customer type. The first Thai and English words are the
+# ones on screen, and the ones the template's list offers.
+CUSTOMER_TYPES: dict[str, tuple[str, ...]] = {
+    "JURISTIC": ("นิติบุคคล", "Company", "บริษัท", "juristic", "corporate"),
+    "INDIVIDUAL": ("บุคคลธรรมดา", "Individual", "บุคคล", "บุคคลทั่วไป", "person"),
+}
 
 # Address part -> (Thai label, English label, example), in the order of the address form on screen.
 _PART_LABELS: dict[str, tuple[str, str, Any]] = {
@@ -190,6 +199,10 @@ LAYOUTS: dict[str, tuple[Column, ...]] = {
                "ไม่บังคับ ห้ามซ้ำ", "Optional, must be unique", "8850000000017"),
         Column("category", "หมวดหมู่", "Category", "text", False, 255,
                "ไม่บังคับ ถ้ายังไม่มีระบบจะสร้างให้", "Optional; created if new", "เครื่องดื่ม"),
+        Column("unit", "หน่วยนับ", "Unit", "text", False, 100,
+               "ไม่บังคับ ถ้ายังไม่มีระบบจะสร้างให้", "Optional; created if new", "ขวด"),
+        Column("brand", "ยี่ห้อ", "Brand", "text", False, 100,
+               "ไม่บังคับ ถ้ายังไม่มีระบบจะสร้างให้", "Optional; created if new", "ตัวอย่าง"),
         Column("track_batch", "ติดตามล็อต", "Track lots", "bool", False, None,
                YES_NO_HINT_TH, YES_NO_HINT_EN, "ใช่"),
         Column("track_expiry", "ติดตามวันหมดอายุ", "Track expiry", "bool", False, None,
@@ -198,12 +211,15 @@ LAYOUTS: dict[str, tuple[Column, ...]] = {
     "customers": (
         Column("customer_name", "ชื่อลูกค้า", "Customer name", "text", True, 255,
                "ห้ามซ้ำกับลูกค้าที่มีอยู่", "Must not match an existing customer", "บริษัท ตัวอย่าง จำกัด"),
+        Column("customer_type", "ประเภทลูกค้า", "Customer type", "customer_type", False, None,
+               "นิติบุคคล หรือ บุคคลธรรมดา (เว้นว่าง = นิติบุคคล)", "Company or Individual (blank = Company)",
+               "นิติบุคคล"),
         Column("phone", "โทรศัพท์", "Phone", "text", False, 50, "", "", "021234567"),
         Column("email", "อีเมล", "Email", "email", False, 255, "", "", "buyer@example.com"),
         Column("tax_id", "เลขประจำตัวผู้เสียภาษี", "Tax ID", "tax_id", False, None,
                "13 หลัก", "13 digits", "0105536092641"),
         Column("branch_code", "รหัสสาขา", "Branch code", "branch", False, None,
-               "5 หลัก (00000 = สำนักงานใหญ่)", "5 digits (00000 = head office)", "00000"),
+               "5 หลัก (00000 = สำนักงานใหญ่) เฉพาะนิติบุคคล", "5 digits (00000 = head office), companies only", "00000"),
         Column("credit_term_days", "เครดิตเทอม (วัน)", "Credit term (days)", "days", False, None,
                "0–365", "0–365", 30),
         Column("address", "ที่อยู่", "Address", "text", False, 500, ONE_CELL_HINT_TH, ONE_CELL_HINT_EN, ""),
@@ -301,10 +317,12 @@ def template_xlsx(kind: str, lang: str) -> bytes:
         # A column style, not 3,000 pre-made cells, so typed rows start at row 2.
         if col.kind in ("text", "email", "tax_id", "branch", "part", "postal"):
             ws.column_dimensions[letter].number_format = "@"
-    yes_no = '"ใช่,ไม่ใช่"' if th else '"Yes,No"'
+    offered = {"bool": ("ใช่", "ไม่ใช่") if th else ("Yes", "No"),
+               "customer_type": tuple(words[0 if th else 1] for words in CUSTOMER_TYPES.values())}
     for i, col in enumerate(cols, start=1):
-        if col.kind == "bool":
-            dv = DataValidation(type="list", formula1=yes_no, allow_blank=True, showErrorMessage=False)
+        if col.kind in offered:
+            dv = DataValidation(type="list", formula1=f'"{",".join(offered[col.kind])}"', allow_blank=True,
+                                showErrorMessage=False)
             letter = get_column_letter(i)
             dv.add(f"{letter}2:{letter}{MAX_ROWS + 1}")
             ws.add_data_validation(dv)
@@ -557,6 +575,17 @@ def read_bool(value: Any) -> bool:
     raise CellError("invalid_bool")
 
 
+def read_customer_type(value: Any) -> str:
+    """Blank is a company, as every imported customer was before the column existed."""
+    if _blank(value):
+        return "JURISTIC"
+    text = fold(str(value))
+    for customer_type, words in CUSTOMER_TYPES.items():
+        if text in (fold(word) for word in words):
+            return customer_type
+    raise CellError("invalid_customer_type")
+
+
 def _from_be(day: date) -> date:
     if day.year < BE_THRESHOLD:
         return day
@@ -668,6 +697,8 @@ def parse_cells(kind: str, raw: dict[str, Any]) -> tuple[dict[str, Any], list[Pr
                 value = read_days(cell)
             elif col.kind == "bool":
                 value = read_bool(cell)
+            elif col.kind == "customer_type":
+                value = read_customer_type(cell)
             elif col.kind == "date":
                 value = read_date(cell)
             else:  # pragma: no cover - layouts only use the kinds above

@@ -287,6 +287,8 @@ describe("import copy", () => {
     const col = (kind: string): ImportColumn => ({ key: "k", th: "k", en: "k", kind, required: false });
     expect(cellText(en, col("bool"), true, "en")).toBe("Yes");
     expect(cellText(th, col("bool"), false, "th")).toBe("ไม่ใช่");
+    expect(cellText(th, col("customer_type"), "INDIVIDUAL", "th")).toBe("บุคคลธรรมดา");
+    expect(cellText(en, col("customer_type"), "JURISTIC", "en")).toBe("Company");
     expect(cellText(en, col("date"), "2026-12-31", "en")).toBe("31/12/2026");
     expect(cellText(th, col("date"), "2026-12-31", "th")).toContain("2569");
     expect(cellText(en, col("qty"), "1234.5", "en")).toBe("1,234.500");

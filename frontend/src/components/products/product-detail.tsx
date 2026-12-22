@@ -12,9 +12,11 @@ import { QuantityDisplay, MoneyDisplay } from "@/components/ui/quantity-display"
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StockTriad } from "@/components/ui/stock-triad";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { StockFlow } from "@/components/stock/stock-flow";
 import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
 import { useI18n, useT } from "@/lib/i18n/client";
+import { DAILY_IN_OUT_DAYS } from "@/lib/query/hooks";
 import { useAllCategories } from "@/lib/query/master-data";
 import { useDeactivateProduct, useProduct, useRestoreProduct } from "@/lib/query/products";
 import { canShowAction } from "@/lib/auth/permissions";
@@ -208,11 +210,19 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
         <ProductBalances productId={product.id} />
       </Section>
 
+      <Section title={t("stockFlow.title", { n: DAILY_IN_OUT_DAYS })}>
+        <div className="py-3">
+          <StockFlow product={{ id: product.id, unit: product.unit_name ?? null }} />
+        </div>
+      </Section>
+
       <Section title={t("product.identity")}>
         <Row label={t("product.productName")}>{product.product_name}</Row>
         <Row label={t("product.sku")}><span className="mono">{product.sku}</span></Row>
         <Row label={t("product.barcode")}><span className="mono">{product.barcode ?? "—"}</span></Row>
         <Row label={t("product.category")}>{categoryName}</Row>
+        <Row label={t("product.unit")}>{product.unit_name ?? "—"}</Row>
+        <Row label={t("product.brand")}>{product.brand_name ?? "—"}</Row>
         <Row label={t("product.productId")}><span className="mono">{product.id}</span></Row>
         <Row label={t("product.active")}>{yesNo(product.is_active)}</Row>
         <Row label={t("product.unitPrice")}>{product.price ? <MoneyDisplay value={product.price} /> : "—"}</Row>

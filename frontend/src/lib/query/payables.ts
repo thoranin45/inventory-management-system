@@ -10,6 +10,7 @@ import {
   billablePosEnvelope,
   billDetailEnvelope,
   billListEnvelope,
+  expenseAccountsEnvelope,
   poLinesEnvelope,
   voucherDetailEnvelope,
   voucherListEnvelope,
@@ -18,6 +19,7 @@ import {
   type BillDetail,
   type BillPayload,
   type BillRow,
+  type ExpenseAccounts,
   type PoLines,
   type VoucherDetail,
   type VoucherPayload,
@@ -78,6 +80,18 @@ export function useBillablePos(supplierId: number | null) {
     enabled: supplierId !== null,
     queryFn: async ({ signal }) =>
       (await bffJson("/api/bff/supplier-bills/billable-pos", billablePosEnvelope, { query: { supplier_id: supplierId }, signal }))
+        .data,
+    staleTime: 10_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** What a line without a product can be a cost of, and what this supplier's latest bill was for. */
+export function useExpenseAccounts(supplierId: number) {
+  return useQuery<ExpenseAccounts>({
+    queryKey: queryKeys.bills.expenseAccounts(supplierId),
+    queryFn: async ({ signal }) =>
+      (await bffJson("/api/bff/supplier-bills/expense-accounts", expenseAccountsEnvelope, { query: { supplier_id: supplierId }, signal }))
         .data,
     staleTime: 10_000,
     retry: RETRY_ONCE_NOT_AUTH,

@@ -62,6 +62,7 @@ export const queryKeys = {
     poLines: (poId: number | string, excludeBillId: number | string) =>
       ["supplier-bills", "po-lines", String(poId), String(excludeBillId)] as const,
     billablePos: (supplierId: number | string) => ["supplier-bills", "billable-pos", String(supplierId)] as const,
+    expenseAccounts: (supplierId: number | string) => ["supplier-bills", "expense-accounts", String(supplierId)] as const,
   },
   vouchers: {
     all: ["payment-vouchers"] as const,
@@ -94,6 +95,14 @@ export const queryKeys = {
     all: ["categories"] as const,
     list: (params: Record<string, unknown>) => ["categories", "list", params] as const,
     detail: (id: number | string) => ["categories", "detail", String(id)] as const,
+  },
+  units: {
+    all: ["units"] as const,
+    list: (params: Record<string, unknown>) => ["units", "list", params] as const,
+  },
+  brands: {
+    all: ["brands"] as const,
+    list: (params: Record<string, unknown>) => ["brands", "list", params] as const,
   },
   batches: {
     all: ["batches"] as const,

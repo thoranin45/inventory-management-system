@@ -271,6 +271,9 @@ describe("BFF allow-list", () => {
 
   it("C1: allows changing an order's ship-to and nothing wider", () => {
     expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/packing-slip/pdf")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/shipping-label/pdf")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/other/pdf")).toBe(false);
     // one worker per order
     expect(isAllowed("POST", "sales-orders/7/fulfillment/release")).toBe(true);
     expect(isAllowed("POST", "sales-orders/7/fulfillment/takeover")).toBe(true);
@@ -282,6 +285,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
   });
 
+  it("allows units and brands and nothing below them", () => {
+    for (const path of ["units", "brands"]) {
+      expect(isAllowed("GET", path)).toBe(true);
+      expect(isAllowed("POST", path)).toBe(true);
+      expect(isAllowed("PUT", `${path}/3`)).toBe(true);
+      expect(isAllowed("DELETE", `${path}/3`)).toBe(true);
+      expect(isAllowed("GET", `${path}/3/products`)).toBe(false);
+      expect(isAllowed("PUT", path)).toBe(false);
+    }
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);
@@ -291,7 +305,7 @@ describe("BFF allow-list", () => {
 
   it("allows the F4b payables endpoints and nothing broader", () => {
     for (const path of ["supplier-bills", "supplier-bills/ap-aging", "supplier-bills/ap-aging/export", "supplier-bills/po-lines",
-      "supplier-bills/billable-pos", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {
+      "supplier-bills/billable-pos", "supplier-bills/expense-accounts", "supplier-bills/4", "payment-vouchers", "payment-vouchers/2", "payment-vouchers/2/pdf"]) {
       expect(isAllowed("GET", path), path).toBe(true);
     }
     expect(isAllowed("POST", "supplier-bills")).toBe(true);
@@ -354,6 +368,7 @@ describe("BFF allow-list", () => {
 
   it("Phase 14C: exposes only the paginated ledger collection", () => {
     expect(isAllowed("GET", "inventory-movements")).toBe(true);
+    expect(isAllowed("GET", "inventory-movements/daily")).toBe(true);
     // Unbounded bare-array sub-routes stay unreachable from the browser.
     expect(isAllowed("GET", "inventory-movements/product/1")).toBe(false);
     expect(isAllowed("GET", "inventory-movements/reference/STOCK_ADJUSTMENT_REQUEST/1")).toBe(false);

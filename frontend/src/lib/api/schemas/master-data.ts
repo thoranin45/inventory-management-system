@@ -22,6 +22,12 @@ export const MASTER_DATA_ERROR_COPY: Record<string, string> = {
   "Category already exists": "A category with that name already exists.",
   "Cannot delete category with active products":
     "This category still has active products. Move or deactivate them first.",
+  "Unit not found": "That unit no longer exists — reload and pick another.",
+  "Unit already exists": "A unit with that name already exists.",
+  "Products use this unit": "Products use this unit, so it can’t be deleted. Choose another unit on those products first.",
+  "Brand not found": "That brand no longer exists — reload and pick another.",
+  "Brand already exists": "A brand with that name already exists.",
+  "Products use this brand": "Products use this brand, so it can’t be deleted. Choose another brand on those products first.",
   "Customer already exists": "A customer with that name already exists.",
   "Supplier already exists": "A supplier with that name already exists.",
   "Database constraint error":
@@ -111,6 +117,26 @@ export const categoryInput = z.object({
 export type CategoryInput = z.infer<typeof categoryInput>;
 
 export const CATEGORY_SORT_FIELDS = ["id", "category_name"] as const;
+
+/* ==================================================== units and brands === */
+
+/** GET /units and /brands: both are only a name. `product_count` includes deactivated products. */
+export const nameRowSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  product_count: z.number(),
+});
+export type NameRow = z.infer<typeof nameRowSchema>;
+
+export const nameListEnvelope = apiEnvelope(paginated(nameRowSchema));
+export const nameMutationEnvelope = apiEnvelope(nameRowSchema);
+export type NameListEnvelope = z.infer<typeof nameListEnvelope>;
+
+export const unitInput = z.object({ name: trimmed(100, "Unit name") });
+export const brandInput = z.object({ name: trimmed(100, "Brand name") });
+export type NameInput = z.infer<typeof unitInput>;
+
+export const NAME_SORT_FIELDS = ["id", "name"] as const;
 
 /* =========================================================== customers === */
 

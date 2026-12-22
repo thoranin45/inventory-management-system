@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   MASTER_DATA_ERROR_COPY,
+  brandInput,
   categoryInput,
   customerInput,
   masterDataErrorCopy,
   supplierInput,
+  unitInput,
 } from "@/lib/api/schemas/master-data";
 import { PRODUCT_FILTERS, productCreateInput, productUpdateInput, validateImageFile } from "@/lib/api/schemas/products";
 import { DICTIONARIES, translate, type MessageKey, type MessageVars } from "@/lib/i18n/translate";
@@ -48,6 +50,8 @@ describe("master-data-copy: every entry is keyed and English is unchanged", () =
     const messages = [
       ...zodMessages(categoryInput, { category_name: "" }),
       ...zodMessages(categoryInput, { category_name: long }),
+      ...zodMessages(unitInput, { name: "" }),
+      ...zodMessages(brandInput, { name: long }),
       ...zodMessages(customerInput, { customer_name: "", phone: long, email: "nope", address: long }),
       ...zodMessages(supplierInput, { supplier_name: long, contact_name: long, email: `${long}@x.io` }),
       ...zodMessages(productCreateInput, {

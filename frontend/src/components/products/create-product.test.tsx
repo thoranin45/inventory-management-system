@@ -6,7 +6,11 @@ import { ApiError } from "@/lib/api/errors";
 
 const createMut = { mutate: vi.fn(), isPending: false };
 vi.mock("@/lib/query/products", () => ({ useCreateProduct: () => createMut }));
-vi.mock("@/lib/query/master-data", () => ({ useAllCategories: () => ({ data: [{ id: 2, category_name: "Beverages" }], isLoading: false }) }));
+vi.mock("@/lib/query/master-data", () => ({
+  useAllCategories: () => ({ data: [{ id: 2, category_name: "Beverages" }], isLoading: false }),
+  unitHooks: { useAll: () => ({ data: [{ id: 5, name: "box", product_count: 0 }], isLoading: false }) },
+  brandHooks: { useAll: () => ({ data: [], isLoading: false }) },
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 
 import { CreateProductDrawer } from "./create-product";
@@ -21,13 +25,15 @@ beforeEach(() => {
 });
 
 describe("CreateProductDrawer", () => {
-  it("renders only the real ProductCreate fields (no brand/unit/shelf-life/thresholds)", () => {
+  it("renders only the real ProductCreate fields (no shelf-life/thresholds)", () => {
     open();
     expect(screen.getByLabelText(/^SKU/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/product name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/barcode/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/unit price/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/brand/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Search units")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search brands")).toBeInTheDocument();
+    expect(screen.getByText(/No brands yet\. Add one under Brands/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/shelf.life/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/safety stock/i)).not.toBeInTheDocument();
     // UI pack 1: the API refuses any non-zero opening stock on create, so the
@@ -78,6 +84,18 @@ describe("CreateProductDrawer", () => {
     expect(payload).toMatchObject({ sku: "QA-P7-SKU", product_name: "QA Product", price: "12.50", track_batch: false, track_expiry: false });
     expect(payload).not.toHaveProperty("stock_qty");
     expect(payload.barcode).toBeUndefined();
+  });
+
+  it("sends the chosen unit", async () => {
+    open();
+    await userEvent.type(screen.getByLabelText(/^SKU/i), "QA-UNIT");
+    await userEvent.type(screen.getByLabelText(/product name/i), "QA Unit");
+    await userEvent.type(screen.getByLabelText(/unit price/i), "1.00");
+    await userEvent.click(screen.getByLabelText("Search units"));
+    await userEvent.click(within(await screen.findByRole("option", { name: /box/ })).getByRole("button"));
+    await userEvent.click(screen.getByRole("button", { name: /create product/i }));
+    await waitFor(() => expect(createMut.mutate).toHaveBeenCalled());
+    expect(createMut.mutate.mock.calls[0][0]).toMatchObject({ base_unit_id: 5, brand_id: null });
   });
 
   it("blocks an invalid SKU with an inline message", async () => {

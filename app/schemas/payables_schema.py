@@ -17,6 +17,8 @@ class BillLineInput(BaseModel):
 
     purchase_order_item_id: int | None = Field(default=None, gt=0)
     product_id: int | None = Field(default=None, gt=0)
+    # What a free line is a cost of; without it the BILL_EXPENSE posting rule decides.
+    expense_account_id: int | None = Field(default=None, gt=0)
     description: str | None = Field(default=None, max_length=300)
     quantity: Decimal = Field(..., gt=0, max_digits=18, decimal_places=3)
     unit_price: Decimal = Field(..., ge=0, max_digits=14, decimal_places=2)
@@ -26,6 +28,8 @@ class BillLineInput(BaseModel):
         self.description = (self.description or "").strip() or None
         if self.purchase_order_item_id is None and self.product_id is None and self.description is None:
             raise ValueError("A line without a purchase order line needs a product or a description")
+        if self.expense_account_id is not None and (self.purchase_order_item_id or self.product_id):
+            raise ValueError("Only a line without a product can have an expense account")
         return self
 
 

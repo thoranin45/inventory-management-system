@@ -55,6 +55,11 @@ def po_lines(db: DatabaseSession, purchase_order_id: int = Query(..., gt=0),
     return _ok("Purchase order lines retrieved", service.po_lines_service(db, purchase_order_id, exclude_bill_id))
 
 
+@bill_router.get("/expense-accounts")
+def expense_accounts(db: DatabaseSession, supplier_id: int | None = Query(default=None, gt=0)):
+    return _ok("Expense accounts retrieved", service.expense_accounts_service(db, supplier_id))
+
+
 @bill_router.get("/billable-pos")
 def billable_pos(db: DatabaseSession, supplier_id: int = Query(..., gt=0)):
     return _ok("Billable purchase orders retrieved", service.billable_pos_service(db, supplier_id))

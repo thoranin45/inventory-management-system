@@ -136,6 +136,7 @@ export function ProductsView() {
             {" · "}
             {p.track_batch ? t("product.batch") : t("product.nonBatch")}
             {p.track_expiry ? ` + ${t("product.expiryTag")}` : ""}
+            {p.brand_name ? ` · ${p.brand_name}` : ""}
           </div>
         </div>
       ),
@@ -146,7 +147,7 @@ export function ProductsView() {
       secondary: true,
       cell: (p) => <span className="text-[var(--muted)]">{categoryName(p.category_id)}</span>,
     },
-    { key: "available", header: t("product.colOpAvailable"), align: "right", cell: (p) => <QuantityDisplay value={p.operational_available_quantity} /> },
+    { key: "available", header: t("product.colOpAvailable"), align: "right", cell: (p) => <><QuantityDisplay value={p.operational_available_quantity} />{p.unit_name ? <span className="ml-1 text-[12px] text-[var(--muted)]">{p.unit_name}</span> : null}</> },
     { key: "owned", header: t("product.colOwned"), align: "right", sortField: "stock_qty", cell: (p) => <QuantityDisplay value={p.owned_quantity} className="text-[var(--muted)]" /> },
     {
       key: "stock-status",
@@ -260,6 +261,7 @@ export function ProductsView() {
                     <span>{categoryName(p.category_id)}</span>
                     <span>
                       {t("product.avail")} <QuantityDisplay value={p.operational_available_quantity} className="font-medium" />
+                      {p.unit_name ? ` ${p.unit_name}` : null}
                     </span>
                     <span>
                       {t("product.colOwned")} <QuantityDisplay value={p.owned_quantity} className="font-medium" />

@@ -58,6 +58,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // the unbounded /inventory-movements/product/{id} and /reference/... bare
   // arrays are deliberately NOT exposed to the browser.
   { method: "GET", pattern: /^inventory-movements$/ },
+  { method: "GET", pattern: /^inventory-movements\/daily$/ },
 
   // Phase 3 — Sales Orders. Backend enforces role (create/confirm = admin,
   // list/detail/cancel = warehouse+); the BFF only scopes which routes exist.
@@ -83,6 +84,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^sales-orders\/\d+\/fulfillment\/(release|takeover)$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/packing-slip-data$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/shipping-label-data$/ },
+  { method: "GET", pattern: /^sales-orders\/\d+\/(packing-slip|shipping-label)\/pdf$/ },
   { method: "GET", pattern: /^scan\/resolve$/ },
 
   // Phase 9 — Shipping / Complete / Return / Invoice / Audit. Backend enforces
@@ -128,6 +130,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^categories$/ },
   { method: "PUT", pattern: /^categories\/\d+$/ },
   { method: "DELETE", pattern: /^categories\/\d+$/ },
+  // Units and brands
+  { method: "GET", pattern: /^(units|brands)$/ },
+  { method: "POST", pattern: /^(units|brands)$/ },
+  { method: "PUT", pattern: /^(units|brands)\/\d+$/ },
+  { method: "DELETE", pattern: /^(units|brands)\/\d+$/ },
 
   { method: "GET", pattern: /^customers\/\d+$/ },
   { method: "POST", pattern: /^customers$/ },
@@ -192,7 +199,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // F4b — supplier bills, payment vouchers and AP aging (require_admin for every method, reads included).
   { method: "GET", pattern: /^supplier-bills$/ },
   { method: "POST", pattern: /^supplier-bills$/ },
-  { method: "GET", pattern: /^supplier-bills\/(ap-aging|ap-aging\/export|po-lines|billable-pos)$/ },
+  { method: "GET", pattern: /^supplier-bills\/(ap-aging|ap-aging\/export|po-lines|billable-pos|expense-accounts)$/ },
   { method: "GET", pattern: /^supplier-bills\/\d+$/ },
   { method: "PUT", pattern: /^supplier-bills\/\d+$/ },
   { method: "DELETE", pattern: /^supplier-bills\/\d+$/ },

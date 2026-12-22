@@ -12,7 +12,7 @@ import { productCreateInput, type ProductDetail } from "@/lib/api/schemas/produc
 import { useT } from "@/lib/i18n/client";
 import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
 import { useCreateProduct } from "@/lib/query/products";
-import { CategoryPicker, ProductField, TrackingFields, productInputCls } from "./product-form-fields";
+import { CategoryPicker, NamePicker, ProductField, TrackingFields, productInputCls } from "./product-form-fields";
 
 type FormValues = {
   sku: string;
@@ -20,6 +20,8 @@ type FormValues = {
   product_name: string;
   price: string;
   category_id: number | null;
+  base_unit_id: number | null;
+  brand_id: number | null;
   track_batch: boolean;
   track_expiry: boolean;
 };
@@ -30,6 +32,8 @@ const EMPTY: FormValues = {
   product_name: "",
   price: "",
   category_id: null,
+  base_unit_id: null,
+  brand_id: null,
   track_batch: false,
   track_expiry: false,
 };
@@ -69,6 +73,8 @@ function CreateForm({
   const trackBatch = useWatch({ control, name: "track_batch" });
   const trackExpiry = useWatch({ control, name: "track_expiry" });
   const categoryId = useWatch({ control, name: "category_id" });
+  const unitId = useWatch({ control, name: "base_unit_id" });
+  const brandId = useWatch({ control, name: "brand_id" });
 
   const submit = (values: FormValues) => {
     setFormError(null);
@@ -137,6 +143,11 @@ function CreateForm({
         onChange={(id) => setValue("category_id", id, { shouldValidate: true })}
         error={fm(errors.category_id?.message)}
       />
+
+      <div className="grid gap-3 min-[480px]:grid-cols-2">
+        <NamePicker kind="unit" value={unitId} onChange={(id) => setValue("base_unit_id", id)} error={fm(errors.base_unit_id?.message)} />
+        <NamePicker kind="brand" value={brandId} onChange={(id) => setValue("brand_id", id)} error={fm(errors.brand_id?.message)} />
+      </div>
 
       <TrackingFields
         trackBatch={trackBatch}

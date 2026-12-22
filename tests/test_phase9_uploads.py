@@ -101,3 +101,15 @@ def test_extension_swap_removes_stale_variant(client, admin_headers):
     assert r.status_code == 200
     assert (Path("uploads/products") / f"product_{pid}.jpg").exists()
     assert not (Path("uploads/products") / f"product_{pid}.png").exists()
+
+
+def test_a_phone_photo_with_a_second_picture_is_accepted(client, admin_headers):
+    """Phones save some JPEGs with a depth or HDR picture behind the photo; Pillow calls the file MPO."""
+    out = io.BytesIO()
+    Image.new("RGB", (30, 10)).save(out, format="MPO", save_all=True, append_images=[Image.new("RGB", (3, 1))])
+    pid = _make_product(client, admin_headers)
+    response = client.post(
+        f"/api/v1/products/{pid}/upload-image", headers=admin_headers,
+        files={"file": ("photo.jpg", out.getvalue(), "image/jpeg")})
+    assert response.status_code == 200, response.text
+    assert (Path("uploads/products") / f"product_{pid}.jpg").read_bytes() == out.getvalue()

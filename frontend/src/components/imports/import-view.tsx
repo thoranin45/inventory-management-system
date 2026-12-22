@@ -268,10 +268,21 @@ function SummaryLines({ data }: { data: ImportPreview }) {
   const { t } = useI18n();
   const lines: string[] = [];
   if (data.kind === "products") {
-    const names = summaryStrings(data.summary, "new_categories");
-    if (names.length) lines.push(t("imports.newCategories", { names: names.join(", ") }));
+    for (const [key, text] of [
+      ["new_categories", "imports.newCategories"],
+      ["new_units", "imports.newUnits"],
+      ["new_brands", "imports.newBrands"],
+    ] as const) {
+      const names = summaryStrings(data.summary, key);
+      if (names.length) lines.push(t(text, { names: names.join(", ") }));
+    }
     const lots = summaryNumber(data.summary, "lot_tracked");
     if (lots) lines.push(t("imports.lotTracked", { count: formatCount(lots) }));
+  } else if (data.kind === "customers") {
+    lines.push(t("imports.customerTypes", {
+      companies: formatCount(summaryNumber(data.summary, "companies")),
+      individuals: formatCount(summaryNumber(data.summary, "individuals")),
+    }));
   } else if (data.kind === "opening_stock") {
     lines.push(t("imports.openingSummary", {
       products: formatCount(summaryNumber(data.summary, "products")),

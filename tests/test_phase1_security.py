@@ -6,7 +6,7 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -33,10 +33,11 @@ from tests.test_stock import _create_product
 # token instead of a sign-in (tests/test_line_oa.py covers both).
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
                 "/api/v1/line/webhook", "/api/v1/public/documents/{token}"}
+# app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
-    for route in app.routes
-    if isinstance(route, APIRoute)
+    for route in iter_route_contexts(app.routes)
+    if isinstance(route.original_route, APIRoute)
     and route.path.startswith("/api/v1/")
     and route.path not in PUBLIC_PATHS
     for method in route.methods
@@ -44,11 +45,13 @@ BUSINESS_ROUTES = sorted({
 
 
 def test_business_route_matrix_covers_the_mounted_api():
-    # Guard: the permission matrix below is generated from app.routes. If a
-    # framework change stops exposing included routes as APIRoute objects
-    # (FastAPI >= 0.137 wraps them), the matrix would silently shrink to
-    # almost nothing while still passing.
+    # Guard: the permission matrix below is generated from the mounted routes.
+    # If a framework change hides them again (as FastAPI 0.137 did), the matrix
+    # would silently shrink to almost nothing while still passing. The API
+    # schema is built by the framework itself, so it must name the same routes.
     assert len(BUSINESS_ROUTES) >= 100, len(BUSINESS_ROUTES)
+    documented = {(method.upper(), path) for path, item in app.openapi()["paths"].items() for method in item}
+    assert {route for route in documented if route[1].startswith("/api/v1/") and route[1] not in PUBLIC_PATHS} == set(BUSINESS_ROUTES)
 
 
 def _admin_only(method: str, path: str) -> bool:
@@ -68,7 +71,7 @@ def _admin_only(method: str, path: str) -> bool:
         return False
     if any(path.startswith(f"/api/v1/{resource}") for resource in (
         "products", "categories", "customers", "suppliers", "stock-balances",
-        "company-profile",
+        "company-profile", "units", "brands",
     )):
         return True
     if path.startswith("/api/v1/purchase-orders"):

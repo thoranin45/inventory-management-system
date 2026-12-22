@@ -25,7 +25,7 @@ const billDetail = (over: Record<string, unknown> = {}) => ({
   payments: [],
   ...over,
 });
-let bill = billDetail();
+let bill: Record<string, unknown> = billDetail();
 const voucher = {
   id: 9, voucher_number: "PV-2026-0001", status: "ISSUED", supplier_id: 2, supplier_name: "โรงงานผ้า",
   paid_date: "2026-12-02", method: "TRANSFER", reference: null, amount_total: "530.00", wht_total: "5.00",
@@ -44,6 +44,17 @@ const poLines = {
       received_quantity: "3.000", billed_quantity: "3.000", billable_quantity: "0.000", unit_price: "20.00" },
   ],
 };
+
+const expenseList = () => ({
+  items: [
+    { id: 53, code: "5203", name_th: "ค่าเช่า", name_en: "Rent", account_type: "EXPENSE" },
+    { id: 65, code: "5215", name_th: "เบ็ดเตล็ด", name_en: "Miscellaneous", account_type: "EXPENSE" },
+    { id: 12, code: "1203", name_th: "อุปกรณ์คลังสินค้า", name_en: "Warehouse equipment", account_type: "ASSET" },
+  ],
+  default_account: { id: 65, code: "5215", name_th: "เบ็ดเตล็ด", name_en: "Miscellaneous", account_type: "EXPENSE" },
+  last_used_id: null as number | null,
+});
+let expenses = expenseList();
 
 const page = <T,>(items: T[]) => ({
   data: { items, pagination: { page: 1, page_size: 20, total_items: items.length, total_pages: 1 } },
@@ -70,6 +81,7 @@ vi.mock("@/lib/query/payables", () => ({
     data: { items: [{ id: 7, po_number: "PO-000007", status: "RECEIVED", created_at: null, billable_amount: "500.00" }] },
     isLoading: false, isError: false, refetch: vi.fn(),
   }),
+  useExpenseAccounts: () => ({ data: expenses, isLoading: false, isError: false, refetch: vi.fn() }),
   usePoLines: (id: number | null) => ({ data: id ? poLines : undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useSaveBillDraft: () => saveMut,
   useDeleteBillDraft: () => mut(),
@@ -108,6 +120,7 @@ function wrap(ui: React.ReactNode) {
 beforeEach(() => {
   search = "";
   bill = billDetail();
+  expenses = expenseList();
   for (const m of [saveMut, actionMut, recordMut]) m.mutate.mockReset();
   exportRun.mockReset();
   billsQuery.mockReset();
@@ -146,9 +159,50 @@ describe("supplier bills", () => {
       payload: {
         supplier_id: 2, purchase_order_id: 7, supplier_invoice_no: "INV-99", supplier_invoice_date: null, credit_days: null,
         discount_amount: "0", vat_amount: "35", notes: null,
-        items: [{ purchase_order_item_id: 70, product_id: 8, description: "ผ้า", quantity: "5.000", unit_price: "100.00" }],
+        items: [{ purchase_order_item_id: 70, product_id: 8, expense_account_id: null, description: "ผ้า", quantity: "5.000", unit_price: "100.00" }],
       },
     });
+    // Goods go to stock, so a purchase order line has no expense category.
+    expect(within(form).queryByLabelText(/^Expense category/)).toBeNull();
+  });
+
+  it("each line without a product names its expense, starting from what this supplier's last bill was for", async () => {
+    expenses = { ...expenses, last_used_id: 53 };
+    wrap(<BillsView />);
+    await userEvent.click(screen.getByRole("button", { name: "New bill" }));
+    const form = await screen.findByRole("dialog", { name: "New supplier bill" });
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
+    await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
+
+    expect(within(form).getByLabelText(/^Expense category/)).toHaveTextContent("Rent");
+    await userEvent.type(within(form).getByLabelText("Description"), "Shop rent");
+    await userEvent.type(within(form).getByLabelText("Unit price"), "1000");
+    await userEvent.click(within(form).getByRole("button", { name: "Add line" }));
+    await userEvent.type(within(form).getAllByLabelText("Description")[1], "Shelf");
+    await userEvent.type(within(form).getAllByLabelText("Unit price")[1], "500");
+    const second = within(form).getAllByLabelText(/^Expense category/)[1];
+    await userEvent.click(second);
+    expect(await screen.findByRole("option", { name: /Not chosen \(goes to Miscellaneous\)/ })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("option", { name: /Warehouse equipment \(asset\)/ }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(saveMut.mutate).toHaveBeenCalledTimes(1));
+    expect(saveMut.mutate.mock.calls[0][0].payload.items.map((i: { expense_account_id: number }) => i.expense_account_id)).toEqual([53, 12]);
+  });
+
+  it("a draft keeps a category that was turned off since, and says to choose another", async () => {
+    search = "open=4";
+    const gone = { id: 99, code: "5299", name_th: "ค่าเก่า", name_en: "Old cost", account_type: "EXPENSE" };
+    bill = billDetail({ status: "DRAFT", bill_number: null, purchase_order_id: null, po_number: null, items: [
+      { id: 1, line_no: 1, purchase_order_item_id: null, product_id: null, expense_account: gone, description: "x",
+        quantity: "1.000", unit_price: "1.00", line_total: "1.00" }] });
+    wrap(<BillsView />);
+    const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
+    expect(detail).toHaveTextContent("Expense category: Old cost");
+    await userEvent.click(within(detail).getByRole("button", { name: "Edit" }));
+    const form = await screen.findByRole("dialog", { name: /^Edit/ });
+    expect(within(form).getByLabelText(/^Expense category/)).toHaveTextContent("Old cost");
+    expect(within(form).getByText("This category is turned off. Choose another one")).toBeInTheDocument();
   });
 
   it("refuses more than was received before calling the server", async () => {

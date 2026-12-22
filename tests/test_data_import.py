@@ -185,7 +185,7 @@ def test_filled_template_imports_rows_with_excel_row_numbers():
     content = sheets.template_xlsx("customers", "th")
     wb = load_workbook(io.BytesIO(content))
     ws = wb.worksheets[0]
-    ws.append(["ลูกค้า ก", "021234567"])
+    ws.append(["ลูกค้า ก", None, "021234567"])
     ws.append([None, None])
     ws.append(["ลูกค้า ข"])
     out = io.BytesIO()
@@ -317,9 +317,11 @@ def test_products_preview_then_commit_creates_everything(client, admin_headers, 
     data = preview.json()["data"]
     assert data["can_import"] is True
     assert (data["total_rows"], data["ok_rows"], data["error_rows"]) == (3, 3, 0)
-    assert data["summary"] == {"new_categories": [category], "lot_tracked": 2, "expiry_tracked": 1}
+    assert data["summary"] == {"new_categories": [category], "new_units": [], "new_brands": [], "lot_tracked": 2,
+                               "expiry_tracked": 1}
     assert data["rows"][0]["values"]["price"] == "12.50"
-    assert [c["key"] for c in data["columns"]] == PRODUCT_HEADERS
+    # A file made before units and brands has no such columns and still works.
+    assert [c["key"] for c in data["columns"]] == [*PRODUCT_HEADERS[:5], "unit", "brand", *PRODUCT_HEADERS[5:]]
     assert db_session.query(Product).filter(Product.sku.like(f"P-{uid}-%")).count() == 0
 
     key = f"imp-{uuid4().hex}"
@@ -419,7 +421,7 @@ def test_customers_import_normalises_tax_data(client, admin_headers, db_session)
         ])
     preview = _preview(client, admin_headers, "customers", content).json()["data"]
     assert preview["can_import"] is True
-    assert preview["summary"] == {"with_tax_id": 1, "with_credit_term": 1}
+    assert preview["summary"] == {"with_tax_id": 1, "with_credit_term": 1, "companies": 2, "individuals": 0}
     commit = _commit(client, admin_headers, "customers", content)
     assert commit.status_code == 200, commit.text
     first = db_session.query(Customer).filter(Customer.customer_name == f"บริษัท ก {uid}").one()
@@ -432,6 +434,41 @@ def test_customers_import_normalises_tax_data(client, admin_headers, db_session)
     assert (first.address, first.address_line, first.address_province) == ("กรุงเทพฯ", "กรุงเทพฯ", None)
     assert first.billing_address is None and first.billing_address_line is None
     assert second.address is None and second.address_line is None
+    # A file without the column makes companies, as before it existed.
+    assert (first.customer_type, second.customer_type) == ("JURISTIC", "JURISTIC")
+
+
+def test_customers_import_companies_and_individuals(client, admin_headers, db_session):
+    uid = _uid()
+    names = [f"{word} {uid}" for word in ("ก", "ข", "ค", "ง", "จ")]
+    content = _xlsx(["ชื่อลูกค้า", "ประเภทลูกค้า", "รหัสสาขา"], [
+        [names[0], "นิติบุคคล", "00000"], [names[1], " บุคคลธรรมดา ", None], [names[2], "บริษัท", None],
+        [names[3], "INDIVIDUAL", None], [names[4], None, None]])
+    preview = _preview(client, admin_headers, "customers", content).json()["data"]
+    assert preview["can_import"] is True
+    assert (preview["summary"]["companies"], preview["summary"]["individuals"]) == (3, 2)
+    assert [row["values"]["customer_type"] for row in preview["rows"]] == [
+        "JURISTIC", "INDIVIDUAL", "JURISTIC", "INDIVIDUAL", "JURISTIC"]
+    assert _commit(client, admin_headers, "customers", content).status_code == 200
+    saved = dict(db_session.query(Customer.customer_name, Customer.customer_type)
+                 .filter(Customer.customer_name.in_(names)).all())
+    assert [saved[name] for name in names] == ["JURISTIC", "INDIVIDUAL", "JURISTIC", "INDIVIDUAL", "JURISTIC"]
+
+    bad = _xlsx(["customer_name", "customer_type", "branch_code"], [
+        [f"ฉ {uid}", "ร้านค้า", None], [f"ช {uid}", "บุคคล", "00000"]])
+    body = _preview(client, admin_headers, "customers", bad).json()
+    assert _problems(body, 2) == [("invalid_customer_type", "customer_type")]
+    refused = next(row for row in body["data"]["rows"] if row["row"] == 2)
+    assert refused["values"]["customer_type"] is None and refused["typed"] == {"customer_type": "ร้านค้า"}
+    assert _problems(body, 3) == [("branch_for_company", "branch_code")]
+
+
+@pytest.mark.parametrize("lang,words", [("th", "นิติบุคคล,บุคคลธรรมดา"), ("en", "Company,Individual")])
+def test_customer_template_offers_the_types(lang, words):
+    ws = load_workbook(io.BytesIO(sheets.template_xlsx("customers", lang))).worksheets[0]
+    assert [dv.formula1 for dv in ws.data_validations.dataValidation] == [f'"{words}"']
+    for word in words.split(","):
+        sheets.read_customer_type(word)
 
 
 ADDRESS_HEADERS = ["เลขที่", "หมู่ที่", "ชั้น", "ห้อง", "อาคาร / หมู่บ้าน", "ตรอก / ซอย", "ถนน",

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 /*
- * R5.0 characterization — read-only packing slip / shipping label data
- * (previously untested). Asserts the DATA shown, not its layout, so it holds
- * across the R5 structured redesign (D-R5-8).
+ * What goes on the packing slip and the shipping label, and printing them.
+ * Asserts the DATA shown, not its layout.
  */
 
 let slip: { data?: unknown; isLoading: boolean; isError: boolean; error?: unknown };
@@ -15,7 +16,14 @@ vi.mock("@/lib/query/sales", () => ({
   useShippingLabelData: () => ({ ...label, refetch }),
 }));
 
+const printPdf = vi.fn();
+vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => printPdf }));
+const bffBinary = vi.fn();
+vi.mock("@/lib/api/binary", () => ({ bffBinary: (path: string) => bffBinary(path) }));
+
 import { PrintPreview } from "./print-preview";
+
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 const SLIP = {
   so_number: "SO-000007",
@@ -38,6 +46,8 @@ const LABEL = {
 beforeEach(() => {
   slip = { data: SLIP, isLoading: false, isError: false };
   label = { data: LABEL, isLoading: false, isError: false };
+  printPdf.mockReset();
+  bffBinary.mockReset();
 });
 
 describe("PrintPreview — characterization (R5.0)", () => {
@@ -64,9 +74,26 @@ describe("PrintPreview — characterization (R5.0)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("never offers printing", () => {
+  it("prints the paper that was asked for, and nothing by itself", async () => {
     render(<PrintPreview orderId={7} />);
-    expect(screen.queryByRole("button", { name: /print/i })).toBeNull();
+    expect(bffBinary).not.toHaveBeenCalled();
+    const papers = [["Print packing slip", "packing-slip"], ["Print shipping label", "shipping-label"]];
+    for (const [name, paper] of papers) {
+      const blob = new Blob([paper]);
+      bffBinary.mockResolvedValueOnce({ blob });
+      await userEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(printPdf).toHaveBeenLastCalledWith(blob));
+      expect(bffBinary).toHaveBeenLastCalledWith(`/api/bff/sales-orders/7/${paper}/pdf`);
+    }
+    expect(printPdf).toHaveBeenCalledTimes(2);
+  });
+
+  it("a paper that can't be made prints nothing", async () => {
+    bffBinary.mockRejectedValueOnce(new Error("boom"));
+    render(<PrintPreview orderId={7} />);
+    await userEvent.click(screen.getByRole("button", { name: "Print shipping label" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Print shipping label" })).toBeEnabled());
+    expect(printPdf).not.toHaveBeenCalled();
   });
 });
 
@@ -91,11 +118,6 @@ describe("PrintPreview — structured documents (R5, D-R5-8)", () => {
     expect(slipDoc).toHaveTextContent("Product #5");
   });
 
-  it("is read-only: no print, download or label-generation control", () => {
-    render(<PrintPreview orderId={7} />);
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByText(/print label|print slip|generate/i)).not.toBeInTheDocument();
-  });
 });
 
 describe("PrintPreview — our company as the sender (UI pack 3c)", () => {

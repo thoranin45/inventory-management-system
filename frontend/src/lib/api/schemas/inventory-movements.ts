@@ -111,6 +111,24 @@ export const ledgerItemSchema = z.object({
 });
 export type LedgerItem = z.infer<typeof ledgerItemSchema>;
 
+/** `GET /inventory-movements/daily`: quantities only when one product is asked for. */
+export const dailyInOutEnvelope = apiEnvelope(
+  z.object({
+    from_date: z.string(),
+    to_date: z.string(),
+    days: z.array(
+      z.object({
+        date: z.string(),
+        lines_in: z.number(),
+        lines_out: z.number(),
+        quantity_in: decimalString.nullable(),
+        quantity_out: decimalString.nullable(),
+      }),
+    ),
+  }),
+);
+export type DailyInOut = z.infer<typeof dailyInOutEnvelope>["data"];
+
 export const ledgerEnvelope = apiEnvelope(paginated(ledgerItemSchema));
 export type LedgerEnvelope = z.infer<typeof ledgerEnvelope>;
 

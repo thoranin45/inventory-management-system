@@ -38,6 +38,7 @@ from app.routers.audit_router import router as audit_router
 from app.routers.auth_router import router as auth_router
 from app.routers.batch_router import router as batch_router
 from app.routers.category_router import router as category_router
+from app.routers.unit_brand_router import brands_router, units_router
 from app.routers.code_router import router as code_router
 from app.routers.customer_router import router as customer_router
 from app.routers.company_profile_router import router as company_profile_router
@@ -256,6 +257,16 @@ app.include_router(
 
 app.include_router(
     category_router,
+    prefix=API_V1_PREFIX,
+)
+
+app.include_router(
+    units_router,
+    prefix=API_V1_PREFIX,
+)
+
+app.include_router(
+    brands_router,
     prefix=API_V1_PREFIX,
 )
 

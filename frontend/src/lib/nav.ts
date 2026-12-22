@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Award,
   Banknote,
   CalendarCheck,
   FileMinus,
@@ -33,6 +34,7 @@ import {
   Scale,
   ScanLine,
   ScrollText,
+  Ruler,
   Send,
   ShoppingCart,
   Store,
@@ -66,7 +68,7 @@ export const NAV_GROUPS: { key: NavGroupKey; labelKey: MessageKey }[] = [
 export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   overview: ["dashboard"],
   tasks: ["stock-in", "stock-out", "picking", "packing", "shipping"],
-  inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "inventory-ledger"],
+  inventory: ["products", "categories", "units", "brands", "stock", "transfers", "stock-adjustments", "inventory-ledger"],
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
   reports: ["reports", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit"],
@@ -94,6 +96,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", labelKey: "nav.dashboard", href: "/dashboard", icon: LayoutGrid, group: "overview" },
   { key: "products", labelKey: "nav.products", href: "/products", icon: Boxes, group: "inventory" },
   { key: "categories", labelKey: "nav.categories", href: "/categories", icon: Tags, group: "inventory" },
+  { key: "units", labelKey: "nav.units", href: "/units", icon: Ruler, group: "inventory" },
+  { key: "brands", labelKey: "nav.brands", href: "/brands", icon: Award, group: "inventory" },
   { key: "stock", labelKey: "nav.stock", href: "/stock", icon: Layers, group: "inventory" },
   { key: "inventory-ledger", labelKey: "nav.inventoryLedger", href: "/inventory/ledger", icon: BookOpen, group: "inventory" },
   { key: "stock-in", labelKey: "nav.stockIn", href: "/stock-in", icon: PackagePlus, group: "tasks" },
