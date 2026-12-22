@@ -56,6 +56,10 @@ const recordMut = mut();
 const exportRun = vi.fn();
 const billsQuery = vi.fn();
 
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+  FileCount: ({ n }: { n?: number }) => (n ? <span>{`${n} files`}</span> : null),
+}));
 vi.mock("@/lib/query/payables", () => ({
   useBills: (q: Record<string, unknown>) => {
     billsQuery(q);
@@ -170,6 +174,7 @@ describe("supplier bills", () => {
     const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
     expect(within(detail).getByText("Unpaid")).toBeInTheDocument();
     expect(within(detail).getByRole("button", { name: "Void" })).toBeInTheDocument();
+    expect(within(detail).getByTestId("files")).toHaveTextContent("SUPPLIER_BILL 4 ISSUED");
     await userEvent.click(within(detail).getByRole("button", { name: "Pay" }));
 
     const form = await screen.findByRole("dialog", { name: "Pay supplier bills" });
@@ -221,6 +226,7 @@ describe("payment vouchers and AP aging", () => {
     expect(within(detail).getAllByText("PV-2026-0001").length).toBeGreaterThan(0);
     expect(within(detail).getByRole("button", { name: "BL-2026-0001" })).toBeInTheDocument();
     expect(within(detail).getByText("Settled on bills")).toBeInTheDocument();
+    expect(within(detail).getByTestId("files")).toHaveTextContent("PAYMENT_VOUCHER 9 ISSUED");
   });
 
   it("AP aging shows a supplier row and exports with the as-of date", async () => {

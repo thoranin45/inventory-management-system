@@ -13,7 +13,7 @@ import { useT } from "@/lib/i18n/client";
 import { loadPdfjs } from "@/lib/pdf/pdfjs";
 import { cn } from "@/lib/utils";
 
-/** One document the preview can show: a tab label and its BFF PDF path. */
+/** One document the preview can show: a tab label and the BFF path of its PDF or photo. */
 export interface PreviewDoc {
   key: string;
   label: string;
@@ -39,6 +39,39 @@ const RETRY_ONCE_NOT_AUTH = (failureCount: number, error: unknown) => {
   return failureCount < 1;
 };
 
+/** Hides the pane that is open now: one drawer has room for one document beside it. */
+let hideOpenPane: (() => void) | null = null;
+
+/**
+ * Whether a drawer's document pane is shown, and which document is in it.
+ * `key` names the record: another record in the same drawer starts closed.
+ */
+export function useDocPane(key: string) {
+  const [state, setState] = React.useState<{ key: string; phase: "open" | "closing"; doc: string | null } | null>(null);
+  const shown = state?.key === key ? state : null;
+  const hide = React.useCallback(() => setState((s) => (s ? { ...s, phase: "closing" } : s)), []);
+  React.useEffect(
+    () => () => {
+      if (hideOpenPane === hide) hideOpenPane = null;
+    },
+    [hide],
+  );
+  return {
+    phase: shown?.phase ?? null,
+    open: shown?.phase === "open",
+    /** null = the first document */
+    doc: shown?.doc ?? null,
+    show: (doc: string | null = null) => {
+      if (hideOpenPane !== hide) hideOpenPane?.();
+      hideOpenPane = hide;
+      setState({ key, phase: "open", doc });
+    },
+    hide,
+    // only a pane that is still closing goes away; one opened again meanwhile stays
+    gone: () => setState((s) => (s?.phase === "closing" ? null : s)),
+  };
+}
+
 /**
  * UI pack 3c (board 20): the document itself, beside its detail drawer.
  *
@@ -54,47 +87,51 @@ const RETRY_ONCE_NOT_AUTH = (failureCount: number, error: unknown) => {
  */
 export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
   const t = useT();
-  const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
   const paneId = React.useId();
-  const docsKey = docs.map((d) => d.key).join("|");
-  const [state, setState] = React.useState<{ key: string; phase: "open" | "closing" } | null>(null);
-  const phase = state?.key === docsKey ? state.phase : null;
+  const pane = useDocPane(docs.map((d) => d.key).join("|"));
   if (docs.length === 0) return null;
-  const open = phase === "open";
-  const hide = () => setState({ key: docsKey, phase: "closing" });
-  // only a pane that is still closing goes away; one opened again meanwhile stays
-  const gone = () => setState((s) => (s?.phase === "closing" ? null : s));
   return (
     <>
       <Button
         variant="secondary"
-        aria-expanded={open}
-        aria-controls={phase ? paneId : undefined}
-        onClick={() => (open ? hide() : setState({ key: docsKey, phase: "open" }))}
+        aria-expanded={pane.open}
+        aria-controls={pane.phase ? paneId : undefined}
+        onClick={() => (pane.open ? pane.hide() : pane.show())}
       >
-        {open ? <EyeOff aria-hidden className="h-4 w-4" /> : <FileText aria-hidden className="h-4 w-4" />}
-        {open ? t("preview.hideDoc") : t("preview.show")}
+        {pane.open ? <EyeOff aria-hidden className="h-4 w-4" /> : <FileText aria-hidden className="h-4 w-4" />}
+        {pane.open ? t("preview.hideDoc") : t("preview.show")}
       </Button>
-      {phase ? (
-        <DocPreviewPane
-          id={paneId}
-          docs={docs}
-          mode={wide ? "side" : "full"}
-          closing={phase === "closing"}
-          onHide={hide}
-          onGone={gone}
-        />
-      ) : null}
+      <DocPane id={paneId} docs={docs} pane={pane} />
     </>
+  );
+}
+
+/** The pane of `useDocPane`, beside the drawer or full screen; nothing while it is hidden. */
+export function DocPane({ id, docs, pane }: { id: string; docs: PreviewDoc[]; pane: ReturnType<typeof useDocPane> }) {
+  const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
+  if (!pane.phase || docs.length === 0) return null;
+  return (
+    <DocPreviewPane
+      id={id}
+      docs={docs}
+      activeKey={pane.doc}
+      onActiveKey={pane.show}
+      mode={wide ? "side" : "full"}
+      closing={pane.phase === "closing"}
+      onHide={pane.hide}
+      onGone={pane.gone}
+    />
   );
 }
 
 /** Longest closing animation of the pane (globals.css) plus a margin: the pane goes even if no animationend arrives. */
 const CLOSE_FALLBACK_MS = 400;
 
-export function DocPreviewPane({
+function DocPreviewPane({
   id: paneId,
   docs,
+  activeKey,
+  onActiveKey,
   mode,
   closing = false,
   onHide,
@@ -102,6 +139,9 @@ export function DocPreviewPane({
 }: {
   id?: string;
   docs: PreviewDoc[];
+  /** The document to show; the first one when it is null or no longer there. */
+  activeKey: string | null;
+  onActiveKey: (key: string) => void;
   mode: "side" | "full";
   /** Plays the closing animation, then calls onGone (at once when there is no animation, e.g. reduced motion). */
   closing?: boolean;
@@ -134,7 +174,6 @@ export function DocPreviewPane({
       window.clearTimeout(timer);
     };
   }, [closing]);
-  const [activeKey, setActiveKey] = React.useState(docs[0].key);
   const active = docs.find((d) => d.key === activeKey) ?? docs[0];
   const [zoomIndex, setZoomIndex] = React.useState(ZOOM_100);
   const zoom = PREVIEW_ZOOMS[zoomIndex];
@@ -148,6 +187,7 @@ export function DocPreviewPane({
     retry: RETRY_ONCE_NOT_AUTH,
   });
   const blob = file.data?.blob;
+  const photo = file.data?.contentType.startsWith("image/") ?? false;
   const filename = file.data?.filename ?? `${active.label}.pdf`;
 
   // One hidden frame per print; the browser prints the PDF itself. Its blob: URL lives as long as the frame.
@@ -196,7 +236,7 @@ export function DocPreviewPane({
     if (!step) return;
     event.preventDefault();
     const next = (index + step + docs.length) % docs.length;
-    setActiveKey(docs[next].key);
+    onActiveKey(docs[next].key);
     tabRefs.current[next]?.focus();
   };
 
@@ -226,7 +266,7 @@ export function DocPreviewPane({
                 aria-selected={selected}
                 aria-controls={`${id}-panel`}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveKey(doc.key)}
+                onClick={() => onActiveKey(doc.key)}
                 onKeyDown={(event) => onTabKey(event, index)}
                 className={cn(
                   "h-8 flex-none whitespace-nowrap rounded-[var(--r-sm)] px-[10px] text-[12.5px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
@@ -292,6 +332,8 @@ export function DocPreviewPane({
       >
         {file.isError ? (
           <ErrorState error={file.error} onRetry={() => void file.refetch()} className="m-6" />
+        ) : file.data && photo ? (
+          <PhotoPage key={active.key} blob={file.data.blob} zoom={zoom} label={active.label} />
         ) : file.data ? (
           <PdfPages key={`${active.key}:${active.version ?? ""}`} blob={file.data.blob} zoom={zoom} label={active.label} />
         ) : (
@@ -316,6 +358,39 @@ function useBoxWidth(ref: React.RefObject<HTMLElement | null>): number {
     return () => observer.disconnect();
   }, [ref]);
   return width;
+}
+
+/** An attached photo: at 100% its real size, or the pane's width when it is wider. */
+function PhotoPage({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {
+  const t = useT();
+  const box = React.useRef<HTMLDivElement>(null);
+  const image = React.useRef<HTMLImageElement>(null);
+  const width = useBoxWidth(box);
+  const [natural, setNatural] = React.useState(0);
+  const [failed, setFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    const url = URL.createObjectURL(blob);
+    if (image.current) image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+
+  const shown = Math.floor(Math.min(natural, width - PAGE_GUTTER) * zoom);
+  return (
+    <div ref={box} className="wc-doc-pages">
+      {failed ? <p className="m-6 text-[13px] text-[var(--muted)]">{t("preview.failed")}</p> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={image}
+        alt={label}
+        className="wc-doc-page"
+        hidden={shown <= 0}
+        style={{ width: shown > 0 ? shown : undefined, height: "auto" }}
+        onLoad={(event) => setNatural(event.currentTarget.naturalWidth)}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
 }
 
 function PdfPages({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {

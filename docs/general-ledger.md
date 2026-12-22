@@ -104,6 +104,7 @@ depreciation, bank fees, corrections.
 - The entry of a document can't be reversed here: void the document instead.
 - The page sends one `Idempotency-Key` per opened form, so a double click or a
   retry after a lost answer gives the same entry.
+- Photos and PDFs can be kept with it (`docs/attachments.md`).
 
 ## Money in and out
 

@@ -104,6 +104,8 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   CLOSE_PERIOD: "auditCopy.act_CLOSE_PERIOD",
   REOPEN_PERIOD: "auditCopy.act_REOPEN_PERIOD",
   MOVE_DOCUMENT_POSTING: "auditCopy.act_MOVE_DOCUMENT_POSTING",
+  ATTACH_FILE: "auditCopy.act_ATTACH_FILE",
+  REMOVE_FILE: "auditCopy.act_REMOVE_FILE",
   USER_PASSWORD_RESET: "auditCopy.act_USER_PASSWORD_RESET",
   PASSWORD_CHANGE: "auditCopy.act_PASSWORD_CHANGE",
   PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
@@ -165,7 +167,7 @@ export const AUDIT_KINDS: readonly AuditKind[] = ["make", "issue", "void", "user
 export function auditKind(action: string | null): AuditKind {
   const a = action ?? "";
   if (/^USER_|^PASSWORD_/.test(a)) return "user";
-  if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a)) return "void";
+  if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a) || a === "REMOVE_FILE") return "void";
   if (/^ISSUE_/.test(a) || a === "CREATE_RECEIPT" || a === "CREATE_PAYMENT_VOUCHER") return "issue";
   return "make";
 }

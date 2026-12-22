@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { AttachmentsSection } from "@/components/documents/attachments";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -125,6 +126,8 @@ function DetailBody({ id, onOpenInvoice }: { id: number; onOpenInvoice: (invoice
           </>
         ) : null}
       </Section>
+
+      <AttachmentsSection type="PAYMENT_RECEIPT" id={rc.id} status={rc.status} />
 
       <LedgerSection type="PAYMENT_RECEIPT" id={rc.id} status={rc.status} />
 

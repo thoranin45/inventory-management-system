@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatQty, formatQtyDelta, formatMoney, formatCount, qtyScaleAnomaly, shortReceiptRef } from "./format";
+import { formatQty, formatQtyDelta, formatMoney, formatCount, qtyScaleAnomaly, formatFileSize, shortReceiptRef } from "./format";
 import { sumDecimals, compareDecimals, isZero, ratio } from "./decimal";
 
 describe("formatQty — Concept B fixed 3-decimal inventory quantity, exact (D-R4-1)", () => {
@@ -105,5 +105,11 @@ describe("shortReceiptRef", () => {
   });
   it("leaves other values untouched", () => {
     expect(shortReceiptRef("PO-2026-0001")).toBe("PO-2026-0001");
+  });
+});
+
+describe("formatFileSize", () => {
+  it("shows KB up to a megabyte, then MB with one decimal", () => {
+    expect([1, 421_888, 1024 * 1024 - 1, 3_984_589, 10 * 1024 * 1024].map(formatFileSize)).toEqual(["1 KB", "412 KB", "1.0 MB", "3.8 MB", "10.0 MB"]);
   });
 });

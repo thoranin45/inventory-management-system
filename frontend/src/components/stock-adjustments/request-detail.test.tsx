@@ -43,6 +43,10 @@ vi.mock("@/lib/query/stock-adjustment-requests", () => ({
   useCancelStockAdjustmentRequest: () => cancelState,
 }));
 
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+}));
+
 import { StockAdjustmentRequestDetailBody } from "./request-detail";
 import { LanguageProvider } from "@/lib/i18n/client";
 
@@ -58,6 +62,13 @@ beforeEach(() => {
 });
 
 describe("StockAdjustmentRequestDetailBody", () => {
+  it("shows the request's attached files, and names them in its history", () => {
+    requestData.history.push({ action: "ATTACH_FILE", actor: "warehouse1", at: "2026-01-01T10:05:00Z", detail: "damage.jpg" });
+    render(<StockAdjustmentRequestDetailBody id={42} role="WAREHOUSE" />);
+    expect(screen.getByTestId("files")).toHaveTextContent("STOCK_ADJUSTMENT 42 PENDING");
+    expect(screen.getByText("Attach file")).toBeInTheDocument();
+  });
+
   it("Phase 14D: shows the exact lot, its expiry and the current balance for a batch request", () => {
     requestData = {
       ...BASE_REQUEST,

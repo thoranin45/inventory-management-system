@@ -6,6 +6,7 @@ import { Copy, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
+import { AttachmentsSection } from "@/components/documents/attachments";
 import { Row, Section } from "@/components/invoices/doc-parts";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -173,6 +174,8 @@ function Body({ id, onOpen, onCopy }: { id: number } & Actions) {
         ) : null}
       </Section>
       <EntryLinesTable entry={entry} />
+      {/* an entry of a document has its files on that document */}
+      {entry.source_id === null ? <AttachmentsSection type="JOURNAL_ENTRY" id={entry.id} status="POSTED" /> : null}
       {byHand ? (
         <div className="flex flex-wrap justify-end gap-2">
           {onCopy ? (

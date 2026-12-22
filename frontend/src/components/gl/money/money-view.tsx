@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FolderTree, ListPlus } from "lucide-react";
 
 import { useSession } from "@/components/session-provider";
+import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
@@ -50,6 +51,7 @@ function Recent() {
       cell: (e) => (
         <span className="flex flex-wrap items-center gap-2">
           <span className="line-clamp-2">{entryText(t, e)}</span>
+          <FileCount n={e.attachment_count} />
           {state(e)}
         </span>
       ),
@@ -87,7 +89,12 @@ function Recent() {
             : undefined
         }
         renderCard={(e) => ({
-          title: entryText(t, e),
+          title: (
+            <>
+              {entryText(t, e)}
+              <FileCount n={e.attachment_count} />
+            </>
+          ),
           badge: state(e),
           meta: (
             <>

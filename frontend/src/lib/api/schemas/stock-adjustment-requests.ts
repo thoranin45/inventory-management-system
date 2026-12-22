@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Locale } from "@/lib/i18n/config";
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /**
@@ -235,6 +236,7 @@ export const adjustmentRequestRowSchema = z.object({
   requested_by_user_id: z.number(),
   created_at: z.string(),
   batch_id: z.number().nullish(),
+  attachment_count: attachmentCount,
 });
 export type AdjustmentRequestRow = z.infer<typeof adjustmentRequestRowSchema>;
 export const adjustmentRequestListEnvelope = apiEnvelope(paginated(adjustmentRequestRowSchema));

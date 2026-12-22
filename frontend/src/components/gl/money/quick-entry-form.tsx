@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
+import { FileDrop, fileProblem } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { FilterStrip } from "@/components/ui/filter-strip";
@@ -13,8 +15,9 @@ import { Select } from "@/components/ui/select";
 import type { GlAccount, QuickEntry } from "@/lib/api/schemas/gl";
 import { newClientRequestId } from "@/lib/api/schemas/payments";
 import { businessToday } from "@/lib/business-date";
-import { formatDocDate, formatMoney } from "@/lib/format";
+import { formatDocDate, formatFileSize, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
+import { useAttachFiles } from "@/lib/query/attachments";
 import { usePostManualEntry } from "@/lib/query/gl";
 import { cn } from "@/lib/utils";
 import { parseAmount } from "../entry-lines-model";
@@ -100,6 +103,7 @@ function UseDocuments({ tab }: { tab: MoneyTab }) {
 export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries: QuickEntry[] }) {
   const { t, locale } = useI18n();
   const post = usePostManualEntry();
+  const attach = useAttachFiles();
   const accounts = moneyAccounts(chart);
   const [tab, setTab] = React.useState<MoneyTab>("PAY");
   const [entryId, setEntryId] = React.useState("");
@@ -108,11 +112,13 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
   const [toId, setToId] = React.useState<number | null>(null);
   const [date, setDate] = React.useState(businessToday);
   const [note, setNote] = React.useState("");
+  const [files, setFiles] = React.useState<File[]>([]);
   // One key per entry: a double click or a retry after a lost answer gives the same entry.
   const [key, setKey] = React.useState(newClientRequestId);
   const [checked, setChecked] = React.useState(false);
   const [formError, setFormError] = React.useState<FormError | null>(null);
 
+  const busy = post.isPending || attach.isPending;
   const move = tab === "MOVE";
   const choices = move ? [] : entriesOf(entries, tab);
   const entry = choices.find((e) => String(e.id) === entryId);
@@ -147,8 +153,15 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
     if (!ready || !amount || !from || otherId === undefined) return;
     const description = [what, note.trim()].filter(Boolean).join(" · ");
     post.mutateAsync({ key, values: { entry_date: date, description, lines: linesFor(tab, from.id, otherId, amount) } }).then(
-      () => {
+      async (saved) => {
         toast.success(t("money.saved", { what, amount: formatMoney(amount) }));
+        // the entry stands even when a file is refused, so the form is done either way
+        const { refused } = files.length > 0 ? await attach.mutateAsync({ type: "JOURNAL_ENTRY", id: saved.id, files }) : { refused: [] };
+        if (refused.length > 0) {
+          const reason = refused.map((file) => `${file.name}: ${fileProblem(t, file.error)}`).join(" ");
+          toast.error(t("money.fileFailed"), { description: t("money.fileFailedHint", { reason }), duration: 15_000 });
+        }
+        setFiles([]);
         setKey(newClientRequestId());
         setEntryId("");
         setAmountText("");
@@ -241,6 +254,31 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
             />
           </Field>
         </div>
+        <div role="group" aria-labelledby="money-file" className="flex flex-col gap-[5px]">
+          <span id="money-file" className="text-[12px] font-medium">
+            {t("money.file")}
+          </span>
+          {files.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {files.map((file, index) => (
+                <li key={index} className="flex items-center gap-2 text-[13px]">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{file.name}</span>
+                  <span className="flex-none text-[12px] text-[var(--muted)]">{formatFileSize(file.size)}</span>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={t("money.fileDrop", { name: file.name })}
+                    onClick={() => setFiles((list) => list.filter((_, i) => i !== index))}
+                  >
+                    <X aria-hidden className="h-4 w-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <FileDrop onFiles={(more) => setFiles((list) => [...list, ...more])} disabled={busy} />
+        </div>
         {ready && amount && from && otherId !== undefined ? (
           <div className="rounded-[var(--r-md)] border border-[var(--border)] px-3 py-2 text-[13px]" data-testid="money-summary">
             <p aria-live="polite">
@@ -273,8 +311,8 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
         <FormAlert error={formError} />
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p className="mr-auto text-[12px] text-[var(--muted)]">{t("money.canUndo")}</p>
-          <Button type="submit" variant="primary" disabled={post.isPending}>
-            {post.isPending ? t("gl.saving") : t("gl.save")}
+          <Button type="submit" variant="primary" disabled={busy}>
+            {busy ? t("gl.saving") : t("gl.save")}
           </Button>
         </div>
       </form>

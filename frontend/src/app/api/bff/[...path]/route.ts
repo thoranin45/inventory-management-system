@@ -280,6 +280,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^gl\/postings\/\d+\/move$/ },
   // GL3: reports; "export" is the workbook
   { method: "GET", pattern: /^gl\/reports\/(trial-balance|profit-and-loss|balance-sheet|ledger|vat|withholding-tax|export)$/ },
+  // GL4: files kept with a document. Who may see them is decided per document; removing one is Admin only.
+  { method: "GET", pattern: /^attachments$/ },
+  { method: "POST", pattern: /^attachments$/ },
+  { method: "GET", pattern: /^attachments\/\d+\/file$/ },
+  { method: "DELETE", pattern: /^attachments\/\d+$/ },
   // I0: webhooks and the outbound message log (all require_admin on the backend).
   { method: "GET", pattern: /^integrations\/status$/ },
   { method: "GET", pattern: /^integrations\/webhooks$/ },

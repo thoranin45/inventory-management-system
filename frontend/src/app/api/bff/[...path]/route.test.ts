@@ -22,6 +22,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "stock/out-fefo")).toBe(true);
   });
 
+  it("GL4: attached files can be listed, added, read and removed, nothing else", () => {
+    expect(isAllowed("GET", "attachments")).toBe(true);
+    expect(isAllowed("POST", "attachments")).toBe(true);
+    expect(isAllowed("GET", "attachments/12/file")).toBe(true);
+    expect(isAllowed("DELETE", "attachments/12")).toBe(true);
+    expect(isAllowed("GET", "attachments/12")).toBe(false);
+    expect(isAllowed("PUT", "attachments/12")).toBe(false);
+    expect(isAllowed("DELETE", "attachments")).toBe(false);
+    expect(isAllowed("DELETE", "attachments/12/file")).toBe(false);
+  });
+
   it("F0b: allows GET and PUT company-profile only", () => {
     expect(isAllowed("GET", "company-profile")).toBe(true);
     expect(isAllowed("PUT", "company-profile")).toBe(true);

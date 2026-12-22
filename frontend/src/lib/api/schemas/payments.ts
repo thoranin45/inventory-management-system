@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { compareDecimals } from "@/lib/decimal";
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /**
@@ -33,6 +34,7 @@ export const receiptRowSchema = z.object({
   wht_total: decimalString,
   settled_total: decimalString,
   created_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type ReceiptRow = z.infer<typeof receiptRowSchema>;
 export const receiptListEnvelope = apiEnvelope(paginated(receiptRowSchema));

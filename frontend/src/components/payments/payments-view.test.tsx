@@ -62,6 +62,10 @@ const receipt = {
   allocations: [{ id: 1, line_no: 1, invoice_id: 5, invoice_number: "INV-2026-0001", invoice_issue_date: "2026-11-27",
     invoice_total: "700.00", amount: "693.00", wht_amount: "7.00", wht_certificate_no: "W-1" }],
 };
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+  FileCount: ({ n }: { n?: number }) => (n ? <span>{`${n} files`}</span> : null),
+}));
 vi.mock("@/lib/query/payments", () => ({
   useReceipts: () => page([receipt]),
   useReceipt: () => ({ data: receipt, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -186,6 +190,7 @@ describe("receipts, billing notes and AR aging", () => {
     await userEvent.click(screen.getByText("RC-2026-0001"));
     const drawer = await screen.findByRole("dialog", { name: "Receipt" });
     expect(within(drawer).getByText("Withholding tax (W-1)")).toBeInTheDocument();
+    expect(within(drawer).getByTestId("files")).toHaveTextContent("PAYMENT_RECEIPT 9 ISSUED");
     await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
     const confirm = await screen.findByRole("dialog", { name: /Void RC-2026-0001/ });
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ผิดใบ");

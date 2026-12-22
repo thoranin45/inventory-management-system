@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { compareDecimals } from "@/lib/decimal";
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { addMoney, AGING_BUCKETS, PAYMENT_METHODS } from "./payments";
 
@@ -37,6 +38,7 @@ export const billRowSchema = z.object({
   balance: decimalString,
   created_at: z.string().nullish(),
   updated_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type BillRow = z.infer<typeof billRowSchema>;
 export const billListEnvelope = apiEnvelope(paginated(billRowSchema));
@@ -130,6 +132,7 @@ export const voucherRowSchema = z.object({
   wht_total: decimalString,
   settled_total: decimalString,
   created_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type VoucherRow = z.infer<typeof voucherRowSchema>;
 export const voucherListEnvelope = apiEnvelope(paginated(voucherRowSchema));

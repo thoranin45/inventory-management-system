@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /** GL0-GL2: /api/v1/gl (Admin only). Mirrors the app/services/gl_*.py services. */
@@ -214,6 +215,7 @@ export const journalEntrySchema = z.object({
   reverses_entry_number: z.string().nullable(),
   reversed_by_entry_number: z.string().nullable(),
   posted_at: z.string(),
+  attachment_count: attachmentCount,
 });
 export type JournalEntryRow = z.infer<typeof journalEntrySchema>;
 

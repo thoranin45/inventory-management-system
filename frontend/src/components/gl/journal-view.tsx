@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { useSession } from "@/components/session-provider";
+import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { DateInput } from "@/components/ui/date-input";
@@ -133,7 +134,17 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
       <StatusBadge tone="neutral" label={t("posting.reversed")} />
     ) : null;
   const columns: Column<JournalEntryRow>[] = [
-    { key: "number", header: t("posting.colNumber"), sortField: "entry_number", cell: (e) => <span className="mono font-medium">{e.entry_number}</span> },
+    {
+      key: "number",
+      header: t("posting.colNumber"),
+      sortField: "entry_number",
+      cell: (e) => (
+        <span className="whitespace-nowrap">
+          <span className="mono font-medium">{e.entry_number}</span>
+          <FileCount n={e.attachment_count} />
+        </span>
+      ),
+    },
     {
       key: "date",
       header: t("posting.colDate"),
@@ -216,7 +227,12 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
             : undefined
         }
         renderCard={(e) => ({
-          title: <span className="mono">{e.entry_number}</span>,
+          title: (
+            <>
+              <span className="mono">{e.entry_number}</span>
+              <FileCount n={e.attachment_count} />
+            </>
+          ),
           badge: badge(e),
           meta: (
             <>

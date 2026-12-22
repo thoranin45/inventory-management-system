@@ -148,6 +148,11 @@ export const queryKeys = {
     closeCheck: (periodId: number) => ["gl", "close-check", periodId] as const,
     report: (name: string, query: Record<string, unknown>) => ["gl", "report", name, query] as const,
   },
+  /** GL4: files kept with a document. The status is in the key: a void document takes no more files. */
+  attachments: {
+    all: ["attachments"] as const,
+    list: (type: string, id: number, status: string) => ["attachments", type, id, status] as const,
+  },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {
     all: ["integrations"] as const,
