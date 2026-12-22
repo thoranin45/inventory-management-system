@@ -9,8 +9,10 @@
 - [ ] `python -m compileall app tests scripts`.
 - [ ] `python -c "from app.main import app"` OK.
 - [ ] CI step "Dependency vulnerability audit" green (it gates the build).
-      It currently has no `--ignore-vuln` exceptions; any added later must be
-      reviewed here.
+      Review every `--ignore-vuln` exception before a release. Current list:
+      - `CVE-2026-137940` (pillow 13.0.0, added 2026-12-22, Owner approved):
+        crash in `PIL.ImageMath`, which the app never loads; no fixed release
+        existed. Upgrade Pillow and remove the exception once one does.
       `passlib==1.7.4` is unmaintained (migrate off later; no advisory today).
 - [ ] CI job **Publish images** green on the `vX.Y.Z` tag: API and
       frontend images pushed as `…:vX.Y.Z` **and** `…:<sha>` (no `:latest`).
