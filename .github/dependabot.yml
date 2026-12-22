@@ -2,8 +2,10 @@
 #
 # Opens pull requests only; nothing merges by itself. Each PR runs the normal
 # CI and goes through the same review, UAT-first and merge rules as any change.
-# Minor and patch bumps are grouped per ecosystem to keep the PR count low;
-# major versions come one PR each, because they usually need code changes.
+# Minor and patch bumps are grouped per ecosystem to keep the PR count low.
+# Major versions are not proposed (Owner decision, Dec 2026): they usually need
+# code changes, so they are planned by hand as their own piece of work.
+# The Dockerfiles stay on Node 24 and Python 3.12, the versions CI tests with.
 # GitHub Actions stay pinned to full commit SHAs (Dependabot updates the SHA
 # and the "# vX.Y.Z" comment together).
 version: 2
@@ -16,6 +18,9 @@ updates:
       time: "06:00"
       timezone: Asia/Bangkok
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
@@ -28,6 +33,9 @@ updates:
       time: "06:00"
       timezone: Asia/Bangkok
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       python-minor-patch:
         update-types: [minor, patch]
@@ -40,6 +48,9 @@ updates:
       time: "06:00"
       timezone: Asia/Bangkok
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
@@ -53,3 +64,9 @@ updates:
       time: "06:00"
       timezone: Asia/Bangkok
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # For the python image a new language version (3.13) counts as minor.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
