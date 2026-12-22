@@ -62,6 +62,7 @@ export function problemText(t: T, problem: ImportProblem, columns: ImportColumn[
 export function cellText(t: T, column: ImportColumn, value: unknown, locale: DateLocale): string {
   if (value === null || value === undefined || value === "") return "—";
   if (column.kind === "bool") return value === true ? t("imports.yes") : t("imports.no");
+  if (column.kind === "customer_type") return t(value === "INDIVIDUAL" ? "masterData.typeIndividual" : "masterData.typeJuristic");
   if (typeof value !== "string" && typeof value !== "number") return String(value);
   if (column.kind === "date") return formatDocDate(String(value), locale);
   if (column.kind === "qty") return formatQty(String(value));

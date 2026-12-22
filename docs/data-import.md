@@ -42,6 +42,9 @@ Commit answers:
 - Dates: real Excel dates or text `31/12/2569`, `31/12/2026`, `2026-12-31`
   (`.` or `-` also work). A year of 2400 or more is Buddhist era (minus 543).
 - Yes/No: `ใช่`/`ไม่ใช่`, Yes/No, Y/N, 1/0, TRUE/FALSE; blank is No.
+- Customer type: `นิติบุคคล` or `บุคคลธรรมดา` (also บริษัท/บุคคล, Company/Individual);
+  blank, or a file without the column, is a company. An individual with a branch code is
+  refused. The preview counts both kinds.
 - Tax ID: 13 digits with a valid checksum (dashes and spaces dropped). Branch code:
   5 digits; a number like `0` becomes `00000`.
 

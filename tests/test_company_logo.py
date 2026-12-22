@@ -101,6 +101,20 @@ def test_jpeg_and_webp_are_stored_as_png(client, admin_headers):
             assert image.mode == "RGB"
 
 
+def test_a_phone_photo_with_a_second_picture_is_accepted(client, admin_headers):
+    """Phones save some JPEGs with a depth or HDR picture behind the photo; Pillow calls the file MPO."""
+    out = io.BytesIO()
+    Image.new("RGB", (300, 100), (200, 30, 30)).save(
+        out, format="MPO", save_all=True, append_images=[Image.new("RGB", (30, 10), (0, 0, 200))])
+    with Image.open(io.BytesIO(out.getvalue())) as photo:
+        assert photo.format == "MPO"
+    response = _upload(client, admin_headers, out.getvalue(), "image/jpeg", "logo.jpg")
+    assert response.status_code == 200, response.text
+    with Image.open(io.BytesIO(client.get(LOGO, headers=admin_headers).content)) as image:
+        assert image.format == "PNG" and image.size == (300, 100)
+        assert image.getpixel((150, 50))[0] > 150
+
+
 def test_large_logo_is_shrunk_and_transparency_kept():
     png, width, height = normalize_logo(_image(size=(3000, 1000), color=(0, 0, 0, 0)))
     assert (width, height) == (LOGO_MAX_SIDE, 400)

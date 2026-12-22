@@ -272,6 +272,11 @@ function SummaryLines({ data }: { data: ImportPreview }) {
     if (names.length) lines.push(t("imports.newCategories", { names: names.join(", ") }));
     const lots = summaryNumber(data.summary, "lot_tracked");
     if (lots) lines.push(t("imports.lotTracked", { count: formatCount(lots) }));
+  } else if (data.kind === "customers") {
+    lines.push(t("imports.customerTypes", {
+      companies: formatCount(summaryNumber(data.summary, "companies")),
+      individuals: formatCount(summaryNumber(data.summary, "individuals")),
+    }));
   } else if (data.kind === "opening_stock") {
     lines.push(t("imports.openingSummary", {
       products: formatCount(summaryNumber(data.summary, "products")),

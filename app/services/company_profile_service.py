@@ -33,7 +33,8 @@ LOGO_MAX_SIDE = 1200
 # Refuse "decompression bomb" images before decoding their pixels.
 LOGO_MAX_SOURCE_PIXELS = 40_000_000
 LOGO_CONTENT_TYPES = {"image/png", "image/jpeg", "image/webp"}
-_LOGO_FORMATS = {"PNG", "JPEG", "WEBP"}
+# MPO: a JPEG from a phone with a second picture (depth, HDR) behind it. The first one is the photo.
+_LOGO_FORMATS = {"PNG", "JPEG", "MPO", "WEBP"}
 
 _ADDRESSES = (("address_th", "th"), ("address_en", "en"))
 

@@ -263,6 +263,8 @@ def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
             if not _mark_duplicate(seen, key, row, name_col) and key in taken:
                 row.problems.append(Problem("exists", name_col))
         _check_addresses(kind, row)
+        if row.values.get("customer_type") == "INDIVIDUAL" and row.values.get("branch_code"):
+            row.problems.append(Problem("branch_for_company", "branch_code"))
         bad_cells = {p.column for p in row.problems}
         payload = {k: v for k, v in row.values.items() if k not in bad_cells and k in record_fields}
         try:
@@ -278,6 +280,9 @@ def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
         "with_tax_id": sum(1 for r in rows if r.values.get("tax_id")),
         "with_credit_term": sum(1 for r in rows if r.values.get("credit_term_days") is not None),
     }
+    if kind == "customers":
+        for customer_type, key in (("JURISTIC", "companies"), ("INDIVIDUAL", "individuals")):
+            summary[key] = sum(1 for r in rows if r.values.get("customer_type") == customer_type)
     return Checked(kind, rows, summary)
 
 

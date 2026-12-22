@@ -457,7 +457,8 @@ def upload_product_image_service(
     allowed_extensions = {"jpg", "jpeg", "png", "webp"}
     allowed_content_types = {"image/jpeg", "image/png", "image/webp"}
     # Detected image format -> the single canonical stored extension.
-    _format_to_ext = {"jpeg": "jpg", "png": "png", "webp": "webp"}
+    # "mpo" is a phone's JPEG with a second picture behind it; browsers show the first.
+    _format_to_ext = {"jpeg": "jpg", "mpo": "jpg", "png": "png", "webp": "webp"}
 
     if "." not in file.filename:
         raise HTTPException(
