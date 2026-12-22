@@ -1,6 +1,7 @@
 """Mount only in a dedicated test application; production app must stay unchanged."""
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from app.core.dependencies import require_warehouse
 from app.database import get_db
@@ -25,7 +26,9 @@ def url(order):
 
 
 def test_production_router_is_unmounted():
-    assert not any("/fulfillment/claim" in getattr(r, "path", "") for r in production.routes)
+    paths = [route.path or "" for route in iter_route_contexts(production.routes)]
+    assert len(paths) > 100  # not empty by accident
+    assert not any("/fulfillment/claim" in path for path in paths)
 
 
 def test_claim_api_token_delivery_resume_and_release(client, admin_headers, db_session, claim_api):

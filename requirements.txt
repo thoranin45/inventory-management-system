@@ -2,7 +2,7 @@ alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
-bcrypt==4.3.0
+bcrypt==4.0.1
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
@@ -22,7 +22,9 @@ Mako==1.4.3
 MarkupSafe==3.0.4
 openpyxl==3.1.5
 packaging==26.4
-passlib==1.9.6
+# passlib and bcrypt move together and check every password. passlib 1.9.x (Nov 2026)
+# comes from a new publisher after six quiet years, so it waits for its own review.
+passlib==1.7.4
 pillow==13.0.0
 pluggy==1.7.0
 psycopg==3.3.10
