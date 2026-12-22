@@ -168,7 +168,23 @@ describe("BFF allow-list", () => {
     expect(isAllowed("DELETE", "gl/accounts")).toBe(false);
     expect(isAllowed("PUT", "gl/accounts/template")).toBe(false);
     expect(isAllowed("PUT", "gl/fiscal-years/3")).toBe(false);
-    expect(isAllowed("POST", "gl/journal-entries")).toBe(false);
+  });
+
+  it("GL2: allows manual entries, opening balances and closing and nothing wider", () => {
+    expect(isAllowed("POST", "gl/journal-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/journal-entries/3/reverse")).toBe(true);
+    expect(isAllowed("GET", "gl/opening-balances")).toBe(true);
+    expect(isAllowed("PUT", "gl/opening-balances")).toBe(true);
+    expect(isAllowed("GET", "gl/opening-balances/suggestion")).toBe(true);
+    expect(isAllowed("DELETE", "gl/opening-balances/3")).toBe(true);
+    expect(isAllowed("GET", "gl/periods/3/close-check")).toBe(true);
+    expect(isAllowed("POST", "gl/periods/3/close")).toBe(true);
+    expect(isAllowed("POST", "gl/periods/3/reopen")).toBe(true);
+    expect(isAllowed("POST", "gl/postings/3/move")).toBe(true);
+    expect(isAllowed("DELETE", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("POST", "gl/journal-entries/x/reverse")).toBe(false);
+    expect(isAllowed("DELETE", "gl/opening-balances")).toBe(false);
+    expect(isAllowed("PUT", "gl/periods/3")).toBe(false);
   });
 
   it("GL1: allows posting rules, catching up and reading the journal and nothing wider", () => {

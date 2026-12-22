@@ -32,7 +32,7 @@ export interface FormError {
   requestId?: string;
 }
 
-/** Server messages from gl_account_service.py, gl_period_service.py and gl_rules.py. */
+/** Server messages from the gl_*.py services. A group in the pattern becomes {n} in the text. */
 const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/^Account code already exists$/, "gl.srvCodeTaken"],
   [/^Account not found$/, "gl.srvAccountGone"],
@@ -55,13 +55,27 @@ const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/^Account \S+ is turned off$/, "posting.srvAccountOff"],
   [/^A posting rule uses this account/, "posting.srvInARule"],
   [/^Posting is turned off$/, "posting.srvOff"],
+  [/^Remove the opening balances before changing the start date$/, "posting.startDateLockedOpening"],
+  [/^Choose a date after the document's own date/, "posting.srvMoveDate"],
+  [/^Only a document whose period is closed/, "posting.srvMoveGone"],
+  [/^A year can't be added before a closed period$/, "gl.srvYearBeforeClosed"],
+  [/^The accounting period .* is closed$/, "entry.srvPeriodClosed"],
+  [/^The entry is dated before the opening balances/, "entry.srvBeforeOpening"],
+  [/^Idempotency-Key already used/, "entry.srvAlreadyPosted"],
+  [/^(\S+) is already reversed$/, "entry.srvAlreadyReversed"],
+  [/^(\S+) is dated before the opening balances/, "opening.srvEarlierEntry"],
+  [/^The opening balances have changed since/, "opening.srvChanged"],
+  [/^There are no opening balances$/, "opening.srvChanged"],
+  [/^Choose the start date of the ledger first$/, "opening.noStartTitle"],
+  [/^The period can't be closed yet/, "closing.srvNotYet"],
+  [/^This period is already (?:open|closed)$/, "closing.srvChanged"],
 ];
 
 export function errorOf(t: T, error: unknown): FormError {
   if (!isApiError(error)) return { message: t("common.somethingWrong") };
   const known = SERVER_MESSAGE.find(([pattern]) => pattern.test(error.message));
   return {
-    message: known ? t(known[1]) : error.userMessage || t("common.somethingWrong"),
+    message: known ? t(known[1], { n: known[0].exec(error.message)?.[1] ?? "" }) : error.userMessage || t("common.somethingWrong"),
     requestId: error.requestId,
   };
 }

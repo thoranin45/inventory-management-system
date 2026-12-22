@@ -42,6 +42,8 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   gl_posting_rules: "Posting rule",
   gl_posting_settings: "Posting settings",
   gl_postings: "Document posting",
+  journal_entries: "Journal entry",
+  accounting_periods: "Accounting period",
 };
 
 export function auditEntityLabel(table: string | null): string {

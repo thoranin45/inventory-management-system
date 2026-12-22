@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
 
-/** GL0-GL1: /api/v1/gl (Admin only). Mirrors the app/services/gl_*.py services. */
+/** GL0-GL2: /api/v1/gl (Admin only). Mirrors the app/services/gl_*.py services. */
 
 export const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
@@ -111,7 +111,8 @@ export const ROLE_GROUPS = ["SALES", "PURCHASES", "STOCK", "MONEY"] as const;
 export const postingSetupSchema = z.object({
   enabled: z.boolean(),
   start_date: z.string().nullable(),
-  start_date_locked: z.boolean(),
+  /** why the start date can't change now, or null when it can */
+  start_date_lock: z.enum(["DOCUMENTS", "OPENING_BALANCES"]).nullable(),
   rules: z.array(
     z.object({
       role: z.enum(POSTING_ROLES),
@@ -139,6 +140,10 @@ export const SOURCE_TYPES = [
   "OPENING_STOCK",
 ] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
+
+/** Everything a journal entry can come from: documents, and entries made by hand. */
+export const JOURNAL_SOURCES = [...SOURCE_TYPES, "MANUAL", "OPENING_BALANCE"] as const;
+export type JournalSource = (typeof JOURNAL_SOURCES)[number];
 
 export const postingSchema = z.object({
   id: z.number(),
@@ -203,6 +208,10 @@ export const journalEntryDetailSchema = journalEntrySchema.extend({
       debit: decimalString,
       credit: decimalString,
       description: z.string().nullable(),
+      customer_id: z.number().nullable(),
+      customer_name: z.string().nullable(),
+      supplier_id: z.number().nullable(),
+      supplier_name: z.string().nullable(),
     }),
   ),
 });
@@ -215,3 +224,63 @@ export const postingRunEnvelope = apiEnvelope(postingRunSchema);
 export const documentPostingsEnvelope = apiEnvelope(documentPostingsSchema);
 export const journalListEnvelope = apiEnvelope(paginated(journalEntrySchema));
 export const journalEntryEnvelope = apiEnvelope(journalEntryDetailSchema);
+
+/* ---------------------------------------------------------------- GL2: manual entries, opening balances, closing */
+
+export interface JournalLineInput {
+  account_id: number;
+  debit: string;
+  credit: string;
+  description: string | null;
+  customer_id: number | null;
+  supplier_id: number | null;
+}
+
+export interface ManualEntryInput {
+  entry_date: string;
+  description: string;
+  lines: JournalLineInput[];
+}
+
+export const openingBalancesSchema = z.object({
+  start_date: z.string().nullable(),
+  entry: journalEntryDetailSchema.nullable(),
+});
+export type OpeningBalances = z.infer<typeof openingBalancesSchema>;
+
+export const openingSuggestionSchema = z.object({
+  start_date: z.string(),
+  /** false = the start date is still ahead, so new documents still change these balances */
+  started: z.boolean(),
+  inventory_exact: z.boolean(),
+  unknown_cost_quantity: decimalString,
+  lines: z.array(
+    z.object({
+      role: z.enum(POSTING_ROLES),
+      account_id: z.number(),
+      debit: decimalString,
+      credit: decimalString,
+      customer_id: z.number().nullable(),
+      customer_name: z.string().nullable(),
+      supplier_id: z.number().nullable(),
+      supplier_name: z.string().nullable(),
+    }),
+  ),
+});
+export type OpeningSuggestion = z.infer<typeof openingSuggestionSchema>;
+
+const closedMonthSchema = z.object({ id: z.number(), start_date: z.string(), end_date: z.string() });
+
+export const closeCheckSchema = z.object({
+  /** the periods that would close, oldest first */
+  periods: z.array(closedMonthSchema),
+  problems: z.array(z.object({ code: z.enum(["NOT_ENDED", "WAITING", "NOT_RECORDED"]), count: z.number() })),
+  warnings: z.array(z.object({ code: z.enum(["COST_MISSING", "POSTING_OFF", "NO_OPENING_BALANCES"]), count: z.number() })),
+});
+export type CloseCheck = z.infer<typeof closeCheckSchema>;
+
+export const openingBalancesEnvelope = apiEnvelope(openingBalancesSchema);
+export const openingSuggestionEnvelope = apiEnvelope(openingSuggestionSchema);
+export const closeCheckEnvelope = apiEnvelope(closeCheckSchema);
+export const changedPeriodsEnvelope = apiEnvelope(z.object({ periods: z.array(closedMonthSchema) }));
+export const postingEnvelope = apiEnvelope(postingSchema);

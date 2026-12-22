@@ -34,7 +34,9 @@ function SettingsPanel({ setup }: { setup: PostingSetup }) {
   const [start, setStart] = React.useState(() => setup.start_date ?? businessToday());
   const [startError, setStartError] = React.useState("");
   const [formError, setFormError] = React.useState<FormError | null>(null);
-  const changed = enabled !== setup.enabled || (setup.start_date !== null && start !== setup.start_date);
+  const [touched, setTouched] = React.useState(false);
+  // The date can be saved on its own: opening balances need it before posting is turned on.
+  const changed = enabled !== setup.enabled || (setup.start_date === null ? touched : start !== setup.start_date);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,15 +65,22 @@ function SettingsPanel({ setup }: { setup: PostingSetup }) {
           <Field
             id="posting-start"
             label={t("posting.startDate")}
-            hint={t(setup.start_date_locked ? "posting.startDateLocked" : "posting.startDateHint")}
+            hint={t(
+              setup.start_date_lock === "DOCUMENTS"
+                ? "posting.startDateLocked"
+                : setup.start_date_lock === "OPENING_BALANCES"
+                  ? "posting.startDateLockedOpening"
+                  : "posting.startDateHint",
+            )}
             error={startError}
           >
             <DateInput
               id="posting-start"
               value={start}
-              disabled={setup.start_date_locked}
+              disabled={setup.start_date_lock !== null}
               onChange={(iso) => {
                 setStart(iso);
+                setTouched(true);
                 setStartError("");
               }}
               invalid={!!startError}
@@ -198,7 +207,7 @@ export function PostingRules({ onGoToChart }: { onGoToChart: () => void }) {
         </Banner>
       ) : null}
       {/* keyed: the form starts again from what was saved */}
-      <SettingsPanel key={`${setup.data.enabled}-${setup.data.start_date}-${setup.data.start_date_locked}`} setup={setup.data} />
+      <SettingsPanel key={`${setup.data.enabled}-${setup.data.start_date}-${setup.data.start_date_lock}`} setup={setup.data} />
       <p className="max-w-[80ch] text-[12.5px] text-[var(--muted)]">{t("posting.rulesIntro")}</p>
       {ROLE_GROUPS.map((group) => (
         <Panel key={group} aria-label={t(`posting.group${group}`)}>

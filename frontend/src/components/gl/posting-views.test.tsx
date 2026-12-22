@@ -58,6 +58,10 @@ vi.mock("@/lib/query/gl", () => ({
   },
   useJournalEntry: () => query(state.entry),
   useDocumentPostings: () => query(state.document),
+  useFiscalYears: () => query([]),
+  useMovePosting: () => mutation(vi.fn()),
+  usePostManualEntry: () => mutation(vi.fn()),
+  useReverseManualEntry: () => mutation(vi.fn()),
 }));
 
 import { JournalView } from "./journal-view";
@@ -78,7 +82,7 @@ function account(id: number, code: string, name: string, extra: Partial<GlAccoun
 const setup = (extra: Partial<PostingSetup> = {}): PostingSetup => ({
   enabled: false,
   start_date: null,
-  start_date_locked: false,
+  start_date_lock: null,
   rules: [
     { role: "TRADE_RECEIVABLE", group: "SALES", account_types: ["ASSET"], account_id: 1 },
     { role: "SALES", group: "SALES", account_types: ["REVENUE"], account_id: 3 },
@@ -93,13 +97,15 @@ const posting = (extra: Partial<GlPosting> = {}): GlPosting => ({
   journal_entry_id: 71, entry_number: "JV-2026-0071", reversal_entry_id: null, reversal_entry_number: null, ...extra,
 });
 
+const noParty = { customer_id: null, customer_name: null, supplier_id: null, supplier_name: null };
+
 const ENTRY: JournalEntryDetail = {
   id: 71, entry_number: "JV-2026-0071", entry_date: "2026-12-22", source_type: "INVOICE", source_id: 5,
   document_number: "INV-2026-0005", description: "INV-2026-0005 · Acme", total: "107.00", reverses_entry_number: null,
   reversed_by_entry_number: null, posted_at: "2026-12-22T03:00:00Z",
   lines: [
-    { line_no: 1, account_id: 1, account_code: "1110", account_name_th: "ลูกหนี้", account_name_en: "Receivables", debit: "107.00", credit: "0.00", description: null },
-    { line_no: 2, account_id: 3, account_code: "4101", account_name_th: "รายได้", account_name_en: "Sales", debit: "0.00", credit: "107.00", description: "note" },
+    { line_no: 1, account_id: 1, account_code: "1110", account_name_th: "ลูกหนี้", account_name_en: "Receivables", debit: "107.00", credit: "0.00", description: null, ...noParty, customer_id: 8, customer_name: "Acme" },
+    { line_no: 2, account_id: 3, account_code: "4101", account_name_th: "รายได้", account_name_en: "Sales", debit: "0.00", credit: "107.00", description: "note", ...noParty },
   ],
 };
 
@@ -192,11 +198,18 @@ describe("posting rules", () => {
   });
 
   it("locks the start date once documents have been posted", () => {
-    state.setup = setup({ enabled: true, start_date: "2026-12-01", start_date_locked: true });
+    state.setup = setup({ enabled: true, start_date: "2026-12-01", start_date_lock: "DOCUMENTS" });
     render(<PostingRules onGoToChart={vi.fn()} />);
     expect(screen.getByLabelText("Start from")).toBeDisabled();
     expect(screen.getByText("Can't change once documents have been posted.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the journal" })).toHaveAttribute("href", "/journal");
+  });
+
+  it("locks the start date while there are opening balances", () => {
+    state.setup = setup({ start_date: "2026-12-01", start_date_lock: "OPENING_BALANCES" });
+    render(<PostingRules onGoToChart={vi.fn()} />);
+    expect(screen.getByLabelText("Start from")).toBeDisabled();
+    expect(screen.getByText("Can't change while there are opening balances. Remove them first.")).toBeInTheDocument();
   });
 
   it("fills missing rules from the template and says when it can't", async () => {
@@ -233,7 +246,7 @@ describe("journal", () => {
   it("lists entries, filters by document and opens one with both sides", async () => {
     render(<JournalView />);
     expect(screen.getByRole("link", { name: "INV-2026-0005" })).toHaveAttribute("href", "/invoices?open=5");
-    await userEvent.click(screen.getByRole("combobox", { name: "Document" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Source" }));
     await userEvent.click(screen.getByRole("option", { name: "Supplier bill" }));
     expect(state.journalQuery).toMatchObject({ source_type: "SUPPLIER_BILL" });
 
@@ -241,7 +254,7 @@ describe("journal", () => {
     const drawer = await screen.findByRole("dialog", { name: "Journal entry" });
     const rows = within(within(drawer).getByRole("table")).getAllByRole("row");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "AccountDebitCredit", "1110Receivables107.00", "4101Salesnote107.00", "Total107.00107.00",
+      "AccountDebitCredit", "1110ReceivablesAcme107.00", "4101Salesnote107.00", "Total107.00107.00",
     ]);
   });
 

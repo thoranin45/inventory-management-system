@@ -244,7 +244,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^reports\/chart\/sales$/ },
   { method: "GET", pattern: /^reports\/chart\/stock$/ },
   { method: "GET", pattern: /^reports\/chart\/expiry$/ },
-  // GL0-GL1: chart of accounts, fiscal years, posting and the journal (all require_admin on the backend).
+  // GL0-GL2: chart of accounts, fiscal years, posting, the journal, opening balances and closing (all require_admin on the backend).
   { method: "GET", pattern: /^gl\/accounts$/ },
   { method: "POST", pattern: /^gl\/accounts$/ },
   { method: "POST", pattern: /^gl\/accounts\/template$/ },
@@ -263,6 +263,16 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^gl\/documents\/[A-Z_]+\/\d+$/ },
   { method: "GET", pattern: /^gl\/journal-entries$/ },
   { method: "GET", pattern: /^gl\/journal-entries\/\d+$/ },
+  { method: "POST", pattern: /^gl\/journal-entries$/ },
+  { method: "POST", pattern: /^gl\/journal-entries\/\d+\/reverse$/ },
+  { method: "GET", pattern: /^gl\/opening-balances$/ },
+  { method: "PUT", pattern: /^gl\/opening-balances$/ },
+  { method: "DELETE", pattern: /^gl\/opening-balances\/\d+$/ },
+  { method: "GET", pattern: /^gl\/opening-balances\/suggestion$/ },
+  { method: "GET", pattern: /^gl\/periods\/\d+\/close-check$/ },
+  { method: "POST", pattern: /^gl\/periods\/\d+\/close$/ },
+  { method: "POST", pattern: /^gl\/periods\/\d+\/reopen$/ },
+  { method: "POST", pattern: /^gl\/postings\/\d+\/move$/ },
   // I0: webhooks and the outbound message log (all require_admin on the backend).
   { method: "GET", pattern: /^integrations\/status$/ },
   { method: "GET", pattern: /^integrations\/webhooks$/ },

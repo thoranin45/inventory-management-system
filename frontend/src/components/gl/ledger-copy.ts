@@ -1,4 +1,11 @@
-import { POSTING_ROLES, SOURCE_TYPES, type GlPosting, type JournalEntryRow, type PostingRole, type SourceType } from "@/lib/api/schemas/gl";
+import {
+  JOURNAL_SOURCES,
+  POSTING_ROLES,
+  type GlPosting,
+  type JournalEntryRow,
+  type JournalSource,
+  type PostingRole,
+} from "@/lib/api/schemas/gl";
 import { formatDocDate } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 import type { T } from "./parts";
@@ -8,8 +15,8 @@ const VOID = /_VOID$/;
 /** "Invoice", or "Invoice (void)" for the entry that takes back a document from before the start date. */
 export function sourceLabel(t: T, sourceType: string): string {
   const type = sourceType.replace(VOID, "");
-  if (!(SOURCE_TYPES as readonly string[]).includes(type)) return sourceType;
-  const doc = t(`posting.src_${type as SourceType}`);
+  if (!(JOURNAL_SOURCES as readonly string[]).includes(type)) return sourceType;
+  const doc = t(`posting.src_${type as JournalSource}`);
   return VOID.test(sourceType) ? t("posting.voidOf", { doc }) : doc;
 }
 
@@ -50,10 +57,19 @@ export function problemText(t: T, posting: GlPosting, locale: Locale): string {
   return t(`posting.prob${problem}`, { detail });
 }
 
+/** The reasons gl_manual_service.py writes itself. */
+const OWN_REASON: Record<string, "opening.reasonChanged" | "opening.reasonRemoved"> = {
+  "Opening balances changed": "opening.reasonChanged",
+  "Opening balances removed": "opening.reasonRemoved",
+};
+
 /** The entry's description; the server writes a reversal's in English ("Reversal of JV-…: reason"). */
 export function entryText(t: T, entry: JournalEntryRow): string {
-  if (!entry.reverses_entry_number) return entry.description;
-  const reason = /^Reversal of \S+: ([\s\S]*)$/.exec(entry.description)?.[1];
+  if (!entry.reverses_entry_number) {
+    return entry.source_type === "OPENING_BALANCE" ? t("posting.src_OPENING_BALANCE") : entry.description;
+  }
+  const raw = /^Reversal of \S+: ([\s\S]*)$/.exec(entry.description)?.[1];
+  const reason = raw && raw in OWN_REASON ? t(OWN_REASON[raw]) : raw;
   return reason && reason !== "no reason given"
     ? t("posting.reversalOfBecause", { n: entry.reverses_entry_number, reason })
     : t("posting.reversalOf", { n: entry.reverses_entry_number });

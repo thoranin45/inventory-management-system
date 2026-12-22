@@ -16,6 +16,7 @@ import { businessToday, formatDisplayDate } from "@/lib/business-date";
 import { fiscalYearAfter, fiscalYearName, previousDay, suggestedStart } from "@/lib/fiscal-year";
 import { useI18n } from "@/lib/i18n/client";
 import { useCreateFiscalYear, useDeleteFiscalYear, useFiscalYears } from "@/lib/query/gl";
+import { closablePeriods, closedPeriods, ClosePeriodDialog, ReopenPeriodDialog } from "./close-periods";
 import { ConfirmDelete, errorOf, Field, FormAlert, type FormError } from "./parts";
 
 function YearDialog({ years, onClose }: { years: FiscalYear[]; onClose: () => void }) {
@@ -143,13 +144,17 @@ export function FiscalYears() {
   const { t, locale } = useI18n();
   const { data, isLoading, error, refetch } = useFiscalYears();
   const remove = useDeleteFiscalYear();
-  const [pending, setPending] = React.useState<{ kind: "create" } | { kind: "delete"; year: FiscalYear } | null>(null);
+  const [pending, setPending] = React.useState<
+    { kind: "create" | "close" | "reopen" } | { kind: "delete"; year: FiscalYear } | null
+  >(null);
   const close = () => setPending(null);
 
   if (isLoading) return <LoadingState />;
   if (error || !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
-  const add = (
-    <Button variant="primary" onClick={() => setPending({ kind: "create" })}>
+  const closable = closablePeriods(data, businessToday());
+  const closed = closedPeriods(data);
+  const add = (variant: "primary" | "secondary") => (
+    <Button variant={variant} onClick={() => setPending({ kind: "create" })}>
       <CalendarPlus aria-hidden className="h-4 w-4" />
       {t("gl.addYear")}
     </Button>
@@ -160,7 +165,21 @@ export function FiscalYears() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-[70ch] text-[12.5px] text-[var(--muted)]">{t("gl.yearsIntro")}</p>
-            {add}
+            <div className="flex flex-wrap items-center gap-2">
+              {closed.length ? (
+                <Button variant="ghost" onClick={() => setPending({ kind: "reopen" })}>
+                  <LockOpen aria-hidden className="h-4 w-4" />
+                  {t("closing.reopen")}
+                </Button>
+              ) : null}
+              {add("secondary")}
+              {closable.length ? (
+                <Button variant="primary" onClick={() => setPending({ kind: "close" })}>
+                  <Lock aria-hidden className="h-4 w-4" />
+                  {t("closing.close")}
+                </Button>
+              ) : null}
+            </div>
           </div>
           {data.map((year, i) => (
             <YearPanel
@@ -173,10 +192,12 @@ export function FiscalYears() {
           ))}
         </>
       ) : (
-        <EmptyState title={t("gl.yearsEmptyTitle")} message={t("gl.yearsIntro")} action={add} />
+        <EmptyState title={t("gl.yearsEmptyTitle")} message={t("gl.yearsIntro")} action={add("primary")} />
       )}
       <Dialog open={pending !== null} onOpenChange={(open) => (open ? null : close())}>
         {pending?.kind === "create" ? <YearDialog years={data} onClose={close} /> : null}
+        {pending?.kind === "close" && closable.length ? <ClosePeriodDialog periods={closable} onClose={close} /> : null}
+        {pending?.kind === "reopen" && closed.length ? <ReopenPeriodDialog periods={closed} onClose={close} /> : null}
         {pending?.kind === "delete" ? (
           <ConfirmDelete
             title={t("gl.deleteYearTitle", { name: fiscalYearName(pending.year.name, locale) })}

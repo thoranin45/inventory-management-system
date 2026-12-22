@@ -11,14 +11,16 @@ import { isAdmin } from "@/lib/auth/permissions";
 import { useI18n } from "@/lib/i18n/client";
 import { ChartOfAccounts } from "./chart-of-accounts";
 import { FiscalYears } from "./fiscal-years";
+import { OpeningBalances } from "./opening-balances";
 import { PostingRules } from "./posting-rules";
 
-const TABS = ["accounts", "years", "posting"];
+const TABS = ["accounts", "years", "posting", "opening"];
 
 /**
- * GL0-GL1: what the general ledger needs before anything can be posted: the
- * chart of accounts, the fiscal years, and which account each part of a
- * document goes to. `?tab=` picks the first tab shown.
+ * GL0-GL2: what the general ledger needs before anything can be posted: the
+ * chart of accounts, the fiscal years (and closing them), which account each
+ * part of a document goes to, and the opening balances. `?tab=` picks the
+ * first tab shown.
  */
 export function AccountingSetupView() {
   const { t } = useI18n();
@@ -45,11 +47,13 @@ export function AccountingSetupView() {
           { key: "accounts", label: t("gl.tabAccounts") },
           { key: "years", label: t("gl.tabYears") },
           { key: "posting", label: t("gl.tabPosting") },
+          { key: "opening", label: t("gl.tabOpening") },
         ]}
       />
       {tab === "accounts" ? <ChartOfAccounts /> : null}
       {tab === "years" ? <FiscalYears /> : null}
       {tab === "posting" ? <PostingRules onGoToChart={() => setTab("accounts")} /> : null}
+      {tab === "opening" ? <OpeningBalances onGoToPosting={() => setTab("posting")} /> : null}
     </div>
   );
 }

@@ -3,14 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BookCheck } from "lucide-react";
+import { BookCheck, CalendarClock, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { DateInput } from "@/components/ui/date-input";
 import { DateRangeInput, type DateRange } from "@/components/ui/date-range-input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
@@ -18,15 +20,17 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Banner, EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { SOURCE_TYPES, type GlPosting, type JournalEntryRow, type PostingStatus } from "@/lib/api/schemas/gl";
+import { JOURNAL_SOURCES, type GlPosting, type JournalEntryDetail, type JournalEntryRow, type PostingStatus } from "@/lib/api/schemas/gl";
 import { isAdmin } from "@/lib/auth/permissions";
+import { businessToday } from "@/lib/business-date";
 import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
-import { useJournalEntries, usePostings, usePostingStatus, useRunPostings } from "@/lib/query/gl";
+import { useFiscalYears, useJournalEntries, useMovePosting, usePostings, usePostingStatus, useRunPostings } from "@/lib/query/gl";
 import { JournalEntryDrawer } from "./journal-entry-drawer";
 import { entryText, problemText, sourceHref, sourceLabel } from "./ledger-copy";
-import { errorOf, FormAlert, type FormError } from "./parts";
+import { ManualEntryDrawer } from "./manual-entry-drawer";
+import { errorOf, Field, FormAlert, type FormError } from "./parts";
 
 const TABS = ["entries", "waiting", "cost"] as const;
 type Tab = (typeof TABS)[number];
@@ -94,9 +98,9 @@ function DocumentCell({ row }: { row: Pick<JournalEntryRow, "source_type" | "sou
         <Link href={href} className="mono w-fit underline" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           {row.document_number}
         </Link>
-      ) : (
+      ) : row.document_number ? (
         <span className="mono">{row.document_number}</span>
-      )}
+      ) : null}
     </span>
   );
 }
@@ -136,7 +140,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
       sortField: "entry_date",
       cell: (e) => <span className="mono whitespace-nowrap text-[var(--muted)]">{formatDocDate(e.entry_date, locale)}</span>,
     },
-    { key: "document", header: t("posting.colDocument"), cell: (e) => <DocumentCell row={e} /> },
+    { key: "document", header: t("posting.colSource"), cell: (e) => <DocumentCell row={e} /> },
     {
       key: "description",
       header: t("posting.colDescription"),
@@ -168,7 +172,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
             }}
             options={[
               { value: "", label: t("posting.allSources") },
-              ...SOURCE_TYPES.map((value) => ({ value, label: sourceLabel(t, value) })),
+              ...JOURNAL_SOURCES.map((value) => ({ value, label: sourceLabel(t, value) })),
             ]}
           />
         </div>
@@ -231,15 +235,70 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
   );
 }
 
+/** Post a document whose own period is closed on a later date, by default the first day of the next open period. */
+function MoveDialog({ posting, onClose }: { posting: GlPosting; onClose: () => void }) {
+  const { t, locale } = useI18n();
+  const move = useMovePosting();
+  const years = useFiscalYears();
+  const [picked, setPicked] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<FormError | null>(null);
+  // problem_detail is the day whose period is closed: the document's own day, or the day it was voided
+  const due = posting.problem_detail ?? posting.entry_date;
+  const firstOpen = (years.data ?? [])
+    .flatMap((year) => year.periods)
+    .filter((p) => p.status === "OPEN" && p.start_date > due && p.start_date <= businessToday())
+    .map((p) => p.start_date)
+    .sort()[0];
+  const date = picked ?? firstOpen ?? businessToday();
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!date) return;
+    setError(null);
+    move.mutateAsync({ id: posting.id, entry_date: date }).then(
+      () => {
+        toast.success(t("posting.moved", { doc: posting.document_number ?? "", date: formatDocDate(date, locale) }));
+        onClose();
+      },
+      (e) => setError(errorOf(t, e)),
+    );
+  };
+  return (
+    <DialogContent title={t("posting.moveTitle")} description={t("posting.moveLede", { doc: posting.description })}>
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <Field id="move-date" label={t("posting.moveDate")}>
+          <DateInput id="move-date" value={date} onChange={setPicked} max={businessToday()} />
+        </Field>
+        <FormAlert error={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t("gl.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" disabled={!date || move.isPending}>
+            {move.isPending ? t("gl.saving") : t("posting.move")}
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  );
+}
+
 function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" | "cost_missing"; onOpen: (id: number) => void }) {
   const { t, locale } = useI18n();
   const { state, setPage } = list;
   const { data, isLoading, isFetching, error, refetch } = usePostings({ show, page: state.page, page_size: state.pageSize }, true);
+  const [moving, setMoving] = React.useState<GlPosting | null>(null);
   const waiting = show === "waiting";
   const reason = (p: GlPosting) => (
     <span>
       {p.status === "REVERSE_WAITING" ? <span className="block text-[12px] text-[var(--muted)]">{t("posting.reverseWaiting")}</span> : null}
       {problemText(t, p, locale)}
+      {p.problem === "PERIOD_CLOSED" ? (
+        <Button size="sm" variant="secondary" className="mt-1 flex w-fit" onClick={() => setMoving(p)}>
+          <CalendarClock aria-hidden className="h-4 w-4" />
+          {t("posting.moveOpen")}
+        </Button>
+      ) : null}
     </span>
   );
   const entry = (p: GlPosting) =>
@@ -300,11 +359,14 @@ function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" 
           ),
         })}
       />
+      <Dialog open={moving !== null} onOpenChange={(open) => (open ? null : setMoving(null))}>
+        {moving ? <MoveDialog posting={moving} onClose={() => setMoving(null)} /> : null}
+      </Dialog>
     </>
   );
 }
 
-/** GL1: the journal, and the documents that could not be posted to it (Admin only, read-only). */
+/** GL1-GL2: the journal, entries made by hand, and the documents that could not be posted to it (Admin only). */
 export function JournalView() {
   const { t } = useI18n();
   const { user } = useSession();
@@ -314,6 +376,7 @@ export function JournalView() {
   const tab: Tab = TABS.find((key) => key === list.state.filter) ?? "entries";
   const status = usePostingStatus(admin);
   const [openId, setOpenId] = React.useState<number | null>(null);
+  const [draft, setDraft] = React.useState<{ copy: JournalEntryDetail | null } | null>(null);
   useOpenFromUrl(admin ? sp.get("open") : null, setOpenId);
 
   if (!admin) {
@@ -327,7 +390,16 @@ export function JournalView() {
   const now = status.data;
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title={t("posting.title")} subtitle={t("posting.subtitle")} />
+      <PageHeader
+        title={t("posting.title")}
+        subtitle={t("posting.subtitle")}
+        actions={
+          <Button variant="primary" onClick={() => setDraft({ copy: null })}>
+            <Plus aria-hidden className="h-4 w-4" />
+            {t("entry.new")}
+          </Button>
+        }
+      />
       {now && !now.enabled ? (
         <Banner
           tone="info"
@@ -355,7 +427,24 @@ export function JournalView() {
       {tab === "entries" ? <EntriesTab list={list} onOpen={setOpenId} /> : null}
       {tab === "waiting" ? <PostingsTab key="waiting" list={list} show="waiting" onOpen={setOpenId} /> : null}
       {tab === "cost" ? <PostingsTab key="cost" list={list} show="cost_missing" onOpen={setOpenId} /> : null}
-      <JournalEntryDrawer id={openId} onClose={() => setOpenId(null)} />
+      <JournalEntryDrawer
+        id={openId}
+        onClose={() => setOpenId(null)}
+        onOpen={setOpenId}
+        onCopy={(copy) => {
+          setOpenId(null);
+          setDraft({ copy });
+        }}
+      />
+      <ManualEntryDrawer
+        open={draft !== null}
+        copy={draft?.copy ?? null}
+        onClose={() => setDraft(null)}
+        onPosted={(entry) => {
+          setDraft(null);
+          setOpenId(entry.id);
+        }}
+      />
     </div>
   );
 }

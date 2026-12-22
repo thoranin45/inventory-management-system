@@ -4,6 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { bffJson } from "@/lib/api/browser";
 import {
+  changedPeriodsEnvelope,
+  closeCheckEnvelope,
   documentPostingsEnvelope,
   fiscalYearEnvelope,
   fiscalYearsEnvelope,
@@ -12,10 +14,14 @@ import {
   glDeletedEnvelope,
   journalEntryEnvelope,
   journalListEnvelope,
+  openingBalancesEnvelope,
+  openingSuggestionEnvelope,
+  postingEnvelope,
   postingListEnvelope,
   postingRunEnvelope,
   postingSetupEnvelope,
   postingStatusEnvelope,
+  type CloseCheck,
   type DocumentPostings,
   type FiscalYear,
   type FiscalYearInput,
@@ -25,6 +31,10 @@ import {
   type GlPosting,
   type JournalEntryDetail,
   type JournalEntryRow,
+  type JournalLineInput,
+  type ManualEntryInput,
+  type OpeningBalances,
+  type OpeningSuggestion,
   type PostingRole,
   type PostingRun,
   type PostingSetup,
@@ -194,4 +204,80 @@ export function useDocumentPostings(type: SourceType, id: number, status: string
     queryFn: async ({ signal }) => (await bffJson(`/api/bff/gl/documents/${type}/${id}`, documentPostingsEnvelope, { signal })).data,
     retry: RETRY_ONCE_NOT_AUTH,
   });
+}
+
+/* ---------------------------------------------------------------- GL2: manual entries, opening balances, closing */
+
+/** `key` stays the same for one opened form, so a retry after a lost answer returns the same entry. */
+export function usePostManualEntry() {
+  return useGlMutation<{ values: ManualEntryInput; key: string }, JournalEntryDetail>(async ({ values, key }) =>
+    (
+      await bffJson("/api/bff/gl/journal-entries", journalEntryEnvelope, {
+        method: "POST",
+        json: values,
+        headers: { "Idempotency-Key": key },
+      })
+    ).data,
+  );
+}
+
+export function useReverseManualEntry() {
+  return useGlMutation<{ id: number; entry_date: string; reason: string }, JournalEntryDetail>(async ({ id, ...json }) =>
+    (await bffJson(`/api/bff/gl/journal-entries/${id}/reverse`, journalEntryEnvelope, { method: "POST", json })).data,
+  );
+}
+
+export function useOpeningBalances() {
+  return useQuery<OpeningBalances>({
+    queryKey: queryKeys.gl.opening,
+    queryFn: async ({ signal }) => (await bffJson("/api/bff/gl/opening-balances", openingBalancesEnvelope, { signal })).data,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** Asked for with a button, and always worked out again. */
+export function useSuggestOpeningBalances() {
+  return useMutation<OpeningSuggestion, unknown, void>({
+    mutationFn: async () => (await bffJson("/api/bff/gl/opening-balances/suggestion", openingSuggestionEnvelope)).data,
+    retry: false,
+  });
+}
+
+export function useSaveOpeningBalances() {
+  return useGlMutation<{ replaces_entry_id: number | null; lines: JournalLineInput[] }, OpeningBalances>(async (json) =>
+    (await bffJson("/api/bff/gl/opening-balances", openingBalancesEnvelope, { method: "PUT", json })).data,
+  );
+}
+
+export function useRemoveOpeningBalances() {
+  return useGlMutation<number, OpeningBalances>(async (entryId) =>
+    (await bffJson(`/api/bff/gl/opening-balances/${entryId}`, openingBalancesEnvelope, { method: "DELETE" })).data,
+  );
+}
+
+export function useCloseCheck(periodId: number) {
+  return useQuery<CloseCheck>({
+    queryKey: queryKeys.gl.closeCheck(periodId),
+    queryFn: async ({ signal }) => (await bffJson(`/api/bff/gl/periods/${periodId}/close-check`, closeCheckEnvelope, { signal })).data,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useClosePeriod() {
+  return useGlMutation<number, Pick<CloseCheck, "periods">>(async (id) =>
+    (await bffJson(`/api/bff/gl/periods/${id}/close`, changedPeriodsEnvelope, { method: "POST" })).data,
+  );
+}
+
+export function useReopenPeriod() {
+  return useGlMutation<{ id: number; reason: string }, Pick<CloseCheck, "periods">>(async ({ id, reason }) =>
+    (await bffJson(`/api/bff/gl/periods/${id}/reopen`, changedPeriodsEnvelope, { method: "POST", json: { reason } })).data,
+  );
+}
+
+/** Post a document whose own period is closed on a later date. */
+export function useMovePosting() {
+  return useGlMutation<{ id: number; entry_date: string }, GlPosting>(async ({ id, entry_date }) =>
+    (await bffJson(`/api/bff/gl/postings/${id}/move`, postingEnvelope, { method: "POST", json: { entry_date } })).data,
+  );
 }
