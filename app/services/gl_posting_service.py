@@ -35,6 +35,7 @@ from app.core.pagination import ListParams, paginate, paginated_body, phase8_jso
 from app.models import (
     AccountingPeriod,
     Customer,
+    DocumentAttachment,
     GlAccount,
     GlPosting,
     JournalEntry,
@@ -42,6 +43,7 @@ from app.models import (
     Supplier,
     User,
 )
+from app.repositories.attachment_repository import attachment_counts
 
 JOURNAL_DOC = "JV"
 OPENING = "OPENING_BALANCE"
@@ -251,7 +253,9 @@ def list_entries_service(db: Session, params: ListParams, date_from: date | None
     ordering = resolve_ordering(params, {"entry_date": JournalEntry.entry_date, "total": JournalEntry.total,
                                          "entry_number": JournalEntry.entry_number}, "entry_date", JournalEntry.id)
     rows, total = paginate(query, params, ordering)
-    return paginated_body([_entry_view(*row) for row in rows], total, params, "Journal entries retrieved")
+    files = attachment_counts(db, DocumentAttachment.journal_entry_id, [row[0].id for row in rows])
+    return paginated_body([{**_entry_view(*row), "attachment_count": files.get(row[0].id, 0)} for row in rows],
+                          total, params, "Journal entries retrieved")
 
 
 def get_entry_service(db: Session, entry_id: int) -> dict:

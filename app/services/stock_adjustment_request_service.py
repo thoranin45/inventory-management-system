@@ -24,6 +24,7 @@ from app.core.exceptions import (
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
+    DocumentAttachment,
     Product,
     ProductBatch,
     StockAdjustmentRequest,
@@ -33,6 +34,7 @@ from app.models import (
     Warehouse,
     WarehouseLocation,
 )
+from app.repositories.attachment_repository import attachment_counts
 from app.repositories.inventory_movement_repository import InventoryMovementRepository
 from app.repositories.stock_adjustment_request_repository import (
     StockAdjustmentRequestRepository,
@@ -600,6 +602,7 @@ def list_adjustment_requests_service(
         request_repo.list_query(status=params.status, requested_by_user_id=scope_user_id),
         params, ordering,
     )
+    files = attachment_counts(request_repo.db, DocumentAttachment.stock_adjustment_request_id, [r.id for r in items])
     rows = [
         {
             "id": r.id, "reference_number": r.reference_number, "status": r.status,
@@ -607,6 +610,7 @@ def list_adjustment_requests_service(
             "observed_quantity": r.observed_quantity, "requested_quantity": r.requested_quantity,
             "reason_code": r.reason_code, "requested_by_user_id": r.requested_by_user_id,
             "created_at": r.created_at, "batch_id": r.batch_id,
+            "attachment_count": files.get(r.id, 0),
         }
         for r in items
     ]

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy.orm import declarative_base, deferred, relationship
 from sqlalchemy import (
     Column,
     Integer,
@@ -3008,3 +3008,59 @@ class GlPosting(Base):
     void_reason = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     tried_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+ATTACHMENT_OWNER_COLUMNS = ("supplier_bill_id", "payment_voucher_id", "payment_receipt_id",
+                            "stock_adjustment_request_id", "journal_entry_id")
+ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+
+class DocumentAttachment(Base):
+    """GL4 (q01a00000001): a photo or PDF kept with one document as its evidence.
+
+    The file lives in the database, like the company logo, so the nightly
+    database backup covers it. Exactly one of the owner columns is set. A
+    photo is stored as a smaller JPEG; ``sha256`` and ``original_size``
+    describe the file as it was sent, so the same file is recognised again.
+    """
+
+    __tablename__ = "document_attachments"
+    __table_args__ = (
+        CheckConstraint(f"num_nonnulls({', '.join(ATTACHMENT_OWNER_COLUMNS)}) = 1",
+                        name="ck_document_attachments_one_owner"),
+        CheckConstraint("content_type = 'application/pdf' OR content_type = 'image/jpeg'",
+                        name="ck_document_attachments_content_type"),
+        CheckConstraint(f"byte_size > 0 AND byte_size <= {ATTACHMENT_MAX_BYTES}",
+                        name="ck_document_attachments_byte_size_range"),
+        # The same file once per document; also the index for a document's files.
+        UniqueConstraint("supplier_bill_id", "sha256", name="uq_document_attachments_supplier_bill"),
+        UniqueConstraint("payment_voucher_id", "sha256", name="uq_document_attachments_payment_voucher"),
+        UniqueConstraint("payment_receipt_id", "sha256", name="uq_document_attachments_payment_receipt"),
+        UniqueConstraint("stock_adjustment_request_id", "sha256", name="uq_document_attachments_stock_adjustment"),
+        UniqueConstraint("journal_entry_id", "sha256", name="uq_document_attachments_journal_entry"),
+        Index("ix_document_attachments_sha256", "sha256"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    # Only a draft bill is ever deleted; its files go with it.
+    supplier_bill_id = Column(
+        Integer, ForeignKey("supplier_bills.id", name="fk_document_attachments_supplier_bill", ondelete="CASCADE"),
+        nullable=True)
+    payment_voucher_id = Column(
+        Integer, ForeignKey("payment_vouchers.id", name="fk_document_attachments_payment_voucher"), nullable=True)
+    payment_receipt_id = Column(
+        Integer, ForeignKey("payment_receipts.id", name="fk_document_attachments_payment_receipt"), nullable=True)
+    stock_adjustment_request_id = Column(
+        Integer, ForeignKey("stock_adjustment_requests.id", name="fk_document_attachments_stock_adjustment"),
+        nullable=True)
+    journal_entry_id = Column(
+        Integer, ForeignKey("journal_entries.id", name="fk_document_attachments_journal_entry"), nullable=True)
+    file_name = Column(String(200), nullable=False)
+    content_type = Column(String(32), nullable=False)
+    byte_size = Column(Integer, nullable=False)
+    original_size = Column(Integer, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    content = deferred(Column(LargeBinary, nullable=False))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_document_attachments_created_by"),
+                                nullable=False)

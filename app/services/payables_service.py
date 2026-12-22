@@ -44,6 +44,7 @@ from app.core.pagination import ListParams, paginate, paginated_body, phase8_jso
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
+    DocumentAttachment,
     PaymentVoucher,
     PaymentVoucherAllocation,
     Product,
@@ -54,6 +55,7 @@ from app.models import (
     SupplierBillItem,
     User,
 )
+from app.repositories.attachment_repository import attachment_counts
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
 from app.services import gl_document_posting, quotation_service
 
@@ -273,8 +275,10 @@ def list_bills_service(db: Session, params: ListParams, supplier_id: int | None 
         .where(PaymentVoucherAllocation.supplier_bill_id.in_(bill_ids), PaymentVoucher.status == "ISSUED")
         .group_by(PaymentVoucherAllocation.supplier_bill_id)
     ).all()) if bill_ids else {}
-    rows = [_bill_summary(b, names.get(b.supplier_id), numbers.get(b.purchase_order_id),
-                          Decimal(paid.get(b.id, ZERO)).quantize(ZERO), today) for b in items]
+    files = attachment_counts(db, DocumentAttachment.supplier_bill_id, bill_ids)
+    rows = [{**_bill_summary(b, names.get(b.supplier_id), numbers.get(b.purchase_order_id),
+                             Decimal(paid.get(b.id, ZERO)).quantize(ZERO), today),
+             "attachment_count": files.get(b.id, 0)} for b in items]
     return paginated_body(rows, total, params, "Supplier bills retrieved")
 
 
@@ -473,7 +477,9 @@ def delete_bill_service(db: Session, bill_id: int, user: User) -> dict:
     with UnitOfWork(db):
         bill = _lock(db, SupplierBill, bill_id, "Supplier bill")
         _require_draft(bill)
-        _audit(db, "supplier_bills", bill.id, _bill_label(bill), "DELETED", user, "DELETE_SUPPLIER_BILL")
+        files = attachment_counts(db, DocumentAttachment.supplier_bill_id, [bill.id]).get(bill.id, 0)
+        _audit(db, "supplier_bills", bill.id, _bill_label(bill), "DELETED", user, "DELETE_SUPPLIER_BILL",
+               f"{files} attached file(s) removed with it" if files else "")
         db.delete(bill)
     return {"id": bill_id, "deleted": True}
 
@@ -625,8 +631,9 @@ def list_vouchers_service(db: Session, params: ListParams, supplier_id: int | No
     supplier_ids = {v.supplier_id for v in items}
     names = dict(db.execute(select(Supplier.id, Supplier.supplier_name)
                             .where(Supplier.id.in_(supplier_ids))).all()) if supplier_ids else {}
-    return paginated_body([_voucher_summary(v, names.get(v.supplier_id)) for v in items], total, params,
-                          "Payment vouchers retrieved")
+    files = attachment_counts(db, DocumentAttachment.payment_voucher_id, [v.id for v in items])
+    return paginated_body([{**_voucher_summary(v, names.get(v.supplier_id)), "attachment_count": files.get(v.id, 0)}
+                           for v in items], total, params, "Payment vouchers retrieved")
 
 
 def _lock_bills(db: Session, bill_ids) -> dict[int, SupplierBill]:

@@ -47,11 +47,13 @@ from app.models import (
     BillingNote,
     BillingNoteItem,
     Customer,
+    DocumentAttachment,
     Invoice,
     PaymentReceipt,
     PaymentReceiptAllocation,
     User,
 )
+from app.repositories.attachment_repository import attachment_counts
 from app.schemas.payment_schema import BillingNoteInput, PaymentReceiptInput
 from app.services import gl_document_posting, invoice_service, outbox_service, quotation_service
 
@@ -201,8 +203,9 @@ def list_receipts_service(db: Session, params: ListParams, customer_id: int | No
     customer_ids = {r.customer_id for r in items}
     names = dict(db.execute(select(Customer.id, Customer.customer_name)
                             .where(Customer.id.in_(customer_ids))).all()) if customer_ids else {}
-    return paginated_body([_receipt_summary(r, names.get(r.customer_id)) for r in items], total, params,
-                          "Receipts retrieved")
+    files = attachment_counts(db, DocumentAttachment.payment_receipt_id, [r.id for r in items])
+    return paginated_body([{**_receipt_summary(r, names.get(r.customer_id)), "attachment_count": files.get(r.id, 0)}
+                           for r in items], total, params, "Receipts retrieved")
 
 
 def create_receipt_service(db: Session, data: PaymentReceiptInput, user: User) -> dict:
