@@ -3040,6 +3040,8 @@ class DocumentAttachment(Base):
         UniqueConstraint("stock_adjustment_request_id", "sha256", name="uq_document_attachments_stock_adjustment"),
         UniqueConstraint("journal_entry_id", "sha256", name="uq_document_attachments_journal_entry"),
         Index("ix_document_attachments_sha256", "sha256"),
+        CheckConstraint("num_nonnulls(slip_bank, slip_reference) <> 1", name="ck_document_attachments_slip_complete"),
+        Index("ix_document_attachments_slip_reference", "slip_reference"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -3062,6 +3064,9 @@ class DocumentAttachment(Base):
     original_size = Column(Integer, nullable=False)
     sha256 = Column(String(64), nullable=False)
     content = deferred(Column(LargeBinary, nullable=False))
+    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers and entries (slip_qr.py).
+    slip_bank = Column(String(3), nullable=True)
+    slip_reference = Column(String(99), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_document_attachments_created_by"),
                                 nullable=False)

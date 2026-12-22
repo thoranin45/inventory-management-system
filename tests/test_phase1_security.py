@@ -62,8 +62,8 @@ def _admin_only(method: str, path: str) -> bool:
         "/api/v1/company-profile/promptpay-check",
     }:
         return True
-    if path.startswith("/api/v1/attachments"):  # per document kind (tests/test_attachments.py); removing is Admin only
-        return method == "DELETE"
+    if path.startswith("/api/v1/attachments"):  # per document kind (tests/test_attachments.py)
+        return method == "DELETE" or path.endswith("/slip")  # removing one, and reading a slip before its document
     if method == "GET":
         return False
     if any(path.startswith(f"/api/v1/{resource}") for resource in (

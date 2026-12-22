@@ -1,5 +1,6 @@
 """GL4: files kept with a document (supplier bill, voucher, receipt, stock adjustment, journal entry)."""
 import io
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.parse import unquote
@@ -19,6 +20,7 @@ from tests.test_general_ledger import empty_ledger  # noqa: F401
 from tests.test_gl_manual_and_closing import _manual, books  # noqa: F401
 from tests.test_invoices import _issued, customer, make_order  # noqa: F401
 from tests.test_payables import supplier  # noqa: F401
+from tests.test_slip_qr import slip_photo, slip_text
 from tests.test_stock import _create_product
 from tests.test_stock_adjustment_requests import _create_request, _mint_db_user
 
@@ -187,7 +189,7 @@ def test_the_same_file_on_another_bill_is_pointed_out(client, admin_headers, sup
     content = _pdf(first["bill_number"])
     for document in (first, second, draft):
         latest = _attached(client, admin_headers, "SUPPLIER_BILL", document["id"], content)
-    numbers = [{"id": b["id"], "number": b["bill_number"]} for b in (first, second, draft)]
+    numbers = [{"document_type": "SUPPLIER_BILL", "id": b["id"], "number": b["bill_number"]} for b in (first, second, draft)]
     assert latest["also_on"] == numbers[:2]
     assert _files(client, admin_headers, "SUPPLIER_BILL", first["id"])["items"][0]["also_on"] == numbers[1:]
     # A void bill entered again with the same paper is the right way to correct it.
@@ -258,7 +260,7 @@ def test_an_entry_made_by_hand_holds_files_but_a_document_entry_does_not(client,
     attachment = _attached(client, admin_headers, "JOURNAL_ENTRY", entry["id"])
     again = _manual(client, admin_headers, books).json()["data"]
     assert _attached(client, admin_headers, "JOURNAL_ENTRY", again["id"])["also_on"] == [
-        {"id": entry["id"], "number": entry["entry_number"]}]
+        {"document_type": "JOURNAL_ENTRY", "id": entry["id"], "number": entry["entry_number"]}]
     # Taken back and entered again with the same receipt: nothing to point out.
     assert client.post(f"/api/v1/gl/journal-entries/{entry['id']}/reverse", headers=admin_headers,
                        json={"entry_date": "2027-01-31", "reason": "ผิดบัญชี"}).status_code in (200, 201)
@@ -273,6 +275,90 @@ def test_an_entry_made_by_hand_holds_files_but_a_document_entry_does_not(client,
     db_session.commit()
     _refused(_attach(client, admin_headers, "JOURNAL_ENTRY", from_document.id), 409, "attach the file to that document")
     assert _files(client, admin_headers, "JOURNAL_ENTRY", from_document.id)["can_add"] is False
+
+
+# ---------------------------------------------------------------- transfer slips
+
+
+def _slip(reference, *, size=(1170, 2532), fmt="PNG", bank="014") -> bytes:
+    out = io.BytesIO()
+    slip_photo(slip_text(bank, reference), size=size).save(out, format=fmt)
+    return out.getvalue()
+
+
+def _money_documents(client, headers, make_order, customer, supplier, books, *, reference=None):  # noqa: F811
+    invoice = _issued(client, headers, make_order())
+    receipt = client.post(payments.RC, headers=headers, json={
+        "customer_id": customer.id, "received_date": invoice["issue_date"], "method": "TRANSFER", "reference": reference,
+        "client_request_id": uuid.uuid4().hex, "allocations": [{"invoice_id": invoice["id"], "amount": "10.00"}]})
+    assert receipt.status_code == 201, receipt.text
+    bill = payables._bill(client, headers, supplier, LINES)
+    voucher = payables._pay(client, headers, supplier, [{"supplier_bill_id": bill["id"], "amount": "100.00"}])
+    entry = _manual(client, headers, books)
+    return receipt.json()["data"], voucher.json()["data"], entry.json()["data"], bill
+
+
+def test_one_slip_is_recognised_on_every_money_document(client, admin_headers, make_order, customer,  # noqa: F811
+                                                        supplier, books, db_session):  # noqa: F811
+    reference = f"SCB{uuid.uuid4().hex[:17].upper()}"
+    receipt, voucher, entry, bill = _money_documents(client, admin_headers, make_order, customer, supplier, books)
+    slip = {"bank": "014", "reference": reference}
+
+    # A bill may hold the slip that paid it: it isn't read there and warns nobody.
+    on_bill = _attached(client, admin_headers, "SUPPLIER_BILL", bill["id"], _slip(reference), name="slip.png")
+    assert on_bill["slip"] is None
+    first = _attached(client, admin_headers, "PAYMENT_VOUCHER", voucher["id"], _slip(reference), name="slip.png")
+    assert (first["slip"], first["also_on"]) == (slip, [])
+    # Another photo of the same slip, so another file.
+    again = _attached(client, admin_headers, "JOURNAL_ENTRY", entry["id"], _slip(reference, size=(720, 1500), fmt="JPEG"),
+                      name="again.jpg")
+    pv = {"document_type": "PAYMENT_VOUCHER", "id": voucher["id"], "number": voucher["voucher_number"]}
+    jv = {"document_type": "JOURNAL_ENTRY", "id": entry["id"], "number": entry["entry_number"]}
+    assert (again["slip"], again["also_on"]) == (slip, [pv])
+    assert _files(client, admin_headers, "PAYMENT_VOUCHER", voucher["id"])["items"][0]["also_on"] == [jv]
+    # The very same file on a third document names each document once.
+    same = _attached(client, admin_headers, "PAYMENT_RECEIPT", receipt["id"], _slip(reference), name="slip.png")
+    assert same["also_on"] == [pv, jv]
+    audit = db_session.execute(select(AuditLog).where(AuditLog.action == "ATTACH_FILE")
+                               .order_by(AuditLog.id.desc()).limit(1)).scalar_one()
+    assert audit.description.endswith(f", slip 014 {reference}")
+
+    # A void document no longer counts.
+    assert client.post(f"{payables.PV}/{voucher['id']}/void", headers=admin_headers,
+                       json={"reason": "ผิด"}).status_code == 200
+    assert _files(client, admin_headers, "PAYMENT_RECEIPT", receipt["id"])["items"][0]["also_on"] == [jv]
+
+
+def test_a_slip_is_read_before_the_document_exists(client, admin_headers, make_order, customer, supplier,  # noqa: F811
+                                                   books, db_session):  # noqa: F811
+    reference = f"kb{uuid.uuid4().hex[:18]}"
+
+    def read(content, name="slip.png"):
+        response = client.post(f"{URL}/slip", headers=admin_headers, files={"file": (name, content, "image/png")})
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    before = db_session.scalar(select(func.count()).select_from(DocumentAttachment))
+    assert read(_slip(reference)) == {"slip": {"bank": "014", "reference": reference}, "also_on": []}
+    # Someone typed the reference in and attached nothing.
+    receipt, *_ = _money_documents(client, admin_headers, make_order, customer, supplier, books,
+                                   reference=f" {reference.upper()} ")
+    rc = {"document_type": "PAYMENT_RECEIPT", "id": receipt["id"], "number": receipt["receipt_number"]}
+    assert read(_slip(reference))["also_on"] == [rc]
+    assert _attached(client, admin_headers, "PAYMENT_RECEIPT", receipt["id"], _slip(reference))["also_on"] == []
+    for content in (_photo(), PDF):
+        assert read(content) == {"slip": None, "also_on": []}
+    assert db_session.scalar(select(func.count()).select_from(DocumentAttachment)) == before + 1
+
+
+def test_reading_a_slip_is_admin_only_and_checks_the_file(client, admin_headers, warehouse_headers):
+    def read(headers, content):
+        return client.post(f"{URL}/slip", headers=headers, files={"file": ("x.jpg", content, "image/jpeg")})
+
+    assert read(warehouse_headers, _photo()).status_code == 403
+    assert read({}, _photo()).status_code == 401
+    _refused(read(admin_headers, b"not a photo"), 422, "readable PDF, JPG, PNG or WebP")
+    _refused(read(admin_headers, b""), 422, "empty")
 
 
 # ---------------------------------------------------------------- who

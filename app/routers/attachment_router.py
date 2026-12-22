@@ -1,7 +1,8 @@
 """GL4: /api/v1/attachments, the files kept with a document.
 
 Signed-in users; the service decides per document who may see its files
-(finance documents and the journal: Admin only). Removing one is Admin only.
+(finance documents and the journal: Admin only). Reading a slip before its
+document exists and removing a file are Admin only.
 """
 from urllib.parse import quote
 
@@ -31,6 +32,11 @@ def add_attachment(db: DatabaseSession, document_type: service.AttachmentDocumen
                    document_id: int = Form(..., gt=0), file: UploadFile = File(...),
                    user: User = Depends(require_warehouse)):
     return _ok("File attached", service.add_attachment_service(db, document_type, document_id, file, user))
+
+
+@router.post("/slip")
+def read_slip(db: DatabaseSession, file: UploadFile = File(...), _: User = Depends(require_admin)):
+    return _ok("Slip read", service.read_slip_service(db, file))
 
 
 @router.get("/{attachment_id}/file", response_class=Response,

@@ -18,6 +18,9 @@ adjustment request or hand-made journal entry it belongs to.
 - The same file on two bills usually means one bill entered twice, so the list
   names the other documents of the same kind that hold it. It is a warning,
   not a block: one slip can pay for two things.
+- The QR of a transfer slip is read from a photo on a receipt, a voucher or a
+  hand-made entry (slip_qr.py). Two photos of one slip are different files but
+  the same transfer, so the slip is compared across all three.
 """
 import hashlib
 import io
@@ -27,7 +30,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import UploadFile, status
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
@@ -45,11 +48,16 @@ from app.models import (
     SupplierBill,
     User,
 )
+from app.services import slip_qr
 from app.services.adjustment_visibility import can_view_private, is_admin
 from app.services.gl_posting_service import in_effect
+from app.services.slip_qr import Slip
 
 AttachmentDocument = Literal["SUPPLIER_BILL", "PAYMENT_VOUCHER", "PAYMENT_RECEIPT", "STOCK_ADJUSTMENT",
                              "JOURNAL_ENTRY"]
+
+# Where money is recorded. A slip kept with a supplier bill as well is no sign of a mistake.
+MONEY_DOCUMENTS = ("PAYMENT_RECEIPT", "PAYMENT_VOUCHER", "JOURNAL_ENTRY")
 
 MAX_FILES = 10
 MAX_MB = ATTACHMENT_MAX_BYTES // (1024 * 1024)
@@ -158,8 +166,8 @@ def clean_file_name(name: str | None, content_type: str) -> str:
     return stem[:200 - len(extension)] + extension
 
 
-def _photo(raw: bytes) -> bytes:
-    """A smaller JPEG of the photo: upright, on white, and nothing but its pixels."""
+def _photo(raw: bytes) -> Image.Image:
+    """The photo's pixels and nothing else: upright, on white, and no larger than needed."""
     try:
         with Image.open(io.BytesIO(raw), formats=PHOTO_FORMATS) as image:
             if image.width * image.height > PHOTO_MAX_PIXELS:
@@ -174,29 +182,34 @@ def _photo(raw: bytes) -> bytes:
                 image = paper
             image = image.convert("RGB")
             image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE), Image.Resampling.LANCZOS)
-            out = io.BytesIO()
-            image.save(out, format="JPEG", quality=PHOTO_QUALITY, optimize=True)
-            return out.getvalue()
+            return image
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         _error("The file must be a readable PDF, JPG, PNG or WebP", status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
-def _read(file: UploadFile) -> tuple[bytes, bytes, str]:
-    """(the file as sent, what to store, its content type)"""
+def _jpeg(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=PHOTO_QUALITY, optimize=True)
+    return out.getvalue()
+
+
+def _read(file: UploadFile) -> tuple[bytes, Image.Image | None]:
+    """The file as sent, and its picture unless it is a PDF."""
     raw = file.file.read(ATTACHMENT_MAX_BYTES + 1)
     if not raw:
         _error("The file is empty", status.HTTP_422_UNPROCESSABLE_CONTENT)
     if len(raw) > ATTACHMENT_MAX_BYTES:
         _error(f"The file is larger than {MAX_MB} MB", status.HTTP_413_CONTENT_TOO_LARGE)
     if b"%PDF-" in raw[:1024]:
-        return raw, raw, PDF
-    return raw, _photo(raw), JPEG
+        return raw, None
+    return raw, _photo(raw)
 
 
 # ================================================================ reading
 
 
-def _also_on(db: Session, owner: Owner, document_id: int, hashes: set[str]) -> dict[str, list[dict]]:
+def _same_file(db: Session, owner: Owner, document_type: str, document_id: int,
+               hashes: set[str]) -> dict[str, list[dict]]:
     """hash -> the other documents of this kind that still count and hold the same file."""
     if owner.counts is None or not hashes:
         return {}
@@ -207,8 +220,30 @@ def _also_on(db: Session, owner: Owner, document_id: int, hashes: set[str]) -> d
         .where(DocumentAttachment.sha256.in_(hashes), column != document_id, owner.counts())
         .order_by(owner.model.id)
     ):
-        found.setdefault(sha256, []).append({"id": other.id, "number": owner.number(other)})
+        found.setdefault(sha256, []).append(
+            {"document_type": document_type, "id": other.id, "number": owner.number(other)})
     return found
+
+
+def _same_slip(db: Session, slip: Slip) -> list[dict]:
+    """The money documents that still count and record this transfer: they hold its slip, or name its reference."""
+    found = []
+    for document_type in MONEY_DOCUMENTS:
+        owner = OWNERS[document_type]
+        column = getattr(DocumentAttachment, owner.column)
+        mentions = owner.model.id.in_(select(column).where(
+            column.is_not(None), DocumentAttachment.slip_bank == slip.bank,
+            DocumentAttachment.slip_reference == slip.reference))
+        if hasattr(owner.model, "reference"):  # typed in without attaching the slip
+            mentions |= func.upper(func.btrim(owner.model.reference)) == slip.reference.upper()
+        found += [{"document_type": document_type, "id": document.id, "number": owner.number(document)}
+                  for document in db.execute(select(owner.model).where(owner.counts(), mentions)
+                                             .order_by(owner.model.id)).scalars()]
+    return found
+
+
+def _slip_of(attachment: DocumentAttachment) -> Slip | None:
+    return Slip(attachment.slip_bank, attachment.slip_reference) if attachment.slip_reference else None
 
 
 def _views(db: Session, owner: Owner, document_type: str, document_id: int, *where) -> list[dict]:
@@ -216,7 +251,15 @@ def _views(db: Session, owner: Owner, document_type: str, document_id: int, *whe
         select(DocumentAttachment, User.username).join(User, User.id == DocumentAttachment.created_by_user_id)
         .where(getattr(DocumentAttachment, owner.column) == document_id, *where).order_by(DocumentAttachment.id)
     ).all()
-    also = _also_on(db, owner, document_id, {a.sha256 for a, _ in rows})
+    files = _same_file(db, owner, document_type, document_id, {a.sha256 for a, _ in rows})
+
+    def also_on(attachment: DocumentAttachment) -> list[dict]:
+        slip = _slip_of(attachment)
+        others = files.get(attachment.sha256, []) + (_same_slip(db, slip) if slip else [])
+        unique = {(o["document_type"], o["id"]): o for o in others}
+        unique.pop((document_type, document_id), None)
+        return list(unique.values())
+
     return phase8_json([{
         "id": a.id,
         "document_type": document_type,
@@ -227,7 +270,8 @@ def _views(db: Session, owner: Owner, document_type: str, document_id: int, *whe
         "original_size": a.original_size,
         "created_at": a.created_at,
         "created_by": username,
-        "also_on": also.get(a.sha256, []),
+        "slip": _slip_of(a),
+        "also_on": also_on(a),
     } for a, username in rows])
 
 
@@ -239,6 +283,16 @@ def list_attachments_service(db: Session, document_type: AttachmentDocument, doc
         "can_remove": is_admin(viewer),
         "max_files": MAX_FILES,
     }
+
+
+def read_slip_service(db: Session, file: UploadFile) -> dict:
+    """What the QR of a slip says and which documents have it already. Keeps nothing.
+
+    For a form that is not saved yet; ``slip`` is null when the photo shows no slip QR.
+    """
+    _, picture = _read(file)
+    slip = slip_qr.read(picture) if picture else None
+    return phase8_json({"slip": slip, "also_on": _same_slip(db, slip) if slip else []})
 
 
 def attachment_file_service(db: Session, attachment_id: int, viewer: User) -> tuple[bytes, str, str]:
@@ -256,7 +310,8 @@ def _audit(db: Session, owner: Owner, document, attachment: DocumentAttachment, 
     db.add(AuditLog(
         username=user.username, action=action, table_name=owner.model.__tablename__, record_id=document.id,
         description=f"{label}: {done} {attachment.file_name} "
-                    f"({attachment.byte_size} bytes, sha256 {attachment.sha256[:12]})"))
+                    f"({attachment.byte_size} bytes, sha256 {attachment.sha256[:12]})"
+                    + (f", slip {attachment.slip_bank} {attachment.slip_reference}" if attachment.slip_reference else "")))
 
 
 def add_attachment_service(db: Session, document_type: AttachmentDocument, document_id: int, file: UploadFile,
@@ -264,7 +319,9 @@ def add_attachment_service(db: Session, document_type: AttachmentDocument, docum
     owner, document = _document(db, document_type, document_id, user)
     if reason := owner.closed(document):
         _error(reason)
-    raw, content, content_type = _read(file)
+    raw, picture = _read(file)
+    content, content_type = (_jpeg(picture), JPEG) if picture else (raw, PDF)
+    slip = slip_qr.read(picture) if picture and document_type in MONEY_DOCUMENTS else None
     digest = hashlib.sha256(raw).hexdigest()
     column = getattr(DocumentAttachment, owner.column)
     with UnitOfWork(db):
@@ -281,7 +338,8 @@ def add_attachment_service(db: Session, document_type: AttachmentDocument, docum
         attachment = DocumentAttachment(
             **{owner.column: document_id}, file_name=clean_file_name(file.filename, content_type),
             content_type=content_type, byte_size=len(content), original_size=len(raw), sha256=digest,
-            content=content, created_by_user_id=user.id)
+            content=content, slip_bank=slip and slip.bank, slip_reference=slip and slip.reference,
+            created_by_user_id=user.id)
         db.add(attachment)
         db.flush()
         _audit(db, owner, document, attachment, "ATTACH_FILE", user)

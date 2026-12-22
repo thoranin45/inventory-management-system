@@ -32,7 +32,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Everyday entries: p01a00000001 (which accounts hold money, plain-language list)
 # Files kept with a document: q01a00000001 (document_attachments)
 # Bank statements: r01a00000001 (bank_accounts, bank_statements, bank_transactions)
-EXPECTED_ALEMBIC_HEAD = "r01a00000001"
+# Transfer slip references: s01a00000001 (document_attachments.slip_bank, slip_reference)
+EXPECTED_ALEMBIC_HEAD = "s01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:
