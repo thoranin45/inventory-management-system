@@ -517,14 +517,15 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
 def get_sales_order_service(sales_order_repo, sales_order_id):
     order = _get_required_sales_order(sales_order_repo, sales_order_id)
     items = []
+    lots = sales_order_repo.lot_numbers(order.id)
     for item in sales_order_repo.get_order_items(order.id):
         allocations = sales_order_repo.get_item_allocations(order.id, item.id)
         items.append({"id": item.id, "sales_order_id": order.id, "product_id": item.product_id,
                       "quantity": item.quantity, "unit_price": float(item.unit_price), "total_price": float(item.total_price),
                       "batch_allocations": [{"id": a.id, "batch_id": a.batch_id, "quantity": a.quantity}
                                             for a in allocations if a.batch_id is not None],
-                      "fulfillment_allocations": [{"id": a.id, "batch_id": a.batch_id, "stock_balance_id": a.stock_balance_id,
-                          "quantity": a.quantity, "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
+                      "fulfillment_allocations": [{"id": a.id, "batch_id": a.batch_id, "lot_no": lots.get(a.batch_id),
+                          "stock_balance_id": a.stock_balance_id, "quantity": a.quantity, "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
                           for a in allocations]})
     customer = sales_order_repo.get_customer_by_id(order.customer_id) if order.customer_id else None
     worker_id = order.fulfillment_claim_user_id

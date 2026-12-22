@@ -25,6 +25,7 @@ import { multiplyDecimals, sumDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { formMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
+import { useListPriceFill } from "@/lib/query/list-price";
 import { useCreateSalesOrder, useCustomerSearch } from "@/lib/query/sales";
 import {
   createSalesOrderInput,
@@ -188,6 +189,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
     register,
     handleSubmit,
     setValue,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<FormValues>({
@@ -197,6 +199,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const create = useCreateSalesOrder();
+  const fillListPrice = useListPriceFill();
 
   const [customer, setCustomer] = React.useState<ComboboxItem | null>(null);
   const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>({});
@@ -219,6 +222,11 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
   const pickProduct = (index: number, item: ComboboxItem | null) => {
     setProductLabels((m) => ({ ...m, [index]: item }));
     setValue(`items.${index}.product_id`, item?.id ?? 0, { shouldValidate: true });
+    if (!item) return;
+    void fillListPrice(index, item.id, {
+      read: () => getValues(`items.${index}`),
+      write: (price) => setValue(`items.${index}.unit_price`, price, { shouldValidate: price !== "" }),
+    });
   };
 
   const rootError = errors.items?.root?.message ?? errors.items?.message;

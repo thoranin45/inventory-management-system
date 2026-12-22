@@ -91,7 +91,7 @@ function Lines({ detail, name }: { detail: SalesOrderDetail; name: (productId: n
             </div>
             {it.fulfillment_allocations.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--r-sm)] bg-[var(--surface-sunken)] px-2 py-1 text-[12px] text-[var(--muted)]">
-                <span className="mono">{a.batch_id != null ? t("sales.batchRef", { id: a.batch_id }) : t("task.trackNone")}</span>
+                <span className="mono">{a.batch_id != null ? t("sales.batchRef", { id: a.lot_no ?? `#${a.batch_id}` }) : t("task.trackNone")}</span>
                 <span className="ml-auto flex flex-wrap items-center gap-3">
                   <span>
                     {t("sales.allocShort")} <QuantityDisplay value={a.quantity} className="font-medium text-[var(--foreground)]" />

@@ -79,7 +79,7 @@ const DETAIL = {
       total_price: "1250",
       batch_allocations: [{ id: 1, batch_id: 9, quantity: "2.5" }],
       fulfillment_allocations: [
-        { id: 8, batch_id: 9, stock_balance_id: 4, quantity: "2.5", picked_quantity: "2.5", packed_quantity: "1" },
+        { id: 8, batch_id: 9, lot_no: "L2612-01", stock_balance_id: 4, quantity: "2.5", picked_quantity: "2.5", packed_quantity: "1" },
       ],
     },
   ],
@@ -116,6 +116,7 @@ describe("SalesDetailDrawer — characterization (R5.0)", () => {
     open();
     expect(screen.getAllByText("2.500").length).toBeGreaterThan(0);
     expect(screen.getAllByText("1.000").length).toBeGreaterThan(0); // packed 1
+    expect(screen.getByText("lot L2612-01")).toBeInTheDocument(); // the lot a person can read, not its row id
   });
 
   it("passes id, live status, SO number and role to the actions", () => {

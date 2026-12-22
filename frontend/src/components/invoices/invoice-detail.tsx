@@ -22,7 +22,7 @@ import {
 } from "@/lib/api/schemas/invoices";
 import { sumDecimals } from "@/lib/decimal";
 import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
-import { formatDocDate } from "@/lib/format";
+import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import {
   useDeleteInvoiceDraft,
@@ -339,7 +339,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                 </div>
                 {inv.status === "ISSUED" && item.item_type === "PRODUCT" && item.cost_total ? (
                   <div className="text-right text-[11px] text-[var(--muted)]">
-                    {t("invoices.lineCost", { amount: item.cost_total })}
+                    {t("invoices.lineCost", { amount: formatMoney(item.cost_total) })}
                     {costIncomplete(item.cost_missing_quantity) ? " *" : ""}
                   </div>
                 ) : null}

@@ -345,6 +345,10 @@ def test_sales_order_uses_fefo(
         allocations[0]["batch_id"]
         == earlier_batch["id"]
     )
+    # The lots a person can read, next to the row ids.
+    assert [a["lot_no"] for a in detail["items"][0]["fulfillment_allocations"]] == [
+        earlier_batch["lot_no"], later_batch["lot_no"],
+    ]
 
     assert _decimal(
         allocations[0]["quantity"]

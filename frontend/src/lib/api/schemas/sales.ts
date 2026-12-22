@@ -146,6 +146,7 @@ export type SoFilterKey = (typeof SO_FILTER_TABS)[number]["key"];
 export const salesFulfillmentAllocationSchema = z.object({
   id: z.number(),
   batch_id: z.number().nullable(),
+  lot_no: z.string().nullish(),
   stock_balance_id: z.number().nullable(),
   quantity: numeric,
   picked_quantity: numeric,

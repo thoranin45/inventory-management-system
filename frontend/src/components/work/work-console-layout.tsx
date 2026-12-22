@@ -3,6 +3,14 @@
 import * as React from "react";
 
 /**
+ * A tap on a dock button must not take the focus from the scan field: the dock
+ * would move between press and release, and the browser would drop the click.
+ */
+function keepScanFocus(e: React.MouseEvent) {
+  if (e.target instanceof Element && e.target.closest("button")) e.preventDefault();
+}
+
+/**
  * Shared two-column work-console composition for Picking and Packing.
  *
  *   ≥1024px : `1fr 360px` grid, the side column sticky — order lines always
@@ -10,8 +18,9 @@ import * as React from "react";
  *   ≤1023px : the side column becomes a fixed bottom dock (`.wc-work-side`
  *             styling in globals.css caps it at 25dvh). This effect measures
  *             the real dock height and pads the list so the last line and its
- *             controls are never covered, and tracks the software-keyboard
- *             inset via visualViewport.
+ *             controls are never covered, publishes that height as
+ *             `--wc-dock-h` so toasts sit above the dock, and tracks the
+ *             software-keyboard inset via visualViewport.
  *
  * `kbActive` (the scan field is focused) sets `data-kb` on <html> so the dock
  * collapses to input + Complete and rides just above the keyboard; the bottom
@@ -39,14 +48,17 @@ export function WorkConsoleLayout({
     const main = mainRef.current;
     if (!side || !main) return;
     requestAnimationFrame(() => {
-      if (typeof getComputedStyle !== "function" || getComputedStyle(side).position !== "fixed") {
+      const root = document.documentElement;
+      if (!side.isConnected || typeof getComputedStyle !== "function" || getComputedStyle(side).position !== "fixed") {
         main.style.paddingBottom = "";
+        root.style.removeProperty("--wc-dock-h");
         return;
       }
       const phone = window.matchMedia("(max-width: 767.98px)").matches;
-      const kb = document.documentElement.hasAttribute("data-kb");
-      const navClearance = phone && !kb ? 58 : 0;
-      main.style.paddingBottom = `${side.offsetHeight + navClearance + 20}px`;
+      const navClearance = phone && !root.hasAttribute("data-kb") ? 58 : 0;
+      const dock = side.offsetHeight + navClearance;
+      main.style.paddingBottom = `${dock + 20}px`;
+      root.style.setProperty("--wc-dock-h", `${dock}px`);
     });
   }, []);
 
@@ -74,6 +86,7 @@ export function WorkConsoleLayout({
       vv?.removeEventListener("resize", onVV);
       vv?.removeEventListener("scroll", onVV);
       if (main) main.style.paddingBottom = "";
+      document.documentElement.style.removeProperty("--wc-dock-h");
     };
   }, [sync]);
 
@@ -99,7 +112,7 @@ export function WorkConsoleLayout({
           {header}
           <div className="flex flex-col gap-[10px]">{lines}</div>
         </div>
-        <div ref={sideRef} className="wc-work-side">
+        <div ref={sideRef} className="wc-work-side" onMouseDown={kbActive ? keepScanFocus : undefined}>
           {side}
         </div>
       </div>
