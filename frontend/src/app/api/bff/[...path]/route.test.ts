@@ -187,6 +187,16 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "gl/periods/3")).toBe(false);
   });
 
+  it("GL3: allows reading the reports and nothing wider", () => {
+    for (const name of ["trial-balance", "profit-and-loss", "balance-sheet", "ledger", "vat", "withholding-tax", "export"]) {
+      expect(isAllowed("GET", `gl/reports/${name}`)).toBe(true);
+      expect(isAllowed("POST", `gl/reports/${name}`)).toBe(false);
+    }
+    expect(isAllowed("GET", "gl/reports")).toBe(false);
+    expect(isAllowed("GET", "gl/reports/other")).toBe(false);
+    expect(isAllowed("GET", "gl/reports/vat/1")).toBe(false);
+  });
+
   it("GL1: allows posting rules, catching up and reading the journal and nothing wider", () => {
     expect(isAllowed("GET", "gl/posting-setup")).toBe(true);
     expect(isAllowed("PUT", "gl/posting-setup/settings")).toBe(true);

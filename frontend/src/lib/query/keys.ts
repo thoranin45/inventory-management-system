@@ -145,6 +145,7 @@ export const queryKeys = {
     document: (type: string, id: number, status: string) => ["gl", "document", type, id, status] as const,
     opening: ["gl", "opening-balances"] as const,
     closeCheck: (periodId: number) => ["gl", "close-check", periodId] as const,
+    report: (name: string, query: Record<string, unknown>) => ["gl", "report", name, query] as const,
   },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {

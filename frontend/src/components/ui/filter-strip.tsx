@@ -79,6 +79,16 @@ export function FilterStrip({
     return () => observer.disconnect();
   }, [value, shape]);
 
+  // On a narrow screen the chosen tab can sit outside the strip, e.g. when the page opens on it.
+  const pillX = pill?.x;
+  const pillW = pill?.w;
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (!list || pillX === undefined || pillW === undefined) return;
+    if (pillX < list.scrollLeft) list.scrollLeft = pillX;
+    else if (pillX + pillW > list.scrollLeft + list.clientWidth) list.scrollLeft = pillX + pillW - list.clientWidth;
+  }, [pillX, pillW]);
+
   React.useEffect(() => {
     if (!pill || glide) return;
     const frame = requestAnimationFrame(() => setGlide(true));

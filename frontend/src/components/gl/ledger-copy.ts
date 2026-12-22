@@ -64,7 +64,10 @@ const OWN_REASON: Record<string, "opening.reasonChanged" | "opening.reasonRemove
 };
 
 /** The entry's description; the server writes a reversal's in English ("Reversal of JV-…: reason"). */
-export function entryText(t: T, entry: JournalEntryRow): string {
+export function entryText(
+  t: T,
+  entry: Pick<JournalEntryRow, "source_type" | "description" | "reverses_entry_number">,
+): string {
   if (!entry.reverses_entry_number) {
     return entry.source_type === "OPENING_BALANCE" ? t("posting.src_OPENING_BALANCE") : entry.description;
   }

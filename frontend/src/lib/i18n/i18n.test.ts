@@ -21,6 +21,8 @@ const SAME_IN_BOTH = new Set([
   "masterData.lineId", "masterData.facebook", "sales.channelLine", "sales.channelFacebook",
   // I2: brand names
   "integrations.lineSection", "integrations.lineLinkedChip", "integrations.linePanelTitle", "integrations.lineOa",
+  // GL3: the tax name used on every document
+  "glReports.vat",
 ]);
 
 describe("i18n dictionaries", () => {

@@ -27,6 +27,7 @@ import {
   PackageMinus,
   PackagePlus,
   PackageSearch,
+  Scale,
   ScanLine,
   ScrollText,
   Send,
@@ -64,7 +65,7 @@ export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "inventory-ledger"],
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
-  reports: ["reports", "gross-profit", "journal", "accounting-pack", "audit"],
+  reports: ["reports", "gross-profit", "accounting-reports", "journal", "accounting-pack", "audit"],
   settings: ["company-profile", "accounting-setup", "users", "imports", "integrations"],
 };
 
@@ -125,9 +126,11 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "ar-aging", labelKey: "nav.arAging", href: "/ar-aging", icon: Hourglass, group: "sales", adminOnly: true },
   { key: "ap-aging", labelKey: "nav.apAging", href: "/ap-aging", icon: CalendarClock, group: "purchasing", adminOnly: true },
   { key: "gross-profit", labelKey: "nav.grossProfit", href: "/gross-profit", icon: TrendingUp, group: "reports", adminOnly: true },
-  // F5: one workbook per period for the accountant.
+  // GL3: trial balance, profit and loss, balance sheet, account ledger, VAT and withholding tax (the backend is require_admin).
+  { key: "accounting-reports", labelKey: "nav.accountingReports", href: "/accounting-reports", icon: Scale, group: "reports", adminOnly: true },
   // GL1: entries posted from documents (the backend is require_admin).
   { key: "journal", labelKey: "nav.journal", href: "/journal", icon: NotebookText, group: "reports", adminOnly: true },
+  // F5: one workbook per period for the accountant.
   { key: "accounting-pack", labelKey: "nav.accountingPack", href: "/accounting-pack", icon: FileSpreadsheet, group: "reports", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "reports", adminOnly: true },
 ];
