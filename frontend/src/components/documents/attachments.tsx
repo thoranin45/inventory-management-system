@@ -248,14 +248,13 @@ export function AttachmentsSection({ type, id, status }: { type: AttachmentDocum
         <p className="text-[12px] text-[var(--muted)]">{t("files.full", { n: maxFiles })}</p>
       ) : null}
       {canAdd && !canRemove ? <p className="mt-1 text-[12px] text-[var(--muted)]">{t("files.adminsRemove")}</p> : null}
-      <div aria-live="polite">
-        {attach.isPending ? (
-          <p className="mt-2 flex items-center gap-2 text-[12.5px] text-[var(--muted)]">
-            <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-            {t("files.working", { n: step.n, all: step.all })}
-          </p>
-        ) : null}
-      </div>
+      {/* not aria-live: a dialog that opens over the drawer hides everything but [aria-live] and what holds it */}
+      {attach.isPending ? (
+        <p role="status" className="mt-2 flex items-center gap-2 text-[12.5px] text-[var(--muted)]">
+          <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+          {t("files.working", { n: step.n, all: step.all })}
+        </p>
+      ) : null}
       {refused.length > 0 ? (
         <ul role="alert" className="mt-2 flex flex-col gap-1 text-[12.5px] text-[var(--danger)]">
           {refused.map((file, index) => (

@@ -14,6 +14,7 @@ vi.mock("@/lib/api/binary", () => ({
   bffBinary: (path: string) => api.binary(path),
 }));
 
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { ApiError } from "@/lib/api/errors";
 import type { Attachment, AttachmentList } from "@/lib/api/schemas/attachments";
 import { LanguageProvider } from "@/lib/i18n/client";
@@ -27,13 +28,13 @@ const file = (id: number, extra: Partial<Attachment> = {}): Attachment => ({
 const PHOTO = file(2, { file_name: "slip.jpg", content_type: "image/jpeg", byte_size: 300_000, original_size: 3_984_589 });
 let list: AttachmentList;
 
-function show(status = "ISSUED", extra: React.ReactNode = null) {
+function show(status = "ISSUED", extra: React.ReactNode = null, inside: (section: React.ReactNode) => React.ReactNode = (section) => section) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <LanguageProvider initialLocale="en">
         {extra}
-        <AttachmentsSection type="SUPPLIER_BILL" id={7} status={status} />
+        {inside(<AttachmentsSection type="SUPPLIER_BILL" id={7} status={status} />)}
       </LanguageProvider>
     </QueryClientProvider>,
   );
@@ -141,6 +142,17 @@ describe("AttachmentsSection", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("File removed"));
     expect(api.json).toHaveBeenCalledWith("/api/bff/attachments/1", "DELETE");
+  });
+
+  it("the drawer is out of reach while the confirm dialog is open over it", async () => {
+    show("ISSUED", null, (section) => (
+      <Drawer open>
+        <DrawerContent title="Supplier bill">{section}</DrawerContent>
+      </Drawer>
+    ));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove bill-1.pdf" }));
+    await screen.findByRole("dialog", { name: "Remove bill-1.pdf?" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
   it("someone who can't remove files is told so before attaching", async () => {

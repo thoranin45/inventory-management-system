@@ -290,7 +290,7 @@ function DocPreviewPane({
           >
             <Minus aria-hidden className="h-4 w-4" />
           </Button>
-          <span className="qty w-[46px] text-center text-[12.5px] font-semibold" aria-live="polite">
+          <span className="qty w-[46px] text-center text-[12.5px] font-semibold" role="status">
             <span className="sr-only">{t("preview.zoom")} </span>
             {Math.round(zoom * 100)}%
           </span>
