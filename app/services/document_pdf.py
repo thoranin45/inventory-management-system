@@ -38,6 +38,7 @@ from app.services.payables_pdf import render_voucher_pdf
 from app.services.payment_pdf import render_billing_pdf, render_receipt_pdf
 from app.services.promptpay import PromptPayRequest, request_for
 from app.services.quotation_pdf import render_quotation_pdf
+from app.services.receipt_slip_pdf import render_receipt_slip
 
 
 def promptpay_for(db: Session, amount: Decimal | None) -> PromptPayRequest | None:
@@ -93,6 +94,13 @@ def receipt_pdf(db: Session, receipt: PaymentReceipt) -> bytes:
                       .where(Invoice.id.in_(ids))).all() if ids else []
     return render_receipt_pdf(receipt, {r.id: r.invoice_number for r in rows},
                               {r.id: r.issue_date for r in rows}, logo=get_company_logo_png(db))
+
+
+def receipt_slip(db: Session, receipt: PaymentReceipt) -> bytes:
+    """I4: the same receipt on an 80 mm roll."""
+    ids = [a.invoice_id for a in receipt.allocations]
+    invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
+    return render_receipt_slip(receipt, invoices, logo=get_company_logo_png(db))
 
 
 def billing_pdf(db: Session, note: BillingNote, parties: tuple[dict, dict] | None = None) -> bytes:
