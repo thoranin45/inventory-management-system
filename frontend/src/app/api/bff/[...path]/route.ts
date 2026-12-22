@@ -83,6 +83,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^sales-orders\/\d+\/fulfillment\/(release|takeover)$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/packing-slip-data$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/shipping-label-data$/ },
+  { method: "GET", pattern: /^sales-orders\/\d+\/(packing-slip|shipping-label)\/pdf$/ },
   { method: "GET", pattern: /^scan\/resolve$/ },
 
   // Phase 9 — Shipping / Complete / Return / Invoice / Audit. Backend enforces

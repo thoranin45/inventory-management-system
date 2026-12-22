@@ -22,11 +22,14 @@ export function SalesDocuments({
   status = "",
   canInvoice = false,
   enabled = true,
+  productName,
 }: {
   orderId: number;
   status?: string;
   canInvoice?: boolean;
   enabled?: boolean;
+  /** as in PrintPreview: a product's name, when the caller knows it */
+  productName?: (id: number) => string;
 }) {
   const t = useT();
   const router = useRouter();
@@ -60,7 +63,7 @@ export function SalesDocuments({
           {create.isPending ? t("sales.preparing") : t("invoices.createFromOrder")}
         </Button>
       ) : null}
-      <PrintPreview orderId={orderId} enabled={enabled} />
+      <PrintPreview orderId={orderId} enabled={enabled} productName={productName} />
     </div>
   );
 }

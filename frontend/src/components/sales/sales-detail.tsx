@@ -266,7 +266,7 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
           {["READY_TO_SHIP", "SHIPPED", "COMPLETED"].includes(upper) ? (
             <Section title={t("sales.documents")}>
               <div className="py-3">
-                <SalesDocuments orderId={row.id} status={upper} canInvoice={isAdmin(role)} />
+                <SalesDocuments orderId={row.id} status={upper} canInvoice={isAdmin(role)} productName={(id) => name(id).name} />
               </div>
             </Section>
           ) : null}

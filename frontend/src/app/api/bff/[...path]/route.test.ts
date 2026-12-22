@@ -271,6 +271,9 @@ describe("BFF allow-list", () => {
 
   it("C1: allows changing an order's ship-to and nothing wider", () => {
     expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/packing-slip/pdf")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/shipping-label/pdf")).toBe(true);
+    expect(isAllowed("GET", "sales-orders/7/other/pdf")).toBe(false);
     // one worker per order
     expect(isAllowed("POST", "sales-orders/7/fulfillment/release")).toBe(true);
     expect(isAllowed("POST", "sales-orders/7/fulfillment/takeover")).toBe(true);

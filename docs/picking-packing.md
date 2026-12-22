@@ -70,3 +70,25 @@ The token-based claims and reconciliations (`fulfillment_integrity_service.py`,
 `fulfillment_claim_router.py`, the `wp5-*` documents, `lib/fulfillment` and
 `components/work/fulfillment-safe` in the web app) are an earlier, heavier
 design. They are not mounted.
+
+## Papers for the box
+
+Both are PDFs made when asked for, never stored. Warehouse and admin can print
+them for any order that is not cancelled (409 if it is). The order page and the
+packing screen have a button for each.
+
+| Paper | Path | Size |
+| --- | --- | --- |
+| Packing slip | `GET /sales-orders/{id}/packing-slip/pdf` | A4, as many pages as the lines need |
+| Shipping label | `GET /sales-orders/{id}/shipping-label/pdf` | One page of 100 x 150 mm |
+
+- The slip lists SKU, name, lots and quantity, with a box to tick per line and
+  no prices. The goods can be opened by someone who should not see them.
+- The label has the sender (company profile), the recipient, phone and note, and
+  the order number as a Code 128 bar code. A long address prints smaller; it
+  never runs onto a second label.
+- The recipient is the order's own delivery address, else the customer's.
+- With `PDF_TEST_WATERMARK` on (UAT), both say TEST.
+
+Choose the paper size of the label printer in the browser's print dialog, scale
+100%.

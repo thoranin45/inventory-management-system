@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { PrintPdfButton } from "@/components/documents/print-pdf-button";
 import { LocalDate } from "@/components/ui/local-date";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -12,11 +13,10 @@ import { usePackingSlipData, useShippingLabelData } from "@/lib/query/sales";
 import type { PackingSlipData, ShippingLabelData } from "@/lib/api/schemas/sales";
 
 /**
- * R5 (D-R5-8) — read-only previews of the backend's packing-slip and
- * shipping-label data, as structured documents instead of raw JSON. Only the
- * fields GET /sales-orders/{id}/packing-slip-data and /shipping-label-data
- * return are shown; a missing field reads "—". There is no print centre,
- * printer integration or auto-print — this is not a label generator.
+ * R5 (D-R5-8) — what goes on the packing slip and the shipping label, each with
+ * a button that prints the backend's PDF of it. Only the fields
+ * GET /sales-orders/{id}/packing-slip-data and /shipping-label-data return are
+ * shown; a missing field reads "—". Nothing prints by itself.
  */
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -157,6 +157,10 @@ export function PrintPreview({
   const name = productName ?? ((id: number) => t("receive.productFallback", { id }));
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-2">
+        <PrintPdfButton path={`/api/bff/sales-orders/${orderId}/packing-slip/pdf`} label={t("ship.printSlip")} failed={t("ship.printFailed")} />
+        <PrintPdfButton path={`/api/bff/sales-orders/${orderId}/shipping-label/pdf`} label={t("ship.printLabel")} failed={t("ship.printFailed")} />
+      </div>
       <p className="text-[12px] text-[var(--muted)]">{t("ship.previewNote")}</p>
       {slip.data ? <SlipDoc data={slip.data} productName={name} /> : null}
       {label.data ? <LabelDoc data={label.data} /> : null}

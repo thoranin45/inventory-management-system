@@ -8,6 +8,7 @@ from fastapi import (
     Header,
     Query,
 )
+from fastapi.responses import Response
 
 from app.core.dependencies import (
     DatabaseSession,
@@ -17,6 +18,7 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.response import success_response
+from app.services import shipping_papers
 from app.services.company_profile_service import sender_block
 from app.core.pagination import ListParams, list_params
 from app.models import User
@@ -159,6 +161,25 @@ def shipping_label_data(
         ),
         "order_barcode": order["so_number"],
     })
+
+
+def _paper(content: bytes, name: str) -> Response:
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{name}.pdf"', "Cache-Control": "no-store"})
+
+
+@router.get("/{sales_order_id}/packing-slip/pdf", response_class=Response)
+def packing_slip_pdf(sales_order_id: int, db: DatabaseSession, sales_order_repo: SalesOrderRepositoryDependency):
+    """The packing slip to put in the box (A4)."""
+    order = get_sales_order_service(sales_order_repo=sales_order_repo, sales_order_id=sales_order_id)
+    return _paper(shipping_papers.packing_slip_pdf(db, order), f"{order['so_number']}-packing-slip")
+
+
+@router.get("/{sales_order_id}/shipping-label/pdf", response_class=Response)
+def shipping_label_pdf(sales_order_id: int, db: DatabaseSession, sales_order_repo: SalesOrderRepositoryDependency):
+    """The shipping label (one 100 x 150 mm page)."""
+    order = get_sales_order_service(sales_order_repo=sales_order_repo, sales_order_id=sales_order_id)
+    return _paper(shipping_papers.shipping_label_pdf(db, order), f"{order['so_number']}-label")
 
 
 @router.put("/{sales_order_id}/ship-to")
