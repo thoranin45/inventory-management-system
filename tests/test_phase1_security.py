@@ -55,7 +55,7 @@ def _admin_only(method: str, path: str) -> bool:
     if path.startswith((
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
-        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl",
+        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
     )) or path in {
         "/api/v1/auth/register",
         # I3: the PromptPay check QR is for the admin who sets the id up.

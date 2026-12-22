@@ -31,7 +31,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # GL1: o01a00000001 (posting rules and setting, one posting per document)
 # Everyday entries: p01a00000001 (which accounts hold money, plain-language list)
 # Files kept with a document: q01a00000001 (document_attachments)
-EXPECTED_ALEMBIC_HEAD = "q01a00000001"
+# Bank statements: r01a00000001 (bank_accounts, bank_statements, bank_transactions)
+EXPECTED_ALEMBIC_HEAD = "r01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

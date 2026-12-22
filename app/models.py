@@ -18,6 +18,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     Text,
+    Time,
     BigInteger,
     text,
 )
@@ -3064,3 +3065,109 @@ class DocumentAttachment(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_document_attachments_created_by"),
                                 nullable=False)
+
+
+class BankAccount(Base):
+    """I6 (r01a00000001): one of our own bank accounts whose statement is imported.
+
+    Only the last digits of the number are kept, to tell two accounts apart.
+    ``file_layout`` remembers, by column name, how this bank's file is read.
+    """
+
+    __tablename__ = "bank_accounts"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_bank_accounts_name"),
+        CheckConstraint("number_tail IS NULL OR number_tail ~ '^[0-9]{3,4}$'", name="ck_bank_accounts_number_tail"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    number_tail = Column(String(4), nullable=True)
+    gl_account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_bank_accounts_gl_account"), nullable=True)
+    file_layout = Column(JSONB, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_accounts_created_by"), nullable=False)
+
+
+class BankStatement(Base):
+    """I6: one imported statement file. The file itself is not kept, only the rows it added."""
+
+    __tablename__ = "bank_statements"
+    __table_args__ = (
+        CheckConstraint("rows_new > 0 AND rows_known >= 0", name="ck_bank_statements_rows"),
+        CheckConstraint("first_date <= last_date", name="ck_bank_statements_dates"),
+        Index("ix_bank_statements_bank_account_id", "bank_account_id", "id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id", name="fk_bank_statements_account"),
+                             nullable=False)
+    file_name = Column(String(200), nullable=False)
+    rows_new = Column(Integer, nullable=False)
+    rows_known = Column(Integer, nullable=False)  # already there from an earlier file
+    first_date = Column(Date, nullable=False)
+    last_date = Column(Date, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_statements_created_by"),
+                                nullable=False)
+
+
+class BankTransaction(Base):
+    """I6: one movement on a bank statement, and the document it belongs to.
+
+    OPEN waits for someone, MATCHED has exactly one document (a receipt for
+    money in, a payment voucher for money out, or a journal entry), IGNORED
+    needs none and says why. ``row_key`` recognises a row that an earlier,
+    overlapping file already brought.
+    """
+
+    __tablename__ = "bank_transactions"
+    __table_args__ = (
+        UniqueConstraint("bank_account_id", "row_key", name="uq_bank_transactions_row"),
+        UniqueConstraint("payment_receipt_id", name="uq_bank_transactions_payment_receipt"),
+        UniqueConstraint("payment_voucher_id", name="uq_bank_transactions_payment_voucher"),
+        # Moving money between two of our accounts is one entry and a row on each statement.
+        UniqueConstraint("journal_entry_id", "bank_account_id", name="uq_bank_transactions_journal_entry"),
+        CheckConstraint("status = 'OPEN' OR status = 'MATCHED' OR status = 'IGNORED'",
+                        name="ck_bank_transactions_status"),
+        CheckConstraint("direction = 'IN' OR direction = 'OUT'", name="ck_bank_transactions_direction"),
+        CheckConstraint("amount > 0", name="ck_bank_transactions_amount_positive"),
+        CheckConstraint("num_nonnulls(payment_receipt_id, payment_voucher_id, journal_entry_id) = "
+                        "(CASE WHEN status = 'MATCHED' THEN 1 ELSE 0 END)",
+                        name="ck_bank_transactions_one_document_iff_matched"),
+        CheckConstraint("(status = 'IGNORED') = (ignore_reason IS NOT NULL)",
+                        name="ck_bank_transactions_reason_iff_ignored"),
+        CheckConstraint("(payment_receipt_id IS NULL OR direction = 'IN') AND "
+                        "(payment_voucher_id IS NULL OR direction = 'OUT')",
+                        name="ck_bank_transactions_document_direction"),
+        Index("ix_bank_transactions_account_status_day", "bank_account_id", "status", "day"),
+        Index("ix_bank_transactions_statement_id", "statement_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id", name="fk_bank_transactions_account"),
+                             nullable=False)
+    statement_id = Column(Integer, ForeignKey("bank_statements.id", name="fk_bank_transactions_statement"),
+                          nullable=False)
+    row_number = Column(Integer, nullable=False)
+    row_key = Column(String(64), nullable=False)
+    day = Column(Date, nullable=False)
+    clock = Column(Time, nullable=True)
+    direction = Column(String(3), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    balance = Column(Numeric(14, 2), nullable=True)
+    description = Column(String(500), nullable=False)
+    status = Column(String(8), nullable=False, default="OPEN", server_default="OPEN")
+    payment_receipt_id = Column(
+        Integer, ForeignKey("payment_receipts.id", name="fk_bank_transactions_payment_receipt"), nullable=True)
+    payment_voucher_id = Column(
+        Integer, ForeignKey("payment_vouchers.id", name="fk_bank_transactions_payment_voucher"), nullable=True)
+    journal_entry_id = Column(
+        Integer, ForeignKey("journal_entries.id", name="fk_bank_transactions_journal_entry"), nullable=True)
+    ignore_reason = Column(String(200), nullable=True)
+    # True when the system matched it by itself; the page says so and it can be undone.
+    matched_automatically = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_transactions_resolved_by"),
+                                 nullable=True)

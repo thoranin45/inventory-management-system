@@ -193,6 +193,8 @@ class ManualEntryInput(BaseModel):
     entry_date: LedgerDate
     description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     lines: JournalLines
+    # The bank transaction this entry is for; both are saved together or not at all.
+    bank_transaction_id: int | None = Field(default=None, gt=0)
 
 
 class ReversalInput(BaseModel):

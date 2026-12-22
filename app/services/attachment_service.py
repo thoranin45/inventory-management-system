@@ -145,11 +145,15 @@ def _find(db: Session, attachment_id: int, viewer: User, *, lock: bool = False):
 # ================================================================ the file
 
 
+def bare_file_name(name: str | None) -> str:
+    """The name a browser sent, without folders and control characters; may be empty."""
+    base = re.split(r"[\\/]", name or "")[-1]
+    return "".join(ch for ch in base if ch.isprintable()).strip().strip(".")
+
+
 def clean_file_name(name: str | None, content_type: str) -> str:
     """The name to show and to save as: no folders or control characters, and the ending of what is stored."""
-    base = re.split(r"[\\/]", name or "")[-1]
-    base = "".join(ch for ch in base if ch.isprintable()).strip().strip(".")
-    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", base).strip() or "file"
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", bare_file_name(name)).strip() or "file"
     extension = EXTENSIONS[content_type]
     return stem[:200 - len(extension)] + extension
 
