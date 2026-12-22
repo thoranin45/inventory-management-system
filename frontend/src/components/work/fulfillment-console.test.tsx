@@ -308,6 +308,18 @@ describe("FulfillmentConsole — wrong lifecycle state", () => {
     expect(screen.getByText(/not in picking/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /open packing console/i })).toBeInTheDocument();
   });
+
+  it.each([
+    ["CONFIRMED", "Open picking console", "/picking/7"],
+    ["READY_TO_SHIP", "Open shipping", "/shipping?search=SO-000007"],
+    ["SHIPPED", "View order", "/sales?search=SO-000007"],
+  ])("a pack page for a %s order has a heading and leads to the right place", (status, link, href) => {
+    detail = makeDetail(status);
+    render(<FulfillmentConsole orderId={7} mode="pack" />);
+    expect(screen.getByRole("heading", { level: 1, name: "SO-000007" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: link })).toHaveAttribute("href", href);
+    expect(screen.getByRole("link", { name: "All orders to pack" })).toHaveAttribute("href", "/packing");
+  });
 });
 
 describe("FulfillmentConsole — Phase 12C Scan +1 / Undo", () => {

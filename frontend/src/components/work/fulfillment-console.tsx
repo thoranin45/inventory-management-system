@@ -73,6 +73,16 @@ const MODES: Record<Mode, ModeCfg> = {
   pack: { queueHref: "/packing", requiredStatus: "PACKING", doneField: "packed_quantity", limitField: "picked_quantity", k: "Pack" },
 };
 
+/** Where an order that is not in this console's stage is worked on now. */
+function nextStage(status: string, orderId: number, soNumber: string | null): { href: string; label: MessageKey } {
+  if (status === "PACKING") return { href: `/packing/${orderId}`, label: "fulfil.openPacking" };
+  // picking starts from a confirmed order, on the picking page itself
+  if (status === "PICKING" || status === "CONFIRMED") return { href: `/picking/${orderId}`, label: "fulfil.openPicking" };
+  const search = encodeURIComponent(soNumber ?? "");
+  if (status === "READY_TO_SHIP") return { href: `/shipping?search=${search}`, label: "fulfil.openShipping" };
+  return { href: `/sales?search=${search}`, label: "fulfil.viewOrder" };
+}
+
 const EMPTY_LOOKUP: Record<number, ProductLite> = {};
 
 /** R5 (D-R5-5): a GET-only refresh after a scan / undo whose outcome is unknown. */
@@ -503,20 +513,25 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   }
 
   if (status !== cfg.requiredStatus) {
-    const elsewhere = status === "PACKING" ? "/packing/" + orderId : status === "PICKING" ? "/picking/" + orderId : "/sales";
+    const next = nextStage(status, orderId, detail.so_number);
     return (
       <div className="flex flex-col gap-4">
         <Breadcrumb mode={mode} soNumber={detail.so_number} />
         <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-6">
-          <div className="flex items-center gap-2">
+          <div className="text-[12px] font-semibold text-[var(--muted)]">{t(mk("fulfil.taskEyebrow"))}</div>
+          <h1 className="mono text-[18px] font-semibold">{detail.so_number}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <StatusBadge status={status} />
             <span className="text-[13px] text-[var(--muted)]">{t(mk("fulfil.notInStage"), { order: detail.so_number ?? "" })}</span>
           </div>
-          <Button asChild className="mt-4 h-11" variant="secondary">
-            <Link href={elsewhere}>
-              {status === "PACKING" ? t("fulfil.openPacking") : status === "PICKING" ? t("fulfil.openPicking") : t("fulfil.viewOrder")}
-            </Link>
-          </Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild className="h-11" variant="primary">
+              <Link href={next.href}>{t(next.label)}</Link>
+            </Button>
+            <Button asChild className="h-11" variant="secondary">
+              <Link href={cfg.queueHref}>{t(mk("fulfil.backToQueue"))}</Link>
+            </Button>
+          </div>
         </div>
       </div>
     );
