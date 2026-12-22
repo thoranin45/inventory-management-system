@@ -26,7 +26,11 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Go-live G2: g01a00000001 (users.token_version, must_change_password, password_changed_at)
 # UI pack 3b: h01a00000001 (address parts on customers/suppliers/company_profile, company_logo)
 # UI pack 3c: i01a00000001 (address detail parts, purchase order snapshots)
-EXPECTED_ALEMBIC_HEAD = "m01a00000001"
+# I0-I3: j01a00000001, k01a00000001, l01a00000001, m01a00000001 (outbox, retail customers, LINE, PromptPay)
+# GL0: n01a00000001 (chart of accounts, fiscal years and periods, journal)
+# GL1: o01a00000001 (posting rules and setting, one posting per document)
+# Everyday entries: p01a00000001 (which accounts hold money, plain-language list)
+EXPECTED_ALEMBIC_HEAD = "p01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

@@ -42,6 +42,7 @@ from app.schemas.stock_schema import (
     StockOut,
     StockTransactionResponse,
 )
+from app.services import gl_document_posting
 
 
 def _stock_in_fingerprint(data: StockIn) -> str:
@@ -204,6 +205,7 @@ def stock_in_service(
                 response_snapshot=result.model_dump(mode="json"),
                 created_by_user_id=created_by_user_id,
             ))
+        gl_document_posting.document_recorded(db, "STOCK_IN", transaction.id, actor)
 
     return result
 
@@ -422,6 +424,7 @@ def stock_out_fifo_service(
                 response_snapshot=result.model_dump(mode="json"),
                 created_by_user_id=created_by_user_id,
             ))
+        gl_document_posting.document_recorded(db, "STOCK_OUT", transaction.id, actor)
 
     return result
 
@@ -614,6 +617,7 @@ def stock_out_fefo_service(
                 response_snapshot=result.model_dump(mode="json"),
                 created_by_user_id=created_by_user_id,
             ))
+        gl_document_posting.document_recorded(db, "STOCK_OUT", transaction.id, actor)
 
     return result
 

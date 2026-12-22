@@ -2755,3 +2755,256 @@ class DocumentLink(Base):
     revoked_by = Column(String(100), nullable=True)
     open_count = Column(Integer, nullable=False, server_default=text("0"), default=0)
     last_opened_at = Column(DateTime(timezone=True), nullable=True)
+
+
+GL_ACCOUNT_TYPES = ("ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE")
+
+
+class GlAccount(Base):
+    """GL0 (n01a00000001): one account of the chart of accounts.
+
+    A group (``is_group``) only gathers other accounts; money is posted to the
+    accounts that are not groups. An account that has been posted to is never
+    deleted, only turned off.
+    """
+
+    __tablename__ = "gl_accounts"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_gl_accounts_code"),
+        CheckConstraint("code ~ '^[0-9]{1,12}(-[0-9]{1,6})?$'", name="ck_gl_accounts_code_format"),
+        CheckConstraint(" OR ".join(f"account_type = '{t}'" for t in GL_ACCOUNT_TYPES),
+                        name="ck_gl_accounts_account_type"),
+        CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_gl_accounts_parent_not_self"),
+        CheckConstraint("NOT is_money OR (account_type = 'ASSET' AND NOT is_group)",
+                        name="ck_gl_accounts_money_is_asset"),
+        Index("ix_gl_accounts_parent_id", "parent_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(20), nullable=False)
+    name_th = Column(String(200), nullable=False)
+    name_en = Column(String(200), nullable=True)
+    account_type = Column(String(16), nullable=False)
+    parent_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_accounts_parent"), nullable=True)
+    is_group = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Cash or a bank account: what the everyday entries pay from and into.
+    is_money = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    description = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class FiscalYear(Base):
+    """GL0 (n01a00000001): one accounting year, cut into monthly periods."""
+
+    __tablename__ = "fiscal_years"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_fiscal_years_name"),
+        UniqueConstraint("start_date", name="uq_fiscal_years_start_date"),
+        CheckConstraint("end_date > start_date", name="ck_fiscal_years_dates"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(40), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_fiscal_years_created_by"), nullable=False)
+
+    periods = relationship("AccountingPeriod", order_by="AccountingPeriod.period_no",
+                           cascade="all, delete-orphan", passive_deletes=True)
+
+
+class AccountingPeriod(Base):
+    """GL0 (n01a00000001): one month of a fiscal year. Nothing is posted into a CLOSED one."""
+
+    __tablename__ = "accounting_periods"
+    __table_args__ = (
+        UniqueConstraint("fiscal_year_id", "period_no", name="uq_accounting_periods_year_no"),
+        UniqueConstraint("start_date", name="uq_accounting_periods_start_date"),
+        CheckConstraint("period_no >= 1 AND period_no <= 12", name="ck_accounting_periods_period_no_range"),
+        CheckConstraint("end_date > start_date", name="ck_accounting_periods_dates"),
+        CheckConstraint("status = 'OPEN' OR status = 'CLOSED'", name="ck_accounting_periods_status"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    fiscal_year_id = Column(
+        Integer, ForeignKey("fiscal_years.id", name="fk_accounting_periods_fiscal_year", ondelete="CASCADE"),
+        nullable=False)
+    period_no = Column(SmallInteger, nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    status = Column(String(8), nullable=False, default="OPEN", server_default="OPEN")
+
+
+class JournalEntry(Base):
+    """GL0 (n01a00000001): one journal entry (JV-2027-0001).
+
+    Written only through ``app.services.gl_posting_service``. A DRAFT becomes
+    POSTED once and never changes again: database triggers refuse to edit or
+    delete a POSTED entry or its lines, and refuse to commit one whose debits
+    and credits differ. A mistake is corrected by a second entry with the
+    sides swapped (``reverses_entry_id``).
+    """
+
+    __tablename__ = "journal_entries"
+    __table_args__ = (
+        UniqueConstraint("entry_number", name="uq_journal_entries_entry_number"),
+        UniqueConstraint("reverses_entry_id", name="uq_journal_entries_reverses_entry"),
+        CheckConstraint("status = 'DRAFT' OR status = 'POSTED'", name="ck_journal_entries_status"),
+        CheckConstraint("(status = 'DRAFT') = (entry_number IS NULL)", name="ck_journal_entries_number_iff_posted"),
+        CheckConstraint("(status = 'DRAFT') = (posted_at IS NULL)", name="ck_journal_entries_posted_at_iff_posted"),
+        CheckConstraint("total > 0", name="ck_journal_entries_total_positive"),
+        CheckConstraint("source_type ~ '^[A-Z][A-Z_]{1,31}$'", name="ck_journal_entries_source_type_format"),
+        CheckConstraint("reverses_entry_id IS NULL OR reverses_entry_id <> id",
+                        name="ck_journal_entries_reverses_other"),
+        # The same business event is never posted twice.
+        Index("uq_journal_entries_source", "source_type", "source_id", unique=True,
+              postgresql_where=text("source_id IS NOT NULL AND reverses_entry_id IS NULL")),
+        Index("ix_journal_entries_entry_date", "entry_date", "id"),
+        Index("ix_journal_entries_period_id", "period_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    entry_number = Column(String(20), nullable=True)
+    status = Column(String(8), nullable=False, default="DRAFT", server_default="DRAFT")
+    entry_date = Column(Date, nullable=False)
+    period_id = Column(Integer, ForeignKey("accounting_periods.id", name="fk_journal_entries_period"),
+                       nullable=False)
+    source_type = Column(String(32), nullable=False)
+    source_id = Column(Integer, nullable=True)
+    description = Column(String(500), nullable=False)
+    total = Column(Numeric(14, 2), nullable=False)
+    reverses_entry_id = Column(Integer, ForeignKey("journal_entries.id", name="fk_journal_entries_reverses_entry"),
+                               nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_journal_entries_created_by"),
+                                nullable=False)
+    posted_at = Column(DateTime(timezone=True), nullable=True)
+
+    lines = relationship("JournalLine", order_by="JournalLine.line_no", passive_deletes=True)
+
+
+class JournalLine(Base):
+    """GL0 (n01a00000001): one side of a journal entry: a debit or a credit, never both."""
+
+    __tablename__ = "journal_lines"
+    __table_args__ = (
+        UniqueConstraint("journal_entry_id", "line_no", name="uq_journal_lines_entry_line"),
+        CheckConstraint("line_no >= 1", name="ck_journal_lines_line_no_positive"),
+        CheckConstraint("(debit > 0 AND credit = 0) OR (debit = 0 AND credit > 0)", name="ck_journal_lines_one_side"),
+        CheckConstraint("customer_id IS NULL OR supplier_id IS NULL", name="ck_journal_lines_one_party"),
+        Index("ix_journal_lines_account_id", "account_id"),
+        Index("ix_journal_lines_customer_id", "customer_id", postgresql_where=text("customer_id IS NOT NULL")),
+        Index("ix_journal_lines_supplier_id", "supplier_id", postgresql_where=text("supplier_id IS NOT NULL")),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    journal_entry_id = Column(
+        Integer, ForeignKey("journal_entries.id", name="fk_journal_lines_entry", ondelete="CASCADE"), nullable=False)
+    line_no = Column(SmallInteger, nullable=False)
+    account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_journal_lines_account"), nullable=False)
+    debit = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    credit = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    description = Column(String(300), nullable=True)
+    # Whose receivable or payable this is, so the ledger can be compared with the AR/AP aging reports.
+    customer_id = Column(Integer, ForeignKey("customers.id", name="fk_journal_lines_customer"), nullable=True)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id", name="fk_journal_lines_supplier"), nullable=True)
+
+
+class GlPostingRule(Base):
+    """GL1 (o01a00000001): which account each part of a document's entry is posted to.
+
+    The roles (trade receivables, sales, output VAT ...) are fixed in
+    ``app.services.gl_rules``; an admin chooses the account.
+    """
+
+    __tablename__ = "gl_posting_rules"
+
+    role = Column(String(40), primary_key=True)
+    account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_posting_rules_account"), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_gl_posting_rules_updated_by"),
+                                nullable=False)
+
+
+class GlQuickEntry(Base):
+    """p01a00000001: "Pay rent" in plain words, and the account it stands for.
+
+    The page turns it into an ordinary manual entry; nothing points back here.
+    """
+
+    __tablename__ = "gl_quick_entries"
+    __table_args__ = (
+        UniqueConstraint("direction", "name_th", name="uq_gl_quick_entries_name"),
+        CheckConstraint("direction = 'PAY' OR direction = 'RECEIVE'", name="ck_gl_quick_entries_direction"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    direction = Column(String(8), nullable=False)
+    name_th = Column(String(200), nullable=False)
+    name_en = Column(String(200), nullable=True)
+    account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_quick_entries_account"), nullable=False)
+
+
+class GlPostingSettings(Base):
+    """GL1 (o01a00000001): whether documents are posted, and from which date (one row, id = 1; no row = off)."""
+
+    __tablename__ = "gl_posting_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_gl_posting_settings_singleton"),
+        CheckConstraint("NOT enabled OR start_date IS NOT NULL", name="ck_gl_posting_settings_start_date"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    start_date = Column(Date, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_gl_posting_settings_updated_by"),
+                                nullable=False)
+
+
+class GlPosting(Base):
+    """GL1 (o01a00000001): what one document means to the ledger, and whether it is posted yet.
+
+    Written in the same transaction as the document. ``lines`` holds the
+    amounts per role, fixed at that moment; the posting rules only decide the
+    accounts. A document never fails because the ledger is not ready: its
+    posting stays WAITING with the reason and can be tried again.
+
+    WAITING -> POSTED -> (voided) REVERSE_WAITING -> REVERSED;
+    EMPTY has nothing to post; CANCELLED was voided before it was posted.
+    """
+
+    __tablename__ = "gl_postings"
+    __table_args__ = (
+        UniqueConstraint("source_type", "source_id", name="uq_gl_postings_source"),
+        UniqueConstraint("journal_entry_id", name="uq_gl_postings_journal_entry"),
+        CheckConstraint("status ~ '^(WAITING|POSTED|EMPTY|CANCELLED|REVERSE_WAITING|REVERSED)$'",
+                        name="ck_gl_postings_status"),
+        CheckConstraint("(status ~ '^(POSTED|REVERSE_WAITING|REVERSED)$') = (journal_entry_id IS NOT NULL)",
+                        name="ck_gl_postings_entry_iff_posted"),
+        CheckConstraint("(status ~ 'WAITING$') = (problem IS NOT NULL)", name="ck_gl_postings_problem_iff_waiting"),
+        CheckConstraint("status !~ '^REVERSE' OR void_date IS NOT NULL", name="ck_gl_postings_void_date"),
+        CheckConstraint("cost_note ~ '^(MISSING|ESTIMATED)$'", name="ck_gl_postings_cost_note"),
+        Index("ix_gl_postings_waiting", "entry_date", "id", postgresql_where=text("problem IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    source_type = Column(String(32), nullable=False)
+    source_id = Column(Integer, nullable=False)
+    document_number = Column(String(100), nullable=True)
+    description = Column(String(500), nullable=False)
+    entry_date = Column(Date, nullable=False)
+    lines = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False)
+    problem = Column(String(32), nullable=True)
+    problem_detail = Column(String(300), nullable=True)
+    cost_note = Column(String(16), nullable=True)
+    journal_entry_id = Column(Integer, ForeignKey("journal_entries.id", name="fk_gl_postings_journal_entry"),
+                              nullable=True)
+    void_date = Column(Date, nullable=True)
+    void_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    tried_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

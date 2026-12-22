@@ -83,9 +83,13 @@ jobs:
         # the image installs). If a newly published advisory turns this red
         # on an unrelated PR, triage it: upgrade, or add a dated
         # `--ignore-vuln <ID>` with a tracked follow-up. Do not revert the gate.
+        #
+        # 2026-12-22, CVE-2026-137940 (pillow 13.0.0, crash in ImageMath): no
+        # fixed release exists yet and the app never loads PIL.ImageMath.
+        # Remove this exception when upgrading to the first fixed Pillow.
         run: |
           python -m pip install pip-audit==2.10.1
-          python -m pip_audit --strict --desc --no-deps -r requirements.txt
+          python -m pip_audit --strict --desc --no-deps --ignore-vuln CVE-2026-137940 -r requirements.txt
 
       - name: Build Docker image
         run: docker build -t inventory-system-api:test .

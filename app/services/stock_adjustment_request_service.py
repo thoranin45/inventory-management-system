@@ -50,6 +50,7 @@ from app.schemas.stock_adjustment_request_schema import (
     UserRef,
     WarehouseRef,
 )
+from app.services import gl_document_posting
 from app.services.adjustment_visibility import (
     ADJUSTMENT_REFERENCE_TYPE,
     adjustment_public_remark,
@@ -489,6 +490,7 @@ def approve_adjustment_request_service(
                 response_snapshot=response.model_dump(mode="json"),
                 created_by_user_id=current_user.id,
             ))
+        gl_document_posting.document_recorded(db, "STOCK_ADJUSTMENT", request.id, current_user)
 
     return response
 

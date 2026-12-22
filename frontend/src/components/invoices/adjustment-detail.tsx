@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
@@ -153,6 +154,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
         {vatOn ? <Row label={t("invoices.vat")}><MoneyDisplay value={note.vat_amount} /></Row> : null}
         <Row label={t("adjustments.total")}><MoneyDisplay value={note.grand_total} className="font-semibold" /></Row>
       </Section>
+      <LedgerSection type="ADJUSTMENT_NOTE" id={note.id} status={note.status} />
       <p className="text-[12px] text-[var(--muted)]">{t("adjustments.internalNote")}</p>
     </div>
   );

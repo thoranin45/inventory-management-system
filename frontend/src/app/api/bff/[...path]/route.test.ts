@@ -156,6 +156,74 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
   });
 
+  it("GL0: allows the chart of accounts and fiscal years and nothing wider", () => {
+    expect(isAllowed("GET", "gl/accounts")).toBe(true);
+    expect(isAllowed("POST", "gl/accounts")).toBe(true);
+    expect(isAllowed("POST", "gl/accounts/template")).toBe(true);
+    expect(isAllowed("PUT", "gl/accounts/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/accounts/3")).toBe(true);
+    expect(isAllowed("GET", "gl/fiscal-years")).toBe(true);
+    expect(isAllowed("POST", "gl/fiscal-years")).toBe(true);
+    expect(isAllowed("DELETE", "gl/fiscal-years/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/accounts")).toBe(false);
+    expect(isAllowed("PUT", "gl/accounts/template")).toBe(false);
+    expect(isAllowed("PUT", "gl/fiscal-years/3")).toBe(false);
+  });
+
+  it("allows the everyday entries and nothing wider", () => {
+    expect(isAllowed("GET", "gl/quick-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/quick-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/quick-entries/suggested")).toBe(true);
+    expect(isAllowed("PUT", "gl/quick-entries/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/quick-entries/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/quick-entries")).toBe(false);
+    expect(isAllowed("PUT", "gl/quick-entries/suggested")).toBe(false);
+  });
+
+  it("GL2: allows manual entries, opening balances and closing and nothing wider", () => {
+    expect(isAllowed("POST", "gl/journal-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/journal-entries/3/reverse")).toBe(true);
+    expect(isAllowed("GET", "gl/opening-balances")).toBe(true);
+    expect(isAllowed("PUT", "gl/opening-balances")).toBe(true);
+    expect(isAllowed("GET", "gl/opening-balances/suggestion")).toBe(true);
+    expect(isAllowed("DELETE", "gl/opening-balances/3")).toBe(true);
+    expect(isAllowed("GET", "gl/periods/3/close-check")).toBe(true);
+    expect(isAllowed("POST", "gl/periods/3/close")).toBe(true);
+    expect(isAllowed("POST", "gl/periods/3/reopen")).toBe(true);
+    expect(isAllowed("POST", "gl/postings/3/move")).toBe(true);
+    expect(isAllowed("DELETE", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("POST", "gl/journal-entries/x/reverse")).toBe(false);
+    expect(isAllowed("DELETE", "gl/opening-balances")).toBe(false);
+    expect(isAllowed("PUT", "gl/periods/3")).toBe(false);
+  });
+
+  it("GL3: allows reading the reports and nothing wider", () => {
+    for (const name of ["trial-balance", "profit-and-loss", "balance-sheet", "ledger", "vat", "withholding-tax", "export"]) {
+      expect(isAllowed("GET", `gl/reports/${name}`)).toBe(true);
+      expect(isAllowed("POST", `gl/reports/${name}`)).toBe(false);
+    }
+    expect(isAllowed("GET", "gl/reports")).toBe(false);
+    expect(isAllowed("GET", "gl/reports/other")).toBe(false);
+    expect(isAllowed("GET", "gl/reports/vat/1")).toBe(false);
+  });
+
+  it("GL1: allows posting rules, catching up and reading the journal and nothing wider", () => {
+    expect(isAllowed("GET", "gl/posting-setup")).toBe(true);
+    expect(isAllowed("PUT", "gl/posting-setup/settings")).toBe(true);
+    expect(isAllowed("POST", "gl/posting-setup/default-rules")).toBe(true);
+    expect(isAllowed("PUT", "gl/posting-setup/rules/TRADE_RECEIVABLE")).toBe(true);
+    expect(isAllowed("GET", "gl/postings")).toBe(true);
+    expect(isAllowed("GET", "gl/postings/status")).toBe(true);
+    expect(isAllowed("POST", "gl/postings/run")).toBe(true);
+    expect(isAllowed("GET", "gl/documents/INVOICE/3")).toBe(true);
+    expect(isAllowed("GET", "gl/journal-entries")).toBe(true);
+    expect(isAllowed("GET", "gl/journal-entries/3")).toBe(true);
+    expect(isAllowed("PUT", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("DELETE", "gl/journal-entries/3")).toBe(false);
+    expect(isAllowed("DELETE", "gl/posting-setup/rules/SALES")).toBe(false);
+    expect(isAllowed("PUT", "gl/posting-setup/rules/../settings")).toBe(false);
+  });
+
   it("I0: allows the integrations routes and nothing wider", () => {
     expect(isAllowed("GET", "integrations/status")).toBe(true);
     expect(isAllowed("GET", "integrations/webhooks")).toBe(true);

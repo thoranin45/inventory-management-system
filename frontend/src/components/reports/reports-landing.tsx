@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BookOpenCheck, CalendarClock, Download, FileSpreadsheet, Hourglass, Loader2, RefreshCw, TrendingUp } from "lucide-react";
+import { BookOpenCheck, CalendarClock, Download, FileSpreadsheet, Hourglass, Loader2, RefreshCw, Scale, TrendingUp } from "lucide-react";
 
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -216,6 +216,13 @@ export function ReportsLanding() {
               title={t("nav.grossProfit")}
               blurb={t("reports.finGpBlurb")}
               Icon={TrendingUp}
+              figure={{ value: t("reports.pickRange"), unit: "", tone: "muted" }}
+            />
+            <ReportCard
+              href="/accounting-reports"
+              title={t("nav.accountingReports")}
+              blurb={t("reports.finGlBlurb")}
+              Icon={Scale}
               figure={{ value: t("reports.pickRange"), unit: "", tone: "muted" }}
             />
             <ReportCard

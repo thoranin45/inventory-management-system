@@ -71,7 +71,7 @@ from app.models import (
     User,
 )
 from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate
-from app.services import cost_service, outbox_service, quotation_service
+from app.services import cost_service, gl_document_posting, outbox_service, quotation_service
 
 INVOICE_DOC = "INV"
 ADJUSTMENT_DOC = "ADJ"
@@ -538,6 +538,7 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
         invoice.updated_at = func.now()
         _invoice_audit(db, invoice, user, "ISSUE_INVOICE", f"Total {invoice.grand_total}")
         outbox_service.emit_invoice(db, "invoice.issued", invoice)
+        gl_document_posting.document_recorded(db, "INVOICE", invoice.id, user)
     db.refresh(invoice)
     return invoice_detail(db, invoice)
 
@@ -561,6 +562,7 @@ def void_invoice_service(db: Session, invoice_id: int, reason: str, user: User) 
         invoice.updated_at = func.now()
         _invoice_audit(db, invoice, user, "VOID_INVOICE", f"Reason: {reason}")
         outbox_service.emit_invoice(db, "invoice.voided", invoice)
+        gl_document_posting.document_voided(db, "INVOICE", invoice.id, reason, user)
     db.refresh(invoice)
     return invoice_detail(db, invoice)
 
@@ -834,6 +836,7 @@ def issue_note_service(db: Session, note_id: int, user: User) -> dict:
         note.updated_at = func.now()
         _note_audit(db, note, user, "ISSUE_ADJUSTMENT_NOTE",
                     f"Invoice {invoice.invoice_number}, total {note.grand_total}")
+        gl_document_posting.document_recorded(db, "ADJUSTMENT_NOTE", note.id, user)
     db.refresh(note)
     return note_detail(db, note)
 
@@ -848,5 +851,6 @@ def void_note_service(db: Session, note_id: int, reason: str, user: User) -> dic
         note.voided_by_user_id = user.id
         note.updated_at = func.now()
         _note_audit(db, note, user, "VOID_ADJUSTMENT_NOTE", f"Reason: {reason}")
+        gl_document_posting.document_voided(db, "ADJUSTMENT_NOTE", note.id, reason, user)
     db.refresh(note)
     return note_detail(db, note)

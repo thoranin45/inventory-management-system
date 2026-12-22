@@ -78,8 +78,14 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("gross-profit");
     expect(wh).not.toContain("accounting-pack");
     expect(wh).not.toContain("integrations");
-    // 16 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations)
-    expect(wh).toHaveLength(NAV_ITEMS.length - 16);
+    expect(wh).not.toContain("accounting-setup");
+    expect(wh).not.toContain("journal");
+    expect(wh).not.toContain("accounting-reports");
+    expect(wh).not.toContain("owner-summary");
+    expect(wh).not.toContain("money");
+    expect(wh).not.toContain("month-end");
+    // 22 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary and month-end)
+    expect(wh).toHaveLength(NAV_ITEMS.length - 22);
   });
 
   it("active matching is segment-aware", () => {

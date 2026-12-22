@@ -38,6 +38,12 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   stock_balances: "Stock balance",
   product_batches: "Batch",
   users: "User",
+  gl_accounts: "Ledger account",
+  gl_posting_rules: "Posting rule",
+  gl_posting_settings: "Posting settings",
+  gl_postings: "Document posting",
+  journal_entries: "Journal entry",
+  accounting_periods: "Accounting period",
 };
 
 export function auditEntityLabel(table: string | null): string {

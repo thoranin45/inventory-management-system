@@ -6,14 +6,11 @@ appear. Voided documents are listed (the accountant needs the gap-free number
 list) but never count in totals. Amounts are written as numbers, dates as dates.
 """
 from calendar import monthrange
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
-from typing import Callable
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -37,6 +34,7 @@ from app.models import (
     SupplierBill,
 )
 from app.services import cost_service
+from app.services.workbook_tables import FORMATS, Col, add_table, bold_row, cell_value, set_widths
 
 ZERO = Decimal("0.00")
 MAX_RANGE_DAYS = 366
@@ -50,9 +48,10 @@ def default_period(today: date | None = None) -> tuple[date, date]:
     return last.replace(day=1), last
 
 
-def _range(date_from: date | None, date_to: date | None) -> tuple[date, date]:
+def checked_range(date_from: date | None, date_to: date | None, default: tuple[date, date]) -> tuple[date, date]:
+    """Both dates (at most a year, in order) or neither, which gives ``default``."""
     if date_from is None and date_to is None:
-        return default_period()
+        return default
     if date_from is None or date_to is None:
         raise AppException(message="Give both date_from and date_to, or neither", status_code=422)
     if date_from > date_to:
@@ -60,6 +59,10 @@ def _range(date_from: date | None, date_to: date | None) -> tuple[date, date]:
     if (date_to - date_from).days >= MAX_RANGE_DAYS:
         raise AppException(message="The period can be at most one year", status_code=422)
     return date_from, date_to
+
+
+def _range(date_from: date | None, date_to: date | None) -> tuple[date, date]:
+    return checked_range(date_from, date_to, default_period())
 
 
 def _name(snapshot: dict | None, fallback: str | None) -> str | None:
@@ -70,7 +73,7 @@ def _snap(snapshot: dict | None, key: str) -> str | None:
     return (snapshot or {}).get(key)
 
 
-def _split_vat(paid: Decimal, grand_total, vat_amount) -> tuple[Decimal, Decimal]:
+def split_vat(paid: Decimal, grand_total, vat_amount) -> tuple[Decimal, Decimal]:
     """Split an amount settled on a document into (before VAT, VAT) in the document's own proportion.
 
     Withholding tax is computed on the amount before VAT, so the WHT sheet reports that base.
@@ -173,7 +176,7 @@ def collect(db: Session, date_from: date, date_to: date) -> dict:
     # Withholding tax: one row per paid document, issued payments only (void ones withheld nothing).
     # The base is the amount settled (cash + WHT) before VAT, split in the paid document's proportion.
     def wht_row(doc_date, number, snapshot, party, document, their_no, settled, total, vat, a) -> dict:
-        base, vat_part = _split_vat(settled, total, vat)
+        base, vat_part = split_vat(settled, total, vat)
         return {"date": doc_date, "number": number, "party": party, "tax_id": _snap(snapshot, "tax_id"),
                 "branch": _snap(snapshot, "branch_code"), "document": document, "their_no": their_no,
                 "base": base, "vat": vat_part, "wht": Decimal(a.wht_amount), "certificate": a.wht_certificate_no}
@@ -277,14 +280,6 @@ def pack_summary_service(db: Session, date_from: date | None = None, date_to: da
 # ================================================================ workbook
 
 
-@dataclass(frozen=True)
-class Col:
-    key: str
-    en: str
-    th: str
-    kind: str = "text"  # text | date | money | qty | int
-
-
 SHEETS: list[tuple[str, str, str, list[Col]]] = [
     ("invoices", "Sales invoices", "ใบแจ้งหนี้", [
         Col("number", "Number", "เลขที่"), Col("date", "Issue date", "วันที่", "date"),
@@ -377,50 +372,6 @@ TEXT = {
                      "bills": "บิลผู้จำหน่าย", "vouchers": "ใบสำคัญจ่าย"},
            "profit_total": "กำไรขั้นต้น", "inventory_total": "มูลค่าสต็อกปัจจุบัน"},
 }
-FORMATS = {"money": "#,##0.00", "qty": "#,##0.000", "date": "yyyy-mm-dd", "int": "0"}
-
-
-def _cell(value, kind: str):
-    if value is None:
-        return None
-    if kind in ("money", "qty"):
-        return float(Decimal(value))
-    if kind == "date" and isinstance(value, str):
-        return date.fromisoformat(value[:10])
-    return value
-
-
-def _bold(ws, row: int) -> None:
-    for cell in ws[row]:
-        cell.font = Font(bold=True)
-
-
-def _table(ws, cols: list[Col], rows: list[dict], lang: str, total: Callable[[dict, Col], object] | None,
-           total_label: str) -> None:
-    """Header row, data rows and (optionally) a bold totals row, starting at the next free row."""
-    ws.append([getattr(c, lang) for c in cols])
-    _bold(ws, ws.max_row)
-    for row in rows:
-        ws.append([_cell(row.get(c.key), c.kind) for c in cols])
-        for c, cell in zip(cols, ws[ws.max_row]):
-            if c.kind in FORMATS:
-                cell.number_format = FORMATS[c.kind]
-    if total is not None:
-        values = [total_label] + [None] * (len(cols) - 1)
-        for i, c in enumerate(cols):
-            if c.kind == "money" and i > 0:
-                values[i] = _cell(total(rows, c), "money")
-        ws.append(values)
-        _bold(ws, ws.max_row)
-        for c, cell in zip(cols, ws[ws.max_row]):
-            if c.kind == "money":
-                cell.number_format = FORMATS["money"]
-
-
-def _widths(ws, cols: list[Col]) -> None:
-    for i, c in enumerate(cols, start=1):
-        letter = ws.cell(row=1, column=i).column_letter
-        ws.column_dimensions[letter].width = 30 if c.key in ("party", "name", "reason", "documents") else 16
 
 
 def _issued_total(rows: list[dict], col: Col):
@@ -431,22 +382,25 @@ def _plain_total(rows: list[dict], col: Col):
     return round_money(sum((Decimal(r[col.key] or 0) for r in rows), ZERO))
 
 
+def company_name(profile: CompanyProfile | None, lang: str) -> str | None:
+    if profile is None:
+        return None
+    return (profile.legal_name_th if lang == "th" else profile.legal_name_en) \
+        or profile.legal_name_th or profile.legal_name_en
+
+
 def accounting_pack_xlsx(db: Session, date_from: date | None, date_to: date | None, lang: str) -> bytes:
     date_from, date_to = _range(date_from, date_to)
     sheets = collect(db, date_from, date_to)
     text = TEXT[lang]
     profile = db.get(CompanyProfile, 1)
-    company = None
-    if profile is not None:
-        company = (profile.legal_name_th if lang == "th" else profile.legal_name_en) \
-            or profile.legal_name_th or profile.legal_name_en
 
     wb = Workbook()
     ws = wb.active
     ws.title = text["summary"]
     ws.append([text["title"]])
-    _bold(ws, 1)
-    ws.append([text["company"], company])
+    bold_row(ws, 1)
+    ws.append([text["company"], company_name(profile, lang)])
     ws.append([text["tax_id"], profile.tax_id if profile else None])
     ws.append([text["period"], date_from, date_to])
     ws.append([text["exported"], datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0), "UTC"])
@@ -456,7 +410,7 @@ def accounting_pack_xlsx(db: Session, date_from: date | None, date_to: date | No
             cell.number_format = "yyyy-mm-dd hh:mm" if row == 5 else "yyyy-mm-dd"
     ws.append([])
     ws.append([text["sheet"], text["issued"], text["void"], text["amount"], text["wht_col"]])
-    _bold(ws, ws.max_row)
+    bold_row(ws, ws.max_row)
     for block in _summary(sheets):
         ws.append([text["names"][block["sheet"]], block["issued"], block["void"], float(block["total"]),
                    float(block["wht"]) if block["wht"] is not None else None])
@@ -476,41 +430,41 @@ def accounting_pack_xlsx(db: Session, date_from: date | None, date_to: date | No
 
     for key, en, th, cols in SHEETS:
         sheet = wb.create_sheet((th if lang == "th" else en)[:31])
-        _table(sheet, cols, sheets[key], lang, _issued_total, text["total"])
-        _widths(sheet, cols)
+        add_table(sheet, cols, sheets[key], lang, _issued_total, text["total"])
+        set_widths(sheet, cols)
         sheet.freeze_panes = "A2"
 
     sheet = wb.create_sheet(text["wht"])
     sheet.append([text["wht_paid"]])
-    _bold(sheet, 1)
-    _table(sheet, WHT_COLS, sheets["wht_paid"], lang, _plain_total, text["total"])
+    bold_row(sheet, 1)
+    add_table(sheet, WHT_COLS, sheets["wht_paid"], lang, _plain_total, text["total"])
     sheet.append([])
     sheet.append([text["wht_received"]])
-    _bold(sheet, sheet.max_row)
-    _table(sheet, WHT_COLS, sheets["wht_received"], lang, _plain_total, text["total"])
-    _widths(sheet, WHT_COLS)
+    bold_row(sheet, sheet.max_row)
+    add_table(sheet, WHT_COLS, sheets["wht_received"], lang, _plain_total, text["total"])
+    set_widths(sheet, WHT_COLS)
 
     sheet = wb.create_sheet(text["profit"])
     rows = sheets["profit"]["rows"]
-    _table(sheet, PROFIT_COLS, rows, lang, None, text["total"])
+    add_table(sheet, PROFIT_COLS, rows, lang, None, text["total"])
     t = sheets["profit"]["totals"]
-    sheet.append([text["total"], None, None, None, *[_cell(t[k], "money") for k in ("revenue", "cogs", "gross_profit",
-                                                                                     "margin_percent")],
-                  _cell(t["cost_missing_quantity"], "qty")])
-    _bold(sheet, sheet.max_row)
+    sheet.append([text["total"], None, None, None,
+                  *[cell_value(t[k], "money") for k in ("revenue", "cogs", "gross_profit", "margin_percent")],
+                  cell_value(t["cost_missing_quantity"], "qty")])
+    bold_row(sheet, sheet.max_row)
     for cell in sheet[sheet.max_row][4:8]:
         cell.number_format = FORMATS["money"]
     sheet.append([])
     sheet.append([text["profit_note"]])
-    _widths(sheet, PROFIT_COLS)
+    set_widths(sheet, PROFIT_COLS)
     sheet.freeze_panes = "A2"
 
     sheet = wb.create_sheet(text["inventory"][:31])
     inventory = sheets["inventory"]
-    _table(sheet, INVENTORY_COLS, inventory["items"], lang, _plain_total, text["total"])
+    add_table(sheet, INVENTORY_COLS, inventory["items"], lang, _plain_total, text["total"])
     sheet.append([])
     sheet.append([text["inventory_note"]])
-    _widths(sheet, INVENTORY_COLS)
+    set_widths(sheet, INVENTORY_COLS)
     sheet.freeze_panes = "A2"
 
     buffer = BytesIO()
@@ -518,8 +472,11 @@ def accounting_pack_xlsx(db: Session, date_from: date | None, date_to: date | No
     return buffer.getvalue()
 
 
-def export_filename(date_from: date | None, date_to: date | None) -> str:
-    date_from, date_to = _range(date_from, date_to)
+def period_filename(name: str, date_from: date, date_to: date) -> str:
     if date_from.day == 1 and date_to == date_from.replace(day=monthrange(date_from.year, date_from.month)[1]):
-        return f"accounting_pack_{date_from:%Y-%m}.xlsx"
-    return f"accounting_pack_{date_from:%Y%m%d}_{date_to:%Y%m%d}.xlsx"
+        return f"{name}_{date_from:%Y-%m}.xlsx"
+    return f"{name}_{date_from:%Y%m%d}_{date_to:%Y%m%d}.xlsx"
+
+
+def export_filename(date_from: date | None, date_to: date | None) -> str:
+    return period_filename("accounting_pack", *_range(date_from, date_to))

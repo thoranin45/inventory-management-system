@@ -55,6 +55,17 @@ describe("FilterStrip", () => {
     expect(screen.getByRole("tab", { name: /All/ })).not.toHaveClass("bg-[var(--surface)]");
   });
 
+  it("scrolls the strip to a chosen tab that is cut off", async () => {
+    fakeTabLayout();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(120);
+    const user = userEvent.setup();
+    render(<Harness start="issued" />); // from 166 to 246 px
+    const strip = screen.getByRole("tablist");
+    expect(strip.scrollLeft).toBe(126);
+    await user.click(screen.getByRole("tab", { name: /All/ }));
+    expect(strip.scrollLeft).toBe(2);
+  });
+
   it("one highlight sits under the active tab and glides to the next one", async () => {
     fakeTabLayout();
     const user = userEvent.setup();

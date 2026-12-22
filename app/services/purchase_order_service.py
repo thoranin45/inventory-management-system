@@ -30,7 +30,7 @@ from app.models import (
     InventoryMovement,
 )
 from app.repositories.batch_repository import BatchRepository
-from app.services import cost_service
+from app.services import cost_service, gl_document_posting
 from app.repositories.product_repository import ProductRepository
 from app.repositories.purchase_order_repository import (
     PurchaseOrderRepository,
@@ -424,6 +424,7 @@ def receive_purchase_order_service(
         receipt.response_snapshot = result.model_dump(mode="json")
         db.add(AuditLog(username=current_user.username, action="RECEIVE_PURCHASE_ORDER", table_name="purchase_orders",
             record_id=po.id, description=f"Receive {po.po_number}; {receipt.receipt_number}; status={po.status}"))
+        gl_document_posting.document_recorded(db, "GOODS_RECEIPT", receipt.id, current_user)
     return result
 
 
