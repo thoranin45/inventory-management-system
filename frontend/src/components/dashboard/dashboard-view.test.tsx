@@ -96,6 +96,8 @@ vi.mock("@/lib/query/hooks", () => ({
   useAttentionSummary: () => sources.attention,
   useProducts: () => sources.products,
   useRecentActivity: () => sources.ledger,
+  DAILY_IN_OUT_DAYS: 14,
+  useDailyInOut: () => sources.flow,
 }));
 vi.mock("@/lib/query/reports", () => ({
   useNearExpiryReport: () => sources.near,
@@ -138,6 +140,7 @@ beforeEach(() => {
     attention: ok(ATTENTION),
     products: ok({ items: [], pagination: { page: 1, page_size: 1, total_items: 128, total_pages: 128 } }),
     ledger: ok(LEDGER),
+    flow: ok({ from_date: "2026-11-19", to_date: "2026-11-19", days: [{ date: "2026-11-19", lines_in: 4, lines_out: 2, quantity_in: null, quantity_out: null }] }),
     near: ok(NEAR),
     expired: ok(EXPIRED),
     pending: ok({ items: [], pagination: { page: 1, page_size: 1, total_items: 4, total_pages: 4 } }),
@@ -319,10 +322,23 @@ describe("DashboardView — sales today (UI pack 3c)", () => {
   });
 });
 
+describe("DashboardView — stock in and out", () => {
+  it("counts the movements of all products, and an error stays inside its card", () => {
+    renderDashboard();
+    const card = within(screen.getByText("Stock in and out, last 14 days").closest("section")!);
+    expect(card.getByRole("slider")).toHaveAttribute("aria-valuetext", "19 Nov 2026: in 4, out 2");
+    cleanup();
+    sources.flow = failed();
+    renderDashboard();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.getAllByText("PO-2087", { exact: false })).not.toHaveLength(0);
+  });
+});
+
 describe("DashboardView — UI-1 recent activity", () => {
   it("lists ledger rows with time, movement, product, lot, signed quantity and source", () => {
     renderDashboard();
-    const table = screen.getByRole("table");
+    const table = within(screen.getByText("Recent activity").closest("section")!).getByRole("table");
     const [, first, second] = within(table).getAllByRole("row");
     // verified, today in Bangkok → time only
     expect(within(first).getByText("10:42")).toBeInTheDocument();

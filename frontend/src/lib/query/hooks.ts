@@ -13,7 +13,7 @@ import {
   type BellItem,
   type DashboardSummary,
 } from "@/lib/api/schemas/dashboard";
-import { ledgerEnvelope, type LedgerItem } from "@/lib/api/schemas/inventory-movements";
+import { dailyInOutEnvelope, ledgerEnvelope, type DailyInOut, type LedgerItem } from "@/lib/api/schemas/inventory-movements";
 import { searchResponseEnvelope, type SearchResponse } from "@/lib/api/schemas/search";
 import { productListEnvelope, type ProductListEnvelope } from "@/lib/api/schemas/products";
 import { stockBalanceListEnvelope, type StockBalanceListEnvelope } from "@/lib/api/schemas/stock";
@@ -88,6 +88,25 @@ export function useRecentActivity() {
         signal,
       });
       return env.data.items;
+    },
+    staleTime: 30_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** Days the stock in/out chart shows, today included. */
+export const DAILY_IN_OUT_DAYS = 14;
+
+/** Stock in and out per business day; under the recent-activity key, so every stock change refreshes it. */
+export function useDailyInOut(productId?: number) {
+  return useQuery<DailyInOut>({
+    queryKey: [...queryKeys.recentActivity, "daily", String(productId ?? "all")],
+    queryFn: async ({ signal }) => {
+      const env = await bffJson("/api/bff/inventory-movements/daily", dailyInOutEnvelope, {
+        query: { days: DAILY_IN_OUT_DAYS, product_id: productId },
+        signal,
+      });
+      return env.data;
     },
     staleTime: 30_000,
     retry: RETRY_ONCE_NOT_AUTH,

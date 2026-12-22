@@ -21,6 +21,20 @@ MOVEMENT_GROUPS: dict[str, tuple[str, ...]] = {
 MAX_BUSINESS_DAY_SPAN = 366
 
 
+class DailyInOutDay(BaseModel):
+    date: date
+    lines_in: int
+    lines_out: int
+    quantity_in: Decimal | None = None
+    quantity_out: Decimal | None = None
+
+
+class DailyInOut(BaseModel):
+    from_date: date
+    to_date: date
+    days: list[DailyInOutDay]
+
+
 class InventoryMovementResponse(BaseModel):
     id: int
 

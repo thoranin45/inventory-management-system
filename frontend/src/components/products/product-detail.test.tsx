@@ -10,6 +10,10 @@ vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { r
 let balancePages: unknown = { isLoading: false, isError: false, balances: { rows: [], total: 0, inconsistent: false }, hasNextPage: false };
 vi.mock("@/lib/query/hooks", () => ({
   useProductBalancePages: () => balancePages,
+  DAILY_IN_OUT_DAYS: 14,
+  useDailyInOut: (id: number) => ({
+    data: { from_date: "2026-11-19", to_date: "2026-11-19", days: [{ date: "2026-11-19", lines_in: 1, lines_out: 0, quantity_in: `${id}.500`, quantity_out: "0.000" }] },
+  }),
 }));
 vi.mock("@/lib/query/warehouses", () => ({
   useWarehouses: () => ({
@@ -56,6 +60,12 @@ describe("ProductDetailDrawer", () => {
     expect(screen.getByText(/read-only — no endpoint updates them/i)).toBeInTheDocument();
     // shelf_life_days is explicitly not tracked
     expect(screen.getByText(/not tracked/i)).toBeInTheDocument();
+  });
+
+  it("charts this product's own stock in and out", () => {
+    render(<ProductDetailDrawer product={row} open onOpenChange={() => {}} />);
+    expect(screen.getByText("Stock in and out, last 14 days")).toBeInTheDocument();
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", `19 Nov 2026: in ${row.id}.500, out 0.000`);
   });
 
   it("gives admins Edit + Deactivate", () => {

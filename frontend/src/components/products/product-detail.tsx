@@ -12,9 +12,11 @@ import { QuantityDisplay, MoneyDisplay } from "@/components/ui/quantity-display"
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StockTriad } from "@/components/ui/stock-triad";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { StockFlow } from "@/components/stock/stock-flow";
 import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
 import { useI18n, useT } from "@/lib/i18n/client";
+import { DAILY_IN_OUT_DAYS } from "@/lib/query/hooks";
 import { useAllCategories } from "@/lib/query/master-data";
 import { useDeactivateProduct, useProduct, useRestoreProduct } from "@/lib/query/products";
 import { canShowAction } from "@/lib/auth/permissions";
@@ -206,6 +208,12 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
 
       <Section title={t("stock.lotsAndLocations")}>
         <ProductBalances productId={product.id} />
+      </Section>
+
+      <Section title={t("stockFlow.title", { n: DAILY_IN_OUT_DAYS })}>
+        <div className="py-3">
+          <StockFlow product={{ id: product.id, unit: product.unit_name ?? null }} />
+        </div>
       </Section>
 
       <Section title={t("product.identity")}>

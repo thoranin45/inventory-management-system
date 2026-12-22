@@ -1,9 +1,13 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import and_, case, or_
+from sqlalchemy import Date, and_, case, cast, func, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.batch_eligibility import business_timezone
+from app.core.timestamps import business_day_range
 from app.models import InventoryMovement, User, Warehouse
+from app.schemas.inventory_movement_schema import MOVEMENT_GROUPS
 
 STOCK_TRANSACTION_REFERENCE = "STOCK_TRANSACTION"
 
@@ -52,6 +56,34 @@ class InventoryMovementRepository:
             )
             .all()
         )
+
+    def daily_in_out(self, first: date, last: date, product_id: int | None = None) -> dict[date, tuple[int, int, Decimal, Decimal]]:
+        """Business day -> (lines in, lines out, quantity in, quantity out), days without any left out.
+
+        In or out is what the line did to the balance, so a correction counts
+        on its own side. Transfers are left out: the goods stay ours. A row
+        recorded before ``recorded_at_utc`` existed counts by ``created_at``
+        read as UTC, which is how the servers have always run.
+        """
+        bounds = business_day_range(first, last)
+        moment = func.coalesce(InventoryMovement.recorded_at_utc, func.timezone("UTC", InventoryMovement.created_at))
+        day = cast(func.timezone(business_timezone().key, moment), Date)
+        change = InventoryMovement.balance_after - InventoryMovement.balance_before
+        query = self.db.query(
+            day,
+            func.count().filter(change > 0),
+            func.count().filter(change < 0),
+            func.coalesce(func.sum(change).filter(change > 0), 0),
+            func.coalesce(-func.sum(change).filter(change < 0), 0),
+        ).filter(
+            InventoryMovement.created_at >= bounds.possible_start,  # indexed; the exact test follows
+            moment >= bounds.exact_start,
+            moment < bounds.exact_end,
+            InventoryMovement.movement_type.not_in(MOVEMENT_GROUPS["TRANSFER"]),
+        )
+        if product_id is not None:
+            query = query.filter(InventoryMovement.product_id == product_id)
+        return {row[0]: tuple(row[1:]) for row in query.group_by(day)}
 
     @staticmethod
     def _reference_predicate(reference_type: str, reference_id: int):

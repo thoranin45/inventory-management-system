@@ -51,7 +51,7 @@ const FROZEN = {
     accent: "#1d58d6", primary: "#1d58d6", "accent-fg": "#ffffff", "primary-fg": "#ffffff", "accent-subtle": "#e8effd",
     focus: "#1d58d6", success: "#12704a", "success-subtle": "#e2f3ea", warning: "#8a5500", "warning-subtle": "#fbf0d8",
     danger: "#b42318", "danger-subtle": "#fde7e4", info: "#1d58d6", "info-subtle": "#e8effd",
-    "chart-1": "#2b66e0", "chart-muted": "#c9d3e1", "chart-grid": "#e8ecf1", "row-hover": "#f6f8fb",
+    "chart-1": "#2b66e0", "chart-2": "#d9730d", "chart-muted": "#c9d3e1", "chart-grid": "#e8ecf1", "row-hover": "#f6f8fb",
   },
   dark: {
     bg: "#0a0e13", surface: "#11171f", "surface-raised": "#151c25", "surface-sunken": "#17202a",
@@ -59,7 +59,7 @@ const FROZEN = {
     accent: "#78a2ff", primary: "#78a2ff", "accent-fg": "#0a0e13", "primary-fg": "#0a0e13", "accent-subtle": "#16264a",
     focus: "#78a2ff", success: "#52c48d", "success-subtle": "#10261b", warning: "#ebb04c", "warning-subtle": "#2a2010",
     danger: "#ff7d73", "danger-subtle": "#2d1514", info: "#78a2ff", "info-subtle": "#16264a",
-    "chart-1": "#5f8ff5", "chart-muted": "#2b3646", "chart-grid": "#1c2531", "row-hover": "#141c26",
+    "chart-1": "#5f8ff5", "chart-2": "#e07b39", "chart-muted": "#2b3646", "chart-grid": "#1c2531", "row-hover": "#141c26",
   },
 };
 
@@ -129,7 +129,7 @@ describe("Concept B design tokens", () => {
         expect(contrast(t["border-strong"], t[s]), `border-strong on ${s}`).toBeGreaterThanOrEqual(3);
         expect(contrast(t.focus, t[s]), `focus on ${s}`).toBeGreaterThanOrEqual(3);
       }
-      expect(contrast(t["chart-1"], t.surface)).toBeGreaterThanOrEqual(3);
+      for (const mark of ["chart-1", "chart-2"]) expect(contrast(t[mark], t.surface), mark).toBeGreaterThanOrEqual(3);
     });
   });
 });

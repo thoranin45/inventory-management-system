@@ -13,13 +13,16 @@ from app.core.dependencies import (
 )
 from app.models import User
 from app.schemas.inventory_movement_schema import (
+    DailyInOut,
     InventoryMovementListResponse,
     InventoryMovementResponse,
     MAX_BUSINESS_DAY_SPAN,
     MOVEMENT_GROUPS,
 )
+from app.schemas.response import ApiResponse
 from app.services.adjustment_visibility import is_admin
 from app.services.inventory_movement_service import (
+    daily_in_out_service,
     get_product_inventory_movements_service,
     get_reference_inventory_movements_service,
     search_inventory_movements_service,
@@ -201,6 +204,17 @@ def get_inventory_movements(
         sort_order=sort_order,
         order_mode=order_mode,
     )
+
+
+@router.get("/daily", response_model=ApiResponse[DailyInOut])
+def get_daily_in_out(
+    movement_repo: InventoryMovementRepositoryDependency,
+    days: int = Query(default=14, ge=7, le=90),
+    product_id: int | None = Query(default=None, gt=0),
+    current_user: User = Depends(require_warehouse),
+):
+    """Stock in and out per business day: ledger lines, and quantities when one product is asked for."""
+    return ApiResponse(message="Daily movements", data=daily_in_out_service(movement_repo, days, product_id))
 
 
 @router.get(

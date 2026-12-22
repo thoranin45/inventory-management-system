@@ -149,3 +149,19 @@ Explicit origin allow-list (`CORS_ORIGINS`), `allow_credentials=true`, no
 wildcard. Allowed methods and headers are configured
 (`Authorization, Content-Type, Idempotency-Key, X-Request-ID`). `X-Request-ID`
 is exposed to browser clients.
+
+## Daily stock in and out
+
+`GET /inventory-movements/daily?days=14&product_id=` (7 to 90 days, today
+included, warehouse or admin) feeds the chart on the dashboard and in the
+product drawer. Every business day in the range is returned, also the empty
+ones.
+
+- In or out is what a ledger line did to the balance, so an adjustment or a
+  sales return counts on its own side. All transfer legs are left out: the
+  goods did not enter or leave the business.
+- `lines_in` / `lines_out` count ledger lines. `quantity_in` / `quantity_out`
+  are null unless `product_id` is given, because pieces and kilograms cannot
+  be added together.
+- Days are business days in the configured time zone (Bangkok). A row from before
+  `recorded_at_utc` existed is placed by `created_at` read as UTC.

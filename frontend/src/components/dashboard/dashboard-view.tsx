@@ -1,13 +1,15 @@
 "use client";
 
 import { PageHeader } from "@/components/ui/page-header";
+import { Panel, PanelBody, PanelHead } from "@/components/ui/panel";
 import { ErrorState, Skeleton } from "@/components/ui/states";
+import { StockFlow } from "@/components/stock/stock-flow";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
 import { greetingPart } from "@/lib/dashboard-metrics";
 import { formatDateLong } from "@/lib/date-text";
-import { useDashboardSummary } from "@/lib/query/hooks";
+import { DAILY_IN_OUT_DAYS, useDashboardSummary } from "@/lib/query/hooks";
 import { useI18n } from "@/lib/i18n/client";
 import { ExpiryHorizon } from "./expiry-horizon";
 import { FinanceStrip } from "./finance-strip";
@@ -54,7 +56,7 @@ export function DashboardView() {
       <KpiZone />
       {admin ? <FinanceStrip /> : null}
 
-      {/* UI pack 3c (board 17): three cards in a row, then recent activity at full width; the page scrolls. */}
+      {/* UI pack 3c (board 17): three cards in a row, then the stock chart and recent activity at full width; the page scrolls. */}
       {summary.isLoading ? (
         <DashboardSkeleton />
       ) : summary.isError ? (
@@ -66,6 +68,12 @@ export function DashboardView() {
           <InventoryCondition data={summary.data} />
         </div>
       ) : null}
+      <Panel>
+        <PanelHead title={t("stockFlow.title", { n: DAILY_IN_OUT_DAYS })} />
+        <PanelBody>
+          <StockFlow />
+        </PanelBody>
+      </Panel>
       <RecentActivity />
     </div>
   );

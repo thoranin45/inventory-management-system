@@ -368,6 +368,7 @@ describe("BFF allow-list", () => {
 
   it("Phase 14C: exposes only the paginated ledger collection", () => {
     expect(isAllowed("GET", "inventory-movements")).toBe(true);
+    expect(isAllowed("GET", "inventory-movements/daily")).toBe(true);
     // Unbounded bare-array sub-routes stay unreachable from the browser.
     expect(isAllowed("GET", "inventory-movements/product/1")).toBe(false);
     expect(isAllowed("GET", "inventory-movements/reference/STOCK_ADJUSTMENT_REQUEST/1")).toBe(false);

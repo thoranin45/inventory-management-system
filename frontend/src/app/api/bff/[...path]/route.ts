@@ -58,6 +58,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // the unbounded /inventory-movements/product/{id} and /reference/... bare
   // arrays are deliberately NOT exposed to the browser.
   { method: "GET", pattern: /^inventory-movements$/ },
+  { method: "GET", pattern: /^inventory-movements\/daily$/ },
 
   // Phase 3 — Sales Orders. Backend enforces role (create/confirm = admin,
   // list/detail/cancel = warehouse+); the BFF only scopes which routes exist.
