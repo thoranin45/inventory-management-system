@@ -37,7 +37,7 @@ vi.mock("@/lib/query/gl", () => ({
   useQuickEntries: () => query(state.quick),
   usePostManualEntry: () => mutation(run.entry),
 }));
-vi.mock("@/lib/query/attachments", () => ({ useAttachFiles: () => mutation(vi.fn()) }));
+vi.mock("@/lib/query/attachments", () => ({ useAttachFiles: () => mutation(vi.fn()), readSlip: vi.fn() }));
 const invoice = (id: number, balance: string) => ({ id, invoice_number: `INV-2026-000${id}`, balance, due_date: "2026-12-31" });
 vi.mock("@/lib/query/invoices", () => ({ useInvoices: () => query(page([invoice(5, "700.00"), invoice(6, "250.00")])) }));
 vi.mock("@/lib/query/sales", () => ({ useCustomerSearch: () => ({ data: [{ id: 3, customer_name: "Good Shop" }], isFetching: false }) }));

@@ -25,6 +25,8 @@ describe("BFF allow-list", () => {
   it("GL4: attached files can be listed, added, read and removed, nothing else", () => {
     expect(isAllowed("GET", "attachments")).toBe(true);
     expect(isAllowed("POST", "attachments")).toBe(true);
+    expect(isAllowed("POST", "attachments/slip")).toBe(true);
+    expect(isAllowed("GET", "attachments/slip")).toBe(false);
     expect(isAllowed("GET", "attachments/12/file")).toBe(true);
     expect(isAllowed("DELETE", "attachments/12")).toBe(true);
     expect(isAllowed("GET", "attachments/12")).toBe(false);

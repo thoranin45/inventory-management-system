@@ -10,9 +10,11 @@ import {
   attachmentEnvelope,
   attachmentListEnvelope,
   attachmentRemovedEnvelope,
+  slipReadEnvelope,
   type Attachment,
   type AttachmentDocument,
   type AttachmentList,
+  type SlipRead,
 } from "@/lib/api/schemas/attachments";
 import { queryKeys } from "./keys";
 
@@ -97,6 +99,16 @@ export function useAttachFiles() {
       if (added.length > 0) filesChanged(qc, type);
     },
   });
+}
+
+/** What the QR of a slip says, before there is a document to attach it to. Keeps nothing (Admin only). */
+export async function readSlip(file: File): Promise<SlipRead> {
+  const none = { slip: null, also_on: [] };
+  // a PDF is never read, and a file that will be refused says so when it is attached
+  if (!file.type.startsWith("image/") || refusal(file)) return none;
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return (await bffUpload("/api/bff/attachments/slip", form, slipReadEnvelope)).data;
 }
 
 /** Admin only. */

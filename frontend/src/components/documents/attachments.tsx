@@ -1,117 +1,17 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { Camera, Loader2, Paperclip, Trash2, TriangleAlert, Upload } from "lucide-react";
+import { Loader2, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { sourceHref } from "@/components/gl/ledger-copy";
 import { ConfirmAction } from "@/components/invoices/doc-parts";
 import { Button } from "@/components/ui/button";
-import { isApiError } from "@/lib/api/errors";
-import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_MB, type Attachment, type AttachmentDocument } from "@/lib/api/schemas/attachments";
+import type { Attachment, AttachmentDocument } from "@/lib/api/schemas/attachments";
 import { businessDayAndTime, formatDocDate, formatFileSize } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
-import type { MessageKey } from "@/lib/i18n/translate";
 import { attachmentUrl, useAttachFiles, useAttachments, useRemoveAttachment, type RefusedFile } from "@/lib/query/attachments";
-import { cn } from "@/lib/utils";
 import { DocPane, useDocPane } from "./doc-preview";
-
-/** Server messages from attachment_service.py. */
-const REFUSED: [RegExp, MessageKey][] = [
-  [/must be a readable PDF/, "files.errType"],
-  [/^The file is larger than/, "files.errSize"],
-  [/^The file is empty$/, "files.errEmpty"],
-  [/^The photo has too many pixels$/, "files.errPixels"],
-  [/^This file is already attached/, "files.errSame"],
-  [/^A document can hold at most/, "files.errFull"],
-  [/files can't be added to it$/, "files.errClosed"],
-  [/^Attached file not found$/, "files.errGone"],
-];
-
-export function fileProblem(t: ReturnType<typeof useT>, error: unknown): string {
-  if (!isApiError(error)) return t("common.somethingWrong");
-  const known = REFUSED.find(([pattern]) => pattern.test(error.message));
-  if (known) return t(known[1], { mb: ATTACHMENT_MAX_MB });
-  // refused on the way, before the API saw it
-  if (error.status === 413) return t("files.errSize", { mb: ATTACHMENT_MAX_MB });
-  return error.userMessage;
-}
-
-/** Where files are dropped or chosen. A phone or tablet also gets a button that opens its camera. */
-export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[]) => void; disabled?: boolean }) {
-  const t = useT();
-  const [over, setOver] = React.useState(false);
-  const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.currentTarget.files ?? []);
-    // choosing the same file again must count as a change
-    event.currentTarget.value = "";
-    if (files.length > 0) onFiles(files);
-  };
-  const target =
-    "min-h-11 cursor-pointer items-center justify-center rounded-[var(--r-md)] border border-dashed border-[var(--border-strong)] px-3 text-center has-focus-visible:outline-2 has-focus-visible:outline-[var(--focus)]";
-  return (
-    <div className={cn("flex gap-2", disabled && "pointer-events-none opacity-60")}>
-      <label
-        className={cn(target, "flex flex-1 flex-col gap-[2px] py-3", over && "border-[var(--accent)] bg-[var(--accent-subtle)]")}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          const files = Array.from(event.dataTransfer.files);
-          if (files.length > 0 && !disabled) onFiles(files);
-        }}
-      >
-        <input type="file" multiple accept={ATTACHMENT_ACCEPT} className="sr-only" disabled={disabled} onChange={choose} />
-        <span className="flex items-center gap-2 text-[13px] font-medium">
-          <Upload aria-hidden className="h-4 w-4 flex-none" />
-          <span className="pointer-coarse:hidden">{t("files.drop")}</span>
-          <span className="hidden pointer-coarse:inline">{t("files.choose")}</span>
-        </span>
-        <span className="text-[11.5px] text-[var(--muted)]">{t("files.types", { mb: ATTACHMENT_MAX_MB })}</span>
-      </label>
-      <label className={cn(target, "hidden flex-col gap-[2px] py-3 pointer-coarse:flex")}>
-        <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={disabled} onChange={choose} />
-        <Camera aria-hidden className="h-4 w-4" />
-        <span className="text-[13px] font-medium">{t("files.takePhoto")}</span>
-      </label>
-    </div>
-  );
-}
-
-/** The other documents that hold the same file: most often one bill entered twice. */
-function SameFile({ file }: { file: Attachment }) {
-  const t = useT();
-  if (file.also_on.length === 0) return null;
-  return (
-    <p className="mt-1 flex gap-[6px] text-[12px] text-[var(--warning)]">
-      <TriangleAlert aria-hidden className="mt-[2px] h-[14px] w-[14px] flex-none" />
-      <span>
-        {t("files.sameFile")}{" "}
-        {file.also_on.map((doc, index) => {
-          const href = file.document_type === "JOURNAL_ENTRY" ? `/journal?open=${doc.id}` : sourceHref(file.document_type, doc.id, doc.number);
-          const label = doc.number ?? t("payables.draftRef", { id: doc.id });
-          return (
-            <React.Fragment key={doc.id}>
-              {index > 0 ? ", " : null}
-              {href ? (
-                <Link href={href} target="_blank" className="mono underline">
-                  {label}
-                </Link>
-              ) : (
-                label
-              )}
-            </React.Fragment>
-          );
-        })}
-      </span>
-    </p>
-  );
-}
+import { AlsoOn, FileDrop, fileProblem, SlipLine } from "./file-parts";
 
 function FileRow({ file, open, paneId, onToggle, onRemove }: {
   file: Attachment;
@@ -143,6 +43,7 @@ function FileRow({ file, open, paneId, onToggle, onRemove }: {
               .filter(Boolean)
               .join(" · ")}
           </div>
+          {file.slip ? <SlipLine slip={file.slip} /> : null}
         </div>
         <Button
           size="sm"
@@ -168,7 +69,7 @@ function FileRow({ file, open, paneId, onToggle, onRemove }: {
           </Button>
         ) : null}
       </div>
-      <SameFile file={file} />
+      <AlsoOn slip={file.slip !== null} documents={file.also_on} />
     </li>
   );
 }

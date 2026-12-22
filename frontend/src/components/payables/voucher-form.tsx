@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
 import { Select } from "@/components/ui/select";
 import { BankMoneyNote, isBankAmount } from "@/components/bank/bank-money-note";
+import { FormFiles, useFormFiles } from "@/components/documents/form-files";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -52,7 +53,7 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
   const record = useRecordVoucher();
   // One key per opened form: a double click or a retry after a lost response returns the same voucher.
   const [requestId] = React.useState(newClientRequestId);
-  const { control, register, handleSubmit, formState } = useForm<VoucherForm>({
+  const { control, register, handleSubmit, formState, getValues, setValue } = useForm<VoucherForm>({
     resolver: zodResolver(voucherFormInput),
     defaultValues: {
       supplier_id: supplierId,
@@ -69,18 +70,23 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
       })),
     },
   });
+  const files = useFormFiles((reference) => {
+    if (!getValues("reference")?.trim()) setValue("reference", reference, { shouldValidate: true });
+  });
   const { fields } = useFieldArray({ control, name: "lines" });
   const watched = useWatch({ control, name: "lines" }) ?? [];
   const paidDate = useWatch({ control, name: "paid_date" });
   const cash = sumDecimals(watched.map((l) => asMoney(l?.amount)), 2);
   const wht = sumDecimals(watched.map((l) => asMoney(l?.wht_amount)), 2);
   const errors = formState.errors;
+  const busy = record.isPending || files.isAttaching;
   const linesError = errors.lines?.message ?? errors.lines?.root?.message;
 
   const onSubmit = (values: VoucherForm) =>
     record.mutate({ ...toVoucherPayload(values, requestId), ...(bank ? { bank_transaction_id: bank.transactionId } : {}) }, {
-      onSuccess: (data) => {
+      onSuccess: async (data) => {
         toast.success(t("payments.recordedToast", { number: data.voucher_number }));
+        await files.attachTo("PAYMENT_VOUCHER", data.id);
         onSaved(data);
       },
       onError: (error) => toast.error(t("payables.payFailed"), { description: errorText(error, t("sales.somethingWrong")).message }),
@@ -119,6 +125,8 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
       <Field label={t("payments.reference")} hint={t("payments.referenceHint")} error={errors.reference?.message} htmlFor="pv-ref">
         <input id="pv-ref" className={inputCls} maxLength={100} {...register("reference")} />
       </Field>
+
+      <FormFiles label={t("files.slipField")} files={files} disabled={busy} slip />
 
       <section className="flex flex-col gap-2" aria-label={t("payables.billsToPay")}>
         <h3 className="wc-section-label">{t("payables.billsToPay")}</h3>
@@ -184,8 +192,8 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={record.isPending || !isBankAmount(bank, cash)}>
-          {record.isPending ? t("masterData.saving") : t("payables.recordVoucher")}
+        <Button type="submit" variant="primary" disabled={busy || !isBankAmount(bank, cash)}>
+          {busy ? t("masterData.saving") : t("payables.recordVoucher")}
         </Button>
       </div>
     </form>

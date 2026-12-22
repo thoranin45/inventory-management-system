@@ -18,7 +18,10 @@ const state = vi.hoisted(() => ({ chart: [] as unknown[], entries: [] as unknown
 const run = vi.hoisted(() => ({ attach: vi.fn(), post: vi.fn(), save: vi.fn(), remove: vi.fn(), suggest: vi.fn(), journal: vi.fn() }));
 const query = (data: unknown) => ({ data, isLoading: false, isFetching: false, error: null, refetch: vi.fn() });
 const mutation = (mutateAsync: unknown) => ({ mutateAsync, isPending: false });
-vi.mock("@/lib/query/attachments", () => ({ useAttachFiles: () => mutation(run.attach) }));
+vi.mock("@/lib/query/attachments", () => ({
+  useAttachFiles: () => mutation(run.attach),
+  readSlip: async () => ({ slip: null, also_on: [] }),
+}));
 vi.mock("@/lib/query/gl", () => ({
   useGlAccounts: () => query(state.chart),
   useQuickEntries: () => query(state.entries),
@@ -134,8 +137,8 @@ describe("Money in and out", () => {
     await user.click(save());
     await waitFor(() => expect(run.attach).toHaveBeenCalledWith({ type: "JOURNAL_ENTRY", id: 9, files: [photo] }));
     expect(toast.success).toHaveBeenCalledWith("Saved: Pay rent, ฿100.00");
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The entry is saved, but a file was not attached", expect.objectContaining({
-      description: "electricity.jpg: The photo has too many pixels. Take it again or make it smaller first. Open the entry below and attach it again.",
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Saved, but a file was not attached", expect.objectContaining({
+      description: "electricity.jpg: The photo has too many pixels. Take it again or make it smaller first. Open the document and attach it again.",
     })));
     expect(screen.getByLabelText("Amount (baht)")).toHaveValue("");
     expect(within(files).queryByText("electricity.jpg")).not.toBeInTheDocument();

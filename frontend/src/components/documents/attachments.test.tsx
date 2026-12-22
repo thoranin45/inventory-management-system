@@ -23,7 +23,7 @@ import { DocPreview } from "./doc-preview";
 
 const file = (id: number, extra: Partial<Attachment> = {}): Attachment => ({
   id, document_type: "SUPPLIER_BILL", document_id: 7, file_name: `bill-${id}.pdf`, content_type: "application/pdf",
-  byte_size: 421_888, original_size: 421_888, created_at: "2026-12-21T18:30:00Z", created_by: "wc_admin", also_on: [], ...extra,
+  byte_size: 421_888, original_size: 421_888, created_at: "2026-12-21T18:30:00Z", created_by: "wc_admin", slip: null, also_on: [], ...extra,
 });
 const PHOTO = file(2, { file_name: "slip.jpg", content_type: "image/jpeg", byte_size: 300_000, original_size: 3_984_589 });
 let list: AttachmentList;
@@ -126,12 +126,26 @@ describe("AttachmentsSection", () => {
   });
 
   it("warns when the same file is on another document, with a link that keeps this one open", async () => {
-    list.items = [file(1, { also_on: [{ id: 3, number: "BL-2026-0003" }, { id: 4, number: null }] })];
+    list.items = [file(1, { also_on: [{ document_type: "SUPPLIER_BILL", id: 3, number: "BL-2026-0003" }, { document_type: "SUPPLIER_BILL", id: 4, number: null }] })];
     show();
     const link = await screen.findByRole("link", { name: "BL-2026-0003" });
     expect(link).toHaveAttribute("href", "/supplier-bills?open=3");
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.getByText(/Possibly entered twice/)).toHaveTextContent("BL-2026-0003, Draft #4");
+  });
+
+  it("shows what the QR of a slip says and where else that transfer is recorded", async () => {
+    list.items = [
+      file(1, { slip: { bank: "014", reference: "00111222233344ABCD12" }, also_on: [{ document_type: "JOURNAL_ENTRY", id: 8, number: "JV-2026-0008" }, { document_type: "PAYMENT_RECEIPT", id: 9, number: "RC-2026-0009" }] }),
+      file(2, { slip: { bank: "088", reference: "NEWBANK1" } }),
+    ];
+    show();
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Transfer slip, SCB · 00111222233344ABCD12");
+    expect(rows[0]).toHaveTextContent("Possibly entered twice. This slip is also on JV-2026-0008, RC-2026-0009");
+    expect(within(rows[0]).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/journal?open=8", "/payment-receipts?open=9"]);
+    expect(rows[1]).toHaveTextContent("Transfer slip, bank code 088 · NEWBANK1");
+    expect(within(rows[1]).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("an admin removes a file after confirming", async () => {
