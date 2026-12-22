@@ -456,6 +456,8 @@ def test_customers_import_companies_and_individuals(client, admin_headers, db_se
         [f"ฉ {uid}", "ร้านค้า", None], [f"ช {uid}", "บุคคล", "00000"]])
     body = _preview(client, admin_headers, "customers", bad).json()
     assert _problems(body, 2) == [("invalid_customer_type", "customer_type")]
+    refused = next(row for row in body["data"]["rows"] if row["row"] == 2)
+    assert refused["values"]["customer_type"] is None and refused["typed"] == {"customer_type": "ร้านค้า"}
     assert _problems(body, 3) == [("branch_for_company", "branch_code")]
 
 

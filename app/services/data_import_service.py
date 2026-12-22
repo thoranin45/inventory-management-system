@@ -275,7 +275,8 @@ def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
                     row.problems.append(problem)
         else:
             # Stored the way the single-record API stores it (tax ID digits only).
-            row.values.update(validated.model_dump(include=record_fields))
+            # A refused cell stays empty, not the field's default, so the preview shows what was typed.
+            row.values.update(validated.model_dump(include=record_fields - bad_cells))
     summary = {
         "with_tax_id": sum(1 for r in rows if r.values.get("tax_id")),
         "with_credit_term": sum(1 for r in rows if r.values.get("credit_term_days") is not None),
