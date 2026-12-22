@@ -22,6 +22,32 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "stock/out-fefo")).toBe(true);
   });
 
+  it("GL4: attached files can be listed, added, read and removed, nothing else", () => {
+    expect(isAllowed("GET", "attachments")).toBe(true);
+    expect(isAllowed("POST", "attachments")).toBe(true);
+    expect(isAllowed("POST", "attachments/slip")).toBe(true);
+    expect(isAllowed("GET", "attachments/slip")).toBe(false);
+    expect(isAllowed("GET", "attachments/12/file")).toBe(true);
+    expect(isAllowed("DELETE", "attachments/12")).toBe(true);
+    expect(isAllowed("GET", "attachments/12")).toBe(false);
+    expect(isAllowed("PUT", "attachments/12")).toBe(false);
+    expect(isAllowed("DELETE", "attachments")).toBe(false);
+    expect(isAllowed("DELETE", "attachments/12/file")).toBe(false);
+  });
+
+  it("I6: allows the bank statement routes and nothing wider", () => {
+    for (const [method, path] of [
+      ["GET", "bank/accounts"], ["POST", "bank/accounts"], ["PUT", "bank/accounts/3"],
+      ["GET", "bank/accounts/3/statements"], ["POST", "bank/accounts/3/statements"], ["POST", "bank/accounts/3/statements/preview"],
+      ["POST", "bank/accounts/3/auto-match"], ["DELETE", "bank/statements/8"], ["GET", "bank/transactions"], ["GET", "bank/transactions/12"],
+      ["POST", "bank/transactions/12/match"], ["POST", "bank/transactions/12/ignore"], ["POST", "bank/transactions/12/reopen"],
+    ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(true);
+    for (const [method, path] of [
+      ["DELETE", "bank/accounts/3"], ["DELETE", "bank/transactions/12"], ["PUT", "bank/transactions/12"], ["GET", "bank/statements/8"],
+      ["GET", "bank/accounts/3/statements/preview"], ["POST", "bank/transactions/12/delete"], ["POST", "bank/transactions/abc/match"],
+    ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(false);
+  });
+
   it("F0b: allows GET and PUT company-profile only", () => {
     expect(isAllowed("GET", "company-profile")).toBe(true);
     expect(isAllowed("PUT", "company-profile")).toBe(true);
@@ -245,6 +271,11 @@ describe("BFF allow-list", () => {
 
   it("C1: allows changing an order's ship-to and nothing wider", () => {
     expect(isAllowed("PUT", "sales-orders/7/ship-to")).toBe(true);
+    // one worker per order
+    expect(isAllowed("POST", "sales-orders/7/fulfillment/release")).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/fulfillment/takeover")).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/fulfillment/claim")).toBe(false);
+    expect(isAllowed("GET", "sales-orders/7/fulfillment/release")).toBe(false);
     expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);

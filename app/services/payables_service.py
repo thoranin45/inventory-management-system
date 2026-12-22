@@ -44,6 +44,7 @@ from app.core.pagination import ListParams, paginate, paginated_body, phase8_jso
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
+    DocumentAttachment,
     PaymentVoucher,
     PaymentVoucherAllocation,
     Product,
@@ -54,8 +55,9 @@ from app.models import (
     SupplierBillItem,
     User,
 )
+from app.repositories.attachment_repository import attachment_counts
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
-from app.services import gl_document_posting, quotation_service
+from app.services import bank_links, gl_document_posting, quotation_service
 
 BILL_DOC = "BL"
 VOUCHER_DOC = "PV"
@@ -167,6 +169,7 @@ def _bill_summary(bill: SupplierBill, supplier_name: str | None, po_number: str 
         "bill_date": bill.bill_date,
         "due_date": bill.due_date,
         "credit_days": bill.credit_days,
+        "vat_amount": bill.vat_amount,
         "grand_total": bill.grand_total,
         "paid_total": paid,
         "balance": balance,
@@ -196,7 +199,6 @@ def bill_detail(db: Session, bill: SupplierBill) -> dict:
         "supplier_snapshot": bill.supplier_snapshot,
         "subtotal": bill.subtotal,
         "discount_amount": bill.discount_amount,
-        "vat_amount": bill.vat_amount,
         "void_reason": bill.void_reason,
         "issued_at": bill.issued_at,
         "voided_at": bill.voided_at,
@@ -273,8 +275,10 @@ def list_bills_service(db: Session, params: ListParams, supplier_id: int | None 
         .where(PaymentVoucherAllocation.supplier_bill_id.in_(bill_ids), PaymentVoucher.status == "ISSUED")
         .group_by(PaymentVoucherAllocation.supplier_bill_id)
     ).all()) if bill_ids else {}
-    rows = [_bill_summary(b, names.get(b.supplier_id), numbers.get(b.purchase_order_id),
-                          Decimal(paid.get(b.id, ZERO)).quantize(ZERO), today) for b in items]
+    files = attachment_counts(db, DocumentAttachment.supplier_bill_id, bill_ids)
+    rows = [{**_bill_summary(b, names.get(b.supplier_id), numbers.get(b.purchase_order_id),
+                             Decimal(paid.get(b.id, ZERO)).quantize(ZERO), today),
+             "attachment_count": files.get(b.id, 0)} for b in items]
     return paginated_body(rows, total, params, "Supplier bills retrieved")
 
 
@@ -473,7 +477,9 @@ def delete_bill_service(db: Session, bill_id: int, user: User) -> dict:
     with UnitOfWork(db):
         bill = _lock(db, SupplierBill, bill_id, "Supplier bill")
         _require_draft(bill)
-        _audit(db, "supplier_bills", bill.id, _bill_label(bill), "DELETED", user, "DELETE_SUPPLIER_BILL")
+        files = attachment_counts(db, DocumentAttachment.supplier_bill_id, [bill.id]).get(bill.id, 0)
+        _audit(db, "supplier_bills", bill.id, _bill_label(bill), "DELETED", user, "DELETE_SUPPLIER_BILL",
+               f"{files} attached file(s) removed with it" if files else "")
         db.delete(bill)
     return {"id": bill_id, "deleted": True}
 
@@ -625,8 +631,9 @@ def list_vouchers_service(db: Session, params: ListParams, supplier_id: int | No
     supplier_ids = {v.supplier_id for v in items}
     names = dict(db.execute(select(Supplier.id, Supplier.supplier_name)
                             .where(Supplier.id.in_(supplier_ids))).all()) if supplier_ids else {}
-    return paginated_body([_voucher_summary(v, names.get(v.supplier_id)) for v in items], total, params,
-                          "Payment vouchers retrieved")
+    files = attachment_counts(db, DocumentAttachment.payment_voucher_id, [v.id for v in items])
+    return paginated_body([{**_voucher_summary(v, names.get(v.supplier_id)), "attachment_count": files.get(v.id, 0)}
+                           for v in items], total, params, "Payment vouchers retrieved")
 
 
 def _lock_bills(db: Session, bill_ids) -> dict[int, SupplierBill]:
@@ -690,6 +697,7 @@ def create_voucher_service(db: Session, data: PaymentVoucherInput, user: User) -
         numbers = ", ".join(bills[a.supplier_bill_id].bill_number for a in data.allocations)
         _audit(db, "payment_vouchers", voucher.id, voucher.voucher_number, voucher.status, user,
                "CREATE_PAYMENT_VOUCHER", f"Paid {voucher.amount_total}, WHT {voucher.wht_total}; bills {numbers}")
+        bank_links.link_new_document(db, data.bank_transaction_id, voucher, user)
         gl_document_posting.document_recorded(db, "PAYMENT_VOUCHER", voucher.id, user)
     db.refresh(voucher)
     return {**voucher_detail(db, voucher), "voucher_created": True}
@@ -710,6 +718,7 @@ def void_voucher_service(db: Session, voucher_id: int, reason: str, user: User) 
         voucher.voided_by_user_id = user.id
         _audit(db, "payment_vouchers", voucher.id, voucher.voucher_number, voucher.status, user,
                "VOID_PAYMENT_VOUCHER", f"Reason: {reason}")
+        bank_links.release(db, voucher, user)
         gl_document_posting.document_voided(db, "PAYMENT_VOUCHER", voucher.id, reason, user)
     db.refresh(voucher)
     return voucher_detail(db, voucher)

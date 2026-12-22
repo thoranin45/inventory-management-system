@@ -11,11 +11,12 @@ import { ReceiptFormDrawer, type PaymentPreset } from "@/components/payments/rec
 import { AdjustmentDetailDrawer } from "./adjustment-detail";
 import { AdjustmentFormDrawer } from "./adjustment-form";
 import { InvoiceDetailDrawer } from "./invoice-detail";
+import { ServiceInvoiceDrawer } from "./service-invoice-form";
 
-type Kind = "invoice" | "note" | "form" | "receipt" | "pay" | "billing" | "billingForm";
+type Kind = "invoice" | "service" | "note" | "form" | "receipt" | "pay" | "billing" | "billingForm";
 
 /**
- * The finance drawers (invoice, adjustment note + form, receipt + record payment,
+ * The finance drawers (invoice, services-only invoice form, adjustment note + form, receipt + record payment,
  * billing note + form) shared by every finance list. Only one is open at a time;
  * closing one keeps its id so the closing animation still has content.
  */
@@ -33,6 +34,7 @@ export function useFinanceDrawers() {
     setInvoiceId(id);
     setOpen("invoice");
   }, []);
+  const openServiceForm = React.useCallback(() => setOpen("service"), []);
   const openNote = React.useCallback((id: number) => {
     setNoteId(id);
     setOpen("note");
@@ -72,6 +74,7 @@ export function useFinanceDrawers() {
         }
         onOpenReceipt={openReceipt}
       />
+      <ServiceInvoiceDrawer open={open === "service"} onOpenChange={close} onSaved={(inv) => openInvoice(inv.id)} />
       <AdjustmentDetailDrawer
         id={noteId}
         open={open === "note"}
@@ -103,7 +106,7 @@ export function useFinanceDrawers() {
       />
     </>
   );
-  return { openInvoice, openNote, openForm, openReceipt, openPayment, openBilling, openBillingForm, drawers };
+  return { openInvoice, openServiceForm, openNote, openForm, openReceipt, openPayment, openBilling, openBillingForm, drawers };
 }
 
 /** Opens the document named by `?open=<id>` once (the SO "Create invoice" button links here). */

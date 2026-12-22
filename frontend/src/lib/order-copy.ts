@@ -63,6 +63,7 @@ const SCAN_ERROR: Record<string, MessageKey> = {
   SCANNED_PRODUCT_MISMATCHES_LINE: "fulfil.errMismatchesLine",
   UNDO_BELOW_ZERO: "fulfil.errUndoBelowZero",
   UNDO_BELOW_PACKED: "fulfil.errUndoBelowPacked",
+  FULFILLMENT_HELD_BY_OTHER: "fulfil.errHeldByOther",
 };
 
 /** SCAN_ERROR_COPY code → key (null when the code is not a known scan error) */
@@ -114,6 +115,13 @@ const FORM_FIXED: Record<string, MessageKey> = {
   "Enter an amount like 100.50": "payments.errAmount",
   "More than the balance": "payments.errOverBalance",
   "Enter a date": "payments.errDate",
+  // invoice drafts and delivery / service lines
+  "Say what the charge is for": "invoices.errChargeDescription",
+  "Enter a quantity above 0": "invoices.errQuantity",
+  "Enter an amount above 0": "invoices.errAmount",
+  "Enter an amount like 10.50": "invoices.errDiscount",
+  "The discount is larger than the line amount": "invoices.errDiscountOver",
+  "Enter 0 to 365 days": "invoices.errCreditDays",
 };
 const FIELD: Record<string, MessageKey> = {
   Quantity: "orders.fieldQuantity",

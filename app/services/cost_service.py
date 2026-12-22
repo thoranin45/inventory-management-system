@@ -22,7 +22,8 @@ range, with all of its ISSUED adjustment notes.
 - Revenue of a line = its total minus its issued adjustments, without VAT
   (scaled by vat_base / net when VAT applies; factor 1 when not registered).
 - COGS of a line = the frozen cost of what was shipped for that order line
-  and not returned. Returns take quantity from the allocations in id order,
+  and not returned. Delivery and service lines have no goods, so no cost and
+  no quantity: what the business pays a carrier is an expense, not COGS. Returns take quantity from the allocations in id order,
   exactly as the sales-return service restores stock.
 """
 from collections import defaultdict
@@ -149,7 +150,7 @@ def _returned_quantities(db: Session, so_numbers: dict[int, str], product_ids: s
 
 def line_costs(db: Session, invoices: list[Invoice]) -> dict[int, LineCost]:
     """COGS per invoice item id for the given invoices (bulk, no per-line queries)."""
-    order_ids = {inv.sales_order_id for inv in invoices}
+    order_ids = {inv.sales_order_id for inv in invoices if inv.sales_order_id is not None}
     if not order_ids:
         return {}
     so_numbers = dict(db.execute(select(SalesOrder.id, SalesOrder.so_number)
@@ -162,12 +163,14 @@ def line_costs(db: Session, invoices: list[Invoice]) -> dict[int, LineCost]:
         .order_by(SalesOrderBatchAllocation.id)
     ).scalars():
         allocations[allocation.sales_order_item_id].append(allocation)
-    product_ids = {item.product_id for inv in invoices for item in inv.items}
+    product_ids = {item.product_id for inv in invoices for item in inv.items if item.product_id is not None}
     returned = _returned_quantities(db, so_numbers, product_ids)
 
     out: dict[int, LineCost] = {}
     for invoice in invoices:
         for item in invoice.items:
+            if item.product_id is None:
+                continue
             cost = LineCost()
             so_item = so_items.get((invoice.sales_order_id, item.product_id))
             back = returned.get((invoice.sales_order_id, item.product_id), Decimal("0"))
@@ -280,7 +283,8 @@ def gross_profit_service(db: Session, date_from: date | None = None, date_to: da
     customer_names = dict(db.execute(select(Customer.id, Customer.customer_name).where(
         Customer.id.in_({inv.customer_id for inv in invoices}))).all()) if invoices else {}
     product_rows = {p.id: p for p in db.execute(select(Product).where(
-        Product.id.in_({i.product_id for inv in invoices for i in inv.items}))).scalars()} if invoices else {}
+        Product.id.in_({i.product_id for inv in invoices for i in inv.items if i.product_id is not None}))
+    ).scalars()} if invoices else {}
 
     groups: dict = {}
     for invoice in invoices:
@@ -295,9 +299,10 @@ def gross_profit_service(db: Session, date_from: date | None = None, date_to: da
             label = invoice.invoice_number
         for item in invoice.items:
             if group_by == "product":
-                key = item.product_id
+                # Delivery and services are one row each; the page and the sheet name them.
+                key = item.product_id if item.product_id is not None else item.item_type
                 product = product_rows.get(item.product_id)
-                label = product.product_name if product else item.description
+                label = product.product_name if product else item.description if item.product_id else None
             entry = groups.setdefault(key, {
                 "key": str(key), "label": label, "invoices": set(), "quantity": Decimal("0"),
                 "revenue": Decimal("0.00"), "cogs": Decimal("0.00"), "missing": Decimal("0"),
@@ -351,12 +356,14 @@ _HEADERS = {
     "en": {"month": "Month", "customer": "Customer", "product": "Product", "invoice": "Invoice",
            "cols": ["Invoices", "Quantity sold", "Revenue", "Cost of goods sold", "Gross profit", "Margin %",
                     "Quantity without cost"],
+           "SHIPPING": "Delivery charges", "SERVICE": "Services",
            "title": "Gross profit", "total": "Total", "sku": "SKU", "date": "Issue date", "cust": "Customer",
            "note": "Revenue excludes VAT and includes issued adjustment notes. Quantity without cost has no known "
                    "cost, so profit on it is overstated."},
     "th": {"month": "เดือน", "customer": "ลูกค้า", "product": "สินค้า", "invoice": "ใบแจ้งหนี้",
            "cols": ["จำนวนใบ", "จำนวนที่ขาย", "รายได้", "ต้นทุนขาย", "กำไรขั้นต้น", "อัตรากำไร %",
                     "จำนวนที่ไม่ทราบต้นทุน"],
+           "SHIPPING": "ค่าจัดส่ง", "SERVICE": "ค่าบริการ",
            "title": "กำไรขั้นต้น", "total": "รวม", "sku": "รหัสสินค้า", "date": "วันที่ออก", "cust": "ลูกค้า",
            "note": "รายได้ไม่รวม VAT และหักใบปรับลดที่ออกแล้ว จำนวนที่ไม่ทราบต้นทุนทำให้กำไรสูงกว่าจริง"},
 }
@@ -380,7 +387,7 @@ def gross_profit_xlsx(db: Session, date_from: date | None, date_to: date | None,
     for row in report["rows"]:
         extra_values = ([row.get("sku")] if group_by == "product"
                         else [row.get("issue_date"), row.get("customer_name")] if group_by == "invoice" else [])
-        ws.append([row["label"], *extra_values, row["invoice_count"], _num(row["quantity"]), _num(row["revenue"]),
+        ws.append([row["label"] or h.get(row["key"]), *extra_values, row["invoice_count"], _num(row["quantity"]), _num(row["revenue"]),
                    _num(row["cogs"]), _num(row["gross_profit"]), _num(row["margin_percent"]),
                    _num(row["cost_missing_quantity"])])
     t = report["totals"]

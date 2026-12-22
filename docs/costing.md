@@ -33,6 +33,10 @@ profit. A check constraint keeps the pair consistent.
 - A returned item without an adjustment note keeps its revenue (the customer still
   owes it) but loses its cost.
 - Quantity without a known cost is reported per row (`cost_missing_quantity`).
+- Delivery and service lines count as revenue with no cost: what you pay the carrier or
+  a contractor is an expense, not cost of goods. They add no quantity and are never
+  "missing cost". Grouped by product they form two rows with the keys `SHIPPING` and
+  `SERVICE` and no `label`.
 
 API (Admin): `GET /api/v1/invoices/gross-profit?date_from&date_to&group_by=month|customer|product|invoice`
 and `/gross-profit/export` (xlsx, `lang=en|th`). The invoice detail also carries

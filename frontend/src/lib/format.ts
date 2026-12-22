@@ -196,3 +196,9 @@ export function shortReceiptRef(receiptNumber: string): string {
   const m = /^([A-Z]+)-([0-9a-f]{9,})$/i.exec(receiptNumber);
   return m ? `${m[1]}-${m[2].slice(0, 8).toUpperCase()}` : receiptNumber;
 }
+
+/** "412 KB" or "3.8 MB"; a file is never shown as 0 KB. */
+export function formatFileSize(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return kb < 1024 ? `${kb} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

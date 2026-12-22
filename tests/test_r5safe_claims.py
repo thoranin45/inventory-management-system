@@ -10,7 +10,7 @@ import pytest
 
 from app.core.exceptions import AppException
 from app.core.fulfillment_claim import claim_token_matches, generate_claim_token, hash_claim_token
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.models import AuditLog, FulfillmentReconciliation, SalesOrder, User
 from app.repositories.sales_order_repository import SalesOrderRepository
 from app.services.fulfillment_integrity_service import (
@@ -33,6 +33,10 @@ def make_user(db, role="WAREHOUSE", active=True):
     db.commit()
     db.refresh(user)
     return user
+
+
+def headers_of(user):
+    return {"Authorization": "Bearer " + create_access_token({"sub": str(user.id)})}
 
 
 def make_order(client, headers, state="PICKING", quantity="2.000", stock="5.000"):
@@ -211,21 +215,24 @@ def test_verification_checks_token_epoch_holder_and_phase(client, admin_headers,
     verify_fulfillment_claim(row, worker, claim["claim_token"], 1, "PICK")
 
 
-def test_a_claim_left_behind_by_a_legacy_phase_change_no_longer_verifies(client, admin_headers, db_session):
-    """Legacy complete-picking (route unchanged in 1B) does not clear the claim; the order state check fences it."""
+def test_completing_through_the_mounted_route_ends_the_claim(client, admin_headers, db_session):
+    """Since u01a00000001 the mounted routes honour the holder: only the claim's user completes, and that frees the order."""
     _, order_id = make_order(client, admin_headers, quantity="1.000")
     worker = make_user(db_session)
     claim = acquire(db_session, order_id, worker)
-    sales._scan_fulfillment_to_full(client, admin_headers, order_id, packing=False)
-    assert client.post(f"/api/v1/sales-orders/{order_id}/complete-picking", headers=admin_headers,
-                       json=sales._fulfillment_payload(client, admin_headers, order_id)).status_code == 200
+    payload = sales._fulfillment_payload(client, admin_headers, order_id)
+    refused = client.post(f"/api/v1/sales-orders/{order_id}/complete-picking", headers=admin_headers, json=payload)
+    assert refused.status_code == 409 and refused.json()["message"] == "FULFILLMENT_HELD_BY_OTHER"
+    sales._scan_fulfillment_to_full(client, headers_of(worker), order_id, packing=False)
+    assert client.post(f"/api/v1/sales-orders/{order_id}/complete-picking", headers=headers_of(worker),
+                       json=payload).status_code == 200
     row = order_row(db_session, order_id)
     assert row.status == "PACKING"
     with pytest.raises(AppException) as err:
         verify_fulfillment_claim(row, worker, claim["claim_token"], claim["claim_epoch"], "PICK")
-    assert err.value.message == "FULFILLMENT_CLAIM_PHASE_MISMATCH"
-    # the stale metadata is still there (1B does not touch legacy routes) — only the state check fences it
-    assert (row.fulfillment_claim_phase, row.fulfillment_claim_epoch) == ("PICK", claim["claim_epoch"])
+    assert err.value.message == "FULFILLMENT_CLAIM_REQUIRED"
+    assert (row.fulfillment_claim_user_id, row.fulfillment_claim_token_hash) == (None, None)
+    assert row.fulfillment_claim_epoch == claim["claim_epoch"] + 1
 
 
 @pytest.mark.parametrize("operation", ["acquire", "takeover"])

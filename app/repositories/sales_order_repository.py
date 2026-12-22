@@ -15,6 +15,7 @@ from app.models import (
     SalesOrderItem,
     SalesReturnReceipt,
     StockTransaction,
+    User,
 )
 
 
@@ -464,6 +465,11 @@ class SalesOrderRepository:
             .filter(Customer.id.in_(customer_ids))
             .all()
         }
+
+    def usernames(self, user_ids: list[int]) -> dict[int, str]:
+        if not user_ids:
+            return {}
+        return dict(self.db.query(User.id, User.username).filter(User.id.in_(user_ids)).all())
 
     def shipped_today_count(self, day_start, day_end) -> int:
         return (

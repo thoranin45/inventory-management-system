@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 
 import { useSession } from "@/components/session-provider";
+import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
@@ -69,7 +70,12 @@ export function ReceiptsView() {
       key: "number",
       header: t("payments.colNumber"),
       sortField: "receipt_number",
-      cell: (r) => <span className="mono font-medium">{r.receipt_number}</span>,
+      cell: (r) => (
+        <span className="whitespace-nowrap">
+          <span className="mono font-medium">{r.receipt_number}</span>
+          <FileCount n={r.attachment_count} />
+        </span>
+      ),
     },
     { key: "customer", header: t("payments.customer"), cell: (r) => <span>{r.customer_name ?? "—"}</span> },
     {
@@ -137,7 +143,12 @@ export function ReceiptsView() {
             : undefined
         }
         renderCard={(r) => ({
-          title: <span className="mono">{r.receipt_number}</span>,
+          title: (
+            <>
+              <span className="mono">{r.receipt_number}</span>
+              <FileCount n={r.attachment_count} />
+            </>
+          ),
           badge: <FinanceStatusBadge status={r.status} />,
           meta: (
             <>

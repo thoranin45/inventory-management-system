@@ -6,7 +6,8 @@ from the posting rules later. Every amount comes from the document itself
 (or from the cost frozen on it), never from a client.
 
     source             debit                                     credit
-    INVOICE            trade receivable                          sales, output VAT
+    INVOICE            trade receivable                          sales, service income,
+                                                                 delivery income, output VAT
     ADJUSTMENT_NOTE    sales reduction, output VAT               trade receivable
     PAYMENT_RECEIPT    cash / bank / cheque, WHT receivable      trade receivable (per invoice)
     GOODS_RECEIPT      inventory at the PO price                 goods not invoiced
@@ -62,6 +63,7 @@ from app.services import cost_service
 from app.services.adjustment_visibility import ADJUSTMENT_REFERENCE_TYPE
 
 RECEIVED_INTO = {"CASH": "CASH", "TRANSFER": "BANK_TRANSFER", "CHEQUE": "CHEQUE_RECEIVED", "OTHER": "OTHER_MONEY"}
+INCOME_OF = {"PRODUCT": "SALES", "SERVICE": "SERVICE_INCOME", "SHIPPING": "DELIVERY_INCOME"}
 PAID_FROM = {**RECEIVED_INTO, "CHEQUE": "CHEQUE_PAID"}
 
 
@@ -114,12 +116,27 @@ def _name(snapshot: dict | None, live: str | None) -> str | None:
 # ================================================================ sales
 
 
+def _income(invoice: Invoice) -> dict[str, Decimal]:
+    """The amount before VAT per kind of income; the parts always add up to the invoice's own amount."""
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    for item in invoice.items:
+        totals[INCOME_OF[item.item_type]] += item.line_total
+    net = sum(totals.values(), Decimal("0.00"))
+    if not net:
+        return {}
+    parts = {role: round_money(invoice.vat_base * total / net) for role, total in totals.items()}
+    largest = max(totals, key=totals.get)
+    parts[largest] += invoice.vat_base - sum(parts.values())
+    return parts
+
+
 def _invoice(db: Session, source_id: int) -> Built:
     invoice = db.get(Invoice, source_id)
     built = Built(invoice.issue_date, invoice.invoice_number,
                   _name(invoice.customer_snapshot, db.get(Customer, invoice.customer_id).customer_name))
     built.lines.debit("TRADE_RECEIVABLE", invoice.grand_total, customer_id=invoice.customer_id)
-    built.lines.credit("SALES", invoice.vat_base)
+    for role, amount in _income(invoice).items():
+        built.lines.credit(role, amount)
     built.lines.credit("OUTPUT_VAT", invoice.vat_amount)
     return built
 

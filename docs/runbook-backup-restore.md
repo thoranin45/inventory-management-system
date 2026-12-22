@@ -68,6 +68,9 @@ The production stack's volumes are named `inventory-prod-*`
 
 The production database has no host port. `docs/deployment.md` ("Backups")
 shows how to dump it from inside the `db` container.
+Files attached to documents are inside the database, so the dump holds them and
+grows with them (see `docs/attachments.md`).
+
 `exports/`, `app/static/{labels,barcodes,qrcodes,invoices}` are regenerable and
 do not need backing up.
 

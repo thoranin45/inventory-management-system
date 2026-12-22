@@ -1,23 +1,48 @@
 "use client";
 
 import * as React from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Printer } from "lucide-react";
 import { toast } from "sonner";
 
+import { AttachmentsSection } from "@/components/documents/attachments";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
+import { bffBinary } from "@/lib/api/binary";
 import { receiptActions, type ReceiptDetail } from "@/lib/api/schemas/payments";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
+import { usePrintPdf } from "@/lib/pdf/print";
 import { useReceipt, useVoidReceipt } from "@/lib/query/payments";
 import { methodLabel } from "./payment-parts";
 import { DocPreview, previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
 import { LineDocumentButton } from "@/components/integrations/line-document";
 import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
+
+const slipPath = (id: number) => `/api/bff/payment-receipts/${id}/pdf?paper=80mm`;
+
+/** Straight to the print dialog, for a counter with a thermal printer. The preview shows the same slip as a tab. */
+function PrintSlipButton({ id }: { id: number }) {
+  const t = useT();
+  const print = usePrintPdf();
+  const slip = useMutation({
+    mutationFn: () => bffBinary(slipPath(id)),
+    retry: false,
+    onSuccess: (file) => print(file.blob),
+    onError: (error) => toast.error(t("payments.slipFailed"), { description: errorText(error, t("sales.somethingWrong")).message }),
+  });
+  return (
+    <Button variant="secondary" disabled={slip.isPending} onClick={() => slip.mutate()}>
+      <Printer aria-hidden className="h-4 w-4" />
+      {t("payments.printSlip")}
+    </Button>
+  );
+}
 
 function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
   const t = useT();
@@ -47,9 +72,16 @@ function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
             path: `/api/bff/payment-receipts/${receipt.id}/pdf`,
             version: previewVersion(receipt.status),
           },
+          {
+            key: `rc-${receipt.id}-slip`,
+            label: previewLabel(t, "receiptSlip", receipt.receipt_number),
+            path: slipPath(receipt.id),
+            version: previewVersion(receipt.status),
+          },
           ...relatedInvoices(t, receipt.allocations),
         ]}
       />
+      <PrintSlipButton id={receipt.id} />
       {canEmail("payment_receipt", receipt.status) ? <EmailDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
       {canSendLine("payment_receipt", receipt.status) ? <LineDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
       {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
@@ -125,6 +157,8 @@ function DetailBody({ id, onOpenInvoice }: { id: number; onOpenInvoice: (invoice
           </>
         ) : null}
       </Section>
+
+      <AttachmentsSection type="PAYMENT_RECEIPT" id={rc.id} status={rc.status} />
 
       <LedgerSection type="PAYMENT_RECEIPT" id={rc.id} status={rc.status} />
 

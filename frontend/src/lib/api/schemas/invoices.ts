@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { compareDecimals, isDecimalString, multiplyDecimals, roundHalfUp } from "@/lib/decimal";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { costSummarySchema } from "./costing";
 
@@ -24,13 +25,15 @@ export const invoiceRowSchema = z.object({
   invoice_number: z.string().nullable(),
   status: z.string(),
   is_overdue: z.boolean(),
-  sales_order_id: z.number(),
+  /** null: an invoice for services only, made without a sales order */
+  sales_order_id: z.number().nullable(),
   sales_order_number: z.string().nullish(),
   customer_id: z.number(),
   customer_name: z.string().nullish(),
   issue_date: z.string().nullish(),
   due_date: z.string().nullish(),
   credit_days: z.number(),
+  vat_amount: decimalString,
   grand_total: decimalString,
   adjusted_total: decimalString,
   balance: decimalString,
@@ -43,10 +46,15 @@ export const invoiceRowSchema = z.object({
 export type InvoiceRow = z.infer<typeof invoiceRowSchema>;
 export const invoiceListEnvelope = apiEnvelope(paginated(invoiceRowSchema));
 
+/** Goods come from the sales order; delivery and service lines are typed in by a person. */
+export const CHARGE_TYPES = ["SHIPPING", "SERVICE"] as const;
+export type ChargeType = (typeof CHARGE_TYPES)[number];
+
 export const invoiceItemSchema = z.object({
   id: z.number(),
   line_no: z.number(),
-  product_id: z.number(),
+  item_type: z.enum(["PRODUCT", ...CHARGE_TYPES]).default("PRODUCT"),
+  product_id: z.number().nullable(),
   description: z.string(),
   quantity: decimalString,
   unit_price: decimalString,
@@ -184,6 +192,48 @@ export const adjustmentDetailEnvelope = apiEnvelope(adjustmentDetailSchema);
 const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/;
 const QTY_RE = /^\d{1,15}(\.\d{1,3})?$/;
 
+/** One delivery or service line, as in app/schemas/invoice_schema.py ChargeInput. */
+const chargeLineInput = z
+  .object({
+    item_type: z.enum(CHARGE_TYPES),
+    description: z.string().trim().min(1, "Say what the charge is for").max(300, "Description must be 300 characters or fewer"),
+    quantity: z.string().trim().refine((v) => QTY_RE.test(v) && Number(v) > 0, "Enter a quantity above 0"),
+    unit_price: z.string().trim().refine((v) => MONEY_RE.test(v) && Number(v) > 0, "Enter an amount above 0"),
+    discount_amount: z.string().trim().refine((v) => v === "" || MONEY_RE.test(v), "Enter an amount like 10.50"),
+  })
+  .refine(
+    (c) =>
+      // Runs even when a field above failed; then there is nothing to compare yet.
+      ![c.discount_amount, c.quantity, c.unit_price].every(isDecimalString) ||
+      compareDecimals(c.discount_amount, roundHalfUp(multiplyDecimals(c.quantity, c.unit_price), 2)) <= 0,
+    { path: ["discount_amount"], message: "The discount is larger than the line amount" },
+  );
+export type ChargeLineForm = z.infer<typeof chargeLineInput>;
+export const MAX_CHARGES = 50;
+
+function toChargePayload(c: ChargeLineForm) {
+  return { ...c, discount_amount: c.discount_amount === "" ? "0" : c.discount_amount };
+}
+
+/** An invoice for services only. Blank credit days = the customer's own terms. */
+export const serviceInvoiceInput = z.object({
+  customer_id: z.number().int().positive("Choose a customer"),
+  credit_days: z.string().trim().refine((v) => v === "" || (/^\d{1,3}$/.test(v) && Number(v) <= 365), "Enter 0 to 365 days"),
+  notes: z.string().trim().max(2000, "Notes must be 2000 characters or fewer").optional(),
+  charges: z.array(chargeLineInput).min(1).max(MAX_CHARGES),
+});
+export type ServiceInvoiceForm = z.infer<typeof serviceInvoiceInput>;
+
+export function toServiceInvoicePayload(form: ServiceInvoiceForm) {
+  return {
+    customer_id: form.customer_id,
+    credit_days: form.credit_days === "" ? null : Number(form.credit_days),
+    notes: form.notes ? form.notes : null,
+    charges: form.charges.map(toChargePayload),
+  };
+}
+export type ServiceInvoicePayload = ReturnType<typeof toServiceInvoicePayload>;
+
 export const invoiceDraftInput = z.object({
   credit_days: z.number({ error: "Enter a number of days" }).int().min(0, "0 or more").max(365, "365 or fewer"),
   notes: z.string().trim().max(2000, "Notes must be 2000 characters or fewer").optional(),
@@ -194,10 +244,11 @@ export const invoiceDraftInput = z.object({
       description: z.string().trim().max(300, "Description must be 300 characters or fewer").optional(),
     }),
   ),
+  charges: z.array(chargeLineInput).max(MAX_CHARGES),
 });
 export type InvoiceDraftForm = z.infer<typeof invoiceDraftInput>;
 
-/** PUT body: blank discount = 0, blank description = keep the current one. */
+/** PUT body: blank discount = 0, blank description = keep the current one, `charges` replaces those lines. */
 export function toInvoicePayload(form: InvoiceDraftForm) {
   return {
     credit_days: form.credit_days,
@@ -207,6 +258,7 @@ export function toInvoicePayload(form: InvoiceDraftForm) {
       discount_amount: i.discount_amount === "" ? "0" : i.discount_amount,
       description: i.description ? i.description : null,
     })),
+    charges: form.charges.map(toChargePayload),
   };
 }
 export type InvoiceDraftPayload = ReturnType<typeof toInvoicePayload>;

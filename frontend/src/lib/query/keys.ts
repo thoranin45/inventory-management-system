@@ -3,6 +3,7 @@ export const queryKeys = {
   session: ["session"] as const,
   dashboardSummary: ["dashboard", "summary"] as const,
   attentionSummary: ["attention", "summary"] as const,
+  attentionBell: ["attention", "bell"] as const,
   /** Dashboard Recent activity (newest ledger rows); stock-changing mutations invalidate this prefix. */
   recentActivity: ["dashboard", "recent-activity"] as const,
   search: (q: string) => ["search", q] as const,
@@ -147,6 +148,19 @@ export const queryKeys = {
     opening: ["gl", "opening-balances"] as const,
     closeCheck: (periodId: number) => ["gl", "close-check", periodId] as const,
     report: (name: string, query: Record<string, unknown>) => ["gl", "report", name, query] as const,
+  },
+  /** GL4: files kept with a document. The status is in the key: a void document takes no more files. */
+  attachments: {
+    all: ["attachments"] as const,
+    list: (type: string, id: number, status: string) => ["attachments", type, id, status] as const,
+  },
+  /** I6: bank accounts, statements and transactions (Admin only). */
+  bank: {
+    all: ["bank"] as const,
+    accounts: ["bank", "accounts"] as const,
+    statements: (accountId: number) => ["bank", "statements", accountId] as const,
+    transactions: (query: Record<string, unknown>) => ["bank", "transactions", query] as const,
+    transaction: (id: number) => ["bank", "transaction", id] as const,
   },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {

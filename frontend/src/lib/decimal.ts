@@ -91,6 +91,16 @@ export function roundHalfUp(value: DecimalString, dp: number): DecimalString {
   return fromScaled(p.neg && q !== 0n ? -q : q, dp);
 }
 
+/**
+ * `value` x `part` / `whole`, rounded half up to 2 places: a share of an
+ * amount of money. "0.00" when `whole` is zero.
+ */
+export function shareOf(value: DecimalString, part: DecimalString, whole: DecimalString): DecimalString {
+  const [v, p, w] = [toScale(value, 2), toScale(part, 2), toScale(whole, 2)];
+  if (w === 0n) return "0.00";
+  return fromScaled((v * p * 2n + w) / (w * 2n), 2);
+}
+
 function fromScaled(scaled: bigint, scale: number): DecimalString {
   const neg = scaled < 0n;
   const digits = (neg ? -scaled : scaled).toString().padStart(scale + 1, "0");

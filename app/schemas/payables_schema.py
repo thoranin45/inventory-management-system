@@ -83,6 +83,8 @@ class PaymentVoucherInput(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
     client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     allocations: list[VoucherAllocationInput] = Field(..., min_length=1, max_length=MAX_BILLS)
+    # The bank transaction this money is; both are saved together or not at all.
+    bank_transaction_id: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _unique(self):

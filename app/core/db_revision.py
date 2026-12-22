@@ -30,7 +30,12 @@ from sqlalchemy.engine import URL, Connection, make_url
 # GL0: n01a00000001 (chart of accounts, fiscal years and periods, journal)
 # GL1: o01a00000001 (posting rules and setting, one posting per document)
 # Everyday entries: p01a00000001 (which accounts hold money, plain-language list)
-EXPECTED_ALEMBIC_HEAD = "p01a00000001"
+# Files kept with a document: q01a00000001 (document_attachments)
+# Bank statements: r01a00000001 (bank_accounts, bank_statements, bank_transactions)
+# Transfer slip references: s01a00000001 (document_attachments.slip_bank, slip_reference)
+# Delivery and service lines, invoices without an order: t01a00000001 (invoice_items.item_type)
+# One worker per order: u01a00000001 (a fulfilment holder without a claim token)
+EXPECTED_ALEMBIC_HEAD = "u01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

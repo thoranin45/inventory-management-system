@@ -20,6 +20,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^dashboard\/recent-transactions$/ },
   { method: "GET", pattern: /^attention\/summary$/ },
   { method: "GET", pattern: /^attention\/queues$/ },
+  { method: "GET", pattern: /^attention\/bell$/ },
   { method: "GET", pattern: /^search$/ },
   { method: "GET", pattern: /^products$/ },
   { method: "GET", pattern: /^products\/\d+$/ },
@@ -78,6 +79,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // Phase 12C.5 — Pick/Pack Undo (warehouse+admin; counter-only, no stock move).
   { method: "POST", pattern: /^sales-orders\/\d+\/undo-pick$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/undo-pack$/ },
+  // one worker per order: release = warehouse+ (own order), takeover = admin (backend-enforced)
+  { method: "POST", pattern: /^sales-orders\/\d+\/fulfillment\/(release|takeover)$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/packing-slip-data$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/shipping-label-data$/ },
   { method: "GET", pattern: /^scan\/resolve$/ },
@@ -280,6 +283,21 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^gl\/postings\/\d+\/move$/ },
   // GL3: reports; "export" is the workbook
   { method: "GET", pattern: /^gl\/reports\/(trial-balance|profit-and-loss|balance-sheet|ledger|vat|withholding-tax|export)$/ },
+  // I6: bank statements and matching (Admin only)
+  { method: "GET", pattern: /^bank\/accounts$/ },
+  { method: "POST", pattern: /^bank\/accounts$/ },
+  { method: "PUT", pattern: /^bank\/accounts\/\d+$/ },
+  { method: "GET", pattern: /^bank\/accounts\/\d+\/statements$/ },
+  { method: "POST", pattern: /^bank\/accounts\/\d+\/statements(\/preview)?$/ },
+  { method: "POST", pattern: /^bank\/accounts\/\d+\/auto-match$/ },
+  { method: "DELETE", pattern: /^bank\/statements\/\d+$/ },
+  { method: "GET", pattern: /^bank\/transactions(\/\d+)?$/ },
+  { method: "POST", pattern: /^bank\/transactions\/\d+\/(match|ignore|reopen)$/ },
+  // GL4: files kept with a document. Who may see them is decided per document; removing one is Admin only.
+  { method: "GET", pattern: /^attachments$/ },
+  { method: "POST", pattern: /^attachments(\/slip)?$/ },
+  { method: "GET", pattern: /^attachments\/\d+\/file$/ },
+  { method: "DELETE", pattern: /^attachments\/\d+$/ },
   // I0: webhooks and the outbound message log (all require_admin on the backend).
   { method: "GET", pattern: /^integrations\/status$/ },
   { method: "GET", pattern: /^integrations\/webhooks$/ },

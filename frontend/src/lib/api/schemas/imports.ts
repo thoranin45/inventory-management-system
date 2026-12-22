@@ -25,6 +25,8 @@ export const importColumnSchema = z.object({
   en: z.string(),
   kind: z.string(),
   required: z.boolean(),
+  /** A separate address column: the one-cell address column it is part of. */
+  part_of: z.string().nullish(),
 });
 export type ImportColumn = z.infer<typeof importColumnSchema>;
 

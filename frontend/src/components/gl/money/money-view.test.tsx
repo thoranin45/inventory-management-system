@@ -15,9 +15,13 @@ vi.mock("@/lib/business-date", async (original) => ({
 }));
 
 const state = vi.hoisted(() => ({ chart: [] as unknown[], entries: [] as unknown[], recent: [] as unknown[], suggested: false }));
-const run = vi.hoisted(() => ({ post: vi.fn(), save: vi.fn(), remove: vi.fn(), suggest: vi.fn(), journal: vi.fn() }));
+const run = vi.hoisted(() => ({ attach: vi.fn(), post: vi.fn(), save: vi.fn(), remove: vi.fn(), suggest: vi.fn(), journal: vi.fn() }));
 const query = (data: unknown) => ({ data, isLoading: false, isFetching: false, error: null, refetch: vi.fn() });
 const mutation = (mutateAsync: unknown) => ({ mutateAsync, isPending: false });
+vi.mock("@/lib/query/attachments", () => ({
+  useAttachFiles: () => mutation(run.attach),
+  readSlip: async () => ({ slip: null, also_on: [] }),
+}));
 vi.mock("@/lib/query/gl", () => ({
   useGlAccounts: () => query(state.chart),
   useQuickEntries: () => query(state.entries),
@@ -116,6 +120,28 @@ describe("Money in and out", () => {
     await user.click(save());
     await waitFor(() => expect(run.post).toHaveBeenCalledTimes(2));
     expect(posted(1).key).not.toBe(posted(0).key);
+  });
+
+  it("attaches the photo of the bill to the saved entry; a refused file does not undo the entry", async () => {
+    const user = userEvent.setup();
+    const photo = new File(["x"], "electricity.jpg", { type: "image/jpeg" });
+    const wrong = new File(["x"], "other.jpg", { type: "image/jpeg" });
+    run.attach.mockResolvedValueOnce({ added: [], refused: [{ name: "electricity.jpg", error: new ApiError({ status: 422, message: "The photo has too many pixels" }) }] });
+    render(<MoneyView />);
+    const files = screen.getByRole("group", { name: "Photo or file of the bill (optional)" });
+    await user.upload(within(files).getByLabelText(/Drop files here/), [wrong, photo]);
+    await user.click(within(files).getByRole("button", { name: "Leave out other.jpg" }));
+    await choose(user, "What was it for?", "Pay rent");
+    await user.type(screen.getByLabelText("Amount (baht)"), "100");
+    await user.click(screen.getByRole("radio", { name: "Bank" }));
+    await user.click(save());
+    await waitFor(() => expect(run.attach).toHaveBeenCalledWith({ type: "JOURNAL_ENTRY", id: 9, files: [photo] }));
+    expect(toast.success).toHaveBeenCalledWith("Saved: Pay rent, ฿100.00");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Saved, but a file was not attached", expect.objectContaining({
+      description: "electricity.jpg: The photo has too many pixels. Take it again or make it smaller first. Open the document and attach it again.",
+    })));
+    expect(screen.getByLabelText("Amount (baht)")).toHaveValue("");
+    expect(within(files).queryByText("electricity.jpg")).not.toBeInTheDocument();
   });
 
   it("receives money, and moves it between two different accounts", async () => {

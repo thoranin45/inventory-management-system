@@ -30,6 +30,7 @@ vi.mock("@/lib/query/sales", () => ({
             picked_pct: 50,
             packed_pct: 0,
             attention_reason: null,
+            fulfillment_holder: { user_id: 2, username: "nok", since: "2026-09-08T13:04:00Z" },
           },
         ],
         pagination: { page: 1, page_size: 20, total_items: 1, total_pages: 1 },
@@ -56,6 +57,8 @@ describe("WorkQueue", () => {
     expect(lastQuery.status).toBe("CONFIRMED,PICKING");
     expect(screen.getByText("SO-000007")).toBeInTheDocument();
     expect(screen.getByText("Acme Test Co")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Worker" })).toBeInTheDocument();
+    expect(screen.getByText("nok")).toBeInTheDocument();
   });
 
   it("packing queue asks the backend for PACKING only", () => {

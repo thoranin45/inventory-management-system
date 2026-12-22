@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /** GL0-GL2: /api/v1/gl (Admin only). Mirrors the app/services/gl_*.py services. */
@@ -102,6 +103,8 @@ export const quickEntriesEnvelope = apiEnvelope(z.array(quickEntrySchema));
 export const POSTING_ROLES = [
   "TRADE_RECEIVABLE",
   "SALES",
+  "SERVICE_INCOME",
+  "DELIVERY_INCOME",
   "SALES_REDUCTION",
   "OUTPUT_VAT",
   "TRADE_PAYABLE",
@@ -214,6 +217,7 @@ export const journalEntrySchema = z.object({
   reverses_entry_number: z.string().nullable(),
   reversed_by_entry_number: z.string().nullable(),
   posted_at: z.string(),
+  attachment_count: attachmentCount,
 });
 export type JournalEntryRow = z.infer<typeof journalEntrySchema>;
 
@@ -257,6 +261,8 @@ export interface JournalLineInput {
 }
 
 export interface ManualEntryInput {
+  /** The bank transaction this entry is for; saving matches the two. */
+  bank_transaction_id?: number;
   entry_date: string;
   description: string;
   lines: JournalLineInput[];

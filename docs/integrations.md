@@ -69,6 +69,7 @@ Body (keys sorted, no spaces, UTF-8):
 ```
 
 Money is a string with fixed decimals (never a float); times are UTC with `Z`.
+`sales_order_id` is `null` for an invoice made without a sales order (services only).
 
 ## Headers and signature
 
@@ -285,7 +286,7 @@ What is printed:
   name), and asks the payer to check the name in the app before paying.
 
 The payment does not mark the invoice paid by itself: record the receipt as
-before (I6 will match bank statements to invoices).
+before, or from the imported bank statement (`docs/bank-statements.md`).
 
 Every change of the id is in the audit log with the last 4 digits of the old
 and new id ("PromptPay ...2641 -> ...5678"). Only admins can change it.

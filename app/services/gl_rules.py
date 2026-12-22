@@ -49,6 +49,8 @@ class Role:
 ROLES: tuple[Role, ...] = (
     Role("TRADE_RECEIVABLE", "SALES", ("ASSET",), "1110"),
     Role("SALES", "SALES", ("REVENUE",), "4101"),
+    Role("SERVICE_INCOME", "SALES", ("REVENUE",), "4102"),
+    Role("DELIVERY_INCOME", "SALES", ("REVENUE",), "4104"),
     Role("SALES_REDUCTION", "SALES", ("REVENUE", "EXPENSE"), "4103"),
     Role("OUTPUT_VAT", "SALES", ("LIABILITY",), "2110"),
     Role("TRADE_PAYABLE", "PURCHASES", ("LIABILITY",), "2101"),

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { FileCount } from "@/components/documents/attachments";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -85,6 +86,7 @@ export function StockAdjustmentRequestList() {
       cell: (r) => (
         <span className="inline-flex items-center gap-2">
           <span className="mono font-medium">{r.reference_number ?? `#${r.id}`}</span>
+          <FileCount n={r.attachment_count} />
           {mine(r) ? <span className="text-[12px] text-[var(--muted)]">{t("adjust.yours")}</span> : null}
         </span>
       ),
@@ -185,7 +187,12 @@ export function StockAdjustmentRequestList() {
             : undefined
         }
         renderCard={(r) => ({
-          title: <span className="mono">{r.reference_number ?? `#${r.id}`}</span>,
+          title: (
+            <>
+              <span className="mono">{r.reference_number ?? `#${r.id}`}</span>
+              <FileCount n={r.attachment_count} />
+            </>
+          ),
           badge: <StatusBadge status={r.status} />,
           meta: (
             <>

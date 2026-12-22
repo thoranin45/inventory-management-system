@@ -39,6 +39,10 @@ vi.mock("@/lib/query/stock-adjustment-requests", () => ({
   useCreateStockAdjustmentRequest: () => ({ mutate: createMutate, ...createState }),
 }));
 
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+}));
+
 import { StockAdjustmentRequestForm } from "./request-form";
 import { LanguageProvider } from "@/lib/i18n/client";
 import { LanguageSwitch } from "@/components/shell/language-switch";
@@ -128,6 +132,9 @@ describe("StockAdjustmentRequestForm", () => {
     expect(await screen.findByText(/Request submitted/i)).toBeInTheDocument();
     expect(screen.getByText(/ADJ-000001/)).toBeInTheDocument();
     expect(createMutate).toHaveBeenCalledTimes(1);
+    // evidence can be attached on the spot
+    await user.click(screen.getByRole("button", { name: "Attach a photo or file" }));
+    expect(within(await screen.findByRole("dialog", { name: "ADJ-000001" })).getByTestId("files")).toHaveTextContent("STOCK_ADJUSTMENT 1 PENDING");
   });
 
   it("forces a new request on an idempotency-mismatch 409, never silently re-keys", async () => {

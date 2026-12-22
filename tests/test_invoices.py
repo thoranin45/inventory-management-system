@@ -399,7 +399,7 @@ def test_lists_search_and_filters(client, admin_headers, make_order):
     order = make_order()
     invoice = _issued(client, admin_headers, order)
     rows = client.get(URL, params={"search": order.so_number}, headers=admin_headers).json()["data"]["items"]
-    assert [r["id"] for r in rows] == [invoice["id"]]
+    assert [(r["id"], r["vat_amount"], r["grand_total"]) for r in rows] == [(invoice["id"], "0.00", "761.26")]
     rows = client.get(URL, params={"sales_order_id": order.id, "status": "DRAFT"},
                       headers=admin_headers).json()["data"]["items"]
     assert rows == []

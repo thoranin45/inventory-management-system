@@ -27,7 +27,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
   subtotal: "750.00", discount_total: "50.00", vat_base: "700.00", vat_amount: "0.00",
   void_reason: null, issued_at: null, voided_at: null,
   items: [
-    { id: 11, line_no: 1, product_id: 8, description: "ถุงมือ", quantity: "3.000", unit_price: "250.00",
+    { id: 11, line_no: 1, item_type: "PRODUCT", product_id: 8, description: "ถุงมือ", quantity: "3.000", unit_price: "250.00",
       discount_amount: "50.00", line_total: "700.00", adjusted_amount: "0.00" },
   ],
   adjustments: [],
@@ -55,6 +55,7 @@ const deleteMut = mut();
 const saveMut = mut();
 const saveAdjMut = mut();
 const createMut = mut();
+const serviceMut = mut();
 const openPdf = vi.fn();
 
 // UI pack 3c: the drawer previews its PDF beside it; the pane has its own suite, so here only which documents it gets
@@ -67,6 +68,10 @@ vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
       ))}
     </ul>
   ),
+}));
+vi.mock("@/lib/query/sales", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/query/sales")>()),
+  useCustomerSearch: () => ({ data: [{ id: 3, customer_name: "ร้านลูกค้าดี", phone: null, email: null }], isFetching: false }),
 }));
 vi.mock("@/lib/query/invoices", () => ({
   useInvoices: (_q: unknown, enabled: boolean) => (enabled ? listQuery : { ...listQuery, data: undefined }),
@@ -82,6 +87,7 @@ vi.mock("@/lib/query/invoices", () => ({
   useSaveAdjustmentDraft: () => saveAdjMut,
   openAdjustmentPdf: vi.fn(),
   useCreateInvoiceFromOrder: () => createMut,
+  useCreateServiceInvoice: () => serviceMut,
 }));
 
 import { InvoicesView } from "./invoices-view";
@@ -99,7 +105,7 @@ beforeEach(() => {
   search = "";
   current = detail();
   revenue = revenueBase;
-  for (const m of [actionMut, deleteMut, saveMut, saveAdjMut, createMut]) m.mutate.mockReset();
+  for (const m of [actionMut, deleteMut, saveMut, saveAdjMut, createMut, serviceMut]) m.mutate.mockReset();
   push.mockReset();
   openPdf.mockReset().mockResolvedValue({ opened: true });
 });
@@ -220,10 +226,86 @@ describe("InvoicesView", () => {
     await userEvent.click(within(drawer).getByRole("button", { name: "Save draft" }));
     await waitFor(() =>
       expect(saveMut.mutate).toHaveBeenCalledWith(
-        { id: 5, payload: { credit_days: 0, notes: null, items: [{ line_no: 1, discount_amount: "25", description: "ถุงมือ" }] } },
+        { id: 5, payload: { credit_days: 0, notes: null, items: [{ line_no: 1, discount_amount: "25", description: "ถุงมือ" }], charges: [] } },
         expect.anything(),
       ),
     );
+  });
+
+  it("draft editor adds a delivery line after the goods and counts it in the total", async () => {
+    current = detail({ status: "DRAFT", invoice_number: null, issue_date: null, due_date: null });
+    wrap(<InvoicesView />);
+    await userEvent.click(screen.getByText("INV-2026-0001"));
+    const drawer = await screen.findByRole("dialog");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Edit draft" }));
+    await userEvent.click(within(drawer).getByRole("button", { name: "Add delivery charge" }));
+    const line = within(drawer).getByRole("group", { name: "2. Delivery charge" });
+    expect(within(line).getByLabelText("Description")).toHaveValue("Delivery charge");
+    expect(within(line).getByLabelText("Quantity")).toHaveValue("1");
+    await userEvent.type(within(line).getByLabelText("Unit price"), "150");
+    expect(within(drawer).getByRole("region", { name: "Total (preview)" })).toHaveTextContent("850.00");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(saveMut.mutate).toHaveBeenCalled());
+    expect(saveMut.mutate.mock.calls[0][0].payload.charges).toEqual([
+      { item_type: "SHIPPING", description: "Delivery charge", quantity: "1", unit_price: "150", discount_amount: "0" },
+    ]);
+  });
+
+  it("draft editor keeps the lines already on the draft; the last line of a service invoice can't go", async () => {
+    current = detail({
+      status: "DRAFT", invoice_number: null, issue_date: null, due_date: null, sales_order_id: null, sales_order_number: null,
+      items: [{ id: 12, line_no: 1, item_type: "SERVICE", product_id: null, description: "ค่าติดตั้ง", quantity: "2.000",
+        unit_price: "500.00", discount_amount: "0.00", line_total: "1000.00", adjusted_amount: "0.00" }],
+      return_receipts: [],
+    });
+    wrap(<InvoicesView />);
+    await userEvent.click(screen.getByText("INV-2026-0001"));
+    const drawer = await screen.findByRole("dialog");
+    expect(within(drawer).getByText("None (services only)")).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole("button", { name: "Edit draft" }));
+    expect(within(drawer).getByLabelText("Description")).toHaveValue("ค่าติดตั้ง");
+    expect(within(drawer).getByLabelText("Quantity")).toHaveValue("2");
+    expect(within(drawer).queryByRole("button", { name: /^Remove line/ })).not.toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(saveMut.mutate).toHaveBeenCalled());
+    expect(saveMut.mutate.mock.calls[0][0].payload).toMatchObject({
+      items: [], charges: [{ item_type: "SERVICE", description: "ค่าติดตั้ง", quantity: "2", unit_price: "500.00", discount_amount: "0" }],
+    });
+  });
+
+  it("makes a service invoice without a sales order and opens it", async () => {
+    serviceMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (d: unknown) => void }) => opts.onSuccess({ id: 5 }));
+    wrap(<InvoicesView />);
+    await userEvent.click(screen.getByRole("button", { name: "New service invoice" }));
+    const drawer = await screen.findByRole("dialog", { name: "New service invoice" });
+    await userEvent.click(within(drawer).getByRole("button", { name: "Save draft" }));
+    expect(await within(drawer).findByText("Choose a customer")).toBeInTheDocument();
+    expect(within(drawer).getByText("Say what the charge is for")).toBeInTheDocument();
+    expect(serviceMut.mutate).not.toHaveBeenCalled();
+
+    await userEvent.type(within(drawer).getByRole("combobox"), "ร้าน");
+    await userEvent.click(within(await screen.findByRole("option", { name: /ร้านลูกค้าดี/ })).getByRole("button"));
+    await userEvent.type(within(drawer).getByLabelText("Description"), "ค่าติดตั้ง");
+    await userEvent.type(within(drawer).getByLabelText("Unit price"), "500");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Save draft" }));
+    await waitFor(() =>
+      expect(serviceMut.mutate).toHaveBeenCalledWith(
+        { customer_id: 3, credit_days: null, notes: null,
+          charges: [{ item_type: "SERVICE", description: "ค่าติดตั้ง", quantity: "1", unit_price: "500", discount_amount: "0" }] },
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByRole("dialog", { name: "Invoice" })).toBeInTheDocument();
+  });
+
+  it("voiding a service invoice does not speak of a sales order", async () => {
+    current = detail({ sales_order_id: null, sales_order_number: null, return_receipts: [] });
+    wrap(<InvoicesView />);
+    await userEvent.click(screen.getByText("INV-2026-0001"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Void" }));
+    const confirm = await screen.findByRole("dialog", { name: /Void INV-2026-0001/ });
+    expect(confirm).toHaveTextContent("make a new service invoice");
+    expect(confirm).not.toHaveTextContent("sales order");
   });
 
   it("new adjustment from a return prefills the returned quantity at the net unit price", async () => {

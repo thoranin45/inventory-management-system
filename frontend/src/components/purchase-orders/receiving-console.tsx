@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Camera, ScanLine, ShieldCheck } from "lucide-react";
+import { Camera, PackageCheck, ScanLine, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { ProgressRing } from "@/components/work/progress-ring";
 import { CameraBarcodeScanner } from "@/components/work/camera-barcode-scanner";
 import { useScanner } from "@/components/work/use-scanner";
 import { isApiError } from "@/lib/api/errors";
-import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
+import { compareDecimals, isDecimalString, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatQtyDelta, shortReceiptRef } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { resolveBarcode, useProductLookup } from "@/lib/query/sales";
@@ -29,7 +29,7 @@ import {
   RECEIVE_ERROR_COPY,
   type PurchaseOrderReceiveResult,
 } from "@/lib/api/schemas/purchase-orders";
-import { ReceiveLine, validateReceiveLine } from "./receive-line";
+import { ReceiveLine, receiveLineIssue, validateReceiveLine } from "./receive-line";
 import { ReceiptHistory } from "./receipt-history";
 
 export function ReceivingConsole({ poId }: { poId: number }) {
@@ -122,6 +122,27 @@ export function ReceivingConsole({ poId }: { poId: number }) {
       };
     }),
   );
+
+  /* "Receive whole order": the outstanding quantity on every line. Lots and dates still come from the goods. */
+  const outstanding = detail.items.filter((it) => compareDecimals(it.remaining_quantity, "0") > 0);
+  const quantityOf = (it: (typeof outstanding)[number]) => (draft.lines[it.product_id]?.quantity ?? "").trim();
+  const allFilled =
+    outstanding.length > 0 &&
+    outstanding.every((it) => isDecimalString(quantityOf(it)) && compareDecimals(quantityOf(it), it.remaining_quantity) === 0);
+  const needsDetails = (it: (typeof outstanding)[number]) => {
+    const line = { ...draft.lines[it.product_id], quantity: it.remaining_quantity };
+    return receiveLineIssue(lookup[it.product_id], line, it.remaining_quantity) !== null;
+  };
+  const missingDetails = outstanding.filter(needsDetails);
+  const receiveAll = () => {
+    for (const it of outstanding) draft.setLine(it.product_id, { quantity: it.remaining_quantity });
+    const first = missingDetails[0];
+    if (!first) return;
+    setHighlightPid(first.product_id);
+    const line = `rl-${first.product_id}`;
+    const field = draft.lines[first.product_id]?.lot_no?.trim() ? `${line}-mfg` : `${line}-lot`;
+    (document.getElementById(field) ?? document.getElementById(`${line}-qty`))?.focus();
+  };
 
   const canReceive =
     draft.ready &&
@@ -223,6 +244,20 @@ export function ReceivingConsole({ poId }: { poId: number }) {
             >
               <Camera aria-hidden className="h-4 w-4" />
             </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Button variant="secondary" className="h-11" disabled={allFilled || !draft.ready} onClick={receiveAll}>
+              <PackageCheck aria-hidden className="h-4 w-4" />
+              {t("receive.all")}
+            </Button>
+            <span role="status" className="min-w-0 flex-1 text-[12px] text-[var(--muted)]">
+              {!allFilled
+                ? t("receive.allHint")
+                : missingDetails.length > 0
+                  ? t("receive.allMissing", { n: missingDetails.length })
+                  : t("receive.allReady")}
+            </span>
           </div>
 
           {detail.items.map((it) => (

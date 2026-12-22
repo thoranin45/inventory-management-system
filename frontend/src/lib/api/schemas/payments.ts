@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { compareDecimals } from "@/lib/decimal";
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /**
@@ -33,6 +34,7 @@ export const receiptRowSchema = z.object({
   wht_total: decimalString,
   settled_total: decimalString,
   created_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type ReceiptRow = z.infer<typeof receiptRowSchema>;
 export const receiptListEnvelope = apiEnvelope(paginated(receiptRowSchema));
@@ -200,7 +202,8 @@ export function toReceiptPayload(form: ReceiptForm, clientRequestId: string) {
       })),
   };
 }
-export type ReceiptPayload = ReturnType<typeof toReceiptPayload>;
+/** ``bank_transaction_id``: the bank transaction this money is; saving matches the two. */
+export type ReceiptPayload = ReturnType<typeof toReceiptPayload> & { bank_transaction_id?: number };
 
 export const billingFormInput = z.object({
   customer_id: z.number().int().positive("Choose a customer"),

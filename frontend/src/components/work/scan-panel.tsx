@@ -32,6 +32,7 @@ export function ScanPanel({
   onFocusChange,
   sound,
   disabled,
+  notNow,
   hint,
   onCameraOpen,
   targeting,
@@ -42,6 +43,8 @@ export function ScanPanel({
   onFocusChange?: (focused: boolean) => void;
   sound?: { enabled: boolean; setEnabled: (v: boolean) => void };
   disabled?: boolean;
+  /** scanning isn't possible for a while, not just during one request: don't promise a ready scanner */
+  notNow?: boolean;
   hint?: React.ReactNode;
   /** when provided, a camera button appears next to Enter (additive; the
    *  camera decoder feeds the SAME onScan path as hardware / manual). */
@@ -104,10 +107,12 @@ export function ScanPanel({
         ) : null}
       </div>
 
-      <div className="wc-scan-focuslock flex items-center gap-[7px] text-[12px] text-[var(--faint)]">
-        <span aria-hidden className="h-2 w-2 flex-none rounded-[2px] bg-[var(--success)]" />
-        {t("fulfil.focusHere")}
-      </div>
+      {notNow ? null : (
+        <div className="wc-scan-focuslock flex items-center gap-[7px] text-[12px] text-[var(--faint)]">
+          <span aria-hidden className="h-2 w-2 flex-none rounded-[2px] bg-[var(--success)]" />
+          {t("fulfil.focusHere")}
+        </div>
+      )}
 
       {sound ? (
         <label

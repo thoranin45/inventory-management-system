@@ -32,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException, IdempotencyKeyConflictException
-from app.core.thai_address import legacy_address_values
+from app.core.thai_address import AddressParts, address_values, legacy_address_values, part_columns
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
@@ -216,6 +216,36 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
 # ---------------------------------------------------------------- customers / suppliers
 
 
+# How long one address may be when printed, as the customer and supplier forms allow.
+_ADDRESS_LIMITS = {"address": 500, "billing_address": 1000}
+
+
+def _check_addresses(kind: str, row: CheckedRow) -> None:
+    """Turn each address of a row into the values the record stores.
+
+    An address comes as one text or as separate columns. Separate columns are saved
+    like the address form on screen saves them (the printed text is composed from
+    them); one text becomes the street line, as a file always did before.
+    """
+    for text_attr, limit in _ADDRESS_LIMITS.items():
+        keys = part_columns(text_attr)
+        if not any(c.key == text_attr for c in LAYOUTS[kind]):
+            continue
+        cells = {name: row.values.pop(key, None) for name, key in keys.items()}
+        bad = {p.column for p in row.problems}
+        filled = any(v is not None for v in cells.values()) or not bad.isdisjoint(keys.values())
+        text = row.values.get(text_attr)
+        if filled and text is not None:
+            row.problems.append(Problem("address_twice", text_attr))
+        elif filled:
+            values = address_values(text_attr, AddressParts(**cells))
+            if len(values[text_attr] or "") > limit:
+                row.problems.append(Problem("too_long", text_attr, {"max": limit}))
+            row.values.update(values)
+        else:
+            row.values.update(legacy_address_values(text_attr, text))
+
+
 def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
     model, name_col, schema = (
         (Customer, "customer_name", CustomerCreate) if kind == "customers"
@@ -224,14 +254,17 @@ def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
     taken = {fold(name) for (name,) in db.execute(select(getattr(model, name_col))) if name}
     seen: dict[str, int] = {}
     columns = {c.key for c in LAYOUTS[kind]}
+    # The address is checked on its own (_check_addresses), so the form's rules get the rest.
+    record_fields = columns - set(_ADDRESS_LIMITS) - {c.key for c in LAYOUTS[kind] if c.part_of}
     for row in rows:
         name = row.values.get(name_col)
         if name:
             key = fold(name)
             if not _mark_duplicate(seen, key, row, name_col) and key in taken:
                 row.problems.append(Problem("exists", name_col))
+        _check_addresses(kind, row)
         bad_cells = {p.column for p in row.problems}
-        payload = {k: v for k, v in row.values.items() if k not in bad_cells}
+        payload = {k: v for k, v in row.values.items() if k not in bad_cells and k in record_fields}
         try:
             validated = schema(**payload)
         except ValidationError as exc:
@@ -240,7 +273,7 @@ def _check_parties(db: Session, kind: str, rows: list[CheckedRow]) -> Checked:
                     row.problems.append(problem)
         else:
             # Stored the way the single-record API stores it (tax ID digits only).
-            row.values.update(validated.model_dump())
+            row.values.update(validated.model_dump(include=record_fields))
     summary = {
         "with_tax_id": sum(1 for r in rows if r.values.get("tax_id")),
         "with_credit_term": sum(1 for r in rows if r.values.get("credit_term_days") is not None),
@@ -406,7 +439,7 @@ def _row_out(row: CheckedRow) -> dict[str, Any]:
 
 
 def _columns(kind: str) -> list[dict[str, Any]]:
-    return [{"key": c.key, "th": c.th, "en": c.en, "kind": c.kind, "required": c.required}
+    return [{"key": c.key, "th": c.th, "en": c.en, "kind": c.kind, "required": c.required, "part_of": c.part_of}
             for c in LAYOUTS[kind]]
 
 
@@ -474,13 +507,7 @@ def _write_parties(db: Session, checked: Checked) -> int:
     model = Customer if checked.kind == "customers" else Supplier
     allowed = {c.key for c in LAYOUTS[checked.kind]}
     for row in checked.rows:
-        values = {k: v for k, v in row.values.items() if k in allowed}
-        # UI pack 3b: the file has one address string; it becomes the street
-        # line of the address parts, exactly as a screen save of old text would.
-        for text_attr in ("address", "billing_address"):
-            if text_attr in values:
-                values.update(legacy_address_values(text_attr, values[text_attr]))
-        db.add(model(**values))
+        db.add(model(**{k: v for k, v in row.values.items() if k in allowed}))
     db.flush()
     return len(checked.rows)
 

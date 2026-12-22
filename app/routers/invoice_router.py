@@ -8,7 +8,7 @@ from app.core.dependencies import DatabaseSession, require_admin
 from app.core.exceptions import AppException
 from app.core.pagination import ListParams, list_params
 from app.models import AdjustmentNote, Invoice, User
-from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate, InvoiceFromOrderInput, VoidInput
+from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceCreateInput, InvoiceDraftUpdate, VoidInput
 from app.services import invoice_service as service
 from app.services import cost_service, document_pdf, payment_service, quotation_service
 
@@ -85,8 +85,10 @@ def gross_profit_export(db: DatabaseSession, date_from: date | None = None, date
 
 
 @router.post("", status_code=201)
-def create_invoice(data: InvoiceFromOrderInput, db: DatabaseSession, user: User = Depends(require_admin)):
-    return _ok("Invoice draft ready", service.create_invoice_from_order_service(db, data.sales_order_id, user))
+def create_invoice(data: InvoiceCreateInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    if data.sales_order_id is not None:
+        return _ok("Invoice draft ready", service.create_invoice_from_order_service(db, data.sales_order_id, user))
+    return _ok("Invoice draft ready", service.create_service_invoice_service(db, data, user))
 
 
 @router.get("/{invoice_id}")

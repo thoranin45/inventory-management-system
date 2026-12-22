@@ -1,5 +1,5 @@
 import { compareDecimals, type DecimalString } from "@/lib/decimal";
-import type { SalesOrderDetail } from "@/lib/api/schemas/sales";
+import type { FulfillmentHolder, SalesOrderDetail } from "@/lib/api/schemas/sales";
 import type { AmbiguityCandidate } from "./scan-machine";
 
 /**
@@ -102,52 +102,23 @@ export function buildAmbiguityCandidates(
   });
 }
 
-/* ------------------------------------------- R5 (D-R5-5): uncertain outcomes */
+/* ------------------------------------------- one worker per order */
 
-/**
- * Scan / undo rejections VERIFIED to mean "nothing was counted"
- * (scan_fulfillment_service / undo_fulfillment_service at 7a2d9db): each is
- * raised before the counter is written, inside the order's transaction.
- */
-const DEFINITIVE_FULFILLMENT_CODES = new Set([
-  "BARCODE_NOT_FOUND",
-  "PRODUCT_NOT_IN_ORDER",
-  "ALLOCATION_IDENTIFICATION_REQUIRED",
-  "ALLOCATION_SCAN_EXCEEDS_REMAINING",
-  "ALLOCATION_NOT_IN_ORDER",
-  "SCANNED_PRODUCT_MISMATCHES_LINE",
-  "ALLOCATION_NOT_FULFILLABLE",
-  "UNDO_BELOW_ZERO",
-  "UNDO_BELOW_PACKED",
-  "Validation error",
-]);
-
-/** The error shape this needs (an ApiError, without importing the class here). */
-export interface FailureLike {
-  kind?: string;
-  status?: number;
-  message?: string;
+/** Is someone other than this user working on the order? */
+export function heldByOther(holder: FulfillmentHolder | null | undefined, userId: number): boolean {
+  return !!holder && holder.user_id !== userId;
 }
 
-/**
- * Did a failed scan / undo certainly change nothing? Only a verified backend
- * rejection says so. A transport failure, timeout, 5xx, an unparseable body or
- * an unrecognised answer leaves the outcome UNKNOWN — the counter may or may
- * not have moved — and is never reported as "nothing counted".
- */
-export function fulfillmentFailureIsDefinitive(error: FailureLike | null | undefined): boolean {
-  if (!error || typeof error.status !== "number") return false;
-  if (error.kind === "network" || error.kind === "parse") return false;
-  if (error.status < 400 || error.status >= 500 || error.status === 408 || error.status === 429) return false;
-  const message = error.message ?? "";
-  return DEFINITIVE_FULFILLMENT_CODES.has(message) || /^Sales Order state conflict: /.test(message);
-}
+/** How often the page looks again while it waits for someone else to finish. */
+export const HELD_POLL_MS = 10_000;
+
+/* ------------------------------------------- local figures and a newer order GET */
 
 /** When each local overlay entry was recorded, by allocation (a monotonic sequence). */
 export type LocalSeq = Record<number, number>;
 
 /**
- * After a successful resync GET that started at `startSeq`, drop every local
+ * After a successful order GET that started at `startSeq`, drop every local
  * overlay entry recorded at or before it, so the refreshed server detail wins
  * for those allocations. Entries recorded AFTER the GET started came from a
  * response newer than the snapshot and are kept — a stale refresh can never
@@ -170,7 +141,7 @@ export function reconcileAfterResync(
   return { local: nextLocal, seq: nextSeq };
 }
 
-/** The sequence entries that survive a resync that started at `startSeq` (recorded after it). */
+/** The sequence entries that survive an order GET that started at `startSeq` (recorded after it). */
 export function seqAfter(seq: LocalSeq, startSeq: number): LocalSeq {
   return Object.fromEntries(Object.entries(seq).filter(([, s]) => s > startSeq)) as LocalSeq;
 }

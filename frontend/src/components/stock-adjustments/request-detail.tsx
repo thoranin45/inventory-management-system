@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 
+import { AttachmentsSection } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { QuantityChange, QuantityDisplay } from "@/components/ui/quantity-display";
@@ -52,6 +53,8 @@ const HISTORY_ACTION_KEY: Record<string, MessageKey> = {
   APPROVE_ADJUSTMENT_REQUEST: "adjust.histApprove",
   REJECT_ADJUSTMENT_REQUEST: "adjust.histReject",
   CANCEL_ADJUSTMENT_REQUEST: "adjust.histCancel",
+  ATTACH_FILE: "auditCopy.act_ATTACH_FILE",
+  REMOVE_FILE: "auditCopy.act_REMOVE_FILE",
 };
 
 /** A history instant: converted to Bangkok business time only when it carries a
@@ -257,6 +260,8 @@ export function StockAdjustmentRequestDetailBody({
         {request.reviewed_by ? <Row label={t("adjust.reviewedBy")}>{request.reviewed_by.username}</Row> : null}
         {request.rejection_reason ? <Row label={t("adjust.rejectionReason")}>{request.rejection_reason}</Row> : null}
       </section>
+
+      <AttachmentsSection type="STOCK_ADJUSTMENT" id={request.id} status={request.status} />
 
       {request.status === "APPROVED" && request.reference_number ? (
         <Link

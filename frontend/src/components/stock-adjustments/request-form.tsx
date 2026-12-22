@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ClipboardList, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ClipboardList, Paperclip, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
+import { AttachmentsSection } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { StockTriad } from "@/components/ui/stock-triad";
 import { Banner } from "@/components/ui/states";
@@ -167,7 +169,8 @@ export function StockAdjustmentRequestForm() {
   // a reused key whose stored request differs forces a new request (never silently re-keys)
   const submission = useIdempotentSubmission({ draft, mutate: createMut.mutate, isMismatch: isLooseKeyMismatch });
   const { mismatch } = submission;
-  const [submitted, setSubmitted] = React.useState<{ referenceNumber: string | null; status: string } | null>(null);
+  const [submitted, setSubmitted] = React.useState<{ id: number; referenceNumber: string | null; status: string } | null>(null);
+  const [attaching, setAttaching] = React.useState(false);
 
   const phase: "form" | "submitted" = submitted ? "submitted" : "form";
 
@@ -286,7 +289,7 @@ export function StockAdjustmentRequestForm() {
       { body },
       {
         onSuccess: (res) => {
-          setSubmitted({ referenceNumber: res.reference_number, status: res.status });
+          setSubmitted({ id: res.id, referenceNumber: res.reference_number, status: res.status });
         },
         onError: (e, isMismatch) => {
           if (isMismatch) return;
@@ -525,10 +528,20 @@ export function StockAdjustmentRequestForm() {
                 <Button variant="primary" className="h-11" onClick={startNew}>
                   {t("adjust.submitAnother")}
                 </Button>
+                <Button variant="secondary" className="h-11" onClick={() => setAttaching(true)}>
+                  <Paperclip aria-hidden className="h-4 w-4" />
+                  {t("files.attach")}
+                </Button>
                 <Button variant="ghost" className="h-11" onClick={() => router.push("/stock-adjustments")}>
                   {t("adjust.viewMine")}
                 </Button>
               </div>
+              {/* evidence, such as a photo of the damage, while the goods are at hand */}
+              <Drawer open={attaching} onOpenChange={setAttaching}>
+                <DrawerContent title={submitted.referenceNumber ?? t("adjust.request")}>
+                  <AttachmentsSection type="STOCK_ADJUSTMENT" id={submitted.id} status={submitted.status} />
+                </DrawerContent>
+              </Drawer>
             </div>
           ) : null}
         </div>

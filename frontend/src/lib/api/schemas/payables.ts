@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { compareDecimals } from "@/lib/decimal";
+import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { addMoney, AGING_BUCKETS, PAYMENT_METHODS } from "./payments";
 
@@ -32,11 +33,13 @@ export const billRowSchema = z.object({
   bill_date: z.string().nullish(),
   due_date: z.string().nullish(),
   credit_days: z.number(),
+  vat_amount: decimalString,
   grand_total: decimalString,
   paid_total: decimalString,
   balance: decimalString,
   created_at: z.string().nullish(),
   updated_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type BillRow = z.infer<typeof billRowSchema>;
 export const billListEnvelope = apiEnvelope(paginated(billRowSchema));
@@ -46,7 +49,6 @@ export const billDetailSchema = billRowSchema.extend({
   supplier_snapshot: snapshotSchema.nullish(),
   subtotal: decimalString,
   discount_amount: decimalString,
-  vat_amount: decimalString,
   void_reason: z.string().nullish(),
   issued_at: z.string().nullish(),
   voided_at: z.string().nullish(),
@@ -130,6 +132,7 @@ export const voucherRowSchema = z.object({
   wht_total: decimalString,
   settled_total: decimalString,
   created_at: z.string().nullish(),
+  attachment_count: attachmentCount,
 });
 export type VoucherRow = z.infer<typeof voucherRowSchema>;
 export const voucherListEnvelope = apiEnvelope(paginated(voucherRowSchema));
@@ -327,7 +330,8 @@ export function toVoucherPayload(form: VoucherForm, clientRequestId: string) {
       })),
   };
 }
-export type VoucherPayload = ReturnType<typeof toVoucherPayload>;
+/** ``bank_transaction_id``: the bank transaction this money is; saving matches the two. */
+export type VoucherPayload = ReturnType<typeof toVoucherPayload> & { bank_transaction_id?: number };
 
 /** What each status allows (backend is authoritative; this only decides what to show). */
 export function billActions(status: string, hasIssuedVoucher: boolean, balanceLeft: boolean) {

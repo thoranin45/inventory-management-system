@@ -12,11 +12,13 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Banner, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
+import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
 import { compareDecimals, sumDecimals } from "@/lib/decimal";
-import { formatBusinessDateTime, formatQty } from "@/lib/format";
+import { formatQty } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { newId } from "@/lib/idempotent-draft";
 import { attentionMessage, scanErrorKey } from "@/lib/order-copy";
 import { queryKeys } from "@/lib/query/keys";
 import {
@@ -32,7 +34,10 @@ import {
   useUndoPack,
   useUndoPick,
   type ProductLite,
+  type ScanArgs,
+  type UndoArgs,
 } from "@/lib/query/sales";
+import { fulfillmentFailureIsDefinitive } from "@/lib/workflow/fulfillment-failure";
 import { READY_MESSAGE, initialScanContext, scanReducer, type AmbiguityCandidate, type ScanContext } from "./scan-machine";
 import { useScanner } from "./use-scanner";
 import { useBeep } from "./use-beep";
@@ -43,6 +48,7 @@ import { ScanPanel } from "./scan-panel";
 import { WorkLine } from "./work-line";
 import { ProgressRing } from "./progress-ring";
 import { AllocationPicker } from "./allocation-picker";
+import { FulfillmentHolderNote } from "./fulfillment-holder";
 import { PrintPreview } from "./print-preview";
 import {
   allocationsWithLocal,
@@ -50,7 +56,8 @@ import {
   buildCompletePayload,
   everyAllocationDone,
   findItemByAllocation,
-  fulfillmentFailureIsDefinitive,
+  HELD_POLL_MS,
+  heldByOther,
   mergeScanResult,
   reconcileAfterResync,
   seqAfter,
@@ -73,41 +80,40 @@ const MODES: Record<Mode, ModeCfg> = {
   pack: { queueHref: "/packing", requiredStatus: "PACKING", doneField: "packed_quantity", limitField: "picked_quantity", k: "Pack" },
 };
 
-const EMPTY_LOOKUP: Record<number, ProductLite> = {};
+/** Where an order that is not in this console's stage is worked on now. */
+function nextStage(status: string, orderId: number, soNumber: string | null): { href: string; label: MessageKey } {
+  if (status === "PACKING") return { href: `/packing/${orderId}`, label: "fulfil.openPacking" };
+  // picking starts from a confirmed order, on the picking page itself
+  if (status === "PICKING" || status === "CONFIRMED") return { href: `/picking/${orderId}`, label: "fulfil.openPicking" };
+  const search = encodeURIComponent(soNumber ?? "");
+  if (status === "READY_TO_SHIP") return { href: `/shipping?search=${search}`, label: "fulfil.openShipping" };
+  return { href: `/sales?search=${search}`, label: "fulfil.viewOrder" };
+}
 
-/** R5 (D-R5-5): a GET-only refresh after a scan / undo whose outcome is unknown. */
-type Resync =
-  | { status: "idle" }
-  | { status: "pending" }
-  | { status: "done"; at: string }
-  | { status: "failed" }
-  /** the GET succeeded, but it cannot prove the earlier request has finished on the server */
-  | { status: "unconfirmed"; at: string };
+const EMPTY_LOOKUP: Record<number, ProductLite> = {};
+const HELD_BY_OTHER = "FULFILLMENT_HELD_BY_OTHER";
 
 /**
- * An unresolved scan / undo outcome. While one exists every fulfilment
- * mutation is blocked. `settled` is true only while every unresolved failure
- * carried the backend's X-Request-ID: the backend sets it on every response
- * it produces (app/middleware/request_id.py), only after the handler's
- * UnitOfWork has committed or rolled back; the BFF forwards no inbound
- * X-Request-ID and its own 502 carries none. A later order GET therefore
- * reflects that request's final effect. Without that proof (network loss, BFF
- * or proxy failure) the request may still commit after any GET, so no GET can
- * resolve it and the lock stays.
+ * A scan or undo that was sent, and sent again, without an answer. It may or
+ * may not have counted. While one exists nothing else is sent for this order;
+ * sending the same one again (same key) is how it is settled: the backend
+ * counts it once and answers with the result.
  */
-type Unresolved = { settled: boolean };
-const backendSettled = (err: unknown): boolean => isApiError(err) && err.kind !== "network" && !!err.requestId;
+type Unanswered = { kind: "scan"; vars: ScanArgs } | { kind: "undo"; vars: UndoArgs; itemId: number };
 
 export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: Mode }) {
   const cfg = MODES[mode];
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const copy = useOrderCopy();
   /** this mode's variant of a message key, e.g. mk("fulfil.complete") → "fulfil.completePick" */
   const mk = React.useCallback((base: string) => `${base}${cfg.k}` as MessageKey, [cfg.k]);
   const verb = t(mk("fulfil.verb"));
   const router = useRouter();
-  const detailQ = useSalesOrder(orderId);
+  const userId = useSession().user.id;
+  // while someone else works on the order, look again now and then: it may be free, or theirs no longer
+  const detailQ = useSalesOrder(orderId, (order) => (heldByOther(order?.fulfillment_holder, userId) ? HELD_POLL_MS : false));
   const detail = detailQ.data;
+  const held = heldByOther(detail?.fulfillment_holder, userId);
 
   const productIds = React.useMemo(() => (detail ? detail.items.map((i) => i.product_id) : []), [detail]);
   const lookupQ = useProductLookup(productIds);
@@ -162,14 +168,14 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   }, [resolveQs]);
 
   const [local, setLocal] = React.useState<LocalProgress>({});
-  // R5: when each local entry was recorded (D-R5-5 reconciliation)
+  // someone else's order: what this page counted earlier is history (adjust-during-render, no effect needed)
+  if (held && Object.keys(local).length > 0) setLocal({});
+  // when each local entry was recorded, so an older order GET never overwrites it
   const seqRef = React.useRef(0);
   const localSeqRef = React.useRef<LocalSeq>({});
-  const [resync, setResync] = React.useState<Resync>({ status: "idle" });
-  const resyncIdRef = React.useRef(0);
-  // the mutation lock: a ref so every handler reads it synchronously (no stale render), mirrored for rendering
-  const unresolvedRef = React.useRef<Unresolved | null>(null);
-  const [unresolved, setUnresolved] = React.useState<Unresolved | null>(null);
+  // a ref so every handler reads it synchronously (no stale render), mirrored for rendering
+  const unansweredRef = React.useRef<Unanswered[]>([]);
+  const [unanswered, setUnanswered] = React.useState<Unanswered[]>([]);
 
   const [flash, setFlash] = React.useState<Record<number, "hit" | "miss">>({});
   const [lineActivity, setLineActivity] = React.useState<Record<number, ConsoleMessage>>({});
@@ -195,15 +201,32 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const scanMut = mode === "pick" ? scanPickMut : scanPackMut;
   const completeMut = mode === "pick" ? completePickMut : completePackMut;
   const undoMut = mode === "pick" ? undoPickMut : undoPackMut;
-  const resyncing = resync.status === "pending";
-  const locked = unresolved !== null;
+  const scanning = scanMut.isPending;
+  const locked = unanswered.length > 0;
+  /** no answer yet: the same request is on its way again */
+  const resending = [scanMut, undoMut].some((m) => m.isPending && (locked || m.failureCount > 0));
 
-  /** an uncertain scan / undo: lock fulfilment mutations until it is reconciled */
-  const markUnresolved = React.useCallback((err: unknown) => {
-    const next = { settled: (unresolvedRef.current?.settled ?? true) && backendSettled(err) };
-    unresolvedRef.current = next;
-    setUnresolved(next);
+  const changeUnanswered = React.useCallback((next: Unanswered[]) => {
+    unansweredRef.current = next;
+    setUnanswered(next);
   }, []);
+  /** the outcome is known now; was it one we had been waiting for? */
+  const settle = React.useCallback(
+    (operationKey: string): boolean => {
+      const rest = unansweredRef.current.filter((u) => u.vars.operationKey !== operationKey);
+      if (rest.length === unansweredRef.current.length) return false;
+      changeUnanswered(rest);
+      return true;
+    },
+    [changeUnanswered],
+  );
+  const markUnanswered = React.useCallback(
+    (u: Unanswered) => {
+      if (unansweredRef.current.some((x) => x.vars.operationKey === u.vars.operationKey)) return;
+      changeUnanswered([...unansweredRef.current, u]);
+    },
+    [changeUnanswered],
+  );
 
   const say = React.useCallback((spec: ConsoleMessage) => {
     setScanSpec(spec);
@@ -217,41 +240,18 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     setLocal((p) => mergeScanResult(p, data));
   }, []);
 
-  /**
-   * D-R5-5: refresh progress from the existing order GET after an uncertain
-   * scan / undo. It never repeats the mutation. Only a successful, validated
-   * response is applied, and only to overlay entries older than the GET; a
-   * newer resync supersedes an older one. A failed GET keeps the warning AND
-   * the mutation lock; a successful GET lifts the lock only when every
-   * unresolved failure is known to have finished on the server.
-   */
-  const startResync = React.useCallback(async () => {
-    const id = ++resyncIdRef.current;
+  /** Show the server's counts. Only figures recorded before this GET started give way to it. */
+  const refreshCounts = React.useCallback(async () => {
     const startSeq = seqRef.current;
-    setResync({ status: "pending" });
-    // a rejected refetch counts as a failed refresh — the console must never stay paused
     const result = await Promise.resolve()
       .then(() => detailQ.refetch())
       .catch(() => null);
-    if (id !== resyncIdRef.current) return; // superseded by a newer refresh
-    if (result?.isSuccess && result.data) {
-      // read the LIVE sequence map: a response confirmed while the GET was in
-      // flight is newer than the snapshot and must survive reconciliation
-      const seqNow = localSeqRef.current;
-      localSeqRef.current = seqAfter(seqNow, startSeq);
-      setLocal((current) => reconcileAfterResync(current, seqNow, startSeq).local);
-      const at = new Date().toISOString();
-      if (unresolvedRef.current && !unresolvedRef.current.settled) {
-        setResync({ status: "unconfirmed", at });
-      } else {
-        unresolvedRef.current = null;
-        setUnresolved(null);
-        setResync({ status: "done", at });
-      }
-    } else {
-      setResync({ status: "failed" });
-    }
-    refocusRef.current();
+    if (!result?.isSuccess) return;
+    // read the LIVE sequence map: a response confirmed while the GET was in
+    // flight is newer than the snapshot and must survive
+    const seqNow = localSeqRef.current;
+    localSeqRef.current = seqAfter(seqNow, startSeq);
+    setLocal((current) => reconcileAfterResync(current, seqNow, startSeq).local);
   }, [detailQ]);
 
   const flashLine = React.useCallback((allocId: number, kind: "hit" | "miss") => {
@@ -293,112 +293,136 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     [productByBarcode, detail, local, cfg.doneField, mode, say],
   );
 
-  const runScan = React.useCallback(
-    (code: string, allocationId?: number, opts: { quantity?: string } = {}) => {
+  /** Send one physical scan. Sending the same `vars` again never counts it twice. */
+  const sendScan = React.useCallback(
+    (vars: ScanArgs) => {
       if (!detail) return;
-      if (unresolvedRef.current) {
-        beepBad(); // blocked: nothing is sent while an earlier outcome is unresolved
-        return;
-      }
+      const code = vars.barcode;
       dispatch({ type: "SUBMIT", code });
-      scanMut.mutate(
-        { id: orderId, barcode: code, allocation_id: allocationId, quantity: opts.quantity },
-        {
-          onSuccess: (data) => {
-            recordResult(data);
-            flashLine(data.allocation_id, "hit");
-            beepOk();
-            setTargetItemId(null);
-            const item = findItemByAllocation(detail, data.allocation_id);
-            const done = formatQty(data[cfg.doneField]);
-            const of = formatQty(data.quantity);
-            {
-              const itId = item?.id;
-              if (itId != null) setLineActivity((m) => ({ ...m, [itId]: { key: mk("fulfil.lineCounted"), vars: { done, of } } }));
-            }
-            const merged = allocationsWithLocal(detail, mergeScanResult(local, data));
-            const allDone = everyAllocationDone(merged, cfg.doneField);
-            const name = lookup[item?.product_id ?? -1]?.product_name;
-            dispatch(
-              allDone
-                ? { type: "COMPLETE", message: say({ key: mk("fulfil.everyLineDone") }) }
-                : {
-                    type: "MATCH",
-                    message: say({
-                      key: "fulfil.counted",
-                      vars: { name: name ?? { k: "fulfil.item" }, id: data.allocation_id, done, of },
-                    }),
-                  },
-            );
-          },
-          onError: (err) => {
-            const backendCode = isApiError(err) ? err.message : "";
-            if (backendCode === "ALLOCATION_IDENTIFICATION_REQUIRED") {
-              void openAmbiguity(code);
-              return;
-            }
-            const product = productByBarcode(code);
-            const item = detail.items.find((i) => i.product_id === product?.id);
-            const firstAlloc = item?.fulfillment_allocations[0]?.id;
-            if (firstAlloc != null) flashLine(firstAlloc, "miss");
-            beepBad();
-            const rid = isApiError(err) ? err.requestId : undefined;
-            if (!fulfillmentFailureIsDefinitive(isApiError(err) ? err : null)) {
-              // D-R5-5: the outcome is unknown — never "nothing counted"; refresh from the server
-              markUnresolved(err);
-              dispatch({ type: "ERROR", message: say({ key: "fulfil.scanUncertain", rid }), code: backendCode || null });
-              void startResync();
-              return;
-            }
-            const key = scanErrorKey(backendCode);
-            const spec: ConsoleMessage = key
-              ? { key, rid }
-              : isApiError(err)
-                ? { verbatim: err.userMessage, rid }
-                : { key: "fulfil.scanFailed", rid };
-            dispatch({ type: "ERROR", message: say(spec), code: backendCode || null });
-          },
-          onSettled: () => refocusRef.current(),
+      scanMut.mutate(vars, {
+        onSuccess: (data) => {
+          recordResult(data);
+          // answered late: the figures are from when it counted, and the order may have moved on since
+          if (settle(vars.operationKey)) void refreshCounts();
+          flashLine(data.allocation_id, "hit");
+          beepOk();
+          setTargetItemId(null);
+          const item = findItemByAllocation(detail, data.allocation_id);
+          const done = formatQty(data[cfg.doneField]);
+          const of = formatQty(data.quantity);
+          const itId = item?.id;
+          if (itId != null) setLineActivity((m) => ({ ...m, [itId]: { key: mk("fulfil.lineCounted"), vars: { done, of } } }));
+          const merged = allocationsWithLocal(detail, mergeScanResult(local, data));
+          const allDone = everyAllocationDone(merged, cfg.doneField);
+          const name = lookup[item?.product_id ?? -1]?.product_name;
+          dispatch(
+            allDone
+              ? { type: "COMPLETE", message: say({ key: mk("fulfil.everyLineDone") }) }
+              : {
+                  type: "MATCH",
+                  message: say({
+                    key: "fulfil.counted",
+                    vars: { name: name ?? { k: "fulfil.item" }, id: data.allocation_id, done, of },
+                  }),
+                },
+          );
         },
-      );
+        onError: (err) => {
+          const known = fulfillmentFailureIsDefinitive(isApiError(err) ? err : null);
+          const waited = known && settle(vars.operationKey);
+          const backendCode = isApiError(err) ? err.message : "";
+          if (backendCode === "ALLOCATION_IDENTIFICATION_REQUIRED") {
+            void openAmbiguity(code);
+            return;
+          }
+          const product = productByBarcode(code);
+          const item = detail.items.find((i) => i.product_id === product?.id);
+          const firstAlloc = item?.fulfillment_allocations[0]?.id;
+          if (firstAlloc != null) flashLine(firstAlloc, "miss");
+          beepBad();
+          const rid = isApiError(err) ? err.requestId : undefined;
+          if (!known) {
+            // the outcome is unknown: never "nothing counted"
+            markUnanswered({ kind: "scan", vars });
+            dispatch({ type: "ERROR", message: say({ key: "fulfil.scanUncertain", rid }), code: backendCode || null });
+            return;
+          }
+          const key = scanErrorKey(backendCode);
+          const spec: ConsoleMessage = key ? { key, rid } : { verbatim: isApiError(err) ? err.userMessage : "", rid };
+          dispatch({ type: "ERROR", message: say(spec), code: backendCode || null });
+          // time has passed, or someone else has the order: the counts here may be old
+          if (waited || backendCode === HELD_BY_OTHER) void refreshCounts();
+        },
+        onSettled: () => refocusRef.current(),
+      });
     },
-    [detail, orderId, local, lookup, cfg, mk, say, flashLine, beepOk, beepBad, openAmbiguity, productByBarcode, scanMut, recordResult, startResync, markUnresolved],
+    [detail, local, lookup, cfg, mk, say, flashLine, beepOk, beepBad, openAmbiguity, productByBarcode, scanMut, recordResult, settle, markUnanswered, refreshCounts],
   );
 
-  const runUndo = React.useCallback(
-    (allocationId: number, itemId: number) => {
-      if (!detail || undoMut.isPending || unresolvedRef.current) return;
-      undoMut.mutate(
-        { id: orderId, allocation_id: allocationId, quantity: "1" },
-        {
-          onSuccess: (data) => {
-            recordResult(data);
-            beepOk();
-            const done = formatQty(data[cfg.doneField]);
-            const of = formatQty(data.quantity);
-            setLineActivity((m) => ({ ...m, [itemId]: { key: mk("fulfil.lineUndone"), vars: { done, of } } }));
-            dispatch({ type: "MATCH", message: say({ key: mk("fulfil.undoneMessage"), vars: { id: data.allocation_id, done, of } }) });
-          },
-          onError: (err) => {
-            beepBad();
-            const rid = isApiError(err) ? err.requestId : undefined;
-            const uncertain = !fulfillmentFailureIsDefinitive(isApiError(err) ? err : null);
-            if (uncertain) markUnresolved(err);
-            const message: MessageVar = uncertain ? { k: "fulfil.undoUncertain" } : isApiError(err) ? err.userMessage : { k: "fulfil.undoFailedShort" };
-            const msg = typeof message === "object" ? t(message.k) : String(message);
-            const activity: ConsoleMessage = rid
-              ? { key: "fulfil.undoFailedRequest", vars: { id: rid } }
-              : { key: "fulfil.undoFailedMsg", vars: { message } };
-            setLineActivity((m) => ({ ...m, [itemId]: activity }));
-            toast.error(t(mk("fulfil.undoFailed")), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
-            if (uncertain) void startResync();
-          },
-          onSettled: () => refocusRef.current(),
-        },
-      );
+  const runScan = React.useCallback(
+    (code: string, allocationId?: number) => {
+      if (scanning || held || unansweredRef.current.length > 0) {
+        beepBad(); // blocked: one scan at a time, none while an earlier outcome is unknown or on someone else's order
+        return;
+      }
+      sendScan({ id: orderId, operationKey: newId(), barcode: code, allocation_id: allocationId });
     },
-    [detail, orderId, undoMut, cfg.doneField, mk, t, say, beepOk, beepBad, recordResult, startResync, markUnresolved],
+    [orderId, scanning, held, beepBad, sendScan],
   );
+
+  const sendUndo = React.useCallback(
+    (vars: UndoArgs, itemId: number) => {
+      undoMut.mutate(vars, {
+        onSuccess: (data) => {
+          recordResult(data);
+          // answered late: the figures are from when it counted, and the order may have moved on since
+          if (settle(vars.operationKey)) void refreshCounts();
+          beepOk();
+          const done = formatQty(data[cfg.doneField]);
+          const of = formatQty(data.quantity);
+          setLineActivity((m) => ({ ...m, [itemId]: { key: mk("fulfil.lineUndone"), vars: { done, of } } }));
+          dispatch({ type: "MATCH", message: say({ key: mk("fulfil.undoneMessage"), vars: { id: data.allocation_id, done, of } }) });
+        },
+        onError: (err) => {
+          beepBad();
+          const rid = isApiError(err) ? err.requestId : undefined;
+          const known = fulfillmentFailureIsDefinitive(isApiError(err) ? err : null);
+          const waited = known && settle(vars.operationKey);
+          if (!known) markUnanswered({ kind: "undo", vars, itemId });
+          const key = known && isApiError(err) ? scanErrorKey(err.message) : null;
+          const message: MessageVar = !known
+            ? { k: "fulfil.undoUncertain" }
+            : key
+              ? { k: key }
+              : isApiError(err)
+                ? err.userMessage
+                : { k: "fulfil.undoFailedShort" };
+          const msg = typeof message === "object" ? t(message.k) : String(message);
+          const activity: ConsoleMessage = rid
+            ? { key: "fulfil.undoFailedRequest", vars: { id: rid } }
+            : { key: "fulfil.undoFailedMsg", vars: { message } };
+          setLineActivity((m) => ({ ...m, [itemId]: activity }));
+          toast.error(t(mk("fulfil.undoFailed")), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
+          if (waited || (isApiError(err) && err.message === HELD_BY_OTHER)) void refreshCounts();
+        },
+        onSettled: () => refocusRef.current(),
+      });
+    },
+    [undoMut, cfg.doneField, mk, t, say, beepOk, beepBad, recordResult, settle, markUnanswered, refreshCounts],
+  );
+
+  const runUndo = (allocationId: number, itemId: number) => {
+    if (!detail || held || undoMut.isPending || unansweredRef.current.length > 0) return;
+    sendUndo({ id: orderId, operationKey: newId(), allocation_id: allocationId, quantity: "1" }, itemId);
+  };
+
+  /** Send every unanswered scan / undo once more, each with its own key. */
+  const sendAgain = () => {
+    for (const u of unansweredRef.current) {
+      if (u.kind === "scan") sendScan(u.vars);
+      else sendUndo(u.vars, u.itemId);
+    }
+  };
 
   // Global hardware-wedge / typed / camera scans go through here. When a line
   // is targeted (operator tapped [Scan +1]) the scan is attributed to that
@@ -430,7 +454,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const chooseAllocation = (allocationId: number) => {
     const code = ambig?.code;
     setAmbig(null);
-    if (unresolvedRef.current) {
+    if (unansweredRef.current.length > 0) {
       dispatch({ type: "AMBIGUITY_CANCELLED" }); // the choice would send a scan: blocked
       beepBad();
       return;
@@ -439,7 +463,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   };
 
   const runComplete = () => {
-    if (!detail || unresolvedRef.current) return;
+    if (!detail || held || unansweredRef.current.length > 0) return;
     completeMut.mutate(
       { id: orderId, allocations: buildCompletePayload(allocations) },
       {
@@ -448,9 +472,11 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           router.push(mode === "pick" ? `/packing/${orderId}` : "/packing");
         },
         onError: (err) => {
-          const msg = isApiError(err) ? err.userMessage : t("fulfil.couldNotComplete");
+          const key = isApiError(err) ? scanErrorKey(err.message) : null;
+          const msg = key ? t(key) : isApiError(err) ? err.userMessage : t("fulfil.couldNotComplete");
           const rid = isApiError(err) ? err.requestId : undefined;
           toast.error(t(mk("fulfil.completeFailed")), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
+          if (isApiError(err) && err.message === HELD_BY_OTHER) void refreshCounts();
         },
       },
     );
@@ -460,7 +486,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const scanMessage = (s: ScanContext): string => {
     if (s.state === "SCANNING" && s.code) return t("fulfil.checking", { code: s.code });
     if (scanSpec && englishConsoleMessage(scanSpec) === s.message) return renderConsoleMessage(scanSpec, t);
-    if (s.message === READY_MESSAGE) return t("fulfil.readyMessage");
+    if (s.message === READY_MESSAGE) return t(held ? "fulfil.heldLine" : "fulfil.readyMessage");
     if (s.message === "Cancelled — scan again.") return t("fulfil.cancelledScanAgain");
     return s.message;
   };
@@ -503,20 +529,25 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   }
 
   if (status !== cfg.requiredStatus) {
-    const elsewhere = status === "PACKING" ? "/packing/" + orderId : status === "PICKING" ? "/picking/" + orderId : "/sales";
+    const next = nextStage(status, orderId, detail.so_number);
     return (
       <div className="flex flex-col gap-4">
         <Breadcrumb mode={mode} soNumber={detail.so_number} />
         <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-6">
-          <div className="flex items-center gap-2">
+          <div className="text-[12px] font-semibold text-[var(--muted)]">{t(mk("fulfil.taskEyebrow"))}</div>
+          <h1 className="mono text-[18px] font-semibold">{detail.so_number}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <StatusBadge status={status} />
             <span className="text-[13px] text-[var(--muted)]">{t(mk("fulfil.notInStage"), { order: detail.so_number ?? "" })}</span>
           </div>
-          <Button asChild className="mt-4 h-11" variant="secondary">
-            <Link href={elsewhere}>
-              {status === "PACKING" ? t("fulfil.openPacking") : status === "PICKING" ? t("fulfil.openPicking") : t("fulfil.viewOrder")}
-            </Link>
-          </Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild className="h-11" variant="primary">
+              <Link href={next.href}>{t(next.label)}</Link>
+            </Button>
+            <Button asChild className="h-11" variant="secondary">
+              <Link href={cfg.queueHref}>{t(mk("fulfil.backToQueue"))}</Link>
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -532,7 +563,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     return own.length > 0 && everyAllocationDone(own, cfg.doneField);
   }).length;
 
-  const lockReason = !locked ? undefined : resyncing ? t("fulfil.refreshing") : t("fulfil.refreshProgress");
+  const lockReason = held ? t("fulfil.heldLine") : locked ? t(resending ? "fulfil.resendingTitle" : "fulfil.unansweredTitle") : undefined;
 
   const lines = detail.items.map((it) => {
     const itemAllocs = allocations.filter((a) => it.fulfillment_allocations.some((x) => x.id === a.id));
@@ -574,49 +605,30 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         undoDisabledReason={undoMut.isPending ? t("fulfil.undoInProgress") : lockReason}
         targetDisabledReason={lockReason}
         lastActivity={lineActivity[it.id] ? renderConsoleMessage(lineActivity[it.id], t) : null}
-        busy={scanMut.isPending || undoMut.isPending || locked}
+        busy={scanning || undoMut.isPending || locked || held}
         flash={flashKey != null ? (flash[flashKey] ?? null) : null}
       />
     );
   });
 
-  const resyncBanner =
-    resync.status === "pending" ? (
-      <Banner tone="info" title={t("fulfil.refreshingTitle")}>
-        {t("fulfil.refreshingBody")}
-      </Banner>
-    ) : resync.status === "done" ? (
-      <Banner tone="warning" title={t("fulfil.refreshedTitle")}>
-        {t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at, locale) })}
-      </Banner>
-    ) : resync.status === "unconfirmed" ? (
-      <Banner
-        tone="danger"
-        title={t("fulfil.refreshedTitle")}
-        actions={
-          <Button size="sm" variant="secondary" onClick={() => void startResync()}>
-            <RefreshCw aria-hidden className="h-4 w-4" />
-            {t("fulfil.refreshProgress")}
-          </Button>
-        }
-      >
-        <p>{t("fulfil.refreshedBody", { at: formatBusinessDateTime(resync.at, locale) })}</p>
-        <p className="mt-1">{t("fulfil.refreshFailedBody")}</p>
-      </Banner>
-    ) : resync.status === "failed" ? (
-      <Banner
-        tone="danger"
-        title={t("fulfil.refreshFailedTitle")}
-        actions={
-          <Button size="sm" variant="secondary" onClick={() => void startResync()}>
-            <RefreshCw aria-hidden className="h-4 w-4" />
-            {t("fulfil.refreshProgress")}
-          </Button>
-        }
-      >
-        {t("fulfil.refreshFailedBody")}
-      </Banner>
-    ) : null;
+  const unansweredBanner = resending ? (
+    <Banner tone="info" title={t("fulfil.resendingTitle")}>
+      {t("fulfil.resendingBody")}
+    </Banner>
+  ) : locked ? (
+    <Banner
+      tone="danger"
+      title={t("fulfil.unansweredTitle")}
+      actions={
+        <Button size="sm" variant="secondary" onClick={sendAgain}>
+          <RefreshCw aria-hidden className="h-4 w-4" />
+          {t("common.tryAgain")}
+        </Button>
+      }
+    >
+      {t("fulfil.unansweredBody")}
+    </Banner>
+  ) : null;
 
   const side = (
     <>
@@ -631,14 +643,15 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           setCameraOpen(true);
         }}
         sound={{ enabled: soundOn, setEnabled: setSoundOn }}
-        disabled={(scanMut.isPending && scan.state === "SCANNING") || locked}
+        disabled={scanning || locked || held}
+        notNow={locked || held}
         targeting={targetName ? { label: t("fulfil.scanTarget", { name: targetName }), onClear: () => setTargetItemId(null) } : undefined}
         hint={t("fulfil.scanHint")}
       />
       <Button
         variant="primary"
         className="h-11 w-full"
-        disabled={!allComplete || completeMut.isPending || locked}
+        disabled={!allComplete || completeMut.isPending || locked || held}
         title={allComplete ? undefined : t(mk("fulfil.enabledOnce"))}
         onClick={runComplete}
       >
@@ -696,7 +709,13 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
                 <span>{copy(attentionMessage(attentionReason))}</span>
               </div>
             ) : null}
-            {resyncBanner}
+            <FulfillmentHolderNote
+              orderId={orderId}
+              holder={detail.fulfillment_holder}
+              verbing={t(mk("fulfil.verbing"))}
+              onChanged={() => void refreshCounts()}
+            />
+            {unansweredBanner}
             {lines}
           </>
         }

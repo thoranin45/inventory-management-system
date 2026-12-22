@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from app.core.dependencies import require_warehouse
 
 from fastapi import (
@@ -24,6 +26,7 @@ from app.schemas.sales_order_schema import (
 from app.schemas.sales_return_schema import (
     SalesReturnCreate,
 )
+from app.services.fulfillment_holder_service import release_fulfillment_service, take_over_fulfillment_service
 from app.services.sales_order_service import (
     cancel_sales_order_service,
     create_sales_order_service,
@@ -41,6 +44,10 @@ router = APIRouter(dependencies=[Depends(require_warehouse)],
     prefix="/sales-orders",
     tags=["Sales Orders"],
 )
+
+# Optional on scans and undos: a repeat with the same key counts once.
+ScanKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=128,
+                                       pattern=r"^[A-Za-z0-9._:-]+$")]
 
 
 @router.post("/")
@@ -286,36 +293,59 @@ def complete_packing(sales_order_id: int, data: CompleteFulfillment, db: Databas
 def scan_pick(sales_order_id: int, data: FulfillmentScan, db: DatabaseSession,
               sales_order_repo: SalesOrderRepositoryDependency,
               balance_repo: StockBalanceRepositoryDependency,
-              current_user: User = Depends(require_warehouse)):
+              current_user: User = Depends(require_warehouse),
+              operation_key: ScanKey = None):
     return success_response("Picking Progress", scan_fulfillment_service(
-        db, sales_order_repo, balance_repo, sales_order_id, current_user, data))
+        db, sales_order_repo, balance_repo, sales_order_id, current_user, data,
+        operation_key=operation_key))
 
 
 @router.post("/{sales_order_id}/scan-pack")
 def scan_pack(sales_order_id: int, data: FulfillmentScan, db: DatabaseSession,
               sales_order_repo: SalesOrderRepositoryDependency,
               balance_repo: StockBalanceRepositoryDependency,
-              current_user: User = Depends(require_warehouse)):
+              current_user: User = Depends(require_warehouse),
+              operation_key: ScanKey = None):
     return success_response("Packing Progress", scan_fulfillment_service(
-        db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=True))
+        db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=True,
+        operation_key=operation_key))
 
 
 @router.post("/{sales_order_id}/undo-pick")
 def undo_pick(sales_order_id: int, data: FulfillmentUndo, db: DatabaseSession,
               sales_order_repo: SalesOrderRepositoryDependency,
               balance_repo: StockBalanceRepositoryDependency,
-              current_user: User = Depends(require_warehouse)):
+              current_user: User = Depends(require_warehouse),
+              operation_key: ScanKey = None):
     return success_response("Pick Undone", undo_fulfillment_service(
-        db, sales_order_repo, balance_repo, sales_order_id, current_user, data))
+        db, sales_order_repo, balance_repo, sales_order_id, current_user, data,
+        operation_key=operation_key))
 
 
 @router.post("/{sales_order_id}/undo-pack")
 def undo_pack(sales_order_id: int, data: FulfillmentUndo, db: DatabaseSession,
               sales_order_repo: SalesOrderRepositoryDependency,
               balance_repo: StockBalanceRepositoryDependency,
-              current_user: User = Depends(require_warehouse)):
+              current_user: User = Depends(require_warehouse),
+              operation_key: ScanKey = None):
     return success_response("Pack Undone", undo_fulfillment_service(
-        db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=True))
+        db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=True,
+        operation_key=operation_key))
+
+
+@router.post("/{sales_order_id}/fulfillment/release")
+def release_fulfillment(sales_order_id: int, db: DatabaseSession, sales_order_repo: SalesOrderRepositoryDependency,
+                        current_user: User = Depends(require_warehouse)):
+    """The holder, or an admin, frees the order for the next worker."""
+    return success_response("Order Released", release_fulfillment_service(
+        db, sales_order_repo, sales_order_id, current_user))
+
+
+@router.post("/{sales_order_id}/fulfillment/takeover")
+def take_over_fulfillment(sales_order_id: int, db: DatabaseSession, sales_order_repo: SalesOrderRepositoryDependency,
+                          current_user: User = Depends(require_admin)):
+    return success_response("Order Taken Over", take_over_fulfillment_service(
+        db, sales_order_repo, sales_order_id, current_user))
 
 
 @router.post("/{sales_order_id}/complete")

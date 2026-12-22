@@ -48,5 +48,18 @@ and four new tables. Downgrade refuses once any bill or voucher exists.
   The bill drawer issues, edits, deletes (draft), voids (no issued voucher) and pays.
 - `/payment-vouchers`: "Pay bills" lists the supplier's unpaid issued bills; the voucher is
   issued on save. The voucher drawer opens the PDF and voids.
+- A voucher can also start from money out on a bank statement: `docs/bank-statements.md`.
+- Both drawers keep photos and PDFs of the bill or slip: `docs/attachments.md`.
 - `/ap-aging`: by supplier, with an Excel export.
 - Suppliers gain optional tax ID, branch and credit term (days).
+
+## Working out withholding tax on the screen (X3)
+
+The receipt and voucher forms have buttons for the everyday rates: 1% transport,
+2% advertising, 3% services, 5% rent. The tax is the rate times the amount
+**before VAT**, rounded half up, and the money goes down by the same amount, so
+the line still settles the same total. A part payment, or an invoice with a
+credit note, counts its share of the amount before VAT. Any other tax can be
+typed as before; the server only checks that the two together fit the balance.
+IMS does not know which rate a payment needs, or that a small payment needs none.
+The person who pays decides.

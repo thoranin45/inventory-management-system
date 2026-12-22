@@ -5,11 +5,14 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
+import { FormFiles, useFormFiles } from "@/components/documents/form-files";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
+import { BankMoneyNote } from "@/components/bank/bank-money-note";
+import type { BankMoney } from "@/lib/api/schemas/bank";
 import type { GlAccount, QuickEntry } from "@/lib/api/schemas/gl";
 import { newClientRequestId } from "@/lib/api/schemas/payments";
 import { businessToday } from "@/lib/business-date";
@@ -93,31 +96,52 @@ function UseDocuments({ tab }: { tab: MoneyTab }) {
   );
 }
 
+/** The bank transaction the entry is for, and the ledger account of that bank account if it has one. */
+export type BankEntry = { money: BankMoney; direction: "IN" | "OUT"; accountId: number | null };
+
 /**
  * Money in and out without debit and credit: what for, how much, from or into
  * which account. The entry it makes is an ordinary manual entry.
+ *
+ * Opened from a bank transaction, its day, amount and bank account are given,
+ * and saving matches the two.
  */
-export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries: QuickEntry[] }) {
+export function QuickEntryForm({ chart, entries, bank, onSaved }: {
+  chart: GlAccount[];
+  entries: QuickEntry[];
+  bank?: BankEntry;
+  onSaved?: () => void;
+}) {
   const { t, locale } = useI18n();
   const post = usePostManualEntry();
   const accounts = moneyAccounts(chart);
-  const [tab, setTab] = React.useState<MoneyTab>("PAY");
+  const tabs = MONEY_TABS.filter((value) => !bank || value === "MOVE" || value === (bank.direction === "IN" ? "RECEIVE" : "PAY"));
+  const [tab, setTab] = React.useState<MoneyTab>(tabs[0]);
   const [entryId, setEntryId] = React.useState("");
-  const [amountText, setAmountText] = React.useState("");
+  const [amountText, setAmountText] = React.useState(bank?.money.amount ?? "");
   const [moneyId, setMoneyId] = React.useState<number | null>(accounts.length === 1 ? accounts[0].id : null);
   const [toId, setToId] = React.useState<number | null>(null);
-  const [date, setDate] = React.useState(businessToday);
-  const [note, setNote] = React.useState("");
+  const [date, setDate] = React.useState(() => bank?.money.day ?? businessToday());
+  const [note, setNote] = React.useState(() => (bank?.money.description ?? "").slice(0, 250));
+  const files = useFormFiles();
   // One key per entry: a double click or a retry after a lost answer gives the same entry.
   const [key, setKey] = React.useState(newClientRequestId);
   const [checked, setChecked] = React.useState(false);
   const [formError, setFormError] = React.useState<FormError | null>(null);
 
+  const busy = post.isPending || files.isAttaching;
   const move = tab === "MOVE";
   const choices = move ? [] : entriesOf(entries, tab);
   const entry = choices.find((e) => String(e.id) === entryId);
-  const from = accounts.find((a) => a.id === moneyId);
-  const to = accounts.find((a) => a.id === toId);
+  // The bank account's own side is known: money that came in by moving it went to this account.
+  const own = accounts.filter((a) => a.id === bank?.accountId);
+  const ownIsTo = own.length > 0 && move && bank?.direction === "IN";
+  const ownIsFrom = own.length > 0 && !ownIsTo;
+  const others = accounts.filter((a) => a.id !== bank?.accountId);
+  const fromChoices = ownIsFrom ? own : ownIsTo ? others : accounts;
+  const toChoices = ownIsTo ? own : ownIsFrom ? others : accounts;
+  const from = ownIsFrom ? own[0] : fromChoices.find((a) => a.id === moneyId);
+  const to = ownIsTo ? own[0] : toChoices.find((a) => a.id === toId);
   const amount = parseAmount(amountText);
   const amountOk = amount !== null && amount !== "0.00";
   const otherId = move ? to?.id : entry?.account_id;
@@ -146,9 +170,22 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
     setFormError(null);
     if (!ready || !amount || !from || otherId === undefined) return;
     const description = [what, note.trim()].filter(Boolean).join(" · ");
-    post.mutateAsync({ key, values: { entry_date: date, description, lines: linesFor(tab, from.id, otherId, amount) } }).then(
-      () => {
+    const values = {
+      entry_date: date,
+      description,
+      lines: linesFor(tab, from.id, otherId, amount),
+      ...(bank ? { bank_transaction_id: bank.money.transactionId } : {}),
+    };
+    post.mutateAsync({ key, values }).then(
+      async (saved) => {
         toast.success(t("money.saved", { what, amount: formatMoney(amount) }));
+        // the entry stands even when a file is refused, so the form is done either way
+        await files.attachTo("JOURNAL_ENTRY", saved.id);
+        if (onSaved) {
+          onSaved();
+          return;
+        }
+        files.clear();
         setKey(newClientRequestId());
         setEntryId("");
         setAmountText("");
@@ -164,14 +201,14 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
     return account ? `${account.code} ${accountName(account, locale)}` : "";
   };
 
-  return (
-    <Panel aria-label={t("money.formTitle")}>
-      <form onSubmit={submit} className="flex flex-col gap-4 p-[18px]" noValidate aria-label={t("money.formTitle")}>
+  const form = (
+      <form onSubmit={submit} className={cn("flex flex-col gap-4", !bank && "p-[18px]")} noValidate aria-label={t("money.formTitle")}>
+        {bank ? <BankMoneyNote bank={bank.money} /> : null}
         <FilterStrip
           ariaLabel={t("money.kind")}
           value={tab}
           onChange={pickTab}
-          options={MONEY_TABS.map((value) => ({ key: value, label: t(`money.tab_${value}`) }))}
+          options={tabs.map((value) => ({ key: value, label: t(`money.tab_${value}`) }))}
         />
         {move ? null : (
           <Field id="money-entry" label={t(tab === "PAY" ? "money.whatPay" : "money.whatReceive")} error={shown("entry")}>
@@ -193,13 +230,14 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
             </p>
           </Field>
         )}
-        <UseDocuments tab={tab} />
+        {bank ? null : <UseDocuments tab={tab} />}
         <Field id="money-amount" label={t("money.amount")} error={shown("amount")}>
           <input
             id="money-amount"
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.00"
+            readOnly={!!bank}
             aria-invalid={!!shown("amount")}
             aria-describedby={shown("amount") ? "money-amount-note" : undefined}
             className={cn(passwordFieldClass, "tnum max-w-[240px] text-right text-[15px]", shown("amount") && "border-[var(--danger)]")}
@@ -210,13 +248,13 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
         <AccountChoice
           name="money-account"
           legend={t(tab === "RECEIVE" ? "money.into" : "money.from")}
-          accounts={accounts}
-          value={moneyId}
+          accounts={fromChoices}
+          value={from?.id ?? null}
           onChange={setMoneyId}
           error={shown("money")}
         />
         {move ? (
-          <AccountChoice name="money-to" legend={t("money.to")} accounts={accounts} value={toId} onChange={setToId} error={shown("to")} />
+          <AccountChoice name="money-to" legend={t("money.to")} accounts={toChoices} value={to?.id ?? null} onChange={setToId} error={shown("to")} />
         ) : null}
         <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
           <Field id="money-date" label={t("money.date")} error={shown("date")}>
@@ -225,6 +263,7 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
               value={date}
               onChange={setDate}
               max={businessToday()}
+              disabled={!!bank}
               invalid={!!shown("date")}
               describedBy={shown("date") ? "money-date-note" : undefined}
             />
@@ -241,9 +280,10 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
             />
           </Field>
         </div>
+        <FormFiles label={t("money.file")} files={files} disabled={busy} />
         {ready && amount && from && otherId !== undefined ? (
           <div className="rounded-[var(--r-md)] border border-[var(--border)] px-3 py-2 text-[13px]" data-testid="money-summary">
-            <p aria-live="polite">
+            <p role="status">
               {t(`money.sum_${tab}`, {
                 what,
                 amount: formatMoney(amount),
@@ -272,12 +312,12 @@ export function QuickEntryForm({ chart, entries }: { chart: GlAccount[]; entries
         ) : null}
         <FormAlert error={formError} />
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <p className="mr-auto text-[12px] text-[var(--muted)]">{t("money.canUndo")}</p>
-          <Button type="submit" variant="primary" disabled={post.isPending}>
-            {post.isPending ? t("gl.saving") : t("gl.save")}
+          {bank ? null : <p className="mr-auto text-[12px] text-[var(--muted)]">{t("money.canUndo")}</p>}
+          <Button type="submit" variant="primary" disabled={busy}>
+            {busy ? t("gl.saving") : t("gl.save")}
           </Button>
         </div>
       </form>
-    </Panel>
   );
+  return bank ? form : <Panel aria-label={t("money.formTitle")}>{form}</Panel>;
 }

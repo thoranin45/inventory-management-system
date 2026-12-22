@@ -28,6 +28,7 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, Customer, GlPostingSettings, JournalEntry, StockOperationReceipt, Supplier, User
 from app.repositories.stock_repository import StockRepository
 from app.schemas.gl_schema import JournalLineInput, ManualEntryInput, OpeningBalancesInput, ReversalInput
+from app.services import bank_links
 from app.services.gl_posting_service import (
     OPENING,
     Posting,
@@ -96,6 +97,7 @@ def post_manual_entry_service(db: Session, data: ManualEntryInput, operation_key
                 response_snapshot={"journal_entry_id": entry_id}, created_by_user_id=user.id))
             _audit(db, user, "POST_JOURNAL_ENTRY", entry_id,
                    f"{entry.entry_number} dated {entry.entry_date}, total {entry.total}: {entry.description}")
+            bank_links.link_new_document(db, data.bank_transaction_id, entry, user)
     return get_entry_service(db, entry_id)
 
 
@@ -111,6 +113,7 @@ def reverse_manual_entry_service(db: Session, entry_id: int, data: ReversalInput
         reversal = reverse_entry(db, entry_id, entry_date=data.entry_date, reason=data.reason, user=user)
         _audit(db, user, "REVERSE_JOURNAL_ENTRY", reversal.id,
                f"{reversal.entry_number} dated {reversal.entry_date}. {reversal.description}")
+        bank_links.release(db, db.get(JournalEntry, entry_id), user)
         reversal_id = reversal.id
     return get_entry_service(db, reversal_id)
 

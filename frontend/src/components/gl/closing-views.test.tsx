@@ -53,6 +53,10 @@ vi.mock("@/lib/query/gl", () => ({
   useReopenPeriod: () => mutation(run.reopen),
   useMovePosting: () => mutation(run.move),
 }));
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id }: { type: string; id: number }) => <div data-testid="files">{`${type} ${id}`}</div>,
+  FileCount: () => null,
+}));
 vi.mock("@/components/payments/payment-parts", () => ({
   CustomerPicker: ({ value }: { value: { label: string } | null }) => <span>Customer: {value?.label ?? "none"}</span>,
 }));
@@ -179,7 +183,8 @@ describe("entries made by hand", () => {
     state.entries = { ...state.entries, 8: entry({ id: 8, entry_number: "JV-2027-0008", reverses_entry_number: "JV-2027-0007" }) };
     run.reverse.mockResolvedValueOnce({ id: 8, entry_number: "JV-2027-0008" });
     render(<JournalView />);
-    await userEvent.click(await screen.findByRole("button", { name: "Reverse" }));
+    expect(await screen.findByTestId("files")).toHaveTextContent("JOURNAL_ENTRY 7");
+    await userEvent.click(screen.getByRole("button", { name: "Reverse" }));
     const dialog = await screen.findByRole("dialog", { name: "Reverse JV-2027-0007" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Reverse" }));
     expect(within(dialog).getByText("Enter a reason")).toBeInTheDocument();

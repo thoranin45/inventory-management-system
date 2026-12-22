@@ -2,6 +2,8 @@
 
 The AR aging report lives under /api/v1/invoices/ar-aging (invoice_router).
 """
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
@@ -56,10 +58,13 @@ def void_receipt(receipt_id: int, data: VoidInput, db: DatabaseSession, user: Us
 
 
 @receipt_router.get("/{receipt_id}/pdf")
-def receipt_pdf(receipt_id: int, db: DatabaseSession):
+def receipt_pdf(receipt_id: int, db: DatabaseSession,
+                paper: Literal["a4", "80mm"] = Query(default="a4", description="80mm: a slip for a thermal roll")):
     receipt = db.get(PaymentReceipt, receipt_id)
     if receipt is None:
         raise AppException("Receipt not found", 404)
+    if paper == "80mm":
+        return _pdf(document_pdf.receipt_slip(db, receipt), f"{receipt.receipt_number}-80mm")
     return _pdf(document_pdf.receipt_pdf(db, receipt), receipt.receipt_number)
 
 

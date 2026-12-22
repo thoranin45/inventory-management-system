@@ -7,6 +7,7 @@ import {
   completeFulfillmentInput,
   createSalesOrderInput,
   customerListEnvelope,
+  fulfillmentHolderEnvelope,
   fulfillmentScanEnvelope,
   packingSlipDataEnvelope,
   salesMutationEnvelope,
@@ -20,6 +21,7 @@ import {
   type CompleteFulfillmentInput,
   type CreateSalesOrderInput,
   type CustomerRow,
+  type FulfillmentHolderResult,
   type FulfillmentScanResult,
   type PackingSlipData,
   type SalesMutationResult,
@@ -32,6 +34,7 @@ import {
   type ShipToInput,
 } from "@/lib/api/schemas/sales";
 import { productListEnvelope } from "@/lib/api/schemas/products";
+import { fulfillmentFailureIsDefinitive, type FailureLike } from "@/lib/workflow/fulfillment-failure";
 import { queryKeys } from "./keys";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -57,7 +60,8 @@ export function useSalesOrders(query: Query) {
   });
 }
 
-export function useSalesOrder(id: number | string | null) {
+/** `pollMs`: how often to ask again, given the order as last seen (false = only when something changes it here). */
+export function useSalesOrder(id: number | string | null, pollMs?: (order: SalesOrderDetail | undefined) => number | false) {
   return useQuery<SalesOrderDetail>({
     queryKey: queryKeys.sales.detail(id ?? "none"),
     enabled: id !== null && id !== undefined,
@@ -65,6 +69,7 @@ export function useSalesOrder(id: number | string | null) {
       const env = await bffJson(`/api/bff/sales-orders/${id}`, salesOrderDetailEnvelope, { signal });
       return env.data;
     },
+    refetchInterval: pollMs ? (query) => pollMs(query.state.data) : false,
     staleTime: 10_000,
     retry: RETRY_ONCE_NOT_AUTH,
   });
@@ -262,24 +267,44 @@ export function useStartPicking() {
   });
 }
 
-type ScanArgs = { id: number; barcode: string; quantity?: string; allocation_id?: number };
+/**
+ * One physical scan (or undo) keeps one `operationKey`, however often it is
+ * sent: the backend counts a key once and answers a repeat with the recorded
+ * result. That makes it safe to send again when no answer arrived.
+ */
+export type ScanArgs = { id: number; operationKey: string; barcode: string; quantity?: string; allocation_id?: number };
+export type UndoArgs = { id: number; operationKey: string; allocation_id: number; quantity?: string };
+
+/** An answer slower than this counts as no answer. */
+const SCAN_TIMEOUT_MS = 15_000;
+/** Waits before the second and the third time an unanswered scan or undo is sent. */
+export const RESEND_DELAYS_MS = [1_000, 3_000];
+
+const keyedSend = (operationKey: string) => ({
+  method: "POST" as const,
+  headers: { "Idempotency-Key": operationKey },
+  signal: AbortSignal.timeout(SCAN_TIMEOUT_MS),
+});
+const resendUnanswered = {
+  retry: (sent: number, error: unknown) => sent < RESEND_DELAYS_MS.length && !fulfillmentFailureIsDefinitive(error as FailureLike),
+  retryDelay: (sent: number) => RESEND_DELAYS_MS[sent] ?? 0,
+};
 
 function useFulfillmentScan(kind: "scan-pick" | "scan-pack") {
   const invalidate = useSalesInvalidation();
   return useMutation<FulfillmentScanResult, unknown, ScanArgs>({
-    mutationFn: async ({ id, barcode, quantity, allocation_id }) => {
+    mutationFn: async ({ id, operationKey, barcode, quantity, allocation_id }) => {
       const json: Record<string, unknown> = { barcode };
       if (quantity !== undefined) json.quantity = quantity;
       if (allocation_id !== undefined) json.allocation_id = allocation_id;
       const env = await bffJson(`/api/bff/sales-orders/${id}/${kind}`, fulfillmentScanEnvelope, {
-        method: "POST",
+        ...keyedSend(operationKey),
         json,
       });
       return env.data;
     },
-    // Never retried, never optimistic: one physical scan → one backend call →
-    // then a local patch from the confirmed response (scanner safety).
-    retry: false,
+    // Never optimistic: the local patch comes from the confirmed response.
+    ...resendUnanswered,
     onSuccess: (data) => invalidate(data.sales_order_id),
   });
 }
@@ -287,29 +312,46 @@ function useFulfillmentScan(kind: "scan-pick" | "scan-pack") {
 export const useScanPick = () => useFulfillmentScan("scan-pick");
 export const useScanPack = () => useFulfillmentScan("scan-pack");
 
-type UndoArgs = { id: number; allocation_id: number; quantity?: string };
-
 /**
  * Phase 12C.5 — reverse one unit of pick/pack scan progress. Counter-only on
  * the backend (no stock movement); the confirmed response is authoritative,
- * exactly like a scan. Never retried.
+ * exactly like a scan, and sent again with the same key like one.
  */
 function useFulfillmentUndo(kind: "undo-pick" | "undo-pack") {
   const invalidate = useSalesInvalidation();
   return useMutation<FulfillmentScanResult, unknown, UndoArgs>({
-    mutationFn: async ({ id, allocation_id, quantity }) => {
+    mutationFn: async ({ id, operationKey, allocation_id, quantity }) => {
       const json: Record<string, unknown> = { allocation_id };
       if (quantity !== undefined) json.quantity = quantity;
       const env = await bffJson(`/api/bff/sales-orders/${id}/${kind}`, fulfillmentScanEnvelope, {
-        method: "POST",
+        ...keyedSend(operationKey),
         json,
       });
       return env.data;
     },
-    retry: false,
+    ...resendUnanswered,
     onSuccess: (data) => invalidate(data.sales_order_id),
   });
 }
+
+/** Free the order for the next worker (the holder, or an admin), or take it over (admin). */
+function useFulfillmentHolder(action: "release" | "takeover") {
+  const invalidate = useSalesInvalidation();
+  return useMutation<FulfillmentHolderResult, unknown, number>({
+    mutationFn: async (id) => {
+      const env = await bffJson(`/api/bff/sales-orders/${id}/fulfillment/${action}`, fulfillmentHolderEnvelope, {
+        method: "POST",
+      });
+      return env.data;
+    },
+    retry: false,
+    // refused = someone else holds it by now: show who
+    onSettled: (_data, _error, id) => invalidate(id),
+  });
+}
+
+export const useReleaseFulfillment = () => useFulfillmentHolder("release");
+export const useTakeOverFulfillment = () => useFulfillmentHolder("takeover");
 
 export const useUndoPick = () => useFulfillmentUndo("undo-pick");
 export const useUndoPack = () => useFulfillmentUndo("undo-pack");

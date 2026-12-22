@@ -7,7 +7,16 @@ from decimal import Decimal
 from app.core.batch_eligibility import business_today
 from app.core.config import settings
 from app.core.pagination import paginate, paginated_body, resolve_ordering, phase8_json
-from app.models import Product
+from app.models import (
+    BankTransaction,
+    GlPosting,
+    Invoice,
+    OutboxMessage,
+    Product,
+    StockAdjustmentRequest,
+    SupplierBill,
+)
+from app.services import invoice_service, payables_service
 
 QUEUE_TYPES = {
     "low_stock",
@@ -81,6 +90,48 @@ def get_attention_summary_service(db, balance_repo, sales_repo, po_repo, transfe
         "success": True,
         "message": "Attention summary retrieved successfully",
         "data": phase8_json(body),
+    }
+
+
+def _money_attention(db) -> list[tuple[str, int]]:
+    """What only an admin can act on."""
+    today = business_today()
+
+    def count(model, *conditions) -> int:
+        return db.query(model.id).filter(*conditions).count()
+
+    return [
+        ("APPROVALS", count(StockAdjustmentRequest, StockAdjustmentRequest.status == "PENDING")),
+        ("INVOICES_OVERDUE", count(Invoice, Invoice.status == "ISSUED", Invoice.due_date < today,
+                                   invoice_service.balance_expression() > 0)),
+        ("BILLS_OVERDUE", count(SupplierBill, SupplierBill.status == "ISSUED", SupplierBill.due_date < today,
+                                payables_service.balance_expression() > 0)),
+        ("SENDS_FAILED", count(OutboxMessage, OutboxMessage.status == "DEAD")),
+        ("LEDGER_WAITING", count(GlPosting, GlPosting.problem.is_not(None))),
+        ("BANK_OPEN", count(BankTransaction, BankTransaction.status == "OPEN")),
+    ]
+
+
+def get_attention_bell_service(db, balance_repo, sales_repo, po_repo, transfer_repo, *, admin: bool) -> dict:
+    """The topbar bell: what waits for this person now, most urgent first, nothing that is zero.
+
+    Counts of things as they are, not a log of events: a line goes away by
+    itself when the work is done, so nothing is stored and nothing is "read" here.
+    """
+    figures = get_attention_summary_service(db, balance_repo, sales_repo, po_repo, transfer_repo)["data"]
+    stock = [("EXPIRED", figures["expired_inventory_products"]), ("ORDERS_BLOCKED", figures["sales_blocked_by_expiry"])]
+    work = [
+        ("TO_PICK", figures["sales_awaiting_picking"]),
+        ("TO_PACK", figures["sales_awaiting_packing"]),
+        ("TO_SHIP", figures["sales_ready_to_ship"]),
+        ("TRANSFERS", figures["transfers_in_transit"] + figures["transfers_partially_received"]),
+    ]
+    planning = [("NEAR_EXPIRY", figures["near_expiry_products"]), ("LOW_STOCK", figures["low_operational_stock"])]
+    lines = [*stock, *(_money_attention(db) if admin else []), *work, *planning]
+    return {
+        "success": True,
+        "message": "Attention list retrieved successfully",
+        "data": {"items": [{"code": code, "count": count} for code, count in lines if count > 0]},
     }
 
 

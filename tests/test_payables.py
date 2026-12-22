@@ -105,6 +105,8 @@ def test_bill_from_po_takes_only_received_and_unbilled_quantity(client, admin_he
     _seq(bill["bill_number"], "BL")
     assert (bill["subtotal"], bill["grand_total"], bill["balance"], bill["payment_status"]) == (
         "80.00", "85.00", "85.00", "UNPAID")
+    row = client.get(BILLS, headers=admin_headers, params={"supplier_id": supplier["id"]}).json()["data"]["items"][0]
+    assert (row["id"], row["vat_amount"], row["grand_total"]) == (bill["id"], "7.00", "85.00")
     assert bill["credit_days"] == 15
     assert bill["due_date"] == (business_date.get() + timedelta(days=15)).isoformat()
     assert bill["items"][0]["description"] == a["product_name"]

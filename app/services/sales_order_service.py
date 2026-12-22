@@ -22,7 +22,7 @@ from app.repositories.product_repository import ProductRepository
 from app.core.thai_address import address_parts_of, compose_address
 from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
-from app.services import cost_service, gl_document_posting, outbox_service
+from app.services import cost_service, fulfillment_holder_service, gl_document_posting, outbox_service
 
 SO_STATUS_COMPLETED = "COMPLETED"
 TX_SALE_RETURN = "SALE_RETURN"
@@ -197,10 +197,18 @@ def confirm_sales_order_service(db: Session, sales_order_repo: SalesOrderReposit
     return _result(order)
 
 
+COMPLETED_PHASE = {"complete-picking": "PICK", "complete-packing": "PACK"}
+
+
 def fulfillment_transition_service(db, sales_order_repo, balance_repo, sales_order_id, current_user, action, data=None):
+    phase = COMPLETED_PHASE.get(action)
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        if phase is not None:
+            fulfillment_holder_service.require_free_or_mine(order, current_user, phase)
         result = apply_fulfillment_transition(db, sales_order_repo, balance_repo, order, current_user, action, data)
+        if phase is not None:
+            fulfillment_holder_service.free_order(order)  # the next phase is for whoever scans first
     return result
 
 
@@ -289,15 +297,42 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     return a
 
 
-def scan_fulfillment_service(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=False):
+def _count_once(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing, operation_key,
+                operation, apply):
+    """One scan or undo under the order row lock: one effect per key, one worker per order.
+
+    The recorded result is looked up before the holder and the state are checked,
+    so a repeat of a scan that counted is answered even after someone else has
+    taken the order over or it has moved to the next step.
+    """
+    phase = "PACK" if packing else "PICK"
+    fingerprint = fulfillment_holder_service.request_fingerprint(sales_order_id, operation, data)
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        a = apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_user, data, packing)
-    return {**_result(order), "allocation_id": a.id, "quantity": a.quantity,
-            "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
+        if operation_key is not None:
+            recorded = fulfillment_holder_service.find_recorded_result(
+                sales_order_repo, order, current_user, operation_key, fingerprint)
+            if recorded is not None:
+                return recorded  # repeat: no count, no audit row
+        fulfillment_holder_service.require_free_or_mine(order, current_user, phase)
+        a = apply(db, sales_order_repo, balance_repo, order, current_user, data, packing)
+        fulfillment_holder_service.hold_if_free(order, current_user, phase)
+        result = {**_result(order), "allocation_id": a.id, "quantity": a.quantity,
+                  "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
+        if operation_key is not None:
+            fulfillment_holder_service.record_result(
+                sales_order_repo, order, current_user, operation, operation_key, fingerprint, result)
+    return result
 
 
-def undo_fulfillment_service(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=False):
+def scan_fulfillment_service(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=False,
+                             operation_key=None):
+    return _count_once(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing, operation_key,
+                       "SCAN_PACK" if packing else "SCAN_PICK", apply_fulfillment_scan)
+
+
+def undo_fulfillment_service(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing=False,
+                             operation_key=None):
     """Reverse pick/pack scan progress by a chosen quantity (default 1).
 
     Counter-only, exactly like scan_fulfillment_service: no stock balance
@@ -305,11 +340,8 @@ def undo_fulfillment_service(db, sales_order_repo, balance_repo, sales_order_id,
     serialises this against scans and other undos for the same order, so no
     allocation-level or inventory-balance lock is taken.
     """
-    with UnitOfWork(db):
-        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        a = apply_fulfillment_undo(db, sales_order_repo, balance_repo, order, current_user, data, packing)
-    return {**_result(order), "allocation_id": a.id, "quantity": a.quantity,
-            "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
+    return _count_once(db, sales_order_repo, balance_repo, sales_order_id, current_user, data, packing, operation_key,
+                       "UNDO_PACK" if packing else "UNDO_PICK", apply_fulfillment_undo)
 
 
 def apply_fulfillment_undo(db, sales_order_repo, balance_repo, order, current_user, data, packing=False):
@@ -411,6 +443,7 @@ def cancel_sales_order_service(db: Session, sales_order_repo: SalesOrderReposito
                     _raise_error("Reserved stock is lower than allocated quantity")
                 sources[balance_id].reserved_qty -= quantity
         order.status = "CANCELLED"
+        fulfillment_holder_service.free_order(order)
         _audit(db, order, current_user, "CANCEL_SALES_ORDER", previous)
     return _result(order)
 
@@ -447,6 +480,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
     ful_agg = sales_order_repo.fulfillment_aggregates(order_ids)
     blocked = sales_order_repo.blocked_by_expiry_ids(order_ids, business_today())
     names = sales_order_repo.customer_names([o.customer_id for o in items if o.customer_id])
+    workers = sales_order_repo.usernames([o.fulfillment_claim_user_id for o in items if o.fulfillment_claim_user_id])
 
     def _naive(t):
         if t is None:
@@ -475,6 +509,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
             "picked_pct": _pct(picked, alloc_qty),
             "packed_pct": _pct(packed, alloc_qty),
             "attention_reason": "expired_allocation" if o.id in blocked else None,
+            "fulfillment_holder": fulfillment_holder_service.holder_view(o, workers),
         })
     return paginated_body(rows, total, params, "Sales Orders Retrieved")
 
@@ -492,9 +527,12 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
                           "quantity": a.quantity, "picked_quantity": a.picked_quantity, "packed_quantity": a.packed_quantity}
                           for a in allocations]})
     customer = sales_order_repo.get_customer_by_id(order.customer_id) if order.customer_id else None
+    worker_id = order.fulfillment_claim_user_id
+    workers = sales_order_repo.usernames([worker_id]) if worker_id is not None else {}
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
             "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
+            "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}
 
@@ -532,7 +570,7 @@ def _return_source(db, balance_repo, sales_order_repo, order, item, allocation=N
         return balance_repo.get_default_batch_balance_for_update(item.product_id, allocation.batch_id)
     return balance_repo.get_default_product_balance_for_update(item.product_id)
 
-IDEMPOTENCY_CONFLICT = "Idempotency-Key already used with a different payload"
+IDEMPOTENCY_CONFLICT = fulfillment_holder_service.KEY_CONFLICT
 
 
 def _return_fingerprint(sales_order_id: int, data: SalesReturnCreate) -> str:

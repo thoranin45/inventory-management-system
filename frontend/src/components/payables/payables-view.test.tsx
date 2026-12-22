@@ -15,11 +15,11 @@ const billRow = {
   id: 4, bill_number: "BL-2026-0001", status: "ISSUED", is_overdue: false, payment_status: "UNPAID",
   supplier_id: 2, supplier_name: "โรงงานผ้า", purchase_order_id: 7, po_number: "PO-000007",
   supplier_invoice_no: "INV-99", supplier_invoice_date: "2026-12-01", bill_date: "2026-12-01", due_date: "2026-12-31",
-  credit_days: 30, grand_total: "535.00", paid_total: "0.00", balance: "535.00", created_at: null, updated_at: null,
+  credit_days: 30, vat_amount: "35.00", grand_total: "535.00", paid_total: "0.00", balance: "535.00", created_at: null, updated_at: null,
 };
 const billDetail = (over: Record<string, unknown> = {}) => ({
   ...billRow, notes: null, supplier_snapshot: { name: "โรงงานผ้า" }, subtotal: "500.00", discount_amount: "0.00",
-  vat_amount: "35.00", void_reason: null, issued_at: null, voided_at: null,
+  void_reason: null, issued_at: null, voided_at: null,
   items: [{ id: 1, line_no: 1, purchase_order_item_id: 70, product_id: 8, description: "ผ้า", quantity: "5.000",
     unit_price: "100.00", line_total: "500.00" }],
   payments: [],
@@ -56,6 +56,10 @@ const recordMut = mut();
 const exportRun = vi.fn();
 const billsQuery = vi.fn();
 
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+  FileCount: ({ n }: { n?: number }) => (n ? <span>{`${n} files`}</span> : null),
+}));
 vi.mock("@/lib/query/payables", () => ({
   useBills: (q: Record<string, unknown>) => {
     billsQuery(q);
@@ -170,10 +174,16 @@ describe("supplier bills", () => {
     const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
     expect(within(detail).getByText("Unpaid")).toBeInTheDocument();
     expect(within(detail).getByRole("button", { name: "Void" })).toBeInTheDocument();
+    expect(within(detail).getByTestId("files")).toHaveTextContent("SUPPLIER_BILL 4 ISSUED");
     await userEvent.click(within(detail).getByRole("button", { name: "Pay" }));
 
     const form = await screen.findByRole("dialog", { name: "Pay supplier bills" });
     const amount = within(form).getByLabelText("Amount paid");
+    expect(amount).toHaveValue("535.00");
+    await userEvent.click(within(form).getByRole("button", { name: "3% services" })); // X3: 3% of 500, before VAT
+    expect(amount).toHaveValue("520.00");
+    expect(within(form).getByLabelText(/^Withholding tax/)).toHaveValue("15.00");
+    await userEvent.click(within(form).getByRole("button", { name: "No tax" }));
     expect(amount).toHaveValue("535.00");
     await userEvent.clear(amount);
     await userEvent.type(amount, "530");
@@ -221,6 +231,7 @@ describe("payment vouchers and AP aging", () => {
     expect(within(detail).getAllByText("PV-2026-0001").length).toBeGreaterThan(0);
     expect(within(detail).getByRole("button", { name: "BL-2026-0001" })).toBeInTheDocument();
     expect(within(detail).getByText("Settled on bills")).toBeInTheDocument();
+    expect(within(detail).getByTestId("files")).toHaveTextContent("PAYMENT_VOUCHER 9 ISSUED");
   });
 
   it("AP aging shows a supplier row and exports with the as-of date", async () => {

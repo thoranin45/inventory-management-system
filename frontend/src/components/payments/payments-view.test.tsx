@@ -14,7 +14,7 @@ vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { r
 const invRow = {
   id: 5, invoice_number: "INV-2026-0001", status: "ISSUED", is_overdue: false, sales_order_id: 63,
   sales_order_number: "SO-000063", customer_id: 3, customer_name: "ร้านลูกค้าดี", issue_date: "2026-11-27",
-  due_date: "2026-12-27", credit_days: 30, grand_total: "700.00", adjusted_total: "0.00", balance: "700.00",
+  due_date: "2026-12-27", credit_days: 30, vat_amount: "45.79", grand_total: "700.00", adjusted_total: "0.00", balance: "700.00",
   payment_status: "UNPAID", paid_total: "0.00", created_at: null, updated_at: null,
 };
 const invRow2 = { ...invRow, id: 6, invoice_number: "INV-2026-0002", balance: "250.00", payment_status: "PARTIAL" };
@@ -23,7 +23,7 @@ const invDetail = (over: Record<string, unknown> = {}) => ({
   customer_snapshot: { name: "ร้านลูกค้าดี" }, seller_snapshot: { vat_registered: false },
   subtotal: "700.00", discount_total: "0.00", vat_base: "700.00", vat_amount: "0.00",
   void_reason: null, issued_at: null, voided_at: null,
-  items: [{ id: 11, line_no: 1, product_id: 8, description: "ถุงมือ", quantity: "1.000", unit_price: "700.00",
+  items: [{ id: 11, line_no: 1, item_type: "PRODUCT", product_id: 8, description: "ถุงมือ", quantity: "1.000", unit_price: "700.00",
     discount_amount: "0.00", line_total: "700.00", adjusted_amount: "0.00" }],
   adjustments: [], return_receipts: [], payments: [],
   ...over,
@@ -62,6 +62,10 @@ const receipt = {
   allocations: [{ id: 1, line_no: 1, invoice_id: 5, invoice_number: "INV-2026-0001", invoice_issue_date: "2026-11-27",
     invoice_total: "700.00", amount: "693.00", wht_amount: "7.00", wht_certificate_no: "W-1" }],
 };
+vi.mock("@/components/documents/attachments", () => ({
+  AttachmentsSection: ({ type, id, status }: { type: string; id: number; status: string }) => <div data-testid="files">{`${type} ${id} ${status}`}</div>,
+  FileCount: ({ n }: { n?: number }) => (n ? <span>{`${n} files`}</span> : null),
+}));
 vi.mock("@/lib/query/payments", () => ({
   useReceipts: () => page([receipt]),
   useReceipt: () => ({ data: receipt, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -89,6 +93,12 @@ vi.mock("@/lib/query/payments", () => ({
 vi.mock("@/lib/query/sales", () => ({
   useCustomerSearch: () => ({ data: [{ id: 3, customer_name: "ร้านลูกค้าดี", phone: null, email: null }], isFetching: false }),
 }));
+const toastError = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) } }));
+const binary = vi.fn();
+vi.mock("@/lib/api/binary", () => ({ bffBinary: (path: string) => binary(path) }));
+const printPdf = vi.fn();
+vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => printPdf }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
 import { InvoicesView } from "@/components/invoices/invoices-view";
@@ -135,6 +145,21 @@ describe("record payment", () => {
       allocations: [{ invoice_id: 5, amount: "693", wht_amount: "7", wht_certificate_no: "W-1" }],
     });
     expect(payload.client_request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  it("X3: works out the tax from the amount before VAT, only on the invoices being paid", async () => {
+    search = "open=5";
+    wrap(<InvoicesView />);
+    const detail = await screen.findByRole("dialog", { name: "Invoice" });
+    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(within(form).getAllByRole("group", { name: /^Work out withholding tax/ })).toHaveLength(1);
+    await userEvent.click(within(form).getByRole("button", { name: "3% services" }));
+    expect(within(form).getAllByLabelText("Amount received")[0]).toHaveValue("680.37");
+    expect(within(form).getByText("3% of ฿654.21 (before VAT)")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(recordMut.mutate).toHaveBeenCalledTimes(1));
+    expect(recordMut.mutate.mock.calls[0][0]).toMatchObject({ allocations: [{ invoice_id: 5, amount: "680.37", wht_amount: "19.63" }] });
   });
 
   it("refuses more than the balance before calling the server", async () => {
@@ -186,11 +211,31 @@ describe("receipts, billing notes and AR aging", () => {
     await userEvent.click(screen.getByText("RC-2026-0001"));
     const drawer = await screen.findByRole("dialog", { name: "Receipt" });
     expect(within(drawer).getByText("Withholding tax (W-1)")).toBeInTheDocument();
+    expect(within(drawer).getByTestId("files")).toHaveTextContent("PAYMENT_RECEIPT 9 ISSUED");
     await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
     const confirm = await screen.findByRole("dialog", { name: /Void RC-2026-0001/ });
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ผิดใบ");
     await userEvent.click(within(confirm).getByRole("button", { name: "Void" }));
     expect(voidMut.mutate).toHaveBeenCalledWith({ id: 9, reason: "ผิดใบ" }, expect.anything());
+  });
+
+  it("I4: prints the 80 mm receipt in one press, and says when it could not", async () => {
+    const blob = new Blob(["%PDF"], { type: "application/pdf" });
+    binary.mockResolvedValueOnce({ blob, filename: "RC-2026-0001-80mm.pdf", contentType: "application/pdf" });
+    printPdf.mockReset();
+    wrap(<ReceiptsView />);
+    await userEvent.click(screen.getByText("RC-2026-0001"));
+    const drawer = await screen.findByRole("dialog", { name: "Receipt" });
+    const button = within(drawer).getByRole("button", { name: "Print 80 mm receipt" });
+    await userEvent.click(button);
+    await waitFor(() => expect(printPdf).toHaveBeenCalledWith(blob));
+    expect(binary).toHaveBeenLastCalledWith("/api/bff/payment-receipts/9/pdf?paper=80mm");
+
+    binary.mockRejectedValueOnce(new Error("down"));
+    await userEvent.click(button);
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("The receipt could not be printed", expect.anything()));
+    expect(printPdf).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   it("new billing note picks a customer and bills all their unpaid invoices by default", async () => {

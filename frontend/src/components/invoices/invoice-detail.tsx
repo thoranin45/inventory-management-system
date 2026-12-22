@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
@@ -12,7 +12,6 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { lineTotalPreview } from "@/components/quotations/quotation-form";
 import { isApiError } from "@/lib/api/errors";
 import {
   invoiceActions,
@@ -21,7 +20,7 @@ import {
   type InvoiceDetail,
   type InvoiceDraftForm,
 } from "@/lib/api/schemas/invoices";
-import { subtractDecimals, sumDecimals } from "@/lib/decimal";
+import { sumDecimals } from "@/lib/decimal";
 import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
 import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -32,39 +31,48 @@ import {
   useSaveInvoiceDraft,
 } from "@/lib/query/invoices";
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
+import { CHARGE_LABEL, ChargeLines, chargePreview, discountedLinePreview } from "./charge-lines";
 import { ConfirmAction, errorText, Field, FinanceStatusBadge, inputCls, Row, Section, vatRegistered } from "./doc-parts";
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
 import { LineDocumentButton } from "@/components/integrations/line-document";
 import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 
-/** Preview of one line after its discount (server is authoritative). */
-export function discountedLinePreview(quantity: string, unitPrice: string, discount: string): string {
-  const gross = lineTotalPreview(quantity, unitPrice);
-  const off = /^\d+(\.\d{1,2})?$/.test(discount.trim()) ? discount.trim() : "0";
-  return subtractDecimals(gross, off);
-}
-
 function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () => void }) {
   const t = useT();
   const save = useSaveInvoiceDraft();
-  const { control, register, handleSubmit, formState } = useForm<InvoiceDraftForm>({
+  const products = invoice.items.filter((i) => i.item_type === "PRODUCT");
+  const form = useForm<InvoiceDraftForm>({
     resolver: zodResolver(invoiceDraftInput),
     defaultValues: {
       credit_days: invoice.credit_days,
       notes: invoice.notes ?? "",
-      items: invoice.items.map((i) => ({
+      items: products.map((i) => ({
         line_no: i.line_no,
         discount_amount: i.discount_amount === "0.00" ? "" : i.discount_amount,
         description: i.description,
       })),
+      charges: invoice.items.flatMap((i) =>
+        i.item_type === "PRODUCT"
+          ? []
+          : [{
+              item_type: i.item_type,
+              description: i.description,
+              quantity: i.quantity.replace(/\.0+$/, ""),
+              unit_price: i.unit_price,
+              discount_amount: i.discount_amount === "0.00" ? "" : i.discount_amount,
+            }],
+      ),
     },
   });
+  const { control, register, handleSubmit, formState } = form;
   const { fields } = useFieldArray({ control, name: "items" });
   const watched = useWatch({ control, name: "items" }) ?? [];
-  const total = sumDecimals(
-    invoice.items.map((item, i) => discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "")),
-  );
+  const charges = useWatch({ control, name: "charges" }) ?? [];
+  const total = sumDecimals([
+    ...products.map((item, i) => discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "")),
+    ...charges.map(chargePreview),
+  ]);
   const errors = formState.errors;
   // UAT U9: lines are before VAT; say so instead of presenting them as the invoice total.
   const vatOn = vatRegistered(invoice.seller_snapshot, invoice.vat_amount);
@@ -85,7 +93,7 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("invoices.editTitle")}>
       {fields.map((f, i) => {
-        const item = invoice.items[i];
+        const item = products[i];
         return (
           <fieldset key={f.id} className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] p-3">
             <legend className="px-1 text-[12px] font-semibold text-[var(--muted)]">
@@ -105,6 +113,10 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
           </fieldset>
         );
       })}
+
+      <FormProvider {...form}>
+        <ChargeLines firstNumber={Math.max(0, ...products.map((i) => i.line_no)) + 1} required={products.length === 0} />
+      </FormProvider>
 
       <Field label={t("invoices.creditDays")} hint={t("invoices.creditDaysHint")} error={errors.credit_days?.message} htmlFor="inv-credit">
         <input id="inv-credit" inputMode="numeric" className={inputCls} {...register("credit_days", { valueAsNumber: true })} />
@@ -217,7 +229,7 @@ function InvoiceActions({ invoice, onEdit, onAdjust, onRecordPayment, onDeleted 
         open={pending !== null}
         onOpenChange={(open) => (open ? undefined : setPending(null))}
         title={pending ? t(`invoices.${pending}Title`, { ref }) : ""}
-        body={pending ? t(`invoices.${pending}Body`) : ""}
+        body={pending === "void" && invoice.sales_order_id === null ? t("invoices.voidBodyService") : pending ? t(`invoices.${pending}Body`) : ""}
         button={pending === "issue" ? t("invoices.issue") : pending === "void" ? t("invoices.void") : t("invoices.delete")}
         danger={pending !== "issue"}
         needsReason={pending === "void"}
@@ -294,9 +306,13 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
             <Row label={t("invoices.dueDate")}>{inv.due_date ? `${formatDocDate(inv.due_date, locale)} (${terms})` : terms}</Row>
             <Row label={t("invoices.customer")}>{String(customer.name ?? inv.customer_name ?? "—")}</Row>
             <Row label={t("invoices.salesOrder")}>
-              <Link className="mono underline" href={`/sales?search=${encodeURIComponent(inv.sales_order_number ?? "")}`}>
-                {inv.sales_order_number ?? `#${inv.sales_order_id}`}
-              </Link>
+              {inv.sales_order_id === null ? (
+                t("invoices.noSalesOrder")
+              ) : (
+                <Link className="mono underline" href={`/sales?search=${encodeURIComponent(inv.sales_order_number ?? "")}`}>
+                  {inv.sales_order_number ?? `#${inv.sales_order_id}`}
+                </Link>
+              )}
             </Row>
             {inv.quotation_number ? (
               <Row label={t("invoices.quotation")}>
@@ -313,6 +329,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                 <div className="font-medium">{item.description}</div>
                 <div className="flex items-baseline justify-between gap-3 text-[var(--muted)]">
                   <span>
+                    {item.item_type !== "PRODUCT" && t(CHARGE_LABEL[item.item_type]) !== item.description ? <>{t(CHARGE_LABEL[item.item_type])} · </> : null}
                     <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
                     {item.discount_amount !== "0.00" ? (
                       <> − <MoneyDisplay value={item.discount_amount} /></>
@@ -320,7 +337,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                   </span>
                   <MoneyDisplay value={item.line_total} className="font-semibold text-[var(--foreground)]" />
                 </div>
-                {inv.status === "ISSUED" && item.cost_total ? (
+                {inv.status === "ISSUED" && item.item_type === "PRODUCT" && item.cost_total ? (
                   <div className="text-right text-[11px] text-[var(--muted)]">
                     {t("invoices.lineCost", { amount: item.cost_total })}
                     {costIncomplete(item.cost_missing_quantity) ? " *" : ""}

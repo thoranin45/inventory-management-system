@@ -434,6 +434,73 @@ def test_customers_import_normalises_tax_data(client, admin_headers, db_session)
     assert second.address is None and second.address_line is None
 
 
+ADDRESS_HEADERS = ["เลขที่", "หมู่ที่", "ชั้น", "ห้อง", "อาคาร / หมู่บ้าน", "ตรอก / ซอย", "ถนน",
+                   "รายละเอียดที่อยู่เพิ่มเติม", "ตำบล / แขวง", "อำเภอ / เขต", "จังหวัด", "รหัสไปรษณีย์"]
+
+
+def test_customers_import_separate_address_columns(client, admin_headers, db_session):
+    """Separate columns are saved as the address form saves them, and print the same way."""
+    uid = _uid()
+    content = _xlsx(
+        ["ชื่อลูกค้า *", *ADDRESS_HEADERS, "House no. (billing)", "Road (billing)", "billing_address_province",
+         "Postal code (billing)"],
+        [
+            [f"แยกช่อง {uid}", "99/9", None, 12, 1203.0, "อาคารตัวอย่าง", "สุขุมวิท 21", "ถนนสุขุมวิท", None,
+             "คลองเตยเหนือ", "วัฒนา", "กรุงเทพมหานคร", "๑๐๑๑๐", "7", "เจริญเมือง", "เชียงใหม่", 50000],
+            [f"บางช่อง {uid}", "1", 3, None, None, None, None, None, "ใกล้\nตลาด", None, None, "เชียงใหม่", 50100],
+        ])
+    preview = _preview(client, admin_headers, "customers", content).json()["data"]
+    assert preview["can_import"] is True, preview["rows"]
+    printed = ("99/9 อาคารตัวอย่าง ชั้น 12 ห้อง 1203 ซอยสุขุมวิท 21 ถนนสุขุมวิท "
+               "แขวงคลองเตยเหนือ เขตวัฒนา กรุงเทพมหานคร 10110")
+    assert preview["rows"][0]["values"]["address"] == printed
+    assert preview["rows"][0]["values"]["billing_address"] == "7 ถนนเจริญเมือง จังหวัดเชียงใหม่ 50000"
+    assert {c["key"]: c["part_of"] for c in preview["columns"]}["address_soi"] == "address"
+    assert _commit(client, admin_headers, "customers", content).status_code == 200
+    first = db_session.query(Customer).filter(Customer.customer_name == f"แยกช่อง {uid}").one()
+    assert first.address == printed
+    assert (first.address_house_no, first.address_floor, first.address_room, first.address_road,
+            first.address_postal_code, first.address_line) == ("99/9", "12", "1203", "ถนนสุขุมวิท", "10110", None)
+    assert (first.billing_address_road, first.billing_address_postal_code) == ("เจริญเมือง", "50000")
+    # The customer page reads and saves the same parts.
+    shown = client.get(f"/api/v1/customers/{first.id}", headers=admin_headers).json()["data"]
+    saved = client.put(f"/api/v1/customers/{first.id}", headers=admin_headers,
+                       json={"address_parts": shown["address_parts"]}).json()["data"]
+    assert saved["address"] == printed
+    second = db_session.query(Customer).filter(Customer.customer_name == f"บางช่อง {uid}").one()
+    assert second.address == "1 หมู่ที่ 3 ใกล้ ตลาด จังหวัดเชียงใหม่ 50100"
+    assert second.billing_address is None and second.billing_address_line is None
+
+
+def test_separate_address_columns_problems(client, admin_headers):
+    uid = _uid()
+    content = _xlsx(["supplier_name", "address", "address_house_no", "address_road", "address_postal_code", "tax_id"], [
+        [f"Twice {uid}", "99 Road", "99"],
+        [f"Date {uid}", None, date(2026, 3, 12)],
+        [f"Postal {uid}", None, "1", None, "1011"],
+        [f"Long {uid}", None, "1", "x" * 101],
+        [f"Tax {uid}", None, "1", "Sukhumvit", 10110, "123"],
+        [f"Fine {uid}", "one text"],
+    ])
+    body = _preview(client, admin_headers, "suppliers", content).json()
+    assert _problems(body, 2) == [("address_twice", "address")]
+    assert _problems(body, 3) == [("became_date", "address_house_no")]
+    assert _problems(body, 4) == [("invalid_postal_code", "address_postal_code")]
+    assert _problems(body, 5) == [("too_long", "address_road")]
+    assert _problems(body, 6) == [("invalid_tax_id", "tax_id")]
+    rows = {r["row"]: r for r in body["data"]["rows"]}
+    assert rows[4]["typed"]["address_postal_code"] == "1011"
+    assert rows[6]["values"]["address"] == "1 Sukhumvit Rd. 10110"  # shown even when another cell is wrong
+    assert rows[7]["ok"] is True
+
+
+def test_separate_address_that_prints_too_long(client, admin_headers):
+    parts = {"address_building": 150, "address_soi": 100, "address_road": 100, "address_line": 200}
+    content = _xlsx(["supplier_name", *parts], [[f"Long {_uid()}", *("ก" * n for n in parts.values())]])
+    body = _preview(client, admin_headers, "suppliers", content).json()
+    assert _problems(body, 2) == [("too_long", "address")]
+
+
 def test_customers_duplicates_and_invalid_tax_data(client, admin_headers):
     uid = _uid()
     assert client.post("/api/v1/customers", headers=admin_headers,

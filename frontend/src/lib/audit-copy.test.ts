@@ -52,6 +52,7 @@ describe("auditKind (UI pack 3 timeline colours)", () => {
     ["PASSWORD_SET_ON_SERVER", "user"],
     ["VOID_INVOICE", "void"],
     ["DELETE_QUOTATION", "void"],
+    ["REMOVE_BANK_STATEMENT", "void"],
     ["SOFT_DELETE_PRODUCT", "void"],
     ["CANCEL_SALES_ORDER", "void"],
     ["REJECT_ADJUSTMENT_REQUEST", "void"],

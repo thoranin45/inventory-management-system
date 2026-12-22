@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy.orm import declarative_base, deferred, relationship
 from sqlalchemy import (
     Column,
     Integer,
@@ -18,6 +18,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     Text,
+    Time,
     BigInteger,
     text,
 )
@@ -902,6 +903,7 @@ class SalesOrder(Base):
     __table_args__ = (
         Index("ix_sales_orders_status_created_at", "status", "created_at"),
         # R5-SAFE.1B fulfilment claim (ed1a00000001): all-or-nothing holder metadata.
+        # u01a00000001: a holder needs no token hash (one worker per order, by signed-in user).
         CheckConstraint("fulfillment_claim_epoch >= 0", name="ck_sales_orders_fulfillment_claim_epoch"),
         CheckConstraint("fulfillment_claim_phase IS NULL OR fulfillment_claim_phase = 'PICK' "
                         "OR fulfillment_claim_phase = 'PACK'",
@@ -909,7 +911,7 @@ class SalesOrder(Base):
         CheckConstraint(
             "(fulfillment_claim_token_hash IS NULL AND fulfillment_claim_user_id IS NULL "
             "AND fulfillment_claim_phase IS NULL AND fulfillment_claim_acquired_at IS NULL) OR "
-            "(fulfillment_claim_token_hash IS NOT NULL AND fulfillment_claim_user_id IS NOT NULL "
+            "(fulfillment_claim_user_id IS NOT NULL "
             "AND fulfillment_claim_phase IS NOT NULL AND fulfillment_claim_acquired_at IS NOT NULL)",
             name="ck_sales_orders_fulfillment_claim_complete"),
         # C1 (k01a00000001): sales channel + ship-to snapshot.
@@ -946,6 +948,7 @@ class SalesOrder(Base):
 
     # R5-SAFE.1B: one active authorized fulfilment claim per order. The epoch
     # only ever increases (fencing); only the SHA-256 of the token is stored.
+    # The mounted scan routes hold an order by user, without a token.
     fulfillment_claim_epoch = Column(Integer, nullable=False, default=0, server_default=text("0"))
     fulfillment_claim_token_hash = Column(String(64))
     fulfillment_claim_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_fulfillment_claim_user"))
@@ -1863,8 +1866,9 @@ class FulfillmentAttemptReceipt(Base):
     transaction as the counter change and its audit row; REJECTED records a
     terminal business rejection with no counter change. A same-key retry with
     the same fingerprint replays the recorded outcome; a different fingerprint is
-    a conflict. ``claim_epoch`` is part of the fingerprint, so a key is bound to
-    the claim it was issued under.
+    a conflict. For token-based claims ``claim_epoch`` is part of the fingerprint,
+    so a key is bound to the claim it was issued under; the mounted scan routes
+    only record it.
     """
 
     __tablename__ = "fulfillment_attempt_receipts"
@@ -2197,8 +2201,15 @@ FINANCE_DOC_STATUSES = ("DRAFT", "ISSUED", "VOID")
 _FINANCE_DOC_STATUS_SQL = "|".join(FINANCE_DOC_STATUSES)
 
 
+# t01a00000001: what an invoice line is for. Only a PRODUCT line has a product.
+INVOICE_ITEM_TYPES = ("PRODUCT", "SHIPPING", "SERVICE")
+
+
 class Invoice(Base):
     """F2a: an invoice (INV-2026-0001) billed from one shipped sales order.
+
+    t01a00000001: or from no order at all, for services only. Goods are always
+    billed from their order, so stock and cost stay right.
 
     Not a tax invoice while the business is not VAT-registered. DRAFT is
     editable (line discounts, credit days, notes) and has no number; issuing
@@ -2225,7 +2236,7 @@ class Invoice(Base):
     id = Column(Integer, primary_key=True)
     invoice_number = Column(String(20), unique=True, nullable=True)
     status = Column(String(16), nullable=False, default="DRAFT")
-    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_invoices_sales_order"), nullable=False)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_invoices_sales_order"), nullable=True)
     customer_id = Column(Integer, ForeignKey("customers.id", name="fk_invoices_customer"), nullable=False)
     quotation_id = Column(Integer, ForeignKey("quotations.id", name="fk_invoices_quotation"), nullable=True)
     issue_date = Column(Date, nullable=True)
@@ -2253,7 +2264,10 @@ class Invoice(Base):
 
 
 class InvoiceItem(Base):
-    """F2a: one invoice line, copied from a sales order line (qty and price locked)."""
+    """F2a: one invoice line, copied from a sales order line (qty and price locked).
+
+    t01a00000001: or a delivery or service charge typed on the invoice.
+    """
 
     __tablename__ = "invoice_items"
     __table_args__ = (
@@ -2264,13 +2278,17 @@ class InvoiceItem(Base):
         CheckConstraint("unit_price >= 0", name="ck_invoice_items_unit_price_nonnegative"),
         CheckConstraint("discount_amount >= 0", name="ck_invoice_items_discount_nonnegative"),
         CheckConstraint("line_total >= 0", name="ck_invoice_items_line_total_nonnegative"),
+        CheckConstraint("item_type ~ '^(PRODUCT|SHIPPING|SERVICE)$'", name="ck_invoice_items_item_type"),
+        CheckConstraint("(item_type = 'PRODUCT') = (product_id IS NOT NULL)",
+                        name="ck_invoice_items_product_iff_product_line"),
     )
 
     id = Column(Integer, primary_key=True)
     invoice_id = Column(Integer, ForeignKey("invoices.id", name="fk_invoice_items_invoice", ondelete="CASCADE"),
                         nullable=False)
     line_no = Column(SmallInteger, nullable=False)
-    product_id = Column(Integer, ForeignKey("products.id", name="fk_invoice_items_product"), nullable=False)
+    item_type = Column(String(16), nullable=False, default="PRODUCT", server_default=text("'PRODUCT'"))
+    product_id = Column(Integer, ForeignKey("products.id", name="fk_invoice_items_product"), nullable=True)
     description = Column(String(300), nullable=False)
     quantity = Column(Numeric(18, 3), nullable=False)
     unit_price = Column(Numeric(14, 2), nullable=False)
@@ -3008,3 +3026,170 @@ class GlPosting(Base):
     void_reason = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     tried_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+ATTACHMENT_OWNER_COLUMNS = ("supplier_bill_id", "payment_voucher_id", "payment_receipt_id",
+                            "stock_adjustment_request_id", "journal_entry_id")
+ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+
+class DocumentAttachment(Base):
+    """GL4 (q01a00000001): a photo or PDF kept with one document as its evidence.
+
+    The file lives in the database, like the company logo, so the nightly
+    database backup covers it. Exactly one of the owner columns is set. A
+    photo is stored as a smaller JPEG; ``sha256`` and ``original_size``
+    describe the file as it was sent, so the same file is recognised again.
+    """
+
+    __tablename__ = "document_attachments"
+    __table_args__ = (
+        CheckConstraint(f"num_nonnulls({', '.join(ATTACHMENT_OWNER_COLUMNS)}) = 1",
+                        name="ck_document_attachments_one_owner"),
+        CheckConstraint("content_type = 'application/pdf' OR content_type = 'image/jpeg'",
+                        name="ck_document_attachments_content_type"),
+        CheckConstraint(f"byte_size > 0 AND byte_size <= {ATTACHMENT_MAX_BYTES}",
+                        name="ck_document_attachments_byte_size_range"),
+        # The same file once per document; also the index for a document's files.
+        UniqueConstraint("supplier_bill_id", "sha256", name="uq_document_attachments_supplier_bill"),
+        UniqueConstraint("payment_voucher_id", "sha256", name="uq_document_attachments_payment_voucher"),
+        UniqueConstraint("payment_receipt_id", "sha256", name="uq_document_attachments_payment_receipt"),
+        UniqueConstraint("stock_adjustment_request_id", "sha256", name="uq_document_attachments_stock_adjustment"),
+        UniqueConstraint("journal_entry_id", "sha256", name="uq_document_attachments_journal_entry"),
+        Index("ix_document_attachments_sha256", "sha256"),
+        CheckConstraint("num_nonnulls(slip_bank, slip_reference) <> 1", name="ck_document_attachments_slip_complete"),
+        Index("ix_document_attachments_slip_reference", "slip_reference"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    # Only a draft bill is ever deleted; its files go with it.
+    supplier_bill_id = Column(
+        Integer, ForeignKey("supplier_bills.id", name="fk_document_attachments_supplier_bill", ondelete="CASCADE"),
+        nullable=True)
+    payment_voucher_id = Column(
+        Integer, ForeignKey("payment_vouchers.id", name="fk_document_attachments_payment_voucher"), nullable=True)
+    payment_receipt_id = Column(
+        Integer, ForeignKey("payment_receipts.id", name="fk_document_attachments_payment_receipt"), nullable=True)
+    stock_adjustment_request_id = Column(
+        Integer, ForeignKey("stock_adjustment_requests.id", name="fk_document_attachments_stock_adjustment"),
+        nullable=True)
+    journal_entry_id = Column(
+        Integer, ForeignKey("journal_entries.id", name="fk_document_attachments_journal_entry"), nullable=True)
+    file_name = Column(String(200), nullable=False)
+    content_type = Column(String(32), nullable=False)
+    byte_size = Column(Integer, nullable=False)
+    original_size = Column(Integer, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    content = deferred(Column(LargeBinary, nullable=False))
+    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers and entries (slip_qr.py).
+    slip_bank = Column(String(3), nullable=True)
+    slip_reference = Column(String(99), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_document_attachments_created_by"),
+                                nullable=False)
+
+
+class BankAccount(Base):
+    """I6 (r01a00000001): one of our own bank accounts whose statement is imported.
+
+    Only the last digits of the number are kept, to tell two accounts apart.
+    ``file_layout`` remembers, by column name, how this bank's file is read.
+    """
+
+    __tablename__ = "bank_accounts"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_bank_accounts_name"),
+        CheckConstraint("number_tail IS NULL OR number_tail ~ '^[0-9]{3,4}$'", name="ck_bank_accounts_number_tail"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    number_tail = Column(String(4), nullable=True)
+    gl_account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_bank_accounts_gl_account"), nullable=True)
+    file_layout = Column(JSONB, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_accounts_created_by"), nullable=False)
+
+
+class BankStatement(Base):
+    """I6: one imported statement file. The file itself is not kept, only the rows it added."""
+
+    __tablename__ = "bank_statements"
+    __table_args__ = (
+        CheckConstraint("rows_new > 0 AND rows_known >= 0", name="ck_bank_statements_rows"),
+        CheckConstraint("first_date <= last_date", name="ck_bank_statements_dates"),
+        Index("ix_bank_statements_bank_account_id", "bank_account_id", "id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id", name="fk_bank_statements_account"),
+                             nullable=False)
+    file_name = Column(String(200), nullable=False)
+    rows_new = Column(Integer, nullable=False)
+    rows_known = Column(Integer, nullable=False)  # already there from an earlier file
+    first_date = Column(Date, nullable=False)
+    last_date = Column(Date, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_statements_created_by"),
+                                nullable=False)
+
+
+class BankTransaction(Base):
+    """I6: one movement on a bank statement, and the document it belongs to.
+
+    OPEN waits for someone, MATCHED has exactly one document (a receipt for
+    money in, a payment voucher for money out, or a journal entry), IGNORED
+    needs none and says why. ``row_key`` recognises a row that an earlier,
+    overlapping file already brought.
+    """
+
+    __tablename__ = "bank_transactions"
+    __table_args__ = (
+        UniqueConstraint("bank_account_id", "row_key", name="uq_bank_transactions_row"),
+        UniqueConstraint("payment_receipt_id", name="uq_bank_transactions_payment_receipt"),
+        UniqueConstraint("payment_voucher_id", name="uq_bank_transactions_payment_voucher"),
+        # Moving money between two of our accounts is one entry and a row on each statement.
+        UniqueConstraint("journal_entry_id", "bank_account_id", name="uq_bank_transactions_journal_entry"),
+        CheckConstraint("status = 'OPEN' OR status = 'MATCHED' OR status = 'IGNORED'",
+                        name="ck_bank_transactions_status"),
+        CheckConstraint("direction = 'IN' OR direction = 'OUT'", name="ck_bank_transactions_direction"),
+        CheckConstraint("amount > 0", name="ck_bank_transactions_amount_positive"),
+        CheckConstraint("num_nonnulls(payment_receipt_id, payment_voucher_id, journal_entry_id) = "
+                        "(CASE WHEN status = 'MATCHED' THEN 1 ELSE 0 END)",
+                        name="ck_bank_transactions_one_document_iff_matched"),
+        CheckConstraint("(status = 'IGNORED') = (ignore_reason IS NOT NULL)",
+                        name="ck_bank_transactions_reason_iff_ignored"),
+        CheckConstraint("(payment_receipt_id IS NULL OR direction = 'IN') AND "
+                        "(payment_voucher_id IS NULL OR direction = 'OUT')",
+                        name="ck_bank_transactions_document_direction"),
+        Index("ix_bank_transactions_account_status_day", "bank_account_id", "status", "day"),
+        Index("ix_bank_transactions_statement_id", "statement_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id", name="fk_bank_transactions_account"),
+                             nullable=False)
+    statement_id = Column(Integer, ForeignKey("bank_statements.id", name="fk_bank_transactions_statement"),
+                          nullable=False)
+    row_number = Column(Integer, nullable=False)
+    row_key = Column(String(64), nullable=False)
+    day = Column(Date, nullable=False)
+    clock = Column(Time, nullable=True)
+    direction = Column(String(3), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    balance = Column(Numeric(14, 2), nullable=True)
+    description = Column(String(500), nullable=False)
+    status = Column(String(8), nullable=False, default="OPEN", server_default="OPEN")
+    payment_receipt_id = Column(
+        Integer, ForeignKey("payment_receipts.id", name="fk_bank_transactions_payment_receipt"), nullable=True)
+    payment_voucher_id = Column(
+        Integer, ForeignKey("payment_vouchers.id", name="fk_bank_transactions_payment_voucher"), nullable=True)
+    journal_entry_id = Column(
+        Integer, ForeignKey("journal_entries.id", name="fk_bank_transactions_journal_entry"), nullable=True)
+    ignore_reason = Column(String(200), nullable=True)
+    # True when the system matched it by itself; the page says so and it can be undone.
+    matched_automatically = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_transactions_resolved_by"),
+                                 nullable=True)

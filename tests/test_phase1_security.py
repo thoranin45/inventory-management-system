@@ -55,13 +55,15 @@ def _admin_only(method: str, path: str) -> bool:
     if path.startswith((
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
-        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl",
+        "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
     )) or path in {
         "/api/v1/auth/register",
         # I3: the PromptPay check QR is for the admin who sets the id up.
         "/api/v1/company-profile/promptpay-check",
     }:
         return True
+    if path.startswith("/api/v1/attachments"):  # per document kind (tests/test_attachments.py)
+        return method == "DELETE" or path.endswith("/slip")  # removing one, and reading a slip before its document
     if method == "GET":
         return False
     if any(path.startswith(f"/api/v1/{resource}") for resource in (
@@ -73,7 +75,7 @@ def _admin_only(method: str, path: str) -> bool:
         return not path.endswith("/receive")
     if path.startswith("/api/v1/stock-adjustment-requests"):
         return path.endswith(("/approve", "/reject"))
-    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to")))
+    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to", "/fulfillment/takeover")))
 
 
 def _missing_resource_url(path: str) -> str:

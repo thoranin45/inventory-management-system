@@ -139,10 +139,12 @@ export function ConfirmDelete({
   run,
   onDone,
   onClose,
+  errorText = errorOf,
 }: {
   title: string;
   body: string;
   run(): Promise<unknown>;
+  errorText?: typeof errorOf;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -153,7 +155,7 @@ export function ConfirmDelete({
     setBusy(true);
     setError(null);
     run().then(onDone, (e) => {
-      setError(errorOf(t, e));
+      setError(errorText(t, e));
       setBusy(false);
     });
   };
