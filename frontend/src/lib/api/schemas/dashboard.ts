@@ -67,6 +67,13 @@ export const attentionSummarySchema = z.object({
 export type AttentionSummary = z.infer<typeof attentionSummarySchema>;
 export const attentionSummaryEnvelope = apiEnvelope(attentionSummarySchema);
 
+/* ---------------- GET /api/v1/attention/bell ---------------- */
+/** What waits for this user now, most urgent first; only what is above zero. */
+export const attentionBellEnvelope = apiEnvelope(
+  z.object({ items: z.array(z.object({ code: z.string(), count: z.number() })) }),
+);
+export type BellItem = z.infer<typeof attentionBellEnvelope>["data"]["items"][number];
+
 /* ---------------- GET /api/v1/dashboard/recent-transactions ----------------
    Closest real source for the prototype's "Recent activity" band. Rows are
    raw stock movements (transaction_type / quantity / remark / created_at).

@@ -20,6 +20,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^dashboard\/recent-transactions$/ },
   { method: "GET", pattern: /^attention\/summary$/ },
   { method: "GET", pattern: /^attention\/queues$/ },
+  { method: "GET", pattern: /^attention\/bell$/ },
   { method: "GET", pattern: /^search$/ },
   { method: "GET", pattern: /^products$/ },
   { method: "GET", pattern: /^products\/\d+$/ },

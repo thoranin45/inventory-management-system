@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Search } from "lucide-react";
+import { Search } from "lucide-react";
 
 import { useCommandPalette } from "@/components/command-palette";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
+import { BellMenu } from "./bell-menu";
 import { BrandMark } from "./brand-mark";
 import { Breadcrumbs } from "./breadcrumbs";
 import { LanguageSwitch } from "./language-switch";
@@ -61,9 +62,7 @@ export function Topbar() {
 
       <LanguageSwitch />
 
-      <button type="button" aria-label={t("shell.notifications")} className={ICON_BTN}>
-        <Bell aria-hidden className="h-4 w-4" />
-      </button>
+      <BellMenu className={ICON_BTN} />
 
       <ThemeToggle className="max-[1023.98px]:h-11 max-[1023.98px]:w-11" />
 

@@ -6,9 +6,11 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useSession } from "@/components/session-provider";
 import { bffJson } from "@/lib/api/browser";
 import {
+  attentionBellEnvelope,
   attentionSummaryEnvelope,
   dashboardSummaryEnvelope,
   type AttentionSummary,
+  type BellItem,
   type DashboardSummary,
 } from "@/lib/api/schemas/dashboard";
 import { ledgerEnvelope, type LedgerItem } from "@/lib/api/schemas/inventory-movements";
@@ -45,6 +47,17 @@ export function useAttentionSummary() {
       return env.data;
     },
     staleTime: 30_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** The topbar bell. It asks again every few minutes while the page is in view, and when it is opened. */
+export function useAttentionBell() {
+  return useQuery<BellItem[]>({
+    queryKey: queryKeys.attentionBell,
+    queryFn: async ({ signal }) => (await bffJson("/api/bff/attention/bell", attentionBellEnvelope, { signal })).data.items,
+    staleTime: 60_000,
+    refetchInterval: 180_000,
     retry: RETRY_ONCE_NOT_AUTH,
   });
 }
