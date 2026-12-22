@@ -64,12 +64,13 @@ Only the check on the holder columns of `sales_orders` changes: a holder no
 longer needs a claim token. No data changes on upgrade. On downgrade, orders held
 without a token are freed; counts and records of scans stay.
 
-## Not in use
+## Left from an earlier design
 
-The token-based claims and reconciliations (`fulfillment_integrity_service.py`,
-`fulfillment_claim_router.py`, the `wp5-*` documents, `lib/fulfillment` and
-`components/work/fulfillment-safe` in the web app) are an earlier, heavier
-design. They are not mounted.
+An earlier, heavier design with claim tokens and counted handovers was built but
+never switched on. Its code was removed in December 2026; the last version with
+it is `v1.1.0-rc.17`. The table `fulfillment_reconciliations` and the column
+`sales_orders.fulfillment_claim_token_hash` stay in the database, unused, so
+that no history is lost.
 
 ## Papers for the box
 

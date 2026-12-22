@@ -953,9 +953,9 @@ class SalesOrder(Base):
     shipped_by_user_id = Column(Integer, ForeignKey("users.id"))
     shipment_number = Column(String(100), unique=True)
 
-    # R5-SAFE.1B: one active authorized fulfilment claim per order. The epoch
-    # only ever increases (fencing); only the SHA-256 of the token is stored.
-    # The mounted scan routes hold an order by user, without a token.
+    # One worker per order while it is picked or packed (fulfillment_holder_service).
+    # The epoch only ever increases. The token hash is left from an earlier design
+    # and stays empty.
     fulfillment_claim_epoch = Column(Integer, nullable=False, default=0, server_default=text("0"))
     fulfillment_claim_token_hash = Column(String(64))
     fulfillment_claim_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_fulfillment_claim_user"))
@@ -1813,9 +1813,6 @@ class SalesReturnReceipt(Base):
     response_snapshot = Column(JSONB, nullable=False)
 
 
-FULFILLMENT_RECONCILIATION_UNRESOLVED = ("REQUIRED", "CORRECTION_IN_PROGRESS", "ESCALATED")
-FULFILLMENT_RECONCILIATION_TERMINAL = ("RESOLVED_MATCHED", "RESOLVED_CORRECTED", "RESOLVED_ACCEPTED", "SUPERSEDED",
-                                       "CANCELLED")
 # Written as OR-of-equalities (not IN): PostgreSQL stores IN-lists as `= ANY (ARRAY[...])`, which the
 # metadata-parity check cannot match. Same allowed values, same NULL semantics.
 _UNRESOLVED_SQL = "status = 'REQUIRED' OR status = 'CORRECTION_IN_PROGRESS' OR status = 'ESCALATED'"
@@ -1824,12 +1821,12 @@ _TERMINAL_SQL = ("status = 'RESOLVED_MATCHED' OR status = 'RESOLVED_CORRECTED' "
 
 
 class FulfillmentReconciliation(Base):
-    """R5-SAFE.1B: the single authoritative fulfilment reconciliation state.
+    """Not in use: nothing reads or writes these rows.
 
-    At most one UNRESOLVED record (REQUIRED / CORRECTION_IN_PROGRESS /
-    ESCALATED) may exist per sales order (partial unique index). Terminal
-    records keep the history. Counters are never treated as physically verified
-    merely because a record exists.
+    The table came with ed1a00000001 for an earlier design of the pick and pack
+    lock, and its migration put a LEGACY_CUTOVER row in it for every order that
+    was being picked or packed at the time. It stays so that no history is lost
+    and that migration can still be reversed.
     """
 
     __tablename__ = "fulfillment_reconciliations"
@@ -1867,15 +1864,14 @@ class FulfillmentReconciliation(Base):
 
 
 class FulfillmentAttemptReceipt(Base):
-    """R5-SAFE.1B: durable identity of one keyed scan / undo attempt.
+    """The recorded result of one keyed pick or pack scan or undo.
 
     Unique per (sales order, Idempotency-Key). APPLIED is written in the same
     transaction as the counter change and its audit row; REJECTED records a
     terminal business rejection with no counter change. A same-key retry with
     the same fingerprint replays the recorded outcome; a different fingerprint is
-    a conflict. For token-based claims ``claim_epoch`` is part of the fingerprint,
-    so a key is bound to the claim it was issued under; the mounted scan routes
-    only record it.
+    a conflict. ``claim_epoch`` only records which holder the scan belonged to.
+    The scan routes write APPLIED rows only: a rejected scan changed nothing.
     """
 
     __tablename__ = "fulfillment_attempt_receipts"

@@ -4,20 +4,37 @@ from uuid import uuid4
 
 import pytest
 
-from app.models import AuditLog, FulfillmentAttemptReceipt, SalesOrder, SalesOrderBatchAllocation
+from app.core.security import create_access_token, hash_password
+from app.models import AuditLog, FulfillmentAttemptReceipt, SalesOrder, SalesOrderBatchAllocation, User
 from tests import test_sales_order as sales
 from tests.test_inventory_concurrency import concurrent_inventory, overlap  # noqa: F401  (fixture + helper)
-from tests.test_r5safe_claims import headers_of, make_order, make_user
 from tests.test_sales_order_fulfillment import action, advance, detail
+from tests.test_stock import _create_product
 
 HELD = "FULFILLMENT_HELD_BY_OTHER"
 CONFLICT = "Idempotency-Key already used with a different payload"
 
 
+def make_worker(db):
+    """Another warehouse user and the headers that sign them in."""
+    user = User(username=f"worker_{uuid4().hex[:8]}", password_hash=hash_password("Second-Worker-1!"),
+                role="WAREHOUSE", is_active=True)
+    db.add(user)
+    db.commit()
+    return user, {"Authorization": "Bearer " + create_access_token({"sub": str(user.id)})}
+
+
 @pytest.fixture
 def second_worker(db_session):
-    user = make_user(db_session)
-    return user, headers_of(user)
+    return make_worker(db_session)
+
+
+def make_order(client, headers, state="PICKING", quantity="2.000", stock="5.000"):
+    product = _create_product(client, headers, initial_stock=stock)
+    customer = sales._create_customer(client, headers)
+    order = sales._create_sales_order(client, headers, customer["id"], product["id"], quantity=quantity, unit_price=1)
+    advance(client, headers, order["sales_order_id"], state)
+    return product, order["sales_order_id"]
 
 
 def _scan(client, headers, order_id, barcode, *, name="scan-pick", key=None, **extra):
@@ -249,7 +266,7 @@ def test_two_workers_at_the_same_moment_only_one_gets_the_order(concurrent_inven
     s = concurrent_inventory
     product, order_id = make_order(s.client, s.headers)
     with s.sessions() as db:
-        other = headers_of(make_user(db))
+        _, other = make_worker(db)
     path, body = f"/api/v1/sales-orders/{order_id}/scan-pick", {"barcode": product["barcode"]}
     first_headers = s.headers
 
