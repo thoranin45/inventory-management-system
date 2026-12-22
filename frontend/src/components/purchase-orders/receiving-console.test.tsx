@@ -73,6 +73,37 @@ describe("ReceivingConsole — line rendering + guards", () => {
   });
 });
 
+describe("ReceivingConsole — receive the whole order (X3)", () => {
+  const all = () => screen.getByRole("button", { name: "Receive whole order" });
+  const quantities = () => screen.getAllByLabelText("Receive now").map((el) => (el as HTMLInputElement).value);
+
+  it("fills in what is outstanding, goes to the first missing lot, sends nothing and counts what is left to enter", async () => {
+    const user = userEvent.setup();
+    render(<ReceivingConsole poId={1} />);
+    await user.type(sugarQty(), "3");
+    await user.click(all());
+    const items = purchaseOrderDetailResponse.data.items.filter((i) => Number(i.remaining_quantity) > 0);
+    expect(quantities()).toEqual(items.map((i) => i.remaining_quantity));
+    expect(all()).toBeDisabled();
+    expect(screen.getByText(/still need a lot number or dates: 2/)).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getAllByLabelText("Lot number")[0]);
+    expect(reviewBtn()).toBeDisabled();
+    expect(receiveMutate).not.toHaveBeenCalled();
+    await user.clear(sugarQty());
+    expect(all()).toBeEnabled();
+  });
+
+  it("is ready for review at once when no line needs a lot", async () => {
+    const user = userEvent.setup();
+    const data = purchaseOrderDetailResponse.data;
+    detail = { ...data, items: data.items.filter((i) => i.product_id === 3) };
+    render(<ReceivingConsole poId={1} />);
+    await user.click(all());
+    expect(screen.getByText(/Count the goods, then review/)).toBeInTheDocument();
+    expect(reviewBtn()).toBeEnabled();
+  });
+});
+
 describe("ReceivingConsole — partial receive with a persisted Idempotency-Key", () => {
   it("submits { id, idempotencyKey, payload } and lists the receipt on success", async () => {
     const user = userEvent.setup();

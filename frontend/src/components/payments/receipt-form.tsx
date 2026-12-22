@@ -34,6 +34,7 @@ import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useRecordPayment } from "@/lib/query/payments";
 import { CustomerPicker, METHOD_LABEL, useOpenInvoices } from "./payment-parts";
+import { WhtHelper } from "./wht-helper";
 
 export type PaymentPreset = { customerId: number; customerName: string | null; invoiceId: number | null };
 /** Opened from a bank transaction: its day and amount are fixed, and saving matches the two. */
@@ -54,7 +55,7 @@ function LinesForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSa
   const record = useRecordPayment();
   // One key per opened form: a double click or a retry after a lost response returns the same receipt.
   const [requestId] = React.useState(newClientRequestId);
-  const { control, register, handleSubmit, formState, getValues, setValue } = useForm<ReceiptForm>({
+  const { control, register, handleSubmit, formState, getValues, setValue, trigger } = useForm<ReceiptForm>({
     resolver: zodResolver(receiptFormInput),
     defaultValues: {
       customer_id: customerId,
@@ -154,6 +155,18 @@ function LinesForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSa
                   <input id={`rc-wht-${i}`} inputMode="decimal" placeholder="0.00" className={inputCls} {...register(`lines.${i}.wht_amount`)} />
                 </Field>
               </div>
+              {hasWht || asMoney(watched[i]?.amount) !== "0" ? (
+                <WhtHelper
+                  doc={inv}
+                  amount={asMoney(watched[i]?.amount)}
+                  wht={asMoney(watched[i]?.wht_amount)}
+                  onApply={(values) => {
+                    setValue(`lines.${i}.amount`, values.amount, { shouldDirty: true });
+                    setValue(`lines.${i}.wht_amount`, values.wht, { shouldDirty: true });
+                    void trigger([`lines.${i}.amount`, `lines.${i}.wht_amount`]); // together: one alone may not fit the balance
+                  }}
+                />
+              ) : null}
               {hasWht ? (
                 <Field label={t("payments.whtCertificate")} error={lineErr?.wht_certificate_no?.message} htmlFor={`rc-cert-${i}`}>
                   <input id={`rc-cert-${i}`} className={inputCls} maxLength={50} {...register(`lines.${i}.wht_certificate_no`)} />

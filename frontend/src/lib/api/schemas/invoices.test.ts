@@ -19,7 +19,7 @@ describe("invoice schemas", () => {
   it("parses a list row with decimal strings", () => {
     const row = invoiceRowSchema.parse({
       id: 1, invoice_number: "INV-2026-0001", status: "ISSUED", is_overdue: true, sales_order_id: 4,
-      customer_id: 2, credit_days: 30, grand_total: "100.00", adjusted_total: "0.00", balance: "100.00",
+      customer_id: 2, credit_days: 30, vat_amount: "0.00", grand_total: "100.00", adjusted_total: "0.00", balance: "100.00",
     });
     expect(row.is_overdue).toBe(true);
   });

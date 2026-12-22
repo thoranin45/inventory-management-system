@@ -32,6 +32,7 @@ import { formatDocDate } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useRecordVoucher } from "@/lib/query/payables";
 import { METHOD_LABEL } from "@/components/payments/payment-parts";
+import { WhtHelper } from "@/components/payments/wht-helper";
 import { billRef, SupplierPicker, useOpenBills } from "./payables-parts";
 
 export type VoucherPreset = { supplierId: number; supplierName: string | null; billId: number | null };
@@ -53,7 +54,7 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
   const record = useRecordVoucher();
   // One key per opened form: a double click or a retry after a lost response returns the same voucher.
   const [requestId] = React.useState(newClientRequestId);
-  const { control, register, handleSubmit, formState, getValues, setValue } = useForm<VoucherForm>({
+  const { control, register, handleSubmit, formState, getValues, setValue, trigger } = useForm<VoucherForm>({
     resolver: zodResolver(voucherFormInput),
     defaultValues: {
       supplier_id: supplierId,
@@ -154,6 +155,18 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
                   <input id={`pv-wht-${i}`} inputMode="decimal" placeholder="0.00" className={inputCls} {...register(`lines.${i}.wht_amount`)} />
                 </Field>
               </div>
+              {hasWht || asMoney(watched[i]?.amount) !== "0" ? (
+                <WhtHelper
+                  doc={bill}
+                  amount={asMoney(watched[i]?.amount)}
+                  wht={asMoney(watched[i]?.wht_amount)}
+                  onApply={(values) => {
+                    setValue(`lines.${i}.amount`, values.amount, { shouldDirty: true });
+                    setValue(`lines.${i}.wht_amount`, values.wht, { shouldDirty: true });
+                    void trigger([`lines.${i}.amount`, `lines.${i}.wht_amount`]); // together: one alone may not fit the balance
+                  }}
+                />
+              ) : null}
               {hasWht ? (
                 <Field label={t("payments.whtCertificate")} error={lineErr?.wht_certificate_no?.message} htmlFor={`pv-cert-${i}`}>
                   <input id={`pv-cert-${i}`} className={inputCls} maxLength={50} {...register(`lines.${i}.wht_certificate_no`)} />

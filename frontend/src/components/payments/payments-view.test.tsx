@@ -14,7 +14,7 @@ vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { r
 const invRow = {
   id: 5, invoice_number: "INV-2026-0001", status: "ISSUED", is_overdue: false, sales_order_id: 63,
   sales_order_number: "SO-000063", customer_id: 3, customer_name: "ร้านลูกค้าดี", issue_date: "2026-11-27",
-  due_date: "2026-12-27", credit_days: 30, grand_total: "700.00", adjusted_total: "0.00", balance: "700.00",
+  due_date: "2026-12-27", credit_days: 30, vat_amount: "45.79", grand_total: "700.00", adjusted_total: "0.00", balance: "700.00",
   payment_status: "UNPAID", paid_total: "0.00", created_at: null, updated_at: null,
 };
 const invRow2 = { ...invRow, id: 6, invoice_number: "INV-2026-0002", balance: "250.00", payment_status: "PARTIAL" };
@@ -145,6 +145,21 @@ describe("record payment", () => {
       allocations: [{ invoice_id: 5, amount: "693", wht_amount: "7", wht_certificate_no: "W-1" }],
     });
     expect(payload.client_request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  it("X3: works out the tax from the amount before VAT, only on the invoices being paid", async () => {
+    search = "open=5";
+    wrap(<InvoicesView />);
+    const detail = await screen.findByRole("dialog", { name: "Invoice" });
+    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(within(form).getAllByRole("group", { name: /^Work out withholding tax/ })).toHaveLength(1);
+    await userEvent.click(within(form).getByRole("button", { name: "3% services" }));
+    expect(within(form).getAllByLabelText("Amount received")[0]).toHaveValue("680.37");
+    expect(within(form).getByText("3% of ฿654.21 (before VAT)")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(recordMut.mutate).toHaveBeenCalledTimes(1));
+    expect(recordMut.mutate.mock.calls[0][0]).toMatchObject({ allocations: [{ invoice_id: 5, amount: "680.37", wht_amount: "19.63" }] });
   });
 
   it("refuses more than the balance before calling the server", async () => {

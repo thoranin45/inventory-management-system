@@ -31,6 +31,7 @@ export const invoiceRowSchema = z.object({
   issue_date: z.string().nullish(),
   due_date: z.string().nullish(),
   credit_days: z.number(),
+  vat_amount: decimalString,
   grand_total: decimalString,
   adjusted_total: decimalString,
   balance: decimalString,
