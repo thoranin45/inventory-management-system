@@ -1,0 +1,112 @@
+"""GL0: a general chart of accounts for a small Thai trading company.
+
+A starting point, not accounting advice: an accountant should confirm it, and
+everything in it can be renamed, renumbered, added to or removed on the page.
+Codes follow the usual Thai order (1 assets, 2 liabilities, 3 equity,
+4 revenue, 5 expenses). A code ending in 00 is a group.
+"""
+
+# (type, [(code, Thai name, English name), ...]); an account belongs to the
+# group above it: X000 holds the XY00 groups, XY00 holds XYZZ. Equity has no
+# middle group, so its accounts sit directly under 3000.
+THAI_SME: list[tuple[str, list[tuple[str, str, str]]]] = [
+    ("ASSET", [
+        ("1000", "สินทรัพย์", "Assets"),
+        ("1100", "สินทรัพย์หมุนเวียน", "Current assets"),
+        ("1101", "เงินสด", "Cash on hand"),
+        ("1102", "เงินสดย่อย", "Petty cash"),
+        ("1103", "เงินฝากธนาคาร - กระแสรายวัน", "Bank - current account"),
+        ("1104", "เงินฝากธนาคาร - ออมทรัพย์", "Bank - savings account"),
+        ("1105", "เช็ครับรอนำฝาก", "Cheques on hand"),
+        ("1110", "ลูกหนี้การค้า", "Trade receivables"),
+        ("1111", "ค่าเผื่อหนี้สงสัยจะสูญ", "Allowance for doubtful accounts"),
+        ("1112", "ลูกหนี้อื่น", "Other receivables"),
+        ("1120", "สินค้าคงเหลือ", "Inventory"),
+        ("1130", "ภาษีซื้อ", "Input VAT"),
+        ("1131", "ภาษีซื้อยังไม่ถึงกำหนด", "Input VAT not yet due"),
+        ("1132", "ภาษีเงินได้ถูกหัก ณ ที่จ่าย", "Income tax withheld by customers"),
+        ("1133", "ลูกหนี้กรมสรรพากร", "Revenue Department receivable"),
+        ("1140", "ค่าใช้จ่ายจ่ายล่วงหน้า", "Prepaid expenses"),
+        ("1141", "เงินมัดจำจ่ายให้ผู้ขาย", "Deposits paid to suppliers"),
+        ("1200", "สินทรัพย์ไม่หมุนเวียน", "Non-current assets"),
+        ("1201", "เครื่องใช้และอุปกรณ์สำนักงาน", "Office equipment"),
+        ("1202", "ค่าเสื่อมราคาสะสม - เครื่องใช้และอุปกรณ์สำนักงาน", "Accumulated depreciation - office equipment"),
+        ("1203", "อุปกรณ์คลังสินค้า", "Warehouse equipment"),
+        ("1204", "ค่าเสื่อมราคาสะสม - อุปกรณ์คลังสินค้า", "Accumulated depreciation - warehouse equipment"),
+        ("1205", "ยานพาหนะ", "Vehicles"),
+        ("1206", "ค่าเสื่อมราคาสะสม - ยานพาหนะ", "Accumulated depreciation - vehicles"),
+        ("1210", "เงินประกันและเงินมัดจำระยะยาว", "Long-term deposits and guarantees"),
+    ]),
+    ("LIABILITY", [
+        ("2000", "หนี้สิน", "Liabilities"),
+        ("2100", "หนี้สินหมุนเวียน", "Current liabilities"),
+        ("2101", "เจ้าหนี้การค้า", "Trade payables"),
+        ("2102", "สินค้ารับแล้วรอใบแจ้งหนี้", "Goods received not invoiced"),
+        ("2103", "เจ้าหนี้อื่น", "Other payables"),
+        ("2104", "ค่าใช้จ่ายค้างจ่าย", "Accrued expenses"),
+        ("2105", "เงินมัดจำรับจากลูกค้า", "Deposits from customers"),
+        ("2110", "ภาษีขาย", "Output VAT"),
+        ("2111", "ภาษีขายยังไม่ถึงกำหนด", "Output VAT not yet due"),
+        ("2112", "ภาษีมูลค่าเพิ่มค้างนำส่ง", "VAT payable"),
+        ("2113", "ภาษีหัก ณ ที่จ่ายค้างนำส่ง", "Withholding tax payable"),
+        ("2114", "เงินสมทบประกันสังคมค้างนำส่ง", "Social security payable"),
+        ("2115", "ภาษีเงินได้นิติบุคคลค้างจ่าย", "Corporate income tax payable"),
+        ("2120", "เงินกู้ยืมระยะสั้น", "Short-term loans"),
+        ("2121", "เงินกู้ยืมจากกรรมการ", "Loans from directors"),
+        ("2200", "หนี้สินไม่หมุนเวียน", "Non-current liabilities"),
+        ("2201", "เงินกู้ยืมระยะยาว", "Long-term loans"),
+    ]),
+    ("EQUITY", [
+        ("3000", "ส่วนของเจ้าของ", "Equity"),
+        ("3001", "ทุนที่ชำระแล้ว", "Paid-up capital"),
+        ("3002", "ทุนสำรองตามกฎหมาย", "Legal reserve"),
+        ("3003", "กำไร (ขาดทุน) สะสม", "Retained earnings"),
+        ("3009", "บัญชีพักยอดยกมา", "Opening balance clearing"),
+    ]),
+    ("REVENUE", [
+        ("4000", "รายได้", "Revenue"),
+        ("4100", "รายได้จากการขายและบริการ", "Sales and services"),
+        ("4101", "รายได้จากการขายสินค้า", "Sales of goods"),
+        ("4102", "รายได้ค่าบริการ", "Service income"),
+        ("4103", "รับคืนสินค้าและส่วนลดจ่าย", "Sales returns and discounts"),
+        ("4104", "รายได้ค่าขนส่ง", "Delivery income"),
+        ("4200", "รายได้อื่น", "Other income"),
+        ("4201", "ดอกเบี้ยรับ", "Interest income"),
+        ("4202", "รายได้เบ็ดเตล็ด", "Miscellaneous income"),
+    ]),
+    ("EXPENSE", [
+        ("5000", "ค่าใช้จ่าย", "Expenses"),
+        ("5100", "ต้นทุนขาย", "Cost of sales"),
+        ("5101", "ต้นทุนสินค้าที่ขาย", "Cost of goods sold"),
+        ("5102", "ค่าขนส่งเข้า", "Freight in"),
+        ("5103", "ผลต่างจากการปรับสต็อก", "Stock adjustment differences"),
+        ("5200", "ค่าใช้จ่ายในการขายและบริหาร", "Selling and administrative expenses"),
+        ("5201", "เงินเดือนและค่าจ้าง", "Salaries and wages"),
+        ("5202", "เงินสมทบประกันสังคม", "Social security contributions"),
+        ("5203", "ค่าเช่า", "Rent"),
+        ("5204", "ค่าน้ำค่าไฟ", "Utilities"),
+        ("5205", "ค่าโทรศัพท์และอินเทอร์เน็ต", "Telephone and internet"),
+        ("5206", "ค่าขนส่งสินค้าให้ลูกค้า", "Delivery to customers"),
+        ("5207", "ค่าน้ำมันและค่าเดินทาง", "Fuel and travel"),
+        ("5208", "ค่าโฆษณาและส่งเสริมการขาย", "Advertising and promotion"),
+        ("5209", "ค่าบรรจุภัณฑ์และวัสดุสิ้นเปลือง", "Packaging and supplies"),
+        ("5210", "ค่าซ่อมแซมและบำรุงรักษา", "Repairs and maintenance"),
+        ("5211", "ค่าทำบัญชีและสอบบัญชี", "Accounting and audit fees"),
+        ("5212", "ค่าธรรมเนียมธนาคาร", "Bank charges"),
+        ("5213", "ค่าเสื่อมราคา", "Depreciation"),
+        ("5214", "หนี้สูญและหนี้สงสัยจะสูญ", "Bad and doubtful debts"),
+        ("5215", "ค่าใช้จ่ายเบ็ดเตล็ด", "Miscellaneous expenses"),
+        ("5300", "ค่าใช้จ่ายอื่น", "Other expenses"),
+        ("5301", "ดอกเบี้ยจ่าย", "Interest expense"),
+        ("5302", "ภาษีเงินได้นิติบุคคล", "Corporate income tax"),
+        ("5303", "ผลต่างจากการปัดเศษ", "Rounding differences"),
+    ]),
+]
+
+
+def parent_code(code: str, codes: set[str]) -> str | None:
+    """The group a template account sits under: XYZZ -> XY00, else X000."""
+    for candidate in (code[:2] + "00", code[0] + "000"):
+        if candidate != code and candidate in codes:
+            return candidate
+    return None
