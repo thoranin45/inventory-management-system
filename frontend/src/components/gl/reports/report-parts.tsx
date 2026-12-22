@@ -8,6 +8,7 @@ import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import type { ReportBasis } from "@/lib/api/schemas/gl-reports";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
+import { Help, type Term } from "../help";
 import { accountName } from "../parts";
 
 /** Pieces shared by the tabs of the Accounting reports page. */
@@ -102,10 +103,13 @@ export function ReportFrame<Data>({
   );
 }
 
-export function Figure({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
+export function Figure({ label, help, children, strong }: { label: string; help?: Term; children: React.ReactNode; strong?: boolean }) {
   return (
     <div className={cn(CARD, "min-w-0 px-3 py-2")}>
-      <dt className="text-[12px] text-[var(--muted)]">{label}</dt>
+      <dt className="text-[12px] text-[var(--muted)]">
+        {label}
+        {help ? <Help term={help} /> : null}
+      </dt>
       <dd className={cn("tnum mt-[2px] text-[15px]", strong && "font-semibold")}>{children}</dd>
     </div>
   );

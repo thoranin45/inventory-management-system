@@ -27,10 +27,10 @@ describe("Concept B navigation model", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/stock", "/inventory/ledger", "/stock-in", "/stock-out",
       "/stock-adjustments", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
-      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/accounting-reports", "/journal", "/accounting-pack", "/audit",
+      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "accounting-reports", "journal", "accounting-pack", "audit",
+      "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
     ]);
   });
 

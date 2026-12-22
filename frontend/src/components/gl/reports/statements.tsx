@@ -9,6 +9,7 @@ import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useBalanceSheet, useProfitAndLoss, useTrialBalance } from "@/lib/query/gl-reports";
 import { cn } from "@/lib/utils";
+import { Help, Words, type Term } from "../help";
 import type { Period } from "./report-params";
 import { AccountLink, Amount, Balance, BasisNote, CARD, CELL, HEAD, ReportFrame } from "./report-parts";
 
@@ -48,21 +49,23 @@ function AccountRows<Row extends StatementRow>({
   ));
 }
 
-function SectionHead({ title, span }: { title: string; span: number }) {
+function SectionHead({ title, help, span }: { title: string; help: Term; span: number }) {
   return (
     <tr className="border-b border-[var(--border)] bg-[var(--surface-sunken)]">
       <th scope="colgroup" colSpan={span} className={cn(CELL, "text-left text-[12px] font-semibold")}>
         {title}
+        <Help term={help} />
       </th>
     </tr>
   );
 }
 
-function SumRow({ label, note, values, strong }: { label: string; note?: string; values: string[]; strong?: boolean }) {
+function SumRow({ label, help, note, values, strong }: { label: string; help?: Term; note?: string; values: string[]; strong?: boolean }) {
   return (
     <tr className={cn(TOTAL, strong && "border-t-2 text-[14px]")}>
       <th scope="row" className={cn(CELL, "text-left font-semibold")}>
         {label}
+        {help ? <Help term={help} /> : null}
         {note ? <span className="block text-[11.5px] font-normal text-[var(--muted)]">{note}</span> : null}
       </th>
       {values.map((value, i) => (
@@ -105,21 +108,23 @@ export function ProfitAndLossTab({ period, onOpenAccount }: TabProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    <SectionHead title={t("gl.typeRevenue")} span={3} />
+                    <SectionHead title={t("gl.typeRevenue")} help="revenue" span={3} />
                     <AccountRows rows={data.revenue.rows} amounts={amounts} onOpenAccount={onOpenAccount} />
                     <SumRow label={t("glReports.totalRevenue")} values={amounts(data.revenue.total)} />
-                    <SectionHead title={t("gl.typeExpense")} span={3} />
+                    <SectionHead title={t("gl.typeExpense")} help="expense" span={3} />
                     <AccountRows rows={data.expense.rows} amounts={amounts} onOpenAccount={onOpenAccount} />
                     <SumRow label={t("glReports.totalExpense")} values={amounts(data.expense.total)} />
                     {data.gross_profit ? (
                       <SumRow
                         label={t("glReports.grossProfit")}
+                        help="grossProfit"
                         note={t("glReports.grossProfitNote", { sales: data.gross_profit.sales_code, cost: data.gross_profit.cost_code })}
                         values={amounts(data.gross_profit)}
                       />
                     ) : null}
                     <SumRow
                       label={t("glReports.netProfit")}
+                      help="netProfit"
                       note={t("glReports.netProfitNote")}
                       values={amounts(data.net_profit)}
                       strong
@@ -185,15 +190,15 @@ export function BalanceSheetTab({ period, onOpenAccount }: TabProps) {
             </h2>
             <div className="grid items-start gap-4 lg:grid-cols-2">
               <BalanceTable title={t("gl.typeAsset")}>
-                <SectionHead title={t("gl.typeAsset")} span={2} />
+                <SectionHead title={t("gl.typeAsset")} help="asset" span={2} />
                 {accounts(data.asset)}
                 <SumRow label={t("glReports.totalAssets")} values={[data.asset.total]} strong />
               </BalanceTable>
               <BalanceTable title={t("glReports.liabilitiesAndEquity")}>
-                <SectionHead title={t("gl.typeLiability")} span={2} />
+                <SectionHead title={t("gl.typeLiability")} help="liability" span={2} />
                 {accounts(data.liability)}
                 <SumRow label={t("glReports.totalLiabilities")} values={[data.liability.total]} />
-                <SectionHead title={t("gl.typeEquity")} span={2} />
+                <SectionHead title={t("gl.typeEquity")} help="equity" span={2} />
                 {accounts(data.equity)}
                 {Number(data.earlier_profit) === 0 ? null : profit(t("glReports.earlierProfit"), data.earlier_profit)}
                 {profit(t("glReports.currentProfit", { date: formatDocDate(data.year_start, locale) }), data.current_profit)}
@@ -253,6 +258,7 @@ export function TrialBalanceTab({ period, onOpenAccount }: TabProps) {
             ) : (
               <>
                 <h2 className="text-[14px] font-semibold">{caption}</h2>
+                <Words terms={["debit", "credit", "brought"]} />
                 {/* Eight columns don't fit a phone or a small tablet: one card per account there. */}
                 <ul className="flex flex-col gap-2 lg:hidden" aria-label={caption}>
                   {lines.map(({ key, row, name }) => (

@@ -10,6 +10,7 @@ import type { VatRow, VatSide, WhtRow } from "@/lib/api/schemas/gl-reports";
 import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useVatReport, useWhtReport } from "@/lib/query/gl-reports";
+import { Words } from "../help";
 import { sourceHref } from "../ledger-copy";
 import type { Period } from "./report-params";
 import { Amount, Figure, ReportFrame } from "./report-parts";
@@ -155,13 +156,13 @@ export function VatTab({ period }: { period: Period }) {
         return (
           <>
             <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Figure label={t("glReports.salesVat")}>
+              <Figure label={t("glReports.salesVat")} help="salesVat">
                 <Amount value={data.sales.total.vat} zero />
               </Figure>
-              <Figure label={t("glReports.purchaseVat")}>
+              <Figure label={t("glReports.purchaseVat")} help="purchaseVat">
                 <Amount value={data.purchases.total.vat} zero />
               </Figure>
-              <Figure label={t(refund ? "glReports.vatRefund" : "glReports.vatPayable")} strong>
+              <Figure label={t(refund ? "glReports.vatRefund" : "glReports.vatPayable")} help="vatPayable" strong>
                 <Amount value={data.payable.replace(/^-/, "")} zero />
               </Figure>
             </dl>
@@ -227,6 +228,7 @@ export function WhtTab({ period }: { period: Period }) {
     <ReportFrame query={query} about={t("glReports.aboutWht")}>
       {(data) => (
         <>
+          <Words terms={["wht"]} />
           <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {FORMS.filter((form) => form !== "UNKNOWN" || Number(data.paid.forms.UNKNOWN.wht) !== 0).map((form) => (
               <Figure key={form} label={t(`glReports.sum_${form}`)}>

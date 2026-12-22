@@ -13,6 +13,7 @@ import type { GlAccount, PostingSetup } from "@/lib/api/schemas/gl";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { balancingLine, lineErrors, newLine, partyOf, totalsOf, type DraftLine } from "./entry-lines-model";
+import { Words } from "./help";
 import { accountName } from "./parts";
 
 const COLUMNS = "md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_132px_132px_36px]";
@@ -65,6 +66,7 @@ export function EntryLines({
 
   return (
     <div ref={root} className="flex flex-col gap-3">
+      <Words terms={["debit", "credit"]} />
       <div aria-hidden className={cn("hidden gap-2 px-3 text-[11.5px] text-[var(--muted)] md:grid", COLUMNS)}>
         <span>{t("gl.colAccount")}</span>
         <span>{t("entry.note")}</span>

@@ -18,6 +18,7 @@ import { businessToday } from "@/lib/business-date";
 import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useJournalEntry, useReverseManualEntry } from "@/lib/query/gl";
+import { Words } from "./help";
 import { entryText, sourceHref, sourceLabel } from "./ledger-copy";
 import { accountName, errorOf, Field, FormAlert, type FormError } from "./parts";
 
@@ -66,6 +67,7 @@ export function EntryLinesTable({ entry }: { entry: JournalEntryDetail }) {
           </tfoot>
         </table>
       </div>
+      <Words className="mt-2" terms={["debit", "credit", ...(entry.reverses_entry_number || entry.reversed_by_entry_number ? ["reversal" as const] : [])]} />
     </section>
   );
 }

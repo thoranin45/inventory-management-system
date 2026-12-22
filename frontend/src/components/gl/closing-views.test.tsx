@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/errors";
-import type { CloseCheck, FiscalYear, GlAccount, GlPosting, JournalEntryDetail, PostingSetup } from "@/lib/api/schemas/gl";
+import type { FiscalYear, GlAccount, GlPosting, JournalEntryDetail, PostingSetup } from "@/lib/api/schemas/gl";
 
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role: "ADMIN" }, logout: vi.fn() }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -25,10 +25,9 @@ const state = vi.hoisted(() => ({
   postings: [] as unknown[],
   opening: undefined as unknown,
   suggestion: undefined as unknown,
-  check: undefined as unknown,
 }));
 const run = vi.hoisted(() => ({
-  post: vi.fn(), reverse: vi.fn(), save: vi.fn(), suggest: vi.fn(), remove: vi.fn(), close: vi.fn(), reopen: vi.fn(), move: vi.fn(),
+  post: vi.fn(), reverse: vi.fn(), save: vi.fn(), suggest: vi.fn(), remove: vi.fn(), reopen: vi.fn(), move: vi.fn(),
 }));
 const query = (data: unknown) => ({ data, isLoading: false, isFetching: false, error: null, refetch: vi.fn() });
 const page = (items: unknown[]) =>
@@ -51,8 +50,6 @@ vi.mock("@/lib/query/gl", () => ({
   useSuggestOpeningBalances: () => ({ ...mutation(run.suggest), data: state.suggestion }),
   useSaveOpeningBalances: () => mutation(run.save),
   useRemoveOpeningBalances: () => mutation(run.remove),
-  useCloseCheck: () => query(state.check),
-  useClosePeriod: () => mutation(run.close),
   useReopenPeriod: () => mutation(run.reopen),
   useMovePosting: () => mutation(run.move),
 }));
@@ -116,7 +113,6 @@ beforeEach(() => {
     postings: [],
     opening: { start_date: "2027-01-01", entry: null },
     suggestion: undefined,
-    check: { periods: [], problems: [], warnings: [] } satisfies CloseCheck,
   });
 });
 
@@ -261,35 +257,13 @@ describe("opening balances", () => {
 });
 
 describe("closing periods", () => {
-  it("offers only periods that have ended and says what keeps them open", async () => {
-    state.check = {
-      periods: [{ id: 1, start_date: "2027-01-01", end_date: "2027-01-31" }, { id: 2, start_date: "2027-02-01", end_date: "2027-02-28" }],
-      problems: [{ code: "WAITING", count: 2 }],
-      warnings: [{ code: "NO_OPENING_BALANCES", count: 1 }],
-    };
+  it("sends you to the month-end steps once a period has ended", () => {
+    const { unmount } = render(<FiscalYears />);
+    expect(screen.getByRole("link", { name: "Close periods" })).toHaveAttribute("href", "/month-end");
+    unmount();
+    state.years = months("CLOSED", "CLOSED", "OPEN"); // March is still running
     render(<FiscalYears />);
-    await userEvent.click(screen.getByRole("button", { name: "Close periods" }));
-    const dialog = await screen.findByRole("dialog", { name: "Close accounting periods" });
-    expect(dialog).toHaveTextContent("Periods to close: 2 (January 2027 – February 2027)");
-    expect(dialog).toHaveTextContent("Documents that could not be posted: 2");
-    expect(dialog).toHaveTextContent("There are no opening balances yet");
-    expect(within(dialog).getByRole("link")).toHaveAttribute("href", "/journal?tab=waiting");
-    expect(within(dialog).getByRole("button", { name: "Close periods" })).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole("combobox"));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["January 2027", "February 2027"]);
-  });
-
-  it("closes when nothing is left", async () => {
-    const january = { id: 1, start_date: "2027-01-01", end_date: "2027-01-31" };
-    state.check = { periods: [january], problems: [], warnings: [] };
-    run.close.mockResolvedValue({ periods: [january] });
-    render(<FiscalYears />);
-    await userEvent.click(screen.getByRole("button", { name: "Close periods" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Every document in these periods is posted.");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close periods" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Closed: January 2027"));
-    expect(run.close).toHaveBeenCalledWith(1);
+    expect(screen.queryByRole("link", { name: "Close periods" })).toBeNull();
   });
 
   it("reopens the chosen period and those after it, with a reason", async () => {

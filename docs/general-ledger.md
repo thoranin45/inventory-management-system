@@ -10,7 +10,7 @@ later without code changes.
 | GL1 | Posting rules an admin can edit; entries posted from every document that changes the accounts; the journal page | this document |
 | GL2 | Manual entries, opening balances, closing a period | this document |
 | GL3 | Profit and loss, balance sheet, trial balance, account ledger, VAT and withholding tax reports, Excel | this document |
-| Easy use | Money in and out in plain words, and the owner summary, for people who don't know debit and credit | this document |
+| Easy use | Money in and out in plain words, the owner summary, explanations of accounting words and the month-end steps, for people who don't know debit and credit | this document |
 
 Automatic posting is **off** until an admin turns it on. While it is off,
 documents work as before and the journal stays empty.
@@ -163,6 +163,15 @@ that already exists and links to it.
 - Taxes, wages and loans still to be paid are not in "whom do we owe". They are
   in the balance sheet.
 
+## Explanations of accounting words
+
+A question mark next to a word opens one or two plain sentences and an example.
+It is on the reports, the lines of an entry and the form for entries made by
+hand. The texts are in the `terms` section of the two dictionaries
+(`frontend/src/lib/i18n/dictionaries/`); no accountant has checked them yet. To
+add a word, add it to `TERMS` in `components/gl/help.tsx` and to both
+dictionaries.
+
 ## Opening balances
 
 One entry dated the start date of posting (tab **Opening balances** in the
@@ -192,8 +201,24 @@ rule.
 
 ## Closing periods
 
-**Close periods** on the *Fiscal years* tab. Nothing can be posted in a closed
+**Reports → Month-end close** (`/month-end`, admin only) takes one month at a
+time, the oldest open one first. **Close periods** on the *Fiscal years* tab
+opens the same page; reopening is on that tab. Nothing can be posted in a closed
 period, so figures already reported or filed stay the same.
+
+| Step | Checked by | Stops the closing |
+|---|---|---|
+| 1. Every document is in the ledger | the system | yes; only a warning when posting is off |
+| 2. Opening balances are entered | the system | no |
+| 3. The cost of goods sold is known | the system | no |
+| 4. Money in and out is recorded | a person | no |
+| 5. The money matches (shows each cash and bank balance at the end of the month) | a person | no |
+| 6. Profit and loss makes sense | a person | no |
+| 7. Taxes match the papers | a person | no |
+| 8. The accountant has seen it | a person | no |
+
+The ticks of steps 4 to 8 are a reminder: they are kept in the browser, not in
+the database, and are gone once the month is closed.
 
 - Closing a period closes every open one before it; reopening one reopens every
   closed one after it. The closed periods are always the oldest ones.

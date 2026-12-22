@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { CalendarPlus, Lock, LockOpen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,8 +17,9 @@ import { businessToday, formatDisplayDate } from "@/lib/business-date";
 import { fiscalYearAfter, fiscalYearName, previousDay, suggestedStart } from "@/lib/fiscal-year";
 import { useI18n } from "@/lib/i18n/client";
 import { useCreateFiscalYear, useDeleteFiscalYear, useFiscalYears } from "@/lib/query/gl";
-import { closablePeriods, closedPeriods, ClosePeriodDialog, ReopenPeriodDialog } from "./close-periods";
 import { ConfirmDelete, errorOf, Field, FormAlert, type FormError } from "./parts";
+import { closablePeriods, closedPeriods } from "./periods";
+import { ReopenPeriodDialog } from "./reopen-periods";
 
 function YearDialog({ years, onClose }: { years: FiscalYear[]; onClose: () => void }) {
   const { t, locale } = useI18n();
@@ -145,13 +147,12 @@ export function FiscalYears() {
   const { data, isLoading, error, refetch } = useFiscalYears();
   const remove = useDeleteFiscalYear();
   const [pending, setPending] = React.useState<
-    { kind: "create" | "close" | "reopen" } | { kind: "delete"; year: FiscalYear } | null
+    { kind: "create" | "reopen" } | { kind: "delete"; year: FiscalYear } | null
   >(null);
   const close = () => setPending(null);
 
   if (isLoading) return <LoadingState />;
   if (error || !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
-  const closable = closablePeriods(data, businessToday());
   const closed = closedPeriods(data);
   const add = (variant: "primary" | "secondary") => (
     <Button variant={variant} onClick={() => setPending({ kind: "create" })}>
@@ -173,10 +174,12 @@ export function FiscalYears() {
                 </Button>
               ) : null}
               {add("secondary")}
-              {closable.length ? (
-                <Button variant="primary" onClick={() => setPending({ kind: "close" })}>
-                  <Lock aria-hidden className="h-4 w-4" />
-                  {t("closing.close")}
+              {closablePeriods(data, businessToday()).length ? (
+                <Button asChild variant="primary">
+                  <Link href="/month-end">
+                    <Lock aria-hidden className="h-4 w-4" />
+                    {t("closing.close")}
+                  </Link>
                 </Button>
               ) : null}
             </div>
@@ -196,7 +199,6 @@ export function FiscalYears() {
       )}
       <Dialog open={pending !== null} onOpenChange={(open) => (open ? null : close())}>
         {pending?.kind === "create" ? <YearDialog years={data} onClose={close} /> : null}
-        {pending?.kind === "close" && closable.length ? <ClosePeriodDialog periods={closable} onClose={close} /> : null}
         {pending?.kind === "reopen" && closed.length ? <ReopenPeriodDialog periods={closed} onClose={close} /> : null}
         {pending?.kind === "delete" ? (
           <ConfirmDelete

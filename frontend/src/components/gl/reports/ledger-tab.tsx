@@ -64,13 +64,13 @@ function AccountLedger({
     <>
       {data ? (
         <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-busy={isFetching}>
-          <Figure label={t("glReports.broughtOn", { date: formatDocDate(data.date_from, locale) })}>
+          <Figure label={t("glReports.broughtOn", { date: formatDocDate(data.date_from, locale) })} help="brought">
             <Balance value={data.brought} />
           </Figure>
-          <Figure label={t("posting.debit")}>
+          <Figure label={t("posting.debit")} help="debit">
             <Amount value={data.debit} zero />
           </Figure>
-          <Figure label={t("posting.credit")}>
+          <Figure label={t("posting.credit")} help="credit">
             <Amount value={data.credit} zero />
           </Figure>
           <Figure label={t("glReports.closingOn", { date: formatDocDate(data.date_to, locale) })} strong>

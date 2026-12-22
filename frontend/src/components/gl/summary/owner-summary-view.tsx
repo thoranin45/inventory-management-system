@@ -16,12 +16,11 @@ import { businessToday } from "@/lib/business-date";
 import { compareDecimals, isZero, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import { useGlAccounts } from "@/lib/query/gl";
-import { useBalanceSheet, useProfitAndLoss } from "@/lib/query/gl-reports";
+import { useProfitAndLoss } from "@/lib/query/gl-reports";
 import { useApAging } from "@/lib/query/payables";
 import { useArAging } from "@/lib/query/payments";
 import { cn } from "@/lib/utils";
-import { accountName } from "../parts";
+import { MoneyAccounts, useMoneyLeft } from "../money-left";
 import { BasisNote, CARD } from "../reports/report-parts";
 
 /** How many customers or suppliers a card names before it says "and n more". */
@@ -137,20 +136,14 @@ function Profit({ today }: { today: string }) {
 
 function MoneyLeft({ today }: { today: string }) {
   const { t, locale } = useI18n();
-  const chart = useGlAccounts();
-  const sheet = useBalanceSheet({ as_of: today });
-  const amounts = new Map(sheet.data?.asset.rows.map((row) => [row.id, row.amount]));
-  const accounts = (chart.data ?? [])
-    .map((account) => ({ ...account, amount: amounts.get(account.id) ?? "0.00" }))
-    .filter((account) => account.is_money && (account.is_active || !isZero(account.amount)));
+  const { queries, accounts, basis } = useMoneyLeft(today);
   const total = sumDecimals(accounts.map((account) => account.amount), 2);
-  const basis = sheet.data?.basis;
   const nothingYet = !basis?.posting_enabled && !basis?.opening_balances && accounts.every((account) => isZero(account.amount));
   return (
     <Question
       title={t("ownerSummary.moneyTitle")}
       about={t("ownerSummary.asOf", { date: formatDocDate(today, locale) })}
-      queries={[chart, sheet]}
+      queries={queries}
       link={
         accounts.length > 0
           ? { href: "/accounting-reports?tab=balance", text: t("ownerSummary.moneyLink") }
@@ -165,21 +158,7 @@ function MoneyLeft({ today }: { today: string }) {
         ) : (
           <>
             <Answer bad={compareDecimals(total, "0") < 0}>{formatMoney(total)}</Answer>
-            <ul className="flex flex-col gap-1 text-[13px]">
-              {accounts.map((account) => (
-                <li key={account.id}>
-                  <div className={ROW}>
-                    <Link href={`/accounting-reports?tab=ledger&account=${account.id}`} className="min-w-0 underline-offset-2 hover:underline">
-                      {accountName(account, locale)}
-                    </Link>
-                    <MoneyDisplay value={account.amount} />
-                  </div>
-                  {compareDecimals(account.amount, "0") < 0 ? (
-                    <p className="text-[12.5px] text-[var(--warning)]">{t("ownerSummary.moneyNegative")}</p>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            <MoneyAccounts accounts={accounts} />
             <p className={NOTE}>{t("ownerSummary.moneyNote")}</p>
           </>
         )
