@@ -207,13 +207,13 @@ def test_posting_turns_on_only_when_the_ledger_is_ready(client, admin_headers, l
     assert "1 left" in _refused(_settings(client, admin_headers, True, today), 409)
     _ok(client.put(f"{SETUP}/rules/SALES", headers=admin_headers, json={"account_id": account_id}))
     setup = _ok(_settings(client, admin_headers, True, today))
-    assert (setup["enabled"], setup["start_date"], setup["start_date_locked"]) == (True, today.isoformat(), False)
+    assert (setup["enabled"], setup["start_date"], setup["start_date_lock"]) == (True, today.isoformat(), None)
     _ok(_settings(client, admin_headers, True, today - timedelta(days=1)))
 
     _issued(client, admin_headers, make_order())
     assert "can't change" in _refused(_settings(client, admin_headers, True, today), 409)
     off = _ok(_settings(client, admin_headers, False, today - timedelta(days=1)))
-    assert off["enabled"] is False and off["start_date_locked"] is True
+    assert off["enabled"] is False and off["start_date_lock"] == "DOCUMENTS"
 
 
 def test_nothing_is_posted_while_posting_is_off(client, admin_headers, ledger, make_order):  # noqa: F811

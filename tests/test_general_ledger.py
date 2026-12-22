@@ -279,7 +279,7 @@ def test_unbalanced_or_malformed_lines_are_refused(db_session, ledger):
     cash, sales = ledger["cash"]["id"], ledger["sales"]["id"]
     ok = Posting(sales, credit=Decimal("10"))
     cases = [
-        ([Posting(cash, debit=Decimal("10"))], "A journal entry has between 2 and 500 lines"),
+        ([Posting(cash, debit=Decimal("10"))], "A journal entry has between 2 and 1000 lines"),
         ([Posting(cash, debit=Decimal("10.01")), ok], "The entry does not balance: debit 10.01, credit 10.00"),
         ([Posting(cash, debit=Decimal("10"), credit=Decimal("1")), ok],
          "Line 1: enter a debit or a credit, not both"),

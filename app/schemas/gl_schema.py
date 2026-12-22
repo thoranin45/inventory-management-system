@@ -1,8 +1,11 @@
-"""GL0-GL1: request bodies for /api/v1/gl (chart of accounts, fiscal years, posting)."""
+"""GL0-GL2: request bodies for /api/v1/gl (chart, fiscal years, posting, manual entries, closing)."""
 from datetime import date
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from app.services.gl_posting_service import MAX_LINES
 
 AccountType = Literal["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"]
 
@@ -75,6 +78,7 @@ class FiscalYearInput(BaseModel):
 GlSourceType = Literal["INVOICE", "ADJUSTMENT_NOTE", "PAYMENT_RECEIPT", "GOODS_RECEIPT", "SUPPLIER_BILL",
                        "PAYMENT_VOUCHER", "SHIPMENT", "SALES_RETURN", "STOCK_ADJUSTMENT", "STOCK_IN", "STOCK_OUT",
                        "OPENING_STOCK"]
+JournalSourceType = Literal[GlSourceType, "MANUAL", "OPENING_BALANCE"]
 
 
 class PostingRuleInput(BaseModel):
@@ -103,3 +107,75 @@ class PostingRunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     started_at: AwareDatetime | None = None
+
+
+# ---------------------------------------------------------------- GL2: manual entries, opening balances, closing
+
+
+def _ledger_year(value: date) -> date:
+    if not 2000 <= value.year <= 9998:
+        raise ValueError("the year must be between 2000 and 9998")
+    return value
+
+
+LedgerDate = Annotated[date, AfterValidator(_ledger_year)]
+Amount = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+
+
+class JournalLineInput(BaseModel):
+    """One line: a debit or a credit (the posting service checks that it is one of them)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: int = Field(..., gt=0)
+    debit: Amount = Decimal("0")
+    credit: Amount = Decimal("0")
+    description: str | None = Field(default=None, max_length=300)
+    customer_id: int | None = Field(default=None, gt=0)
+    supplier_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("supplier_id", mode="after")
+    @classmethod
+    def _one_party(cls, value: int | None, info) -> int | None:
+        if value is not None and info.data.get("customer_id") is not None:
+            raise ValueError("A line has a customer or a supplier, not both")
+        return value
+
+
+JournalLines = Annotated[list[JournalLineInput], Field(min_length=2, max_length=MAX_LINES)]
+
+
+class ManualEntryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: LedgerDate
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    lines: JournalLines
+
+
+class ReversalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: LedgerDate
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class OpeningBalancesInput(BaseModel):
+    """``replaces_entry_id``: the entry these balances replace, or null for the first ones."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replaces_entry_id: int | None = Field(..., gt=0)
+    lines: JournalLines
+
+
+class ReopenPeriodInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class MovePostingInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: LedgerDate

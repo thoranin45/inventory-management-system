@@ -17,6 +17,8 @@ a business that doesn't use the ledger.
   or before it was turned on, voids missed meanwhile, and waiting rows. It
   uses one short transaction per document: holding the JV counter while
   waiting for the next document's lock could deadlock with a user saving it.
+- ``move_posting_service`` (GL2): a document dated in a period closed since
+  can be posted on a later date instead of reopening the period.
 
 Locks: the document's own row, its ``gl_postings`` row, accounts, period,
 JV counter.
@@ -56,30 +58,31 @@ def _entry_lines(db: Session, posting: GlPosting) -> list[Posting]:
             for line in posting.lines]
 
 
+def _post(db: Session, posting: GlPosting, user: User) -> None:
+    """Post (or reverse) what ``posting`` is waiting for, or raise."""
+    if posting.status == "REVERSE_WAITING":
+        reverse_entry(db, posting.journal_entry_id, entry_date=posting.void_date, reason=posting.void_reason or "",
+                      user=user)
+        posting.status = "REVERSED"
+    else:
+        entry = post_entry(db, entry_date=posting.entry_date, lines=_entry_lines(db, posting),
+                           description=posting.description, source_type=posting.source_type,
+                           source_id=posting.source_id, user=user)
+        posting.status, posting.journal_entry_id = "POSTED", entry.id
+    posting.problem = posting.problem_detail = None
+    db.flush()
+
+
 def _attempt(db: Session, posting: GlPosting, user: User) -> None:
-    """Post (or reverse) what ``posting`` is waiting for; on refusal it keeps waiting with the reason."""
+    """``_post``, but on refusal the row keeps waiting with the reason."""
     posting.tried_at = func.now()
-    reversing = posting.status == "REVERSE_WAITING"
     try:
         with db.begin_nested():  # a refusal undoes the entry only, never the document
-            if reversing:
-                reverse_entry(db, posting.journal_entry_id, entry_date=posting.void_date,
-                              reason=posting.void_reason or "", user=user)
-            else:
-                entry = post_entry(db, entry_date=posting.entry_date, lines=_entry_lines(db, posting),
-                                   description=posting.description, source_type=posting.source_type,
-                                   source_id=posting.source_id, user=user)
+            _post(db, posting, user)
     except AppException as refusal:
         posting.problem = refusal.reason if isinstance(refusal, PostingRefused) else "REFUSED"
         posting.problem_detail = (refusal.detail if isinstance(refusal, PostingRefused) else refusal.message)[:300]
-    else:
-        if reversing:
-            posting.status = "REVERSED"
-        else:
-            posting.status = "POSTED"
-            posting.journal_entry_id = entry.id
-        posting.problem = posting.problem_detail = None
-    db.flush()
+        db.flush()
 
 
 def _record(db: Session, source_type: str, source_id: int, built: gl_document_lines.Built, user: User, *,
@@ -146,7 +149,7 @@ def _posting_of(source_type: str, source_id):
     return and_(GlPosting.source_type == source_type, GlPosting.source_id == source_id)
 
 
-def _void_day(model):
+def void_day(model):
     return cast(func.timezone(app_settings.timezone, model.voided_at), Date)
 
 
@@ -169,9 +172,9 @@ def _work_queries(start: date) -> list:
                 or_(GlPosting.status == "POSTED", GlPosting.status == "WAITING")).correlate(model).exists()
             void_recorded = select(GlPosting.id).where(
                 _posting_of(source_type + VOID_SUFFIX, model.id)).correlate(model).exists()
-            queries.append(row(_void_day(model), "VOID", model.status == "VOID", or_(
+            queries.append(row(void_day(model), "VOID", model.status == "VOID", or_(
                 open_posting,
-                and_(source.day < start, _void_day(model) >= start, ~void_recorded))))
+                and_(source.day < start, void_day(model) >= start, ~void_recorded))))
     return queries
 
 
@@ -202,6 +205,42 @@ def _retry(db: Session, posting_id: int, user: User) -> None:
                              .execution_options(populate_existing=True)).scalar_one()
         if posting.status in WAITING:
             _attempt(db, posting, user)
+
+
+def not_recorded(db: Session, until: date | None = None) -> int:
+    """How many documents (dated ``until`` or before) the ledger has not caught up with; 0 while posting is off."""
+    start = gl_rules.active_start_date(db)
+    if start is None:
+        return 0
+    work = union_all(*_work_queries(start)).subquery()
+    query = select(func.count()).select_from(work)
+    return db.execute(query if until is None else query.where(work.c.day <= until)).scalar_one()
+
+
+def move_posting_service(db: Session, posting_id: int, entry_date: date, user: User) -> dict:
+    """Post a document whose own period is closed on a later date. The document keeps its date."""
+    with UnitOfWork(db):
+        posting = db.execute(select(GlPosting).where(GlPosting.id == posting_id).with_for_update()
+                             ).scalar_one_or_none()
+        if posting is None:
+            raise AppException(message="Posting not found", status_code=status.HTTP_404_NOT_FOUND)
+        if posting.problem != "PERIOD_CLOSED":
+            raise AppException(message="Only a document whose period is closed can be posted on another date",
+                               status_code=status.HTTP_409_CONFLICT)
+        reversing = posting.status == "REVERSE_WAITING"
+        due = posting.void_date if reversing else posting.entry_date
+        if not due < entry_date <= batch_eligibility.business_today():
+            raise AppException(message="Choose a date after the document's own date and not after today",
+                               status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+        if reversing:
+            posting.void_date = entry_date
+        else:
+            posting.entry_date = entry_date
+        _post(db, posting, user)  # a refusal undoes the new date too
+        db.add(AuditLog(username=user.username, action="MOVE_DOCUMENT_POSTING", table_name="gl_postings",
+                        record_id=posting.id,
+                        description=f"{posting.source_type} {posting.description}: {due} -> {entry_date}"[:500]))
+    return phase8_json(_view(*_postings(db).filter(GlPosting.id == posting_id).one()))
 
 
 def run_backlog(db: Session, user: User, started_at: datetime | None = None, limit: int = BATCH) -> dict:
@@ -236,16 +275,12 @@ def run_backlog(db: Session, user: User, started_at: datetime | None = None, lim
 def posting_status_service(db: Session) -> dict:
     """How far the ledger has caught up, for the journal page."""
     start = gl_rules.active_start_date(db)
-    not_recorded = 0
-    if start is not None:
-        work = union_all(*_work_queries(start)).subquery()
-        not_recorded = db.execute(select(func.count()).select_from(work)).scalar_one()
     waiting, cost_missing = db.execute(select(
         func.count().filter(GlPosting.problem.is_not(None)),
         func.count().filter(GlPosting.cost_note == "MISSING", GlPosting.status != "CANCELLED",
                             GlPosting.status != "REVERSED"))).one()
     return phase8_json({"enabled": start is not None, "start_date": start, "waiting": waiting,
-                        "not_recorded": not_recorded, "cost_missing": cost_missing})
+                        "not_recorded": not_recorded(db), "cost_missing": cost_missing})
 
 
 def _view(posting: GlPosting, entry_number: str | None, reversal_id: int | None, reversal_number: str | None) -> dict:

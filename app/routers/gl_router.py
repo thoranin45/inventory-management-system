@@ -1,13 +1,13 @@
-"""GL0-GL1: /api/v1/gl, the general ledger (Admin only, including reads).
+"""GL0-GL2: /api/v1/gl, the general ledger (Admin only, including reads).
 
-Chart of accounts, fiscal years, posting rules and a read-only journal.
-Entries come from documents (``app.services.gl_document_posting``); no request
-here carries amounts.
+Chart of accounts, fiscal years and closing them, posting rules, the journal,
+entries made by hand and the opening balances. Entries from documents are
+posted by the documents themselves (``app.services.gl_document_posting``).
 """
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.pagination import ListParams, list_params
@@ -18,13 +18,21 @@ from app.schemas.gl_schema import (
     GlAccountInput,
     GlAccountUpdate,
     GlSourceType,
+    JournalSourceType,
+    ManualEntryInput,
+    MovePostingInput,
+    OpeningBalancesInput,
     PostingRuleInput,
     PostingRunInput,
     PostingSettingsInput,
+    ReopenPeriodInput,
+    ReversalInput,
 )
 from app.services import (
     gl_account_service,
     gl_document_posting,
+    gl_manual_service,
+    gl_opening_suggestion,
     gl_period_service,
     gl_posting_service,
     gl_rules,
@@ -77,16 +85,68 @@ def delete_fiscal_year(year_id: int, db: DatabaseSession, user: User = Depends(r
     return _ok("Fiscal year deleted", gl_period_service.delete_fiscal_year_service(db, year_id, user))
 
 
+@router.get("/periods/{period_id}/close-check")
+def check_period_close(period_id: int, db: DatabaseSession):
+    return _ok("Period checked", gl_period_service.close_check_service(db, period_id))
+
+
+@router.post("/periods/{period_id}/close")
+def close_period(period_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Periods closed", gl_period_service.close_period_service(db, period_id, user))
+
+
+@router.post("/periods/{period_id}/reopen")
+def reopen_period(period_id: int, data: ReopenPeriodInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Periods reopened", gl_period_service.reopen_period_service(db, period_id, data.reason, user))
+
+
 @router.get("/journal-entries")
 def list_entries(db: DatabaseSession, params: ListParams = Depends(list_params), date_from: date | None = None,
                  date_to: date | None = None, account_id: int | None = Query(default=None, gt=0),
-                 source_type: GlSourceType | None = None):
+                 source_type: JournalSourceType | None = None):
     return gl_posting_service.list_entries_service(db, params, date_from, date_to, account_id, source_type)
 
 
 @router.get("/journal-entries/{entry_id}")
 def get_entry(entry_id: int, db: DatabaseSession):
     return _ok("Journal entry retrieved", gl_posting_service.get_entry_service(db, entry_id))
+
+
+# ---------------------------------------------------------------- GL2: entries made by hand
+
+
+@router.post("/journal-entries", status_code=201)
+def post_manual_entry(
+    data: ManualEntryInput, db: DatabaseSession, user: User = Depends(require_admin),
+    operation_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128,
+                                pattern=r"^[A-Za-z0-9._:-]+$"),
+):
+    return _ok("Journal entry posted", gl_manual_service.post_manual_entry_service(db, data, operation_key, user))
+
+
+@router.post("/journal-entries/{entry_id}/reverse", status_code=201)
+def reverse_manual_entry(entry_id: int, data: ReversalInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Journal entry reversed", gl_manual_service.reverse_manual_entry_service(db, entry_id, data, user))
+
+
+@router.get("/opening-balances")
+def get_opening_balances(db: DatabaseSession):
+    return _ok("Opening balances retrieved", gl_manual_service.opening_balances_service(db))
+
+
+@router.put("/opening-balances")
+def save_opening_balances(data: OpeningBalancesInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Opening balances saved", gl_manual_service.save_opening_balances_service(db, data, user))
+
+
+@router.delete("/opening-balances/{entry_id}")
+def remove_opening_balances(entry_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Opening balances removed", gl_manual_service.remove_opening_balances_service(db, entry_id, user))
+
+
+@router.get("/opening-balances/suggestion")
+def suggest_opening_balances(db: DatabaseSession):
+    return _ok("Opening balances worked out", gl_opening_suggestion.opening_suggestion_service(db))
 
 
 # ---------------------------------------------------------------- GL1: posting documents
@@ -127,6 +187,11 @@ def get_posting_status(db: DatabaseSession):
 @router.post("/postings/run")
 def run_postings(data: PostingRunInput, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("Documents posted", gl_document_posting.run_backlog(db, user, data.started_at))
+
+
+@router.post("/postings/{posting_id}/move")
+def move_posting(posting_id: int, data: MovePostingInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Document posted", gl_document_posting.move_posting_service(db, posting_id, data.entry_date, user))
 
 
 @router.get("/documents/{source_type}/{source_id}")

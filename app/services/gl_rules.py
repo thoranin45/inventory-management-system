@@ -11,7 +11,7 @@ for every document, so an invoice and its receipt can't drift apart.
 - Posting can be turned on once every role has an account and a fiscal year
   covers the start date. Documents dated before the start date are not posted;
   they belong in the opening balances (GL2). The start date is fixed once a
-  document has been posted.
+  document has been posted or opening balances are saved.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -31,6 +31,7 @@ from app.models import (
     GlPostingSettings,
     User,
 )
+from app.services.gl_posting_service import current_opening
 
 SETTINGS_ID = 1
 PROFIT_AND_LOSS = ("EXPENSE", "REVENUE")
@@ -115,7 +116,8 @@ def posting_setup_service(db: Session) -> dict:
     return {
         "enabled": bool(settings and settings.enabled),
         "start_date": settings.start_date if settings else None,
-        "start_date_locked": _has_postings(db),
+        "start_date_lock": ("DOCUMENTS" if _has_postings(db) else "OPENING_BALANCES" if current_opening(db)
+                            else None),
         "rules": [{"role": role.key, "group": role.group, "account_types": list(role.types),
                    "account_id": accounts.get(role.key)} for role in ROLES],
     }
@@ -191,8 +193,11 @@ def update_settings_service(db: Session, enabled: bool, start_date: date | None,
         if settings is None:
             settings = GlPostingSettings(id=SETTINGS_ID, enabled=False, updated_by_user_id=user.id)
             db.add(settings)
-        if start_date != settings.start_date and _has_postings(db):
-            _error("The start date can't change once documents have been posted")
+        if start_date != settings.start_date:
+            if _has_postings(db):
+                _error("The start date can't change once documents have been posted")
+            if current_opening(db) is not None:
+                _error("Remove the opening balances before changing the start date")
         if enabled:
             if start_date is None:
                 _invalid("Choose the date posting starts from")

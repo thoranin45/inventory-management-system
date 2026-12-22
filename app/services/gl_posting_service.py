@@ -2,7 +2,8 @@
 
 ``post_entry`` and ``reverse_entry`` run inside the CALLER's transaction and
 never commit: a document and its journal entry are saved together or not at
-all. GL1 (posting from documents) and GL2 (manual entries) both call them.
+all. GL1 (posting from documents) and GL2 (manual entries, opening balances)
+both call them.
 
 - Every line is a debit or a credit of at least 0.01, exact to 2 decimals;
   debits equal credits. Database triggers check the balance again at commit.
@@ -31,11 +32,21 @@ from app.core.document_numbers import allocate_number
 from app.core.exceptions import AppException
 from app.core.money import money
 from app.core.pagination import ListParams, paginate, paginated_body, phase8_json, resolve_ordering
-from app.models import AccountingPeriod, GlAccount, GlPosting, JournalEntry, JournalLine, User
+from app.models import (
+    AccountingPeriod,
+    Customer,
+    GlAccount,
+    GlPosting,
+    JournalEntry,
+    JournalLine,
+    Supplier,
+    User,
+)
 
 JOURNAL_DOC = "JV"
+OPENING = "OPENING_BALANCE"
 ZERO = Decimal("0.00")
-MAX_LINES = 500
+MAX_LINES = 1000  # opening balances can hold a line per customer and supplier
 MAX_TOTAL = Decimal("999999999999.99")
 
 
@@ -175,6 +186,22 @@ def reverse_entry(db: Session, entry_id: int, *, entry_date: date, reason: str, 
                   reverses_entry_id=original.id)
 
 
+def _reversed():
+    reversal = aliased(JournalEntry)
+    return select(reversal.id).where(reversal.reverses_entry_id == JournalEntry.id).correlate(JournalEntry).exists()
+
+
+def in_effect():
+    """SQL: a posted entry that is neither a reversal nor reversed."""
+    return and_(JournalEntry.status == "POSTED", JournalEntry.reverses_entry_id.is_(None), ~_reversed())
+
+
+def current_opening(db: Session) -> JournalEntry | None:
+    """The opening balances in use; there is at most one (``gl_manual_service`` keeps it so)."""
+    return db.execute(select(JournalEntry).where(JournalEntry.source_type == OPENING, in_effect())
+                      ).scalar_one_or_none()
+
+
 # ================================================================ reading
 
 
@@ -234,6 +261,10 @@ def get_entry_service(db: Session, entry_id: int) -> dict:
     entry = row[0]
     accounts = {a.id: a for a in db.execute(
         select(GlAccount).where(GlAccount.id.in_({line.account_id for line in entry.lines}))).scalars()}
+    customers = dict(db.execute(select(Customer.id, Customer.customer_name).where(
+        Customer.id.in_({line.customer_id for line in entry.lines if line.customer_id}))).all())
+    suppliers = dict(db.execute(select(Supplier.id, Supplier.supplier_name).where(
+        Supplier.id.in_({line.supplier_id for line in entry.lines if line.supplier_id}))).all())
     return phase8_json({
         **_entry_view(*row),
         "lines": [{
@@ -246,6 +277,8 @@ def get_entry_service(db: Session, entry_id: int) -> dict:
             "credit": line.credit,
             "description": line.description,
             "customer_id": line.customer_id,
+            "customer_name": customers.get(line.customer_id),
             "supplier_id": line.supplier_id,
+            "supplier_name": suppliers.get(line.supplier_id),
         } for line in entry.lines],
     })
