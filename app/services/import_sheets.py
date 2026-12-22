@@ -22,6 +22,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from app.core.thai_address import AddressParts, part_columns
+
 KINDS = ("products", "customers", "suppliers", "opening_stock")
 
 MAX_ROWS = 3000
@@ -73,6 +75,9 @@ _MESSAGES = {
     "invalid_email": "Not a valid email address",
     "invalid_tax_id": "Not a valid 13-digit Thai tax ID",
     "invalid_branch_code": "Branch code must be 5 digits (00000 = head office)",
+    "invalid_postal_code": "Must be 5 digits",
+    "became_date": "Excel turned this into a date; format the cell as Text and type it again",
+    "address_twice": "Use this one cell or the separate address columns, not both",
     # cross-row / database
     "duplicate_in_file": "Same as row {row}",
     "exists": "Already in the system",
@@ -117,12 +122,14 @@ class Column:
     key: str
     th: str
     en: str
-    kind: str  # text | money | qty | cost | days | bool | date | email | tax_id | branch
+    kind: str  # text | money | qty | cost | days | bool | date | email | tax_id | branch | part | postal
     required: bool = False
     max_len: int | None = None
     hint_th: str = ""
     hint_en: str = ""
     example: Any = None
+    # For the separate address columns: the one-cell address column they make up.
+    part_of: str | None = None
 
     def header(self, lang: str) -> str:
         label = self.th if lang == "th" else self.en
@@ -131,6 +138,46 @@ class Column:
 
 YES_NO_HINT_TH = "ใช่ หรือ ไม่ใช่ (เว้นว่าง = ไม่ใช่)"
 YES_NO_HINT_EN = "Yes or No (blank = No)"
+
+# Address part -> (Thai label, English label, example), in the order of the address form on screen.
+_PART_LABELS: dict[str, tuple[str, str, Any]] = {
+    "house_no": ("เลขที่", "House no.", "99/9"),
+    "moo": ("หมู่ที่", "Moo", "3"),
+    "floor": ("ชั้น", "Floor", "12"),
+    "room": ("ห้อง", "Room", "1203"),
+    "building": ("อาคาร / หมู่บ้าน", "Building / village", "อาคารตัวอย่าง"),
+    "soi": ("ตรอก / ซอย", "Soi / lane", "สุขุมวิท 21"),
+    "road": ("ถนน", "Road", "สุขุมวิท"),
+    "line": ("รายละเอียดที่อยู่เพิ่มเติม", "More address details", ""),
+    "subdistrict": ("ตำบล / แขวง", "Subdistrict", "คลองเตยเหนือ"),
+    "district": ("อำเภอ / เขต", "District", "วัฒนา"),
+    "province": ("จังหวัด", "Province", "กรุงเทพมหานคร"),
+    "postal_code": ("รหัสไปรษณีย์", "Postal code", "10110"),
+}
+
+
+def _address_columns(text_attr: str, *, billing: bool = False) -> tuple[Column, ...]:
+    """The separate columns of one address. Keys are the record's own column names."""
+    keys = part_columns(text_attr)
+    out = []
+    for part, (th, en, example) in _PART_LABELS.items():
+        postal = part == "postal_code"
+        hint = {"postal_code": ("5 หลัก", "5 digits"),
+                "line": ("จุดสังเกต หรือเลขที่กับถนนที่ยังไม่ได้แยกช่อง",
+                         "Landmarks, or a number and street not split into the columns yet")}.get(part, ("", ""))
+        limit = next((m.max_length for m in AddressParts.model_fields[part].metadata if hasattr(m, "max_length")), None)
+        out.append(Column(
+            keys[part],
+            f"{th} (ออกบิล)" if billing else th,
+            f"{en} (billing)" if billing else en,
+            "postal" if postal else "part", False, None if postal else limit,
+            hint[0], hint[1],
+            "" if billing else example, part_of=text_attr))
+    return tuple(out)
+
+
+ONE_CELL_HINT_TH = "ใช้เมื่อมีที่อยู่เป็นข้อความเดียว ถ้ากรอกแยกช่องด้านขวา ให้เว้นว่าง"
+ONE_CELL_HINT_EN = "For an address kept as one text; leave blank when you fill in the separate columns"
 
 LAYOUTS: dict[str, tuple[Column, ...]] = {
     "products": (
@@ -153,15 +200,18 @@ LAYOUTS: dict[str, tuple[Column, ...]] = {
                "ห้ามซ้ำกับลูกค้าที่มีอยู่", "Must not match an existing customer", "บริษัท ตัวอย่าง จำกัด"),
         Column("phone", "โทรศัพท์", "Phone", "text", False, 50, "", "", "021234567"),
         Column("email", "อีเมล", "Email", "email", False, 255, "", "", "buyer@example.com"),
-        Column("address", "ที่อยู่", "Address", "text", False, 500, "", "", "99 ถนนสุขุมวิท กรุงเทพฯ 10110"),
         Column("tax_id", "เลขประจำตัวผู้เสียภาษี", "Tax ID", "tax_id", False, None,
                "13 หลัก", "13 digits", "0105536092641"),
         Column("branch_code", "รหัสสาขา", "Branch code", "branch", False, None,
                "5 หลัก (00000 = สำนักงานใหญ่)", "5 digits (00000 = head office)", "00000"),
-        Column("billing_address", "ที่อยู่สำหรับออกบิล", "Billing address", "text", False, 1000,
-               "เว้นว่างได้ ถ้าเหมือนที่อยู่", "Optional; blank = same as address", ""),
         Column("credit_term_days", "เครดิตเทอม (วัน)", "Credit term (days)", "days", False, None,
                "0–365", "0–365", 30),
+        Column("address", "ที่อยู่", "Address", "text", False, 500, ONE_CELL_HINT_TH, ONE_CELL_HINT_EN, ""),
+        *_address_columns("address"),
+        Column("billing_address", "ที่อยู่สำหรับออกบิล", "Billing address", "text", False, 1000,
+               f"เว้นว่างทุกช่อง (ออกบิล) ถ้าเหมือนที่อยู่ · {ONE_CELL_HINT_TH}",
+               f"Leave every (billing) column blank if it is the same as the address. {ONE_CELL_HINT_EN}", ""),
+        *_address_columns("billing_address", billing=True),
     ),
     "suppliers": (
         Column("supplier_name", "ชื่อผู้จำหน่าย", "Supplier name", "text", True, 255,
@@ -169,13 +219,14 @@ LAYOUTS: dict[str, tuple[Column, ...]] = {
         Column("contact_name", "ชื่อผู้ติดต่อ", "Contact name", "text", False, 255, "", "", "คุณสมชาย"),
         Column("phone", "โทรศัพท์", "Phone", "text", False, 50, "", "", "0812345678"),
         Column("email", "อีเมล", "Email", "email", False, 255, "", "", "sales@example.com"),
-        Column("address", "ที่อยู่", "Address", "text", False, 500, "", "", "1 ถนนพหลโยธิน กรุงเทพฯ 10400"),
         Column("tax_id", "เลขประจำตัวผู้เสียภาษี", "Tax ID", "tax_id", False, None,
                "13 หลัก", "13 digits", "0105536092641"),
         Column("branch_code", "รหัสสาขา", "Branch code", "branch", False, None,
                "5 หลัก (00000 = สำนักงานใหญ่)", "5 digits (00000 = head office)", "00000"),
         Column("credit_term_days", "เครดิตเทอม (วัน)", "Credit term (days)", "days", False, None,
                "0–365", "0–365", 30),
+        Column("address", "ที่อยู่", "Address", "text", False, 500, ONE_CELL_HINT_TH, ONE_CELL_HINT_EN, ""),
+        *_address_columns("address"),
     ),
     "opening_stock": (
         Column("sku", "SKU", "SKU", "text", True, 50,
@@ -233,16 +284,22 @@ def template_xlsx(kind: str, lang: str) -> bytes:
     ws.append([c.header(lang) for c in cols])
     head_font = Font(bold=True)
     required_fill = PatternFill("solid", fgColor="FFF4CC")
+    # Each address keeps one tint, so 12 separate columns read as one block.
+    address_fill = {"address": PatternFill("solid", fgColor="E3EEFB"),
+                    "billing_address": PatternFill("solid", fgColor="E6F4EA")}
     for i, col in enumerate(cols, start=1):
         cell = ws.cell(row=1, column=i)
         cell.font = head_font
         if col.required:
             cell.fill = required_fill
+        elif (col.part_of or col.key) in address_fill:
+            cell.fill = address_fill[col.part_of or col.key]
         letter = get_column_letter(i)
         ws.column_dimensions[letter].width = max(16, min(40, len(cell.value) + 6))
-        # Text columns keep leading zeros (phone, tax ID, branch 00000, codes).
+        # Text columns keep leading zeros (phone, tax ID, branch 00000, codes)
+        # and stop Excel from turning house number 12/3 into 12 March.
         # A column style, not 3,000 pre-made cells, so typed rows start at row 2.
-        if col.kind in ("text", "email", "tax_id", "branch"):
+        if col.kind in ("text", "email", "tax_id", "branch", "part", "postal"):
             ws.column_dimensions[letter].number_format = "@"
     yes_no = '"ใช่,ไม่ใช่"' if th else '"Yes,No"'
     for i, col in enumerate(cols, start=1):
@@ -272,6 +329,14 @@ def template_xlsx(kind: str, lang: str) -> bytes:
             "สต็อกยกมาใส่ได้เฉพาะสินค้าที่ยังไม่เคยมีการเคลื่อนไหวสต็อก ระบบตัดแบบ FIFO ตามลำดับแถวในไฟล์"
             if th
             else "Opening stock is only for products with no stock movements yet. FIFO issues lots in the order of the rows."
+        )
+    if any(col.part_of for col in cols):
+        intro.append(
+            "ที่อยู่กรอกได้สองแบบ เลือกแบบเดียวต่อแถว: ข้อความเดียวในช่อง \"ที่อยู่\" หรือแยกช่องด้านขวา"
+            " (ระบบเติมคำว่า ถนน ซอย ตำบล อำเภอ ให้ตอนพิมพ์เอกสาร)"
+            if th
+            else 'Addresses work two ways, one per row: one text in "Address", or the separate columns to its right'
+                 " (documents add words such as Road and Soi for you)."
         )
     for line in intro:
         help_ws.append([line])
@@ -550,6 +615,24 @@ def read_branch(value: Any) -> Any:
     return value
 
 
+def read_part(value: Any, max_len: int | None) -> str | None:
+    """One address part on one line. A date here is a house number Excel changed (12/3)."""
+    if isinstance(value, (date, datetime)):
+        raise CellError("became_date")
+    text = read_text(value, None)
+    return read_text(re.sub(r"\s+", " ", text), max_len) if text else None
+
+
+def read_postal(value: Any) -> str | None:
+    text = read_text(value, None)
+    if text is None:
+        return None
+    code = text.translate(_THAI_DIGITS).replace(" ", "")
+    if not re.fullmatch(r"[0-9]{5}", code):
+        raise CellError("invalid_postal_code")
+    return code
+
+
 def read_tax_id(value: Any) -> Any:
     if isinstance(value, bool):
         return str(value)
@@ -567,6 +650,10 @@ def parse_cells(kind: str, raw: dict[str, Any]) -> tuple[dict[str, Any], list[Pr
         try:
             if col.kind in ("text", "email"):
                 value = read_text(cell, col.max_len)
+            elif col.kind == "part":
+                value = read_part(cell, col.max_len)
+            elif col.kind == "postal":
+                value = read_postal(cell)
             elif col.kind == "tax_id":
                 value = read_text(read_tax_id(cell), 20)
             elif col.kind == "branch":

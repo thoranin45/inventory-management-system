@@ -13,7 +13,7 @@ suppliers and opening stock. Page: `/imports` (Master data group). No migration.
 | POST | `/api/v1/imports/{kind}/preview` (multipart `file`) | Every row checked; nothing is saved |
 | POST | `/api/v1/imports/{kind}/commit` (multipart `file`, header `Idempotency-Key` required) | All rows saved in one transaction, or none |
 
-Preview body: `kind`, `columns` (key, TH/EN label, type, required), `file_problem`,
+Preview body: `kind`, `columns` (key, TH/EN label, type, required, `part_of`), `file_problem`,
 `total_rows`, `ok_rows`, `error_rows`, `rows` (every row with a problem up to 500, plus
 the first 100 good rows, each with Excel's row number), `rows_truncated`, `summary`,
 `can_import`.
@@ -44,6 +44,28 @@ Commit answers:
 - Yes/No: `ใช่`/`ไม่ใช่`, Yes/No, Y/N, 1/0, TRUE/FALSE; blank is No.
 - Tax ID: 13 digits with a valid checksum (dashes and spaces dropped). Branch code:
   5 digits; a number like `0` becomes `00000`.
+
+## Addresses
+
+A customer has two addresses, a supplier one. Each can be given in one of two ways per row:
+
+- **One text** in `address` (or `billing_address`). It is kept whole as the street line,
+  never split by guessing. Files made before the separate columns still import unchanged.
+- **Separate columns** beside it, one per box of the address form on screen: house no.,
+  moo, floor, room, building / village, soi / lane, road, more details, subdistrict,
+  district, province and postal code. The billing ones carry `(ออกบิล)` / `(billing)`.
+  They are saved the way the form saves them, and the printed address is put together
+  from them (`app/core/thai_address.py`).
+
+Both in one row is refused (`address_twice`): the printed address would repeat itself.
+A file whose address column holds only the number and street, with area columns beside it,
+works when that column is renamed to "รายละเอียดที่อยู่เพิ่มเติม" / "More address details".
+
+- Postal code: 5 digits. Names of areas are free text, as on the form.
+- A house number that Excel turned into a date (12/3) is refused (`became_date`). The
+  template's cells are Text, so it only happens in files made elsewhere.
+- The preview shows each address put together as documents will print it, and a separate
+  column only when a cell in it has a problem.
 
 ## Rules
 
