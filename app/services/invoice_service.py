@@ -11,6 +11,10 @@ audit row):
   copy the order's lines; quantity and unit price are locked. A draft only
   changes line discounts, descriptions, credit days and notes. A new draft's
   credit days are the customer's credit term, else the company default.
+- Delivery and service charges (t01a00000001) are typed on the draft and come
+  after the product lines. An invoice for services only has no sales order:
+  it is created for a customer with at least one charge. Goods are never
+  billed that way, so stock, returns and cost always follow an order.
 - At most one non-void invoice per sales order (row lock on the order, plus
   the partial unique index ``uq_invoices_active_sales_order``). Creating it
   again returns the existing one.
@@ -70,7 +74,7 @@ from app.models import (
     SalesReturnReceipt,
     User,
 )
-from app.schemas.invoice_schema import AdjustmentDraftInput, InvoiceDraftUpdate
+from app.schemas.invoice_schema import AdjustmentDraftInput, ChargeInput, InvoiceCreateInput, InvoiceDraftUpdate
 from app.services import cost_service, gl_document_posting, outbox_service, quotation_service
 
 INVOICE_DOC = "INV"
@@ -281,7 +285,7 @@ def _adjusted_amounts(db: Session, invoice_id: int, exclude_note_id: int | None 
 
 def invoice_detail(db: Session, invoice: Invoice) -> dict:
     customer = db.get(Customer, invoice.customer_id)
-    order = db.get(SalesOrder, invoice.sales_order_id)
+    order = db.get(SalesOrder, invoice.sales_order_id) if invoice.sales_order_id else None
     quotation_number = None
     if invoice.quotation_id:
         quotation_number = db.execute(
@@ -291,11 +295,11 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         select(AdjustmentNote).where(AdjustmentNote.invoice_id == invoice.id).order_by(AdjustmentNote.id)
     ).scalars().all()
     adjusted = sum((n.grand_total for n in notes if n.status == "ISSUED"), ZERO)
-    item_by_product = {item.product_id: item for item in invoice.items}
+    item_by_product = {item.product_id: item for item in invoice.items if item.product_id is not None}
     receipts = db.execute(
         select(SalesReturnReceipt).where(SalesReturnReceipt.sales_order_id == invoice.sales_order_id)
         .order_by(SalesReturnReceipt.id)
-    ).scalars().all()
+    ).scalars().all() if order is not None else []
     receipt_rows = []
     for receipt in receipts:
         done = _adjusted_quantities(db, receipt.id)
@@ -337,6 +341,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
             {
                 "id": item.id,
                 "line_no": item.line_no,
+                "item_type": item.item_type,
                 "product_id": item.product_id,
                 "description": item.description,
                 "quantity": item.quantity,
@@ -408,7 +413,7 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
     }, "created_at", Invoice.id)
     items, total = paginate(query, params, ordering)
     customer_ids = {i.customer_id for i in items}
-    order_ids = {i.sales_order_id for i in items}
+    order_ids = {i.sales_order_id for i in items if i.sales_order_id is not None}
     invoice_ids = [i.id for i in items]
     names = dict(db.execute(select(Customer.id, Customer.customer_name)
                             .where(Customer.id.in_(customer_ids))).all()) if customer_ids else {}
@@ -481,15 +486,55 @@ def create_invoice_from_order_service(db: Session, sales_order_id: int, user: Us
     return {**invoice_detail(db, invoice), "invoice_created": created}
 
 
+def _replace_charges(db: Session, invoice: Invoice, charges: list[ChargeInput]) -> None:
+    """The delivery and service lines, numbered after the product lines."""
+    for item in [item for item in invoice.items if item.item_type != "PRODUCT"]:
+        invoice.items.remove(item)
+    db.flush()  # the old line numbers are free before the new lines take them
+    products = max((item.line_no for item in invoice.items), default=0)
+    for number, charge in enumerate(charges, start=products + 1):
+        try:
+            total = line_amount(charge.quantity, charge.unit_price, charge.discount_amount)
+        except ValueError:
+            _invalid(f"Line {number}: the discount is larger than the line amount")
+        invoice.items.append(InvoiceItem(
+            line_no=number, item_type=charge.item_type, product_id=None, description=charge.description,
+            quantity=charge.quantity, unit_price=charge.unit_price, discount_amount=charge.discount_amount,
+            line_total=total,
+        ))
+    if not invoice.items:
+        _invalid("An invoice needs at least one line")
+
+
+def create_service_invoice_service(db: Session, data: InvoiceCreateInput, user: User) -> dict:
+    """DRAFT invoice for services only: a customer and at least one charge, no sales order."""
+    with UnitOfWork(db):
+        customer = db.get(Customer, data.customer_id)
+        if customer is None:
+            _error("Customer not found", status.HTTP_404_NOT_FOUND)
+        credit_days = data.credit_days if data.credit_days is not None else _credit_days_for(db, customer.id)
+        invoice = Invoice(status="DRAFT", sales_order_id=None, customer_id=customer.id, credit_days=credit_days,
+                          notes=(data.notes or "").strip() or None, created_by_user_id=user.id)
+        db.add(invoice)
+        _replace_charges(db, invoice, data.charges)
+        _apply_invoice_totals(db, invoice)
+        db.flush()
+        _invoice_audit(db, invoice, user, "CREATE_INVOICE", "Services only, no sales order")
+    db.refresh(invoice)
+    return {**invoice_detail(db, invoice), "invoice_created": True}
+
+
 def update_invoice_service(db: Session, invoice_id: int, data: InvoiceDraftUpdate, user: User) -> dict:
     with UnitOfWork(db):
         invoice = _lock(db, Invoice, invoice_id, "Invoice")
         _require(invoice, "DRAFT", kind="Invoice")
         edits = {edit.line_no: edit for edit in data.items}
-        by_number = {item.line_no: item for item in invoice.items}
+        # With `charges` the delivery and service lines are replaced as a whole, below.
+        by_number = {item.line_no: item for item in invoice.items
+                     if data.charges is None or item.item_type == "PRODUCT"}
         unknown = sorted(set(edits) - set(by_number))
         if unknown:
-            _invalid(f"Invoice has no line {unknown[0]}")
+            _invalid(f"Invoice has no {'line' if data.charges is None else 'product line'} {unknown[0]}")
         for number, item in by_number.items():
             edit = edits.get(number)
             discount = edit.discount_amount if edit else ZERO
@@ -500,6 +545,8 @@ def update_invoice_service(db: Session, invoice_id: int, data: InvoiceDraftUpdat
             item.discount_amount = discount
             if edit and edit.description is not None and edit.description.strip():
                 item.description = edit.description.strip()[:300]
+        if data.charges is not None:
+            _replace_charges(db, invoice, data.charges)
         invoice.credit_days = data.credit_days
         invoice.notes = (data.notes or "").strip() or None
         _apply_invoice_totals(db, invoice)
@@ -522,9 +569,10 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
     with UnitOfWork(db):
         invoice = _lock(db, Invoice, invoice_id, "Invoice")
         _require(invoice, "DRAFT", kind="Invoice")
-        order = _lock(db, SalesOrder, invoice.sales_order_id, "Sales order")
-        if order.status not in BILLABLE_ORDER_STATUSES:
-            _error(f"Sales order is {order.status}; only a shipped or completed order can be invoiced")
+        if invoice.sales_order_id is not None:
+            order = _lock(db, SalesOrder, invoice.sales_order_id, "Sales order")
+            if order.status not in BILLABLE_ORDER_STATUSES:
+                _error(f"Sales order is {order.status}; only a shipped or completed order can be invoiced")
         today = _today()
         _apply_invoice_totals(db, invoice)  # current VAT settings, frozen from here on
         invoice.invoice_number = allocate_number(db, INVOICE_DOC, today)

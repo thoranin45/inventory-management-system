@@ -2198,8 +2198,15 @@ FINANCE_DOC_STATUSES = ("DRAFT", "ISSUED", "VOID")
 _FINANCE_DOC_STATUS_SQL = "|".join(FINANCE_DOC_STATUSES)
 
 
+# t01a00000001: what an invoice line is for. Only a PRODUCT line has a product.
+INVOICE_ITEM_TYPES = ("PRODUCT", "SHIPPING", "SERVICE")
+
+
 class Invoice(Base):
     """F2a: an invoice (INV-2026-0001) billed from one shipped sales order.
+
+    t01a00000001: or from no order at all, for services only. Goods are always
+    billed from their order, so stock and cost stay right.
 
     Not a tax invoice while the business is not VAT-registered. DRAFT is
     editable (line discounts, credit days, notes) and has no number; issuing
@@ -2226,7 +2233,7 @@ class Invoice(Base):
     id = Column(Integer, primary_key=True)
     invoice_number = Column(String(20), unique=True, nullable=True)
     status = Column(String(16), nullable=False, default="DRAFT")
-    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_invoices_sales_order"), nullable=False)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_invoices_sales_order"), nullable=True)
     customer_id = Column(Integer, ForeignKey("customers.id", name="fk_invoices_customer"), nullable=False)
     quotation_id = Column(Integer, ForeignKey("quotations.id", name="fk_invoices_quotation"), nullable=True)
     issue_date = Column(Date, nullable=True)
@@ -2254,7 +2261,10 @@ class Invoice(Base):
 
 
 class InvoiceItem(Base):
-    """F2a: one invoice line, copied from a sales order line (qty and price locked)."""
+    """F2a: one invoice line, copied from a sales order line (qty and price locked).
+
+    t01a00000001: or a delivery or service charge typed on the invoice.
+    """
 
     __tablename__ = "invoice_items"
     __table_args__ = (
@@ -2265,13 +2275,17 @@ class InvoiceItem(Base):
         CheckConstraint("unit_price >= 0", name="ck_invoice_items_unit_price_nonnegative"),
         CheckConstraint("discount_amount >= 0", name="ck_invoice_items_discount_nonnegative"),
         CheckConstraint("line_total >= 0", name="ck_invoice_items_line_total_nonnegative"),
+        CheckConstraint("item_type ~ '^(PRODUCT|SHIPPING|SERVICE)$'", name="ck_invoice_items_item_type"),
+        CheckConstraint("(item_type = 'PRODUCT') = (product_id IS NOT NULL)",
+                        name="ck_invoice_items_product_iff_product_line"),
     )
 
     id = Column(Integer, primary_key=True)
     invoice_id = Column(Integer, ForeignKey("invoices.id", name="fk_invoice_items_invoice", ondelete="CASCADE"),
                         nullable=False)
     line_no = Column(SmallInteger, nullable=False)
-    product_id = Column(Integer, ForeignKey("products.id", name="fk_invoice_items_product"), nullable=False)
+    item_type = Column(String(16), nullable=False, default="PRODUCT", server_default=text("'PRODUCT'"))
+    product_id = Column(Integer, ForeignKey("products.id", name="fk_invoice_items_product"), nullable=True)
     description = Column(String(300), nullable=False)
     quantity = Column(Numeric(18, 3), nullable=False)
     unit_price = Column(Numeric(14, 2), nullable=False)

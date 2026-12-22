@@ -73,7 +73,8 @@ def quotation_pdf(db: Session, quotation: Quotation, parties: tuple[dict, dict] 
 
 
 def invoice_pdf(db: Session, invoice: Invoice, parties: tuple[dict, dict] | None = None) -> bytes:
-    so_number = db.execute(select(SalesOrder.so_number).where(SalesOrder.id == invoice.sales_order_id)).scalar()
+    so_number = db.execute(select(SalesOrder.so_number).where(SalesOrder.id == invoice.sales_order_id)).scalar() \
+        if invoice.sales_order_id else None
     qt_number = db.execute(select(Quotation.quotation_number).where(Quotation.id == invoice.quotation_id)).scalar() \
         if invoice.quotation_id else None
     return render_invoice_pdf(invoice, so_number, qt_number, logo=get_company_logo_png(db), parties=parties,
