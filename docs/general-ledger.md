@@ -10,7 +10,7 @@ later without code changes.
 | GL1 | Posting rules an admin can edit; entries posted from every document that changes the accounts; the journal page | this document |
 | GL2 | Manual entries, opening balances, closing a period | this document |
 | GL3 | Profit and loss, balance sheet, trial balance, account ledger, VAT and withholding tax reports, Excel | this document |
-| Easy use | Money in and out in plain words, for people who don't know debit and credit | this document |
+| Easy use | Money in and out in plain words, and the owner summary, for people who don't know debit and credit | this document |
 
 Automatic posting is **off** until an admin turns it on. While it is off,
 documents work as before and the journal stays empty.
@@ -140,6 +140,28 @@ Wages, social security and payroll tax count as costs **when they are paid**:
 enter the wages actually paid, and the whole amount sent to social security and
 the Revenue Department. The total cost is right, but it can fall a month later
 than with payroll entries, and what is still owed at month end is not shown.
+
+## Owner summary
+
+**Reports → Owner summary** (`/owner-summary`, admin only) answers four
+questions on one page. It has no figures of its own: each card reads a report
+that already exists and links to it.
+
+| Question | Answer | Read from |
+|---|---|---|
+| How much profit this month? | Income less costs from the 1st up to today, beside all of last month and the fiscal year so far | profit and loss |
+| How much money is left? | Today's balance of every account marked **Cash or bank account**, and their sum | balance sheet |
+| Who owes us? | Unpaid invoices, how much is overdue, and the five largest customers | AR aging |
+| Whom do we owe? | Unpaid supplier bills, how much is overdue, and the five largest suppliers | AP aging |
+
+- The notice at the top is the same as on the reports: posting is off, documents
+  are missing, or there are no opening balances. When nothing has been posted the
+  first two cards say so instead of showing zero.
+- The first two come from the ledger, the last two from the documents. Amounts
+  owed from before the system was in use are in the opening balances only, so
+  they are not in the last two.
+- Taxes, wages and loans still to be paid are not in "whom do we owe". They are
+  in the balance sheet.
 
 ## Opening balances
 
