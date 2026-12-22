@@ -42,7 +42,8 @@ def test_verified_release_evidence_reconstructs_and_clean_handoff(client, admin_
     lines = counts(db_session, order_id)
     result = release(db_session, order_id, worker, claim, mode="VERIFIED", allocations=lines, physical_count_attested=True)
     row = order_row(db_session, order_id)
-    assert row.fulfillment_claim_epoch == 2
+    epoch = claim["claim_epoch"]  # not always 1: picking an order through the mounted routes has holders of its own
+    assert row.fulfillment_claim_epoch == epoch + 1
     assert all(getattr(row, f"fulfillment_claim_{field}") is None for field in ("token_hash", "user_id", "phase", "acquired_at"))
     records = db_session.query(AuditLog).filter(AuditLog.record_id == order_id,
         AuditLog.action.in_(["FULFILLMENT_RELEASE_LINE", "FULFILLMENT_RELEASE_VERIFIED"])).order_by(AuditLog.id).all()
@@ -56,15 +57,15 @@ def test_verified_release_evidence_reconstructs_and_clean_handoff(client, admin_
         assert Decimal(line["picked"]) == Decimal(source["picked_quantity"])
         assert Decimal(line["packed"]) == Decimal(source["packed_quantity"])
         assert line["release"] == summary["release"] == result["release_id"]
-        assert (line["v"], line["actor"], line["order"], line["phase"], line["old_epoch"], line["new_epoch"], line["attested"]) == (1, worker.id, order_id, phase, 1, 2, True)
+        assert (line["v"], line["actor"], line["order"], line["phase"], line["old_epoch"], line["new_epoch"], line["attested"]) == (1, worker.id, order_id, phase, epoch, epoch + 1, True)
     assert all(len(a.description) <= 500 and claim["claim_token"] not in a.description for a in records)
     assert counts(db_session, order_id) == lines and reconciliations(db_session, order_id) == []
     # Historical replay remains evidence only after release.
     replay = submit(db_session, order_id, worker, claim, operation="SCAN_PICK" if phase == "PICK" else "SCAN_PACK",
                     data=FulfillmentScan(barcode=product["barcode"], quantity="0.001"), key="before-release")
     assert replay["attempt"]["historical"] is True and counts(db_session, order_id) == lines
-    next_claim = acquire(db_session, order_id, make_user(db_session), phase=phase, expected_epoch=2)
-    assert next_claim["claim_epoch"] == 3 and not next_claim["reconciliation_required"]
+    next_claim = acquire(db_session, order_id, make_user(db_session), phase=phase, expected_epoch=epoch + 1)
+    assert next_claim["claim_epoch"] == epoch + 2 and not next_claim["reconciliation_required"]
 
 
 @pytest.mark.parametrize("bad", ["missing", "duplicate", "unknown", "mismatch", "negative", "nan", "precision", "float", "unattested"])

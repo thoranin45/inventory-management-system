@@ -97,7 +97,8 @@ def test_ceilings_and_ordering_invariant(client, admin_headers, warehouse_header
     assert action(client, warehouse_headers, order_id, "scan-pick", {"barcode": product["barcode"]}).status_code == 200
     over = action(client, warehouse_headers, order_id, "scan-pick", {"barcode": product["barcode"]})
     assert over.status_code == 409 and "ALLOCATION_SCAN_EXCEEDS_REMAINING" in over.text
-    assert action(client, admin_headers, order_id, "complete-picking",
+    # u01a00000001: the worker who scanned holds the order, so the same worker completes it.
+    assert action(client, warehouse_headers, order_id, "complete-picking",
                   sales._fulfillment_payload(client, admin_headers, order_id)).status_code == 200
     assert action(client, warehouse_headers, order_id, "scan-pack", {"barcode": product["barcode"]}).status_code == 200
     over_pack = action(client, warehouse_headers, order_id, "scan-pack", {"barcode": product["barcode"]})
@@ -215,15 +216,15 @@ def test_gap_identical_unkeyed_scans_both_apply(client, admin_headers, warehouse
     assert _audits(db_session, order_id, "SCAN_PICK") == 2
 
 
-def test_gap_idempotency_key_header_is_ignored_on_scan(client, admin_headers, warehouse_headers):
-    """GAP: scan-pick accepts but ignores Idempotency-Key — the same key applies twice."""
+def test_idempotency_key_makes_a_repeated_scan_count_once(client, admin_headers, warehouse_headers):
+    """Was a gap (the key was ignored): since u01a00000001 the same key counts once."""
     product, order_id = _order(client, admin_headers, quantity="2.000")
     advance(client, admin_headers, order_id, "PICKING")
     keyed = {**warehouse_headers, "Idempotency-Key": "same-key-" + uuid4().hex}
     for _ in range(2):
         response = client.post(f"/api/v1/sales-orders/{order_id}/scan-pick", headers=keyed, json={"barcode": product["barcode"]})
         assert response.status_code == 200
-    assert Decimal(str(_allocation(client, admin_headers, order_id)["picked_quantity"])) == Decimal("2")
+    assert Decimal(str(_allocation(client, admin_headers, order_id)["picked_quantity"])) == Decimal("1")
 
 
 # --------------------------------------------------------------------------- transactions (UnitOfWork / savepoints)

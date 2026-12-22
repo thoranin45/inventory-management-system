@@ -903,6 +903,7 @@ class SalesOrder(Base):
     __table_args__ = (
         Index("ix_sales_orders_status_created_at", "status", "created_at"),
         # R5-SAFE.1B fulfilment claim (ed1a00000001): all-or-nothing holder metadata.
+        # u01a00000001: a holder needs no token hash (one worker per order, by signed-in user).
         CheckConstraint("fulfillment_claim_epoch >= 0", name="ck_sales_orders_fulfillment_claim_epoch"),
         CheckConstraint("fulfillment_claim_phase IS NULL OR fulfillment_claim_phase = 'PICK' "
                         "OR fulfillment_claim_phase = 'PACK'",
@@ -910,7 +911,7 @@ class SalesOrder(Base):
         CheckConstraint(
             "(fulfillment_claim_token_hash IS NULL AND fulfillment_claim_user_id IS NULL "
             "AND fulfillment_claim_phase IS NULL AND fulfillment_claim_acquired_at IS NULL) OR "
-            "(fulfillment_claim_token_hash IS NOT NULL AND fulfillment_claim_user_id IS NOT NULL "
+            "(fulfillment_claim_user_id IS NOT NULL "
             "AND fulfillment_claim_phase IS NOT NULL AND fulfillment_claim_acquired_at IS NOT NULL)",
             name="ck_sales_orders_fulfillment_claim_complete"),
         # C1 (k01a00000001): sales channel + ship-to snapshot.
@@ -947,6 +948,7 @@ class SalesOrder(Base):
 
     # R5-SAFE.1B: one active authorized fulfilment claim per order. The epoch
     # only ever increases (fencing); only the SHA-256 of the token is stored.
+    # The mounted scan routes hold an order by user, without a token.
     fulfillment_claim_epoch = Column(Integer, nullable=False, default=0, server_default=text("0"))
     fulfillment_claim_token_hash = Column(String(64))
     fulfillment_claim_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_fulfillment_claim_user"))
@@ -1864,8 +1866,9 @@ class FulfillmentAttemptReceipt(Base):
     transaction as the counter change and its audit row; REJECTED records a
     terminal business rejection with no counter change. A same-key retry with
     the same fingerprint replays the recorded outcome; a different fingerprint is
-    a conflict. ``claim_epoch`` is part of the fingerprint, so a key is bound to
-    the claim it was issued under.
+    a conflict. For token-based claims ``claim_epoch`` is part of the fingerprint,
+    so a key is bound to the claim it was issued under; the mounted scan routes
+    only record it.
     """
 
     __tablename__ = "fulfillment_attempt_receipts"

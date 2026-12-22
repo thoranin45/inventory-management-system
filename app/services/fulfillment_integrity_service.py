@@ -1,10 +1,10 @@
 """R5-SAFE.1B — non-routable fulfilment integrity core.
 
-NON-RELEASE-READY. Nothing in this module is reachable through HTTP: the legacy
-``/sales-orders/{id}/scan-*`` / ``undo-*`` routes still call the unkeyed
-services in ``sales_order_service``. A later, separately approved integration
-gate connects these services to the API together with a compatible frontend.
-Until then this is not active duplicate-scan protection.
+NON-RELEASE-READY. Nothing in this module is reachable through HTTP. The
+protection in use (one effect per key, one worker per order, by signed-in user)
+is ``fulfillment_holder_service``; it shares the holder columns and the receipt
+table. A later, separately approved integration gate would connect these
+token-based services to the API together with a compatible frontend.
 
 What it provides (service level, exercised by internal tests):
 
