@@ -453,6 +453,15 @@ class SalesOrderRepository:
             .all()
         }
 
+    def lot_numbers(self, sales_order_id: int) -> dict[int, str]:
+        """Lot number of every batch this order takes stock from, by batch id."""
+        return dict(
+            self.db.query(ProductBatch.id, ProductBatch.lot_no)
+            .join(SalesOrderBatchAllocation, SalesOrderBatchAllocation.batch_id == ProductBatch.id)
+            .filter(SalesOrderBatchAllocation.sales_order_id == sales_order_id)
+            .all()
+        )
+
     def usernames(self, user_ids: list[int]) -> dict[int, str]:
         if not user_ids:
             return {}

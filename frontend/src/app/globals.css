@@ -1458,6 +1458,10 @@ html[data-env-banner] .min-h-dvh {
     overscroll-behavior: contain;
     transition: transform var(--dur-2) var(--ease);
   }
+  /* toasts sit above the dock: over it, they swallow taps on Finish */
+  html [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--wc-dock-h, 0px) + var(--wc-kb-inset, 0px) + 16px);
+  }
   /* R5: the dock scrolls (max-height above) rather than squashing its controls below a usable target */
   .wc-work-side > * {
     flex-shrink: 0;

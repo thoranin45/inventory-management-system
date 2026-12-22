@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Controller, useFieldArray, useForm, useWatch, type Control, type UseFormRegister } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,8 +14,6 @@ import { DateInput } from "@/components/ui/date-input";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
-import { bffJson } from "@/lib/api/browser";
-import { productDetailEnvelope } from "@/lib/api/schemas/products";
 import {
   quotationDraftInput,
   toDraftPayload,
@@ -28,7 +25,7 @@ import { thaiDateHint } from "@/lib/business-date";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { formMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
-import { queryKeys } from "@/lib/query/keys";
+import { useListPriceFill } from "@/lib/query/list-price";
 import { useSaveQuotationDraft } from "@/lib/query/quotations";
 import { useCustomerSearch } from "@/lib/query/sales";
 
@@ -244,7 +241,7 @@ function DraftForm({
 }) {
   const { t, locale } = useI18n();
   const copy = useOrderCopy();
-  const qc = useQueryClient();
+  const fillListPrice = useListPriceFill();
   const save = useSaveQuotationDraft();
   const {
     control,
@@ -282,21 +279,11 @@ function DraftForm({
   const pickProduct = (index: number, item: ComboboxItem | null) => {
     setProductLabels((m) => ({ ...m, [index]: item }));
     setValue(`items.${index}.product_id`, item?.id ?? 0, { shouldValidate: true });
-    if (!item || getValues(`items.${index}.unit_price`)) return;
-    // Default the price from the product's list price; it stays editable.
-    void qc
-      .fetchQuery({
-        queryKey: queryKeys.products.detail(item.id),
-        queryFn: async () => (await bffJson(`/api/bff/products/${item.id}`, productDetailEnvelope)).data,
-        staleTime: 60_000,
-      })
-      .then((p) => {
-        const price = (p as { price?: string | null }).price;
-        if (price && Number(price) > 0 && !getValues(`items.${index}.unit_price`)) {
-          setValue(`items.${index}.unit_price`, roundHalfUp(price, 2), { shouldValidate: true });
-        }
-      })
-      .catch(() => undefined);
+    if (!item) return;
+    void fillListPrice(index, item.id, {
+      read: () => getValues(`items.${index}`),
+      write: (price) => setValue(`items.${index}.unit_price`, price, { shouldValidate: price !== "" }),
+    });
   };
 
   const rootError = errors.items?.root?.message ?? errors.items?.message;

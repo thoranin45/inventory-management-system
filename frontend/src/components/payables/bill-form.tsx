@@ -28,6 +28,7 @@ import {
   type PoLines,
 } from "@/lib/api/schemas/payables";
 import { businessToday, thaiDateHint } from "@/lib/business-date";
+import { formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useBillablePos, useExpenseAccounts, usePoLines, useSaveBillDraft } from "@/lib/query/payables";
 import { SupplierPicker } from "./payables-parts";
@@ -314,7 +315,7 @@ function PoStep({ supplierId, draft, onCancel, onSaved }: {
               ...(draftPo ? [{ value: String(draftPo.id), label: draftPo.po_number }] : []),
               ...options.map((p) => ({
                 value: String(p.id),
-                label: t("payables.poOption", { number: p.po_number ?? `#${p.id}`, amount: p.billable_amount }),
+                label: t("payables.poOption", { number: p.po_number ?? `#${p.id}`, amount: formatMoney(p.billable_amount) }),
               })),
             ]}
           />

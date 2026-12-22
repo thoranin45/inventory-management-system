@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const createMutate = vi.fn();
 
@@ -18,7 +19,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { CreateSalesOrderDrawer } from "./create-sales-order";
 
 function open() {
-  return render(<CreateSalesOrderDrawer open onOpenChange={() => {}} onCreated={() => {}} />);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CreateSalesOrderDrawer open onOpenChange={() => {}} onCreated={() => {}} />
+    </QueryClientProvider>,
+  );
 }
 
 beforeEach(() => createMutate.mockReset());

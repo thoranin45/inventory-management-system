@@ -200,7 +200,7 @@ describe("record payment", () => {
     const detail = await screen.findByRole("dialog", { name: "Invoice" });
     expect(within(detail).getByText("Cost and profit")).toBeInTheDocument();
     expect(within(detail).getByText("42.86%")).toBeInTheDocument();
-    expect(within(detail).getByText("Cost 400.00 *")).toBeInTheDocument();
+    expect(within(detail).getByText("Cost ฿400.00 *")).toBeInTheDocument();
     expect(within(detail).getByText(/1.000 units have no known cost/)).toBeInTheDocument();
   });
 });

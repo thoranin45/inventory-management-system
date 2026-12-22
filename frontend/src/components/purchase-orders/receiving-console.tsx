@@ -16,8 +16,8 @@ import { CameraBarcodeScanner } from "@/components/work/camera-barcode-scanner";
 import { useScanner } from "@/components/work/use-scanner";
 import { isApiError } from "@/lib/api/errors";
 import { compareDecimals, isDecimalString, subtractDecimals, sumDecimals } from "@/lib/decimal";
-import { formatQtyDelta, shortReceiptRef } from "@/lib/format";
-import { useT } from "@/lib/i18n/client";
+import { formatIsoDate, formatQtyDelta, shortReceiptRef } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/client";
 import { resolveBarcode, useProductLookup } from "@/lib/query/sales";
 import { usePurchaseOrder, useReceivePurchaseOrder } from "@/lib/query/purchase-orders";
 import { useReceiptDraft } from "@/lib/receipt-draft";
@@ -33,7 +33,7 @@ import { ReceiveLine, receiveLineIssue, validateReceiveLine } from "./receive-li
 import { ReceiptHistory } from "./receipt-history";
 
 export function ReceivingConsole({ poId }: { poId: number }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const detailQ = usePurchaseOrder(poId);
   const detail = detailQ.data;
   const productIds = React.useMemo(() => detail?.items.map((i) => i.product_id) ?? [], [detail]);
@@ -389,7 +389,7 @@ export function ReceivingConsole({ poId }: { poId: number }) {
                 </div>
                 {line.mfg_date || line.expiry_date ? (
                   <div className="text-[12px] text-[var(--muted)]">
-                    {t("task.mfgDate")} {line.mfg_date || "—"} · {t("task.expiryDate")} {line.expiry_date || "—"}
+                    {t("task.mfgDate")} {formatIsoDate(line.mfg_date, locale)} · {t("task.expiryDate")} {formatIsoDate(line.expiry_date, locale)}
                   </div>
                 ) : null}
               </li>
