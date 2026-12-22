@@ -44,8 +44,19 @@ volumes:
   inventory_prod_invoices:
     name: inventory-prod-invoices
 
+# Container privileges: no process may gain more than it starts with. The api,
+# migrate and frontend images run as a normal user and need no capability;
+# nginx starts as root only to open port 80 and switch its workers to "nginx".
+x-no-new-privileges: &no-new-privileges
+  security_opt: ["no-new-privileges:true"]
+
+x-no-capabilities: &no-capabilities
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 services:
   db:
+    <<: *no-new-privileges
     # Pinned to the minor version prod runs: a floating "postgres:18" tag lets a
     # routine `pull` + `up -d` upgrade and restart the database unplanned.
     # Upgrade deliberately (UAT first): docs/deployment.md "Minor upgrade".
@@ -70,6 +81,7 @@ services:
 
   # One-shot migration runner. Never starts with `up`.
   migrate:
+    <<: *no-capabilities
     image: ${API_IMAGE:?set API_IMAGE to a pinned tag, e.g. ghcr.io/OWNER/inventory-management-system:v1.0.0}
     profiles: ["migrate"]
     networks: [inventory-prod]
@@ -81,6 +93,7 @@ services:
     restart: "no"
 
   api:
+    <<: *no-capabilities
     image: ${API_IMAGE:?set API_IMAGE to a pinned tag, e.g. ghcr.io/OWNER/inventory-management-system:v1.0.0}
     container_name: inventory-prod-api
     restart: unless-stopped
@@ -113,6 +126,7 @@ services:
       start_period: 20s
 
   frontend:
+    <<: *no-capabilities
     image: ${FRONTEND_IMAGE:?set FRONTEND_IMAGE to a pinned tag, e.g. ghcr.io/OWNER/inventory-management-system-frontend:v1.0.0}
     container_name: inventory-prod-frontend
     restart: unless-stopped
@@ -138,7 +152,11 @@ services:
       start_period: 25s
 
   nginx:
-    image: nginx:1.27-alpine
+    <<: *no-capabilities
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
+    # Pinned to the patch release, like the database: check
+    # https://nginx.org/en/security_advisories.html and move it up on purpose.
+    image: nginx:1.30.9-alpine
     container_name: inventory-prod-nginx
     restart: unless-stopped
     networks: [inventory-prod]

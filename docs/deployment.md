@@ -50,6 +50,38 @@ A custom domain later: point Funnel at the same `127.0.0.1:8090`, or put a TLS
 proxy (certbot) in front of nginx as described at the end of
 `docs/demo-deployment.md`. Either way set `CORS_ORIGINS` to the new origin.
 
+## Who can reach it
+
+Funnel opens the sign-in page to the whole Internet. When only chosen people
+need it, use Tailscale **Serve** instead: same address form, same nginx port,
+but only devices in the tailnet, or people the machine is shared with, can
+connect.
+
+```
+tailscale serve reset
+tailscale serve --bg http://127.0.0.1:8090
+tailscale serve status        # must not say "Funnel on"
+```
+
+`serve reset` removes the Funnel entry too. Limit shared users to `tcp:443` in
+the tailnet policy (`autogroup:shared`), or they can try every port of the
+host. LINE webhooks and document links sent to customers need a public
+address, so they do not work behind Serve.
+
+Protections that apply either way:
+
+- Sign-in: 5 attempts per 5 minutes per client address
+  (`AUTH_RATE_LIMIT_*`), and 10 failures per 15 minutes per username from any
+  address (`ACCOUNT_LOGIN_*`). An address that signed in to the account in the
+  last 30 days is not held back by the second limit, so a stranger cannot lock
+  its owner out. Both counters live in memory: restarting `api` clears them.
+- Refused sign-ins of real accounts are in the audit log (`LOGIN_FAILED`,
+  `LOGIN_LIMIT_REACHED`) with the client address.
+- Containers run with `no-new-privileges`; all but `db` drop every capability
+  they do not need. nginx is pinned to a patch release: when
+  <https://nginx.org/en/security_advisories.html> lists a newer fix, raise it
+  in the three compose files and `tests.yml` together.
+
 ## Configuration
 
 `.env.production` (git-ignored, `chmod 600` / readable only by your user):

@@ -1851,6 +1851,8 @@ export const en = {
     act_USER_PASSWORD_RESET: "User password reset",
     act_PASSWORD_CHANGE: "Password change",
     act_PASSWORD_SET_ON_SERVER: "Password set on server",
+    act_LOGIN_FAILED: "Login failed",
+    act_LOGIN_LIMIT_REACHED: "Login limit reached",
     ent_invoices: "invoices",
     ent_adjustment_notes: "adjustment notes",
     act_CREATE_BILLING_NOTE: "Create billing note",

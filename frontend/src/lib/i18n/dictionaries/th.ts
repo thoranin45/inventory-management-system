@@ -1853,6 +1853,8 @@ export const th: Dictionary = {
     act_USER_PASSWORD_RESET: "รีเซ็ตรหัสผ่านผู้ใช้",
     act_PASSWORD_CHANGE: "เปลี่ยนรหัสผ่าน",
     act_PASSWORD_SET_ON_SERVER: "ตั้งรหัสผ่านจากเซิร์ฟเวอร์",
+    act_LOGIN_FAILED: "เข้าสู่ระบบไม่สำเร็จ",
+    act_LOGIN_LIMIT_REACHED: "เข้าสู่ระบบผิดเกินกำหนด",
     ent_invoices: "ใบแจ้งหนี้",
     ent_adjustment_notes: "ใบลดหนี้",
     act_CREATE_BILLING_NOTE: "สร้างใบวางบิล",

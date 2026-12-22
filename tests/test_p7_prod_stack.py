@@ -170,3 +170,32 @@ def test_every_action_is_pinned_to_a_full_commit_sha():
             assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u), f"{name}: {u}"
         checkouts = wf.count("uses: actions/checkout@")
         assert wf.count("persist-credentials: false") == checkouts, name
+
+
+# --------------------------------------------------------------------------- #
+# Network hardening (2026-12)
+# --------------------------------------------------------------------------- #
+
+def test_prod_containers_cannot_gain_privileges():
+    prod = _read("compose.prod.yml")
+    anchors = prod.split("\nservices:\n", 1)[0]
+    assert anchors.count('security_opt: ["no-new-privileges:true"]') == 2
+    assert "cap_drop: [ALL]" in anchors
+    assert "<<: *no-new-privileges" in _service("db")
+    for name in ("migrate", "api", "frontend", "nginx"):
+        assert "<<: *no-capabilities" in _service(name), name
+    assert "privileged:" not in _code(prod)
+
+
+def test_nginx_is_pinned_to_one_patch_release_everywhere():
+    versions = set()
+    for path in ("compose.yml", "compose.demo.yml", "compose.prod.yml", ".github/workflows/tests.yml"):
+        found = re.findall(r"\bnginx:(\d+\.\d+(?:\.\d+)?)-alpine", _read(path))
+        assert found, path
+        versions.update(found)
+    assert len(versions) == 1 and versions.pop().count(".") == 2
+
+
+def test_nginx_sends_hsts():
+    for path in ("nginx/prod.conf", "nginx/demo.conf"):
+        assert 'add_header Strict-Transport-Security "max-age=31536000" always;' in _code(_read(path)), path

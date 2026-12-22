@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     # Stricter bucket for credential endpoints (brute-force protection).
     auth_rate_limit_max_requests: int = 5
     auth_rate_limit_window_seconds: int = 300
+    # Failed sign-ins allowed per username, whatever address they come from
+    # (app/core/login_guard.py).
+    account_login_max_failures: int = Field(default=10, ge=1)
+    account_login_window_seconds: int = Field(default=900, ge=1)
     # Number of trusted reverse proxies in front of the app. 0 means the
     # socket peer is the real client; 1 means honour the last X-Forwarded-For
     # hop (nginx). Never trust an arbitrary public X-Forwarded-For.
