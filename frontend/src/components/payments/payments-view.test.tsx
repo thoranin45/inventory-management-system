@@ -93,6 +93,12 @@ vi.mock("@/lib/query/payments", () => ({
 vi.mock("@/lib/query/sales", () => ({
   useCustomerSearch: () => ({ data: [{ id: 3, customer_name: "ร้านลูกค้าดี", phone: null, email: null }], isFetching: false }),
 }));
+const toastError = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) } }));
+const binary = vi.fn();
+vi.mock("@/lib/api/binary", () => ({ bffBinary: (path: string) => binary(path) }));
+const printPdf = vi.fn();
+vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => printPdf }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
 import { InvoicesView } from "@/components/invoices/invoices-view";
@@ -196,6 +202,25 @@ describe("receipts, billing notes and AR aging", () => {
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ผิดใบ");
     await userEvent.click(within(confirm).getByRole("button", { name: "Void" }));
     expect(voidMut.mutate).toHaveBeenCalledWith({ id: 9, reason: "ผิดใบ" }, expect.anything());
+  });
+
+  it("I4: prints the 80 mm receipt in one press, and says when it could not", async () => {
+    const blob = new Blob(["%PDF"], { type: "application/pdf" });
+    binary.mockResolvedValueOnce({ blob, filename: "RC-2026-0001-80mm.pdf", contentType: "application/pdf" });
+    printPdf.mockReset();
+    wrap(<ReceiptsView />);
+    await userEvent.click(screen.getByText("RC-2026-0001"));
+    const drawer = await screen.findByRole("dialog", { name: "Receipt" });
+    const button = within(drawer).getByRole("button", { name: "Print 80 mm receipt" });
+    await userEvent.click(button);
+    await waitFor(() => expect(printPdf).toHaveBeenCalledWith(blob));
+    expect(binary).toHaveBeenLastCalledWith("/api/bff/payment-receipts/9/pdf?paper=80mm");
+
+    binary.mockRejectedValueOnce(new Error("down"));
+    await userEvent.click(button);
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("The receipt could not be printed", expect.anything()));
+    expect(printPdf).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   it("new billing note picks a customer and bills all their unpaid invoices by default", async () => {

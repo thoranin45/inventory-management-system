@@ -643,6 +643,7 @@ export const th: Dictionary = {
     adjustment: "ใบลด/เพิ่มหนี้ {number}",
     billing: "ใบวางบิล {number}",
     receipt: "ใบเสร็จรับเงิน {number}",
+    receiptSlip: "ใบเสร็จ 80 มม.",
     voucher: "ใบสำคัญจ่าย {number}",
     purchaseOrder: "ใบสั่งซื้อ {number}",
   },
@@ -1309,6 +1310,8 @@ export const th: Dictionary = {
     typeSALES_RETURN: "รับคืนจากการขาย",
   },
   payments: {
+    printSlip: "พิมพ์ใบเสร็จ 80 มม.",
+    slipFailed: "พิมพ์ใบเสร็จไม่สำเร็จ",
     title: "ใบเสร็จรับเงิน",
     listSubtitle: "{n} ใบ",
     loading: "กำลังโหลดใบเสร็จรับเงิน…",

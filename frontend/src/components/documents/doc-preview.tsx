@@ -11,6 +11,7 @@ import { bffBinary, type BinaryResult } from "@/lib/api/binary";
 import { useMediaQuery } from "@/lib/hooks/use-viewport";
 import { useT } from "@/lib/i18n/client";
 import { loadPdfjs } from "@/lib/pdf/pdfjs";
+import { usePrintPdf } from "@/lib/pdf/print";
 import { cn } from "@/lib/utils";
 
 /** One document the preview can show: a tab label and the BFF path of its PDF or photo. */
@@ -190,35 +191,7 @@ function DocPreviewPane({
   const photo = file.data?.contentType.startsWith("image/") ?? false;
   const filename = file.data?.filename ?? `${active.label}.pdf`;
 
-  // One hidden frame per print; the browser prints the PDF itself. Its blob: URL lives as long as the frame.
-  const frameRef = React.useRef<{ frame: HTMLIFrameElement; url: string } | null>(null);
-  const dropFrame = () => {
-    if (!frameRef.current) return;
-    frameRef.current.frame.remove();
-    URL.revokeObjectURL(frameRef.current.url);
-    frameRef.current = null;
-  };
-  React.useEffect(() => dropFrame, []);
-  const print = () => {
-    if (!blob) return;
-    dropFrame();
-    const url = URL.createObjectURL(blob);
-    const frame = document.createElement("iframe");
-    frame.className = "wc-print-frame";
-    frame.setAttribute("aria-hidden", "true");
-    frame.tabIndex = -1;
-    frame.onload = () => {
-      try {
-        frame.contentWindow?.focus();
-        frame.contentWindow?.print();
-      } catch {
-        window.open(url, "_blank");
-      }
-    };
-    frame.src = url;
-    document.body.appendChild(frame);
-    frameRef.current = { frame, url };
-  };
+  const print = usePrintPdf();
   const download = () => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
@@ -303,7 +276,7 @@ function DocPreviewPane({
           >
             <Plus aria-hidden className="h-4 w-4" />
           </Button>
-          <Button variant="secondary" className={tool} disabled={!blob} onClick={print}>
+          <Button variant="secondary" className={tool} disabled={!blob} onClick={() => blob && print(blob)}>
             <Printer aria-hidden className="h-4 w-4" />
             {t("preview.print")}
           </Button>
@@ -506,7 +479,7 @@ function PdfPage({
   );
 }
 
-export type PreviewKind = "quotation" | "invoice" | "adjustment" | "billing" | "receipt" | "voucher" | "purchaseOrder";
+export type PreviewKind = "quotation" | "invoice" | "adjustment" | "billing" | "receipt" | "receiptSlip" | "voucher" | "purchaseOrder";
 
 /** "Invoice INV-2569-0004", or "Invoice draft" before a number is given. */
 export function previewLabel(

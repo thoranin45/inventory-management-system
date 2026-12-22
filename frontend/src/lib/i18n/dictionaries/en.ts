@@ -641,6 +641,7 @@ export const en = {
     adjustment: "Adjustment note {number}",
     billing: "Billing note {number}",
     receipt: "Receipt {number}",
+    receiptSlip: "80 mm receipt",
     voucher: "Payment voucher {number}",
     purchaseOrder: "Purchase order {number}",
   },
@@ -1307,6 +1308,8 @@ export const en = {
     typeSALES_RETURN: "Sales return",
   },
   payments: {
+    printSlip: "Print 80 mm receipt",
+    slipFailed: "The receipt could not be printed",
     title: "Receipts",
     listSubtitle: "{n} receipts",
     loading: "Loading receipts…",
