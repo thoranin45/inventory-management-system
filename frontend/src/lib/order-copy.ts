@@ -63,6 +63,7 @@ const SCAN_ERROR: Record<string, MessageKey> = {
   SCANNED_PRODUCT_MISMATCHES_LINE: "fulfil.errMismatchesLine",
   UNDO_BELOW_ZERO: "fulfil.errUndoBelowZero",
   UNDO_BELOW_PACKED: "fulfil.errUndoBelowPacked",
+  FULFILLMENT_HELD_BY_OTHER: "fulfil.errHeldByOther",
 };
 
 /** SCAN_ERROR_COPY code → key (null when the code is not a known scan error) */

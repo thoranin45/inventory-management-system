@@ -235,6 +235,9 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
 
           {/* D-R5-7: supported timestamps only — the backend gives user ids, not names */}
           <Section title={t("sales.fulfillment")}>
+            {detail.fulfillment_holder?.username ? (
+              <Row label={t("sales.workedOnBy")}>{detail.fulfillment_holder.username}</Row>
+            ) : null}
             <Row label={t("sales.pickedAt")}>
               <When iso={detail.picked_at} />
             </Row>

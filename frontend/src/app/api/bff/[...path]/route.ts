@@ -79,6 +79,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // Phase 12C.5 — Pick/Pack Undo (warehouse+admin; counter-only, no stock move).
   { method: "POST", pattern: /^sales-orders\/\d+\/undo-pick$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/undo-pack$/ },
+  // one worker per order: release = warehouse+ (own order), takeover = admin (backend-enforced)
+  { method: "POST", pattern: /^sales-orders\/\d+\/fulfillment\/(release|takeover)$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/packing-slip-data$/ },
   { method: "GET", pattern: /^sales-orders\/\d+\/shipping-label-data$/ },
   { method: "GET", pattern: /^scan\/resolve$/ },

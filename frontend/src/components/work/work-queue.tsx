@@ -71,6 +71,11 @@ export function WorkQueue({ mode }: { mode: "pick" | "pack" }) {
     { key: "packed", header: t("fulfil.colPacked"), align: "right", cell: (r) => <span className="tnum">{packed(r)}</span> },
     { key: "status", header: t("sales.colStatus"), sortField: "status", cell: (r) => <StatusBadge status={r.status.toUpperCase()} /> },
     {
+      key: "worker",
+      header: t("fulfil.colWorker"),
+      cell: (r) => r.fulfillment_holder?.username ?? <span className="text-[var(--faint)]">—</span>,
+    },
+    {
       key: "attention",
       header: t("orders.tabAttention"),
       cell: (r) =>
@@ -138,6 +143,7 @@ export function WorkQueue({ mode }: { mode: "pick" | "pack" }) {
               <span>{r.customer_name ?? "—"}</span>
               <span>{t("fulfil.linesCount", { n: r.item_count })}</span>
               <span>{t("fulfil.cardProgress", { picked: picked(r), packed: packed(r) })}</span>
+              {r.fulfillment_holder?.username ? <span>{t("fulfil.cardWorker", { name: r.fulfillment_holder.username })}</span> : null}
               {r.attention_reason ? <span className="text-[var(--warning)]">{t("sales.needsAttention")}</span> : null}
             </>
           ),

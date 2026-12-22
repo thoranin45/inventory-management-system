@@ -6,15 +6,11 @@ import { ApiError } from "@/lib/api/errors";
 import { DEFAULT_SCANNER_TIMING } from "./use-scanner";
 
 /*
- * R5 (D-R5-5) + resync safety repair — a scan / undo whose outcome is unknown
- * is never reported as "nothing counted", never repeated, and LOCKS every
- * fulfilment mutation (scan, undo, complete) until it is reconciled:
- *   - a failed refresh GET never unlocks;
- *   - a successful GET unlocks only when every unresolved failure carried the
- *     backend's X-Request-ID (the backend finished that request, so the GET
- *     reflects its final effect);
- *   - after a network loss / BFF failure (no request id) the request may still
- *     commit later, so no GET can resolve it: the lock stays.
+ * A scan / undo without an answer may or may not have counted. The query layer
+ * has already sent it again by itself; when that brings no answer either, the
+ * console says so, sends NOTHING else for this order, and offers to send the
+ * SAME request (same key) once more. Only its answer settles it: the recorded
+ * result when it counted, a refusal when it did not.
  */
 
 const push = vi.fn();
@@ -49,6 +45,8 @@ const packScanMutate = vi.fn();
 const completePackMutate = vi.fn();
 const refetch = vi.fn();
 let detail: unknown;
+let scanState = { isPending: false, failureCount: 0 };
+vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { id: 1, username: "me", role: "WAREHOUSE" } }) }));
 
 const SUGAR = (picked = "0.000", packed = "0.000") => ({
   id: 9,
@@ -90,12 +88,14 @@ vi.mock("@/lib/query/sales", () => ({
   }),
   resolveBarcode: vi.fn(async () => null),
   useStartPicking: () => ({ mutate: vi.fn(), isPending: false }),
-  useScanPick: () => ({ mutate: scanMutate, isPending: false }),
+  useScanPick: () => ({ mutate: scanMutate, ...scanState }),
   useScanPack: () => ({ mutate: packScanMutate, isPending: false }),
   useCompletePicking: () => ({ mutate: completeMutate, isPending: false }),
   useCompletePacking: () => ({ mutate: completePackMutate, isPending: false }),
   useUndoPick: () => ({ mutate: undoMutate, isPending: false }),
   useUndoPack: () => ({ mutate: vi.fn(), isPending: false }),
+  useReleaseFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
+  useTakeOverFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
   usePackingSlipData: () => ({ isLoading: true }),
   useShippingLabelData: () => ({ isLoading: true }),
 }));
@@ -110,6 +110,8 @@ beforeEach(() => {
     m.mockReset(),
   );
   detail = makeDetail();
+  scanState = { isPending: false, failureCount: 0 };
+  refetch.mockResolvedValue({ isSuccess: false });
   clock = 1_700_000_000_000;
   nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
 });
@@ -132,21 +134,14 @@ const ok = (picked: string) => ({
   packed_quantity: "0.000",
 });
 
-/** no response reached the browser — the backend may still be processing */
+/** no response reached the browser: it may have counted */
 const lost = () => ApiError.network(new TypeError("fetch failed"));
-/** a backend-produced failure: carries the backend's X-Request-ID, so that request has finished */
-const backend500 = (rid = "req-500") => new ApiError({ status: 500, message: "Internal server error", requestId: rid });
-
-/** a refetch the test resolves by hand */
-function deferredRefetch() {
-  let resolve!: (r: { isSuccess: boolean; data?: unknown }) => void;
-  refetch.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
-  return (r: { isSuccess: boolean; data?: unknown }) => act(async () => resolve(r));
-}
+const refused = (message: string) => new ApiError({ status: 409, message, requestId: "req-77" });
 
 const undoButton = () => screen.getByRole("button", { name: /undo one/i });
 const completeButton = (name = "Complete picking") => screen.getByRole("button", { name });
-const refreshButton = () => screen.getByRole("button", { name: /refresh progress/i });
+const tryAgain = () => screen.getByRole("button", { name: "Try again" });
+const UNKNOWN = "The result of the last request is unknown";
 
 /** every fulfilment mutation entry point refuses */
 async function expectAllMutationsBlocked(user: ReturnType<typeof userEvent.setup>, completeName = "Complete picking") {
@@ -168,207 +163,141 @@ async function expectAllMutationsBlocked(user: ReturnType<typeof userEvent.setup
   expect(completeMutate.mock.calls.length).toBe(before.complete);
 }
 
-describe("Case A — uncertain scan, automatic GET fails: everything stays locked", () => {
-  it("keeps the warning, blocks scan / camera / undo / complete, and offers a read-only refresh", async () => {
+describe("a scan without an answer", () => {
+  it("says the outcome is unknown and blocks scan, camera, undo and complete", async () => {
     const user = userEvent.setup();
     detail = makeDetail("1.000"); // something to undo
     scanMutate.mockImplementationOnce((_a, opts) => {
       opts.onError(lost());
       opts.onSettled?.();
     });
-    refetch.mockResolvedValueOnce({ isSuccess: false, data: undefined });
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await scan(user);
 
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
+    expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     expect(screen.getByText(/result of this scan is unknown/i)).toBeInTheDocument();
     expect(screen.queryByText(/nothing was counted/i)).not.toBeInTheDocument();
-    expect(refreshButton()).toBeEnabled();
     await expectAllMutationsBlocked(user);
-    expect(scanMutate).toHaveBeenCalledTimes(1); // the original scan only — never repeated
+    expect(refetch).not.toHaveBeenCalled(); // no GET can prove what happened to it
   });
 
-  it("a refresh that throws is a failed refresh — still locked", async () => {
+  it.each([
+    ["a server error", new ApiError({ status: 500, message: "Internal server error", requestId: "req-500" })],
+    ["a rate limit", new ApiError({ status: 429, message: "Too many requests" })],
+    ["an unreadable answer", ApiError.parse(new Error("bad json"))],
+  ])("%s is not an answer either", async (_name, error) => {
     const user = userEvent.setup();
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(backend500()));
-    refetch.mockRejectedValueOnce(new Error("boom"));
+    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(error));
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await scan(user);
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
+    expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     expect(scanInput()).toBeDisabled();
-    expect(scanMutate).toHaveBeenCalledTimes(1);
   });
-});
 
-describe("Case B — manual refresh that still fails", () => {
-  it("sends only the GET, keeps the warning and the lock, however often it fails", async () => {
-    const user = userEvent.setup();
-    detail = makeDetail("1.000");
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(backend500()));
-    refetch.mockResolvedValue({ isSuccess: false, data: undefined });
-    render(<FulfillmentConsole orderId={7} mode="pick" />);
-    await scan(user);
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
-
-    for (let i = 0; i < 3; i++) {
-      await user.click(refreshButton());
-      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(2 + i));
-      expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
-    }
-    expect(scanMutate).toHaveBeenCalledTimes(1);
-    expect(undoMutate).not.toHaveBeenCalled();
-    await expectAllMutationsBlocked(user);
-  });
-});
-
-describe("Case C — reconciliation", () => {
-  it("a backend-produced failure (request id) + a validated GET: server progress shown, lock lifted, normal work resumes", async () => {
+  it("Try again sends the same scan with the same key, and its result unlocks the console", async () => {
     const user = userEvent.setup();
     scanMutate
-      .mockImplementationOnce((_a, opts) => opts.onSuccess(ok("1.000")))
-      .mockImplementationOnce((_a, opts) => opts.onError(backend500()));
-    const settle = deferredRefetch();
+      .mockImplementationOnce((_a, opts) => opts.onError(lost()))
+      .mockImplementationOnce((_a, opts) => opts.onError(lost()))
+      .mockImplementation((_a, opts) => opts.onSuccess(ok("1.000")));
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await scan(user);
-    expect(await screen.findByText("✓ Picked +1.000 / 2.000")).toBeInTheDocument();
-    await scan(user);
-    expect(await screen.findByText(/result of this scan is unknown/i)).toBeInTheDocument();
-    expect(scanInput()).toBeDisabled(); // pending: locked
-
-    // the server says the uncertain scan DID count
-    detail = makeDetail("2.000");
-    await settle({ isSuccess: true, data: detail });
-    expect(await screen.findByText("Progress refreshed from the server")).toBeInTheDocument();
-    expect(scanInput()).toBeEnabled();
-    expect(completeButton()).toBeEnabled(); // the server's 2.000 / 2.000 wins over the older local 1.000
-
-    // normal operation afterwards
-    completeMutate.mockImplementationOnce((_a, opts) => opts.onSuccess({ so_number: "SO-000007" }));
-    await user.click(completeButton());
-    expect(completeMutate).toHaveBeenCalledTimes(1);
-    expect(scanMutate).toHaveBeenCalledTimes(2);
-  });
-
-  it("a lost response (no request id) + a successful GET: progress refreshed but the lock STAYS — the request may still commit", async () => {
-    const user = userEvent.setup();
-    detail = makeDetail("1.000");
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(lost()));
-    refetch.mockResolvedValue({ isSuccess: true, data: makeDetail("1.000") });
-    render(<FulfillmentConsole orderId={7} mode="pick" />);
-    await scan(user);
-
-    expect(await screen.findByText("Progress refreshed from the server")).toBeInTheDocument();
-    expect(screen.getByText(/may or may not have been recorded/i)).toBeInTheDocument();
-    await expectAllMutationsBlocked(user);
-    // repeated successful GETs cannot prove it either
-    await user.click(refreshButton());
-    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(2));
-    expect(screen.getByText(/may or may not have been recorded/i)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Try again" })); // still no answer
     expect(scanInput()).toBeDisabled();
-    expect(scanMutate).toHaveBeenCalledTimes(1);
+    await user.click(tryAgain());
+
+    expect(await screen.findByText("✓ Picked +1.000 / 2.000")).toBeInTheDocument();
+    expect(screen.queryByText(UNKNOWN)).not.toBeInTheDocument();
+    expect(scanInput()).toBeEnabled();
+    const [first, second, third] = scanMutate.mock.calls.map((c) => c[0]);
+    expect(first.operationKey).toMatch(/^[A-Za-z0-9._:-]{8,128}$/);
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+
+    // the next physical scan is a new request
+    await scan(user);
+    expect(scanMutate.mock.calls[3][0].operationKey).not.toBe(first.operationKey);
   });
 
-  it("an uncertain undo (lost response) is not repeated and locks the console", async () => {
+  it("a refusal on Try again means it never counted: says why, shows the server's counts, unlocks", async () => {
+    const user = userEvent.setup();
+    scanMutate
+      .mockImplementationOnce((_a, opts) => opts.onError(lost()))
+      .mockImplementationOnce((_a, opts) => opts.onError(refused("ALLOCATION_SCAN_EXCEEDS_REMAINING")));
+    refetch.mockImplementation(async () => ({ isSuccess: true, data: (detail = makeDetail("2.000")) }));
+    render(<FulfillmentConsole orderId={7} mode="pick" />);
+    await scan(user);
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/exceed the quantity required.*Request req-77/i)).toBeInTheDocument();
+    expect(screen.queryByText(UNKNOWN)).not.toBeInTheDocument();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(completeButton()).toBeEnabled()); // 2.000 / 2.000 on the server
+  });
+
+  it("while it is being sent again by itself, says so and asks not to scan again", () => {
+    scanState = { isPending: true, failureCount: 1 };
+    render(<FulfillmentConsole orderId={7} mode="pick" />);
+    expect(screen.getByText("No answer yet, sending again")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+});
+
+describe("an undo without an answer", () => {
+  it("is announced, blocks the console, and Try again repeats it with the same key", async () => {
     const user = userEvent.setup();
     detail = makeDetail("1.000");
-    undoMutate.mockImplementationOnce((_a, opts) => opts.onError(lost()));
-    refetch.mockResolvedValue({ isSuccess: true, data: detail });
+    undoMutate
+      .mockImplementationOnce((_a, opts) => opts.onError(lost()))
+      .mockImplementationOnce((_a, opts) => opts.onSuccess(ok("0.000")));
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await user.click(undoButton());
-    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
     expect(toast.error).toHaveBeenCalledWith("Undo picked failed", {
       description: expect.stringMatching(/result of this undo is unknown/i),
     });
-    expect(await screen.findByText("Progress refreshed from the server")).toBeInTheDocument();
     await expectAllMutationsBlocked(user);
-    expect(undoMutate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("Case D — stale and overlapping responses", () => {
-  /** an undo whose response the test delivers later (in flight when the lock engages) */
-  function inFlightUndo() {
-    let opts!: { onSuccess: (d: unknown) => void; onError: (e: unknown) => void; onSettled?: () => void };
-    undoMutate.mockImplementationOnce((_a, o) => (opts = o));
-    return () => opts;
-  }
-
-  it("an older GET's success cannot unlock after a newer, unprovable failure", async () => {
-    const user = userEvent.setup();
-    detail = makeDetail("1.000");
-    const undo = inFlightUndo();
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(backend500()));
-    const settleA = deferredRefetch();
-    const settleB = deferredRefetch();
-    render(<FulfillmentConsole orderId={7} mode="pick" />);
-    await user.click(undoButton()); // in flight
-    await scan(user); // backend 500 → lock, GET A
-    await act(async () => undo().onError(lost())); // the earlier undo's response is lost → GET B
-
-    await settleA({ isSuccess: true, data: makeDetail("1.000") }); // stale: superseded by B
-    expect(scanInput()).toBeDisabled();
-    await settleB({ isSuccess: false });
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
-
-    refetch.mockResolvedValueOnce({ isSuccess: true, data: makeDetail("1.000") });
-    await user.click(refreshButton());
-    // the lost undo can't be proven settled by any GET
-    expect(await screen.findByText(/may or may not have been recorded/i)).toBeInTheDocument();
-    await expectAllMutationsBlocked(user);
-  });
-
-  it("an older GET's failure cannot re-lock a state a newer GET resolved", async () => {
-    const user = userEvent.setup();
-    detail = makeDetail("1.000");
-    const undo = inFlightUndo();
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(backend500("req-a")));
-    const settleA = deferredRefetch();
-    const settleB = deferredRefetch();
-    render(<FulfillmentConsole orderId={7} mode="pick" />);
-    await user.click(undoButton());
-    await scan(user); // GET A
-    await act(async () => undo().onError(backend500("req-b"))); // GET B (both backend-settled)
-
-    await settleB({ isSuccess: true, data: makeDetail("1.000") });
-    expect(await screen.findByText("Progress refreshed from the server")).toBeInTheDocument();
-    expect(scanInput()).toBeEnabled();
-    await settleA({ isSuccess: false }); // older, superseded
-    expect(screen.queryByText("Couldn't refresh progress")).not.toBeInTheDocument();
+    await user.click(tryAgain());
+    expect(await screen.findByText(/↶ Picked undone · now 0\.000 \/ 2\.000/)).toBeInTheDocument();
+    expect(undoMutate.mock.calls[1][0]).toEqual(undoMutate.mock.calls[0][0]);
     expect(scanInput()).toBeEnabled();
   });
 
-  it("a late mutation failure after reconciliation locks again — the UI is never left falsely reconciled", async () => {
+  it("together with a scan: both are sent again, and both must be answered", async () => {
     const user = userEvent.setup();
     detail = makeDetail("1.000");
-    const undo = inFlightUndo();
-    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(backend500()));
-    refetch.mockResolvedValueOnce({ isSuccess: true, data: makeDetail("1.000") });
+    let undo!: { onSuccess: (d: unknown) => void; onError: (e: unknown) => void };
+    undoMutate.mockImplementationOnce((_a, o) => (undo = o)); // in flight
+    scanMutate.mockImplementationOnce((_a, opts) => opts.onError(lost()));
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await user.click(undoButton());
     await scan(user);
-    expect(await screen.findByText("Progress refreshed from the server")).toBeInTheDocument();
-    expect(scanInput()).toBeEnabled();
+    await act(async () => undo.onError(lost()));
 
-    refetch.mockResolvedValueOnce({ isSuccess: false });
-    await act(async () => undo().onError(lost())); // the late undo response
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
-    await expectAllMutationsBlocked(user);
+    scanMutate.mockImplementationOnce((_a, opts) => opts.onSuccess(ok("2.000")));
+    undoMutate.mockImplementationOnce((_a, opts) => opts.onError(lost()));
+    await user.click(tryAgain());
+    expect(screen.getByText(UNKNOWN)).toBeInTheDocument(); // the undo is still open
+    expect(scanInput()).toBeDisabled();
+
+    undoMutate.mockImplementationOnce((_a, opts) => opts.onSuccess(ok("1.000")));
+    await user.click(tryAgain());
+    expect(screen.queryByText(UNKNOWN)).not.toBeInTheDocument();
+    expect(scanMutate).toHaveBeenCalledTimes(2); // the answered scan is not sent a third time
+    expect(undoMutate).toHaveBeenCalledTimes(3);
   });
 });
 
-describe("Case E — every mutation entry point", () => {
+describe("every way to send something", () => {
   it("an allocation choice that would send a scan is refused while locked", async () => {
     const user = userEvent.setup();
     scanMutate
       .mockImplementationOnce((_a, opts) => opts.onError(new ApiError({ status: 409, message: "ALLOCATION_IDENTIFICATION_REQUIRED" })))
       .mockImplementationOnce((_a, opts) => opts.onError(lost()));
-    refetch.mockResolvedValue({ isSuccess: false });
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await scan(user); // → picker opens (definitive, nothing counted)
     const choose = await screen.findByRole("button", { name: "fake choose allocation" });
     clock += DEFAULT_SCANNER_TIMING.dedupeMs + 1_000;
     await user.click(screen.getByRole("button", { name: "fake camera decode" })); // lost → lock
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
+    expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     fireEvent.click(choose);
     expect(scanMutate).toHaveBeenCalledTimes(2); // the choice sent nothing
   });
@@ -377,12 +306,11 @@ describe("Case E — every mutation entry point", () => {
     const user = userEvent.setup();
     detail = makeDetail("2.000", "PACKING", "2.000"); // fully packed: Complete packing would be enabled
     packScanMutate.mockImplementationOnce((_a, opts) => opts.onError(lost()));
-    refetch.mockResolvedValue({ isSuccess: false });
     render(<FulfillmentConsole orderId={7} mode="pack" />);
     expect(completeButton("Complete packing")).toBeEnabled();
     clock += DEFAULT_SCANNER_TIMING.dedupeMs + 1_000;
     await user.click(screen.getByRole("button", { name: "fake camera decode" }));
-    expect(await screen.findByText("Couldn't refresh progress")).toBeInTheDocument();
+    expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
     expect(completeButton("Complete packing")).toBeDisabled();
     await user.click(completeButton("Complete packing"));
     clock += DEFAULT_SCANNER_TIMING.dedupeMs + 1_000;
@@ -392,7 +320,7 @@ describe("Case E — every mutation entry point", () => {
   });
 });
 
-describe("Case F — normal operation is unchanged", () => {
+describe("normal operation", () => {
   it("successful scans and undo: no refresh GET, one request each, no lock", async () => {
     const user = userEvent.setup();
     scanMutate.mockImplementation((_a, opts) => opts.onSuccess(ok("1.000")));

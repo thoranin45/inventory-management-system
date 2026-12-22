@@ -148,6 +148,17 @@ describe("SalesDetailDrawer — characterization (R5.0)", () => {
     expect(screen.getByRole("button", { name: /retry|try again/i })).toBeInTheDocument();
   });
 
+  it("names who is picking or packing the order now, and only then", () => {
+    detail = { ...DETAIL, status: "PICKING", fulfillment_holder: { user_id: 2, username: "nok", since: null } };
+    const { unmount } = open();
+    expect(screen.getByText("Being worked on by")).toBeInTheDocument();
+    expect(screen.getByText("nok")).toBeInTheDocument();
+    unmount();
+    detail = { ...DETAIL, status: "PICKING" };
+    open();
+    expect(screen.queryByText("Being worked on by")).not.toBeInTheDocument();
+  });
+
   it("the shipment number is shown once the backend has one", () => {
     detail = { ...DETAIL, status: "SHIPPED", shipped_at: "2026-10-03T03:00:00Z", shipment_number: "SHIP-000007" };
     open({ ...ROW, status: "SHIPPED" });

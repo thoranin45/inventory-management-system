@@ -7,7 +7,7 @@ import {
   buildCompletePayload,
   everyAllocationDone,
   findItemByAllocation,
-  fulfillmentFailureIsDefinitive,
+  heldByOther,
   mergeScanResult,
   reconcileAfterResync,
   seqAfter,
@@ -115,35 +115,15 @@ describe("buildAmbiguityCandidates", () => {
   });
 });
 
-/* ------------------------------------------- R5 (D-R5-5): uncertain outcomes */
+/* ------------------------------------------- one worker per order */
 
-describe("fulfillmentFailureIsDefinitive — conservative", () => {
-  it("verified pre-write rejections are definitive", () => {
-    for (const message of [
-      "BARCODE_NOT_FOUND",
-      "PRODUCT_NOT_IN_ORDER",
-      "ALLOCATION_SCAN_EXCEEDS_REMAINING",
-      "UNDO_BELOW_ZERO",
-      "UNDO_BELOW_PACKED",
-      "ALLOCATION_NOT_FULFILLABLE",
-      "Sales Order state conflict: PACKING; requires PICKING",
-    ]) {
-      expect(fulfillmentFailureIsDefinitive({ kind: "conflict", status: 409, message }), message).toBe(true);
-    }
-    expect(fulfillmentFailureIsDefinitive({ kind: "not_found", status: 404, message: "BARCODE_NOT_FOUND" })).toBe(true);
-  });
-
-  it("transport failures, timeouts, 5xx, unparseable and unrecognised answers are uncertain", () => {
-    expect(fulfillmentFailureIsDefinitive({ kind: "network" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ kind: "parse", status: 200, message: "x" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ kind: "server", status: 502, message: "Upstream request failed." })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ kind: "server", status: 500, message: "BARCODE_NOT_FOUND" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ status: 408, message: "BARCODE_NOT_FOUND" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ status: 429, message: "BARCODE_NOT_FOUND" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ kind: "conflict", status: 409, message: "Something else" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({ kind: "forbidden", status: 403, message: "Warehouse permission required" })).toBe(false);
-    expect(fulfillmentFailureIsDefinitive(null)).toBe(false);
-    expect(fulfillmentFailureIsDefinitive({})).toBe(false);
+describe("heldByOther", () => {
+  const holder = { user_id: 4, username: "nok", since: "2026-12-22T03:00:00Z" };
+  it("is about someone else only", () => {
+    expect(heldByOther(holder, 5)).toBe(true);
+    expect(heldByOther(holder, 4)).toBe(false);
+    expect(heldByOther(null, 5)).toBe(false);
+    expect(heldByOther(undefined, 5)).toBe(false);
   });
 });
 

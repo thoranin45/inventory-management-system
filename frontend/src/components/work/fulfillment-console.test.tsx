@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@tanstack/react-query", () => ({ useQueries: () => [] }));
+vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { id: 1, username: "me", role: "WAREHOUSE" } }) }));
 
 const scanMutate = vi.fn();
 const startMutate = vi.fn();
@@ -95,6 +96,8 @@ vi.mock("@/lib/query/sales", () => ({
   useCompletePacking: () => ({ mutate: completePackMutate, isPending: false }),
   useUndoPick: () => ({ mutate: undoMutate, isPending: false }),
   useUndoPack: () => ({ mutate: undoPackMutate, isPending: false }),
+  useReleaseFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
+  useTakeOverFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
   usePackingSlipData: () => ({ isLoading: true }),
   useShippingLabelData: () => ({ isLoading: true }),
 }));
@@ -399,19 +402,20 @@ describe("FulfillmentConsole — characterization (R3.0)", () => {
     return d;
   }
 
-  it("scan arguments: { id, barcode } with no allocation or quantity unless targeted", async () => {
+  it("scan arguments: { id, barcode } and a key, with no allocation or quantity unless targeted", async () => {
     const user = userEvent.setup();
     render(<FulfillmentConsole orderId={7} mode="pick" />);
     await scan(user, "885000000009");
-    expect(scanMutate.mock.calls[0][0]).toEqual({ id: 7, barcode: "885000000009", allocation_id: undefined, quantity: undefined });
+    expect(scanMutate.mock.calls[0][0]).toEqual({ id: 7, operationKey: expect.any(String), barcode: "885000000009", allocation_id: undefined, quantity: undefined });
   });
 
-  it("scans are NOT idempotent: two deliberate scans while the first is pending send two requests", async () => {
+  it("two deliberate scans are two requests with two keys, even while the first is pending", async () => {
     const user = userEvent.setup();
     render(<FulfillmentConsole orderId={7} mode="pick" />); // scanMutate never settles here
     await scan(user, "885000000009");
     await scan(user, "885000000009");
     expect(scanMutate).toHaveBeenCalledTimes(2);
+    expect(new Set(scanMutate.mock.calls.map((c) => c[0].operationKey)).size).toBe(2);
   });
 
   it("the scanner drops a repeat of the same code inside the 120 ms window, and only that", async () => {
@@ -473,7 +477,7 @@ describe("FulfillmentConsole — characterization (R3.0)", () => {
       packScanMutate.mockImplementation((_a, opts) => opts.onSuccess(ok(8, "2.000", "2.000", "2.000", "PACKING")));
       render(<FulfillmentConsole orderId={7} mode="pack" />);
       await scan(user, "885000000009");
-      expect(packScanMutate.mock.calls[0][0]).toEqual({ id: 7, barcode: "885000000009", allocation_id: undefined, quantity: undefined });
+      expect(packScanMutate.mock.calls[0][0]).toEqual({ id: 7, operationKey: expect.any(String), barcode: "885000000009", allocation_id: undefined, quantity: undefined });
       expect(scanMutate).not.toHaveBeenCalled();
       expect(await screen.findByText("✓ Packed +2.000 / 2.000")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /complete packing/i })).toBeDisabled();
@@ -505,7 +509,7 @@ describe("FulfillmentConsole — characterization (R3.0)", () => {
       undoPackMutate.mockImplementation((_a, opts) => opts.onSuccess(ok(8, "2.000", "2.000", "1.000", "PACKING")));
       render(<FulfillmentConsole orderId={7} mode="pack" />);
       await user.click(screen.getByRole("button", { name: /undo one Refined Sugar/i }));
-      expect(undoPackMutate.mock.calls[0][0]).toEqual({ id: 7, allocation_id: 8, quantity: "1" });
+      expect(undoPackMutate.mock.calls[0][0]).toEqual({ id: 7, operationKey: expect.any(String), allocation_id: 8, quantity: "1" });
       expect(undoMutate).not.toHaveBeenCalled();
     });
 

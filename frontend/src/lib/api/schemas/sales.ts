@@ -91,6 +91,15 @@ export const SO_ATTENTION_LABEL: Record<string, string> = {
   expired_allocation: "Blocked — an allocated batch has expired. Re-allocation is required before this order can proceed.",
 };
 
+/* ---------------- one worker per order ---------------- */
+/** Who is picking or packing the order now. Null = the next person to scan takes it. */
+export const fulfillmentHolderSchema = z.object({
+  user_id: z.number(),
+  username: z.string().nullable(),
+  since: z.string().nullable(),
+});
+export type FulfillmentHolder = z.infer<typeof fulfillmentHolderSchema>;
+
 /* ---------------- GET /sales-orders/  (list) ---------------- */
 export const salesOrderRowSchema = z.object({
   id: z.number(),
@@ -107,6 +116,7 @@ export const salesOrderRowSchema = z.object({
   picked_pct: z.number(),
   packed_pct: z.number(),
   attention_reason: z.string().nullable(),
+  fulfillment_holder: fulfillmentHolderSchema.nullish(),
 });
 export type SalesOrderRow = z.infer<typeof salesOrderRowSchema>;
 export const salesOrderListEnvelope = apiEnvelope(paginated(salesOrderRowSchema));
@@ -173,6 +183,7 @@ export const salesOrderDetailSchema = z.object({
   shipment_number: z.string().nullable(),
   sales_channel: channelField,
   ship_to: shipToSchema.nullish(),
+  fulfillment_holder: fulfillmentHolderSchema.nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;
 export const salesOrderDetailEnvelope = apiEnvelope(salesOrderDetailSchema);
@@ -282,7 +293,18 @@ export const SCAN_ERROR_COPY: Record<string, string> = {
   SCANNED_PRODUCT_MISMATCHES_LINE: "That item doesn’t match the line you’re scanning. Nothing was counted.",
   UNDO_BELOW_ZERO: "There’s nothing left to undo on that line.",
   UNDO_BELOW_PACKED: "Can’t undo below what’s already packed on that line.",
+  FULFILLMENT_HELD_BY_OTHER: "Someone else is working on this order. Nothing was changed.",
 };
+
+/* ---- POST /sales-orders/{id}/fulfillment/release | takeover ---- */
+export const fulfillmentHolderResultSchema = z.object({
+  sales_order_id: z.number(),
+  so_number: z.string().nullable(),
+  status: z.string(),
+  fulfillment_holder: fulfillmentHolderSchema.nullable(),
+});
+export type FulfillmentHolderResult = z.infer<typeof fulfillmentHolderResultSchema>;
+export const fulfillmentHolderEnvelope = apiEnvelope(fulfillmentHolderResultSchema);
 
 /* ---- POST /sales-orders/{id}/complete-picking | complete-packing ---- */
 export const completeFulfillmentLine = z.object({
