@@ -9,6 +9,7 @@ import {
   FolderTree,
   NotebookText,
   Hourglass,
+  Landmark,
   TrendingUp,
   FileInput,
   HandCoins,
@@ -68,7 +69,7 @@ export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   inventory: ["products", "categories", "stock", "transfers", "stock-adjustments", "inventory-ledger"],
   sales: ["customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
-  reports: ["reports", "gross-profit", "owner-summary", "money", "accounting-reports", "journal", "month-end", "accounting-pack", "audit"],
+  reports: ["reports", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit"],
   settings: ["company-profile", "accounting-setup", "users", "imports", "integrations"],
 };
 
@@ -133,6 +134,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "owner-summary", labelKey: "nav.ownerSummary", href: "/owner-summary", icon: Store, group: "reports", adminOnly: true },
   // Money in and out in plain words, posted as a manual entry (the backend is require_admin).
   { key: "money", labelKey: "nav.money", href: "/money", icon: Banknote, group: "reports", adminOnly: true },
+  // I6: bank statements matched with receipts, vouchers and entries (the backend is require_admin).
+  { key: "bank", labelKey: "nav.bank", href: "/bank", icon: Landmark, group: "reports", adminOnly: true },
   // GL3: trial balance, profit and loss, balance sheet, account ledger, VAT and withholding tax (the backend is require_admin).
   { key: "accounting-reports", labelKey: "nav.accountingReports", href: "/accounting-reports", icon: Scale, group: "reports", adminOnly: true },
   // GL1: entries posted from documents (the backend is require_admin).

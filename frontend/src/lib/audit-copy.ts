@@ -106,6 +106,13 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   MOVE_DOCUMENT_POSTING: "auditCopy.act_MOVE_DOCUMENT_POSTING",
   ATTACH_FILE: "auditCopy.act_ATTACH_FILE",
   REMOVE_FILE: "auditCopy.act_REMOVE_FILE",
+  CREATE_BANK_ACCOUNT: "auditCopy.act_CREATE_BANK_ACCOUNT",
+  UPDATE_BANK_ACCOUNT: "auditCopy.act_UPDATE_BANK_ACCOUNT",
+  IMPORT_BANK_STATEMENT: "auditCopy.act_IMPORT_BANK_STATEMENT",
+  REMOVE_BANK_STATEMENT: "auditCopy.act_REMOVE_BANK_STATEMENT",
+  MATCH_BANK_TRANSACTION: "auditCopy.act_MATCH_BANK_TRANSACTION",
+  REOPEN_BANK_TRANSACTION: "auditCopy.act_REOPEN_BANK_TRANSACTION",
+  IGNORE_BANK_TRANSACTION: "auditCopy.act_IGNORE_BANK_TRANSACTION",
   USER_PASSWORD_RESET: "auditCopy.act_USER_PASSWORD_RESET",
   PASSWORD_CHANGE: "auditCopy.act_PASSWORD_CHANGE",
   PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
@@ -144,6 +151,9 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   gl_postings: "auditCopy.ent_gl_postings",
   journal_entries: "auditCopy.ent_journal_entries",
   accounting_periods: "auditCopy.ent_accounting_periods",
+  bank_accounts: "auditCopy.ent_bank_accounts",
+  bank_statements: "auditCopy.ent_bank_statements",
+  bank_transactions: "auditCopy.ent_bank_transactions",
 };
 
 export function auditActionText(t: T, action: string | null): string {
@@ -167,7 +177,7 @@ export const AUDIT_KINDS: readonly AuditKind[] = ["make", "issue", "void", "user
 export function auditKind(action: string | null): AuditKind {
   const a = action ?? "";
   if (/^USER_|^PASSWORD_/.test(a)) return "user";
-  if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a) || a === "REMOVE_FILE") return "void";
+  if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a) || a === "REMOVE_FILE" || a === "REMOVE_BANK_STATEMENT") return "void";
   if (/^ISSUE_/.test(a) || a === "CREATE_RECEIPT" || a === "CREATE_PAYMENT_VOUCHER") return "issue";
   return "make";
 }

@@ -280,6 +280,16 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^gl\/postings\/\d+\/move$/ },
   // GL3: reports; "export" is the workbook
   { method: "GET", pattern: /^gl\/reports\/(trial-balance|profit-and-loss|balance-sheet|ledger|vat|withholding-tax|export)$/ },
+  // I6: bank statements and matching (Admin only)
+  { method: "GET", pattern: /^bank\/accounts$/ },
+  { method: "POST", pattern: /^bank\/accounts$/ },
+  { method: "PUT", pattern: /^bank\/accounts\/\d+$/ },
+  { method: "GET", pattern: /^bank\/accounts\/\d+\/statements$/ },
+  { method: "POST", pattern: /^bank\/accounts\/\d+\/statements(\/preview)?$/ },
+  { method: "POST", pattern: /^bank\/accounts\/\d+\/auto-match$/ },
+  { method: "DELETE", pattern: /^bank\/statements\/\d+$/ },
+  { method: "GET", pattern: /^bank\/transactions(\/\d+)?$/ },
+  { method: "POST", pattern: /^bank\/transactions\/\d+\/(match|ignore|reopen)$/ },
   // GL4: files kept with a document. Who may see them is decided per document; removing one is Admin only.
   { method: "GET", pattern: /^attachments$/ },
   { method: "POST", pattern: /^attachments$/ },

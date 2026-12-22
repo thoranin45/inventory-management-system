@@ -145,7 +145,7 @@ function CheckedByHand({ period, ticked, onToggle }: { period: Period; ticked: H
   const report = (tab: string) => `/accounting-reports?tab=${tab}&from=${period.start_date}&to=${period.end_date}`;
   const links: Record<HandStep, [href: string, text: string][]> = {
     money: [["/money", t("money.formTitle")]],
-    bank: [],
+    bank: [["/bank", t("nav.bank")]],
     profit: [[report("profit"), t("ownerSummary.profitLink")]],
     tax: [[report("vat"), t("glReports.tabVat")], [report("wht"), t("glReports.tabWht")]],
     pack: [["/accounting-pack", t("nav.accountingPack")]],

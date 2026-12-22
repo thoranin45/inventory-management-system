@@ -12,9 +12,11 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
 import { Select } from "@/components/ui/select";
+import { BankMoneyNote, isBankAmount } from "@/components/bank/bank-money-note";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
+import type { BankMoney } from "@/lib/api/schemas/bank";
 import {
   toVoucherPayload,
   voucherFormInput,
@@ -32,14 +34,17 @@ import { METHOD_LABEL } from "@/components/payments/payment-parts";
 import { billRef, SupplierPicker, useOpenBills } from "./payables-parts";
 
 export type VoucherPreset = { supplierId: number; supplierName: string | null; billId: number | null };
+/** Opened from a bank transaction: its day and amount are fixed, and saving matches the two. */
+export type BankVoucher = { money: BankMoney; billIds: number[] };
 
 const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/;
 const asMoney = (v: string | undefined) => (v && MONEY_RE.test(v.trim()) ? v.trim() : "0");
 
-function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
+function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }: {
   supplierId: number;
   bills: BillRow[];
-  focusBillId: number | null;
+  focusBillIds: number[];
+  bank: BankMoney | null;
   onCancel: () => void;
   onSaved: (voucher: VoucherDetail) => void;
 }) {
@@ -51,14 +56,14 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
     resolver: zodResolver(voucherFormInput),
     defaultValues: {
       supplier_id: supplierId,
-      paid_date: businessToday(),
+      paid_date: bank?.day ?? businessToday(),
       method: "TRANSFER",
       reference: "",
       notes: "",
       lines: bills.map((bill) => ({
         supplier_bill_id: bill.id,
         balance: bill.balance,
-        amount: bill.id === focusBillId ? bill.balance : "",
+        amount: focusBillIds.includes(bill.id) ? bill.balance : "",
         wht_amount: "",
         wht_certificate_no: "",
       })),
@@ -73,7 +78,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
   const linesError = errors.lines?.message ?? errors.lines?.root?.message;
 
   const onSubmit = (values: VoucherForm) =>
-    record.mutate(toVoucherPayload(values, requestId), {
+    record.mutate({ ...toVoucherPayload(values, requestId), ...(bank ? { bank_transaction_id: bank.transactionId } : {}) }, {
       onSuccess: (data) => {
         toast.success(t("payments.recordedToast", { number: data.voucher_number }));
         onSaved(data);
@@ -84,13 +89,14 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payables.newVoucherTitle")}>
+      {bank ? <BankMoneyNote bank={bank} cash={cash} /> : null}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payables.paidDate")} hint={thaiDateHint(paidDate, locale)} error={errors.paid_date?.message} htmlFor="pv-date">
           <Controller
             control={control}
             name="paid_date"
             render={({ field }) => (
-              <DateInput id="pv-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} />
+              <DateInput id="pv-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} disabled={bank !== null} />
             )}
           />
         </Field>
@@ -103,6 +109,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
                 id="pv-method"
                 value={field.value}
                 onChange={field.onChange}
+                disabled={bank !== null}
                 options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(METHOD_LABEL[m]) }))}
               />
             )}
@@ -177,7 +184,7 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={record.isPending}>
+        <Button type="submit" variant="primary" disabled={record.isPending || !isBankAmount(bank, cash)}>
           {record.isPending ? t("masterData.saving") : t("payables.recordVoucher")}
         </Button>
       </div>
@@ -185,8 +192,9 @@ function LinesForm({ supplierId, bills, focusBillId, onCancel, onSaved }: {
   );
 }
 
-function FormBody({ preset, onCancel, onSaved }: {
+function FormBody({ preset, bank, onCancel, onSaved }: {
   preset: VoucherPreset | null;
+  bank: BankVoucher | null;
   onCancel: () => void;
   onSaved: (voucher: VoucherDetail) => void;
 }) {
@@ -217,7 +225,8 @@ function FormBody({ preset, onCancel, onSaved }: {
           key={supplier.id}
           supplierId={supplier.id}
           bills={bills.data.items}
-          focusBillId={preset?.billId ?? null}
+          focusBillIds={bank?.billIds ?? (preset?.billId ? [preset.billId] : [])}
+          bank={bank?.money ?? null}
           onCancel={onCancel}
           onSaved={onSaved}
         />
@@ -227,17 +236,18 @@ function FormBody({ preset, onCancel, onSaved }: {
 }
 
 /** F4b: pay supplier bills (issues a payment voucher immediately). Mounted only while open. */
-export function VoucherFormDrawer({ open, onOpenChange, preset, onSaved }: {
+export function VoucherFormDrawer({ open, onOpenChange, preset, bank = null, onSaved }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   preset: VoucherPreset | null;
+  bank?: BankVoucher | null;
   onSaved: (voucher: VoucherDetail) => void;
 }) {
   const t = useT();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={t("payables.newVoucherTitle")}>
-        {open ? <FormBody preset={preset} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {open ? <FormBody preset={preset} bank={bank} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

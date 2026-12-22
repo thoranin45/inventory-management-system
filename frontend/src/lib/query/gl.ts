@@ -80,6 +80,7 @@ function useGlMutation<Vars, Result>(run: (vars: Vars) => Promise<Result>) {
     retry: false,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.gl.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.bank.all }); // an entry can be for a bank transaction
       void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
     },
   });

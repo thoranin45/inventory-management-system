@@ -12,9 +12,11 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
 import { Select } from "@/components/ui/select";
+import { BankMoneyNote, isBankAmount } from "@/components/bank/bank-money-note";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
 import { isApiError } from "@/lib/api/errors";
+import type { BankMoney } from "@/lib/api/schemas/bank";
 import type { InvoiceRow } from "@/lib/api/schemas/invoices";
 import {
   addMoney,
@@ -33,14 +35,17 @@ import { useRecordPayment } from "@/lib/query/payments";
 import { CustomerPicker, METHOD_LABEL, useOpenInvoices } from "./payment-parts";
 
 export type PaymentPreset = { customerId: number; customerName: string | null; invoiceId: number | null };
+/** Opened from a bank transaction: its day and amount are fixed, and saving matches the two. */
+export type BankReceipt = { money: BankMoney; invoiceIds: number[] };
 
 const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/;
 const asMoney = (v: string | undefined) => (v && MONEY_RE.test(v.trim()) ? v.trim() : "0");
 
-function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: {
+function LinesForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSaved }: {
   customerId: number;
   invoices: InvoiceRow[];
-  focusInvoiceId: number | null;
+  focusInvoiceIds: number[];
+  bank: BankMoney | null;
   onCancel: () => void;
   onSaved: (receipt: ReceiptDetail) => void;
 }) {
@@ -52,14 +57,14 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
     resolver: zodResolver(receiptFormInput),
     defaultValues: {
       customer_id: customerId,
-      received_date: businessToday(),
+      received_date: bank?.day ?? businessToday(),
       method: "TRANSFER",
       reference: "",
       notes: "",
       lines: invoices.map((inv) => ({
         invoice_id: inv.id,
         balance: inv.balance,
-        amount: inv.id === focusInvoiceId ? inv.balance : "",
+        amount: focusInvoiceIds.includes(inv.id) ? inv.balance : "",
         wht_amount: "",
         wht_certificate_no: "",
       })),
@@ -74,7 +79,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
   const linesError = errors.lines?.message ?? errors.lines?.root?.message;
 
   const onSubmit = (values: ReceiptForm) =>
-    record.mutate(toReceiptPayload(values, requestId), {
+    record.mutate({ ...toReceiptPayload(values, requestId), ...(bank ? { bank_transaction_id: bank.transactionId } : {}) }, {
       onSuccess: (data) => {
         toast.success(t("payments.recordedToast", { number: data.receipt_number }));
         onSaved(data);
@@ -85,13 +90,14 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payments.newTitle")}>
+      {bank ? <BankMoneyNote bank={bank} cash={cash} /> : null}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payments.receivedDate")} hint={thaiDateHint(receivedDate, locale)} error={errors.received_date?.message} htmlFor="rc-date">
           <Controller
             control={control}
             name="received_date"
             render={({ field }) => (
-              <DateInput id="rc-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} />
+              <DateInput id="rc-date" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} disabled={bank !== null} />
             )}
           />
         </Field>
@@ -104,6 +110,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
                 id="rc-method"
                 value={field.value}
                 onChange={field.onChange}
+                disabled={bank !== null}
                 options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(METHOD_LABEL[m]) }))}
               />
             )}
@@ -177,7 +184,7 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={record.isPending}>
+        <Button type="submit" variant="primary" disabled={record.isPending || !isBankAmount(bank, cash)}>
           {record.isPending ? t("masterData.saving") : t("payments.record")}
         </Button>
       </div>
@@ -185,8 +192,9 @@ function LinesForm({ customerId, invoices, focusInvoiceId, onCancel, onSaved }: 
   );
 }
 
-function FormBody({ preset, onCancel, onSaved }: {
+function FormBody({ preset, bank, onCancel, onSaved }: {
   preset: PaymentPreset | null;
+  bank: BankReceipt | null;
   onCancel: () => void;
   onSaved: (receipt: ReceiptDetail) => void;
 }) {
@@ -217,7 +225,8 @@ function FormBody({ preset, onCancel, onSaved }: {
           key={customer.id}
           customerId={customer.id}
           invoices={invoices.data.items}
-          focusInvoiceId={preset?.invoiceId ?? null}
+          focusInvoiceIds={bank?.invoiceIds ?? (preset?.invoiceId ? [preset.invoiceId] : [])}
+          bank={bank?.money ?? null}
           onCancel={onCancel}
           onSaved={onSaved}
         />
@@ -227,17 +236,18 @@ function FormBody({ preset, onCancel, onSaved }: {
 }
 
 /** F3b: record a payment (issues a receipt immediately). Mounted only while open. */
-export function ReceiptFormDrawer({ open, onOpenChange, preset, onSaved }: {
+export function ReceiptFormDrawer({ open, onOpenChange, preset, bank = null, onSaved }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   preset: PaymentPreset | null;
+  bank?: BankReceipt | null;
   onSaved: (receipt: ReceiptDetail) => void;
 }) {
   const t = useT();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={t("payments.newTitle")}>
-        {open ? <FormBody preset={preset} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {open ? <FormBody preset={preset} bank={bank} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

@@ -202,7 +202,8 @@ export function toReceiptPayload(form: ReceiptForm, clientRequestId: string) {
       })),
   };
 }
-export type ReceiptPayload = ReturnType<typeof toReceiptPayload>;
+/** ``bank_transaction_id``: the bank transaction this money is; saving matches the two. */
+export type ReceiptPayload = ReturnType<typeof toReceiptPayload> & { bank_transaction_id?: number };
 
 export const billingFormInput = z.object({
   customer_id: z.number().int().positive("Choose a customer"),

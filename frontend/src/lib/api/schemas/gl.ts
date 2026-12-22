@@ -259,6 +259,8 @@ export interface JournalLineInput {
 }
 
 export interface ManualEntryInput {
+  /** The bank transaction this entry is for; saving matches the two. */
+  bank_transaction_id?: number;
   entry_date: string;
   description: string;
   lines: JournalLineInput[];

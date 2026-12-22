@@ -330,7 +330,8 @@ export function toVoucherPayload(form: VoucherForm, clientRequestId: string) {
       })),
   };
 }
-export type VoucherPayload = ReturnType<typeof toVoucherPayload>;
+/** ``bank_transaction_id``: the bank transaction this money is; saving matches the two. */
+export type VoucherPayload = ReturnType<typeof toVoucherPayload> & { bank_transaction_id?: number };
 
 /** What each status allows (backend is authoritative; this only decides what to show). */
 export function billActions(status: string, hasIssuedVoucher: boolean, balanceLeft: boolean) {

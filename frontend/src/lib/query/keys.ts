@@ -153,6 +153,14 @@ export const queryKeys = {
     all: ["attachments"] as const,
     list: (type: string, id: number, status: string) => ["attachments", type, id, status] as const,
   },
+  /** I6: bank accounts, statements and transactions (Admin only). */
+  bank: {
+    all: ["bank"] as const,
+    accounts: ["bank", "accounts"] as const,
+    statements: (accountId: number) => ["bank", "statements", accountId] as const,
+    transactions: (query: Record<string, unknown>) => ["bank", "transactions", query] as const,
+    transaction: (id: number) => ["bank", "transaction", id] as const,
+  },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {
     all: ["integrations"] as const,

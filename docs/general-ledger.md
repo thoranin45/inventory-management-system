@@ -105,6 +105,7 @@ depreciation, bank fees, corrections.
 - The page sends one `Idempotency-Key` per opened form, so a double click or a
   retry after a lost answer gives the same entry.
 - Photos and PDFs can be kept with it (`docs/attachments.md`).
+- It can be matched with money on a bank statement (`docs/bank-statements.md`).
 
 ## Money in and out
 
