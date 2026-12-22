@@ -106,6 +106,50 @@ THAI_SME: list[tuple[str, list[tuple[str, str, str]]]] = [
 ]
 
 
+# Accounts that hold money: what the everyday entries pay from and into.
+MONEY_ACCOUNTS = ("1101", "1102", "1103", "1104")
+
+# (direction, account code, Thai name, English name): money in and out that no document covers, in plain
+# words. Wages, social security and payroll tax count as costs when they are paid, so the amounts add up
+# without payroll entries; an accountant can point them elsewhere.
+QUICK_ENTRIES: list[tuple[str, str, str, str]] = [
+    ("PAY", "5203", "จ่ายค่าเช่า", "Pay rent"),
+    ("PAY", "5204", "จ่ายค่าน้ำค่าไฟ", "Pay water and electricity"),
+    ("PAY", "5205", "จ่ายค่าโทรศัพท์และอินเทอร์เน็ต", "Pay phone and internet"),
+    ("PAY", "5201", "จ่ายเงินเดือนและค่าจ้าง (ยอดที่จ่ายจริง)", "Pay wages (the amount actually paid)"),
+    ("PAY", "5201", "ส่งภาษีที่หักจากเงินเดือน (ภ.ง.ด.1)", "Send in tax withheld from wages (PND 1)"),
+    ("PAY", "5202", "ส่งเงินประกันสังคม (ยอดรวมทั้งหมด)", "Pay social security (the whole amount)"),
+    ("PAY", "5206", "จ่ายค่าส่งของให้ลูกค้า", "Pay for delivery to customers"),
+    ("PAY", "5207", "จ่ายค่าน้ำมันและค่าเดินทาง", "Pay for fuel and travel"),
+    ("PAY", "5208", "จ่ายค่าโฆษณา", "Pay for advertising"),
+    ("PAY", "5209", "ซื้อถุง กล่อง และของใช้สิ้นเปลือง", "Buy bags, boxes and supplies"),
+    ("PAY", "5210", "จ่ายค่าซ่อม", "Pay for repairs"),
+    ("PAY", "5211", "จ่ายค่าทำบัญชี", "Pay the accountant"),
+    ("PAY", "5212", "จ่ายค่าธรรมเนียมธนาคาร", "Pay bank charges"),
+    ("PAY", "5215", "จ่ายค่าใช้จ่ายอื่น ๆ ของร้าน", "Pay other shop expenses"),
+    ("PAY", "5301", "จ่ายดอกเบี้ยเงินกู้", "Pay loan interest"),
+    ("PAY", "5302", "จ่ายภาษีเงินได้ของบริษัท", "Pay company income tax"),
+    ("PAY", "1201", "ซื้ออุปกรณ์สำนักงานที่ใช้ได้หลายปี", "Buy office equipment that lasts for years"),
+    ("PAY", "1203", "ซื้ออุปกรณ์คลังสินค้าที่ใช้ได้หลายปี", "Buy warehouse equipment that lasts for years"),
+    ("PAY", "1205", "ซื้อรถ", "Buy a vehicle"),
+    ("PAY", "1210", "จ่ายเงินประกันหรือมัดจำที่จะได้คืน", "Pay a deposit we get back later"),
+    ("PAY", "1112", "เจ้าของเบิกเงินไปใช้ส่วนตัว", "Owner takes money for private use"),
+    ("PAY", "2112", "จ่าย VAT ให้สรรพากร (ภ.พ.30)", "Pay VAT to the Revenue Department (PP 30)"),
+    ("PAY", "2113", "ส่งภาษีที่หักจากผู้จำหน่าย (ภ.ง.ด.3, 53)", "Send in tax withheld from suppliers (PND 3, 53)"),
+    ("PAY", "2120", "คืนเงินต้นของเงินกู้ระยะสั้น (ไม่เกิน 1 ปี)", "Repay a short-term loan (up to 1 year), without interest"),
+    ("PAY", "2201", "คืนเงินต้นของเงินกู้ระยะยาว (เกิน 1 ปี)", "Repay a long-term loan (over 1 year), without interest"),
+    ("PAY", "2121", "คืนเงินที่ยืมเจ้าของ", "Pay back money lent by the owner"),
+    ("RECEIVE", "4201", "ได้ดอกเบี้ย", "Receive interest"),
+    ("RECEIVE", "4202", "ได้เงินอื่น ๆ ที่ไม่ใช่ค่าสินค้า", "Receive other money that is not for goods"),
+    ("RECEIVE", "2121", "เจ้าของให้ร้านยืมเงิน", "Owner lends money to the shop"),
+    ("RECEIVE", "3001", "เจ้าของลงทุนเพิ่ม (เพิ่มทุนจดทะเบียน)", "Owner invests more (registered capital)"),
+    ("RECEIVE", "1112", "เจ้าของคืนเงินที่เบิกไปใช้ส่วนตัว", "Owner returns money taken for private use"),
+    ("RECEIVE", "1210", "ได้เงินประกันหรือมัดจำคืน", "Get a deposit back"),
+    ("RECEIVE", "2120", "กู้เงินระยะสั้น (ไม่เกิน 1 ปี)", "Take a short-term loan (up to 1 year)"),
+    ("RECEIVE", "2201", "กู้เงินระยะยาว (เกิน 1 ปี)", "Take a long-term loan (over 1 year)"),
+]
+
+
 def parent_code(code: str, codes: set[str]) -> str | None:
     """The group a template account sits under: XYZZ -> XY00, else X000."""
     for candidate in (code[:2] + "00", code[0] + "000"):

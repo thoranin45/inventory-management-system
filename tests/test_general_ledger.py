@@ -20,8 +20,8 @@ GL = "/api/v1/gl"
 def empty_ledger():
     # TRUNCATE does not fire the row triggers that protect posted entries.
     with TestingSessionLocal() as db:
-        db.execute(text("TRUNCATE gl_postings, gl_posting_rules, gl_posting_settings, journal_lines, journal_entries, "
-                        "accounting_periods, fiscal_years, gl_accounts"))
+        db.execute(text("TRUNCATE gl_quick_entries, gl_postings, gl_posting_rules, gl_posting_settings, "
+                        "journal_lines, journal_entries, accounting_periods, fiscal_years, gl_accounts"))
         db.commit()
 
 
@@ -34,7 +34,7 @@ def _new(client, headers, code, expected=201, **extra):
 
 def _put(client, headers, account, expected=200, **changes):
     body = {key: account[key] for key in ("code", "name_th", "name_en", "account_type", "parent_id", "is_group",
-                                          "description", "is_active")}
+                                          "description", "is_active", "is_money")}
     response = client.put(f"{GL}/accounts/{account['id']}", headers=headers, json={**body, **changes})
     assert response.status_code == expected, response.text
     return response.json()["data"] if expected == 200 else response.json()["message"]

@@ -27,6 +27,7 @@ from app.schemas.gl_schema import (
     PostingRuleInput,
     PostingRunInput,
     PostingSettingsInput,
+    QuickEntryInput,
     ReopenPeriodInput,
     ReversalInput,
 )
@@ -37,6 +38,7 @@ from app.services import (
     gl_opening_suggestion,
     gl_period_service,
     gl_posting_service,
+    gl_quick_entry_service,
     gl_report_service,
     gl_report_workbook,
     gl_rules,
@@ -132,6 +134,34 @@ def post_manual_entry(
 @router.post("/journal-entries/{entry_id}/reverse", status_code=201)
 def reverse_manual_entry(entry_id: int, data: ReversalInput, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("Journal entry reversed", gl_manual_service.reverse_manual_entry_service(db, entry_id, data, user))
+
+
+# ---------------------------------------------------------------- everyday entries: "pay rent" and its account
+
+
+@router.get("/quick-entries")
+def list_quick_entries(db: DatabaseSession):
+    return _ok("Everyday entries retrieved", gl_quick_entry_service.list_quick_entries_service(db))
+
+
+@router.post("/quick-entries", status_code=201)
+def create_quick_entry(data: QuickEntryInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Everyday entry added", gl_quick_entry_service.create_quick_entry_service(db, data, user))
+
+
+@router.post("/quick-entries/suggested")
+def add_suggested_quick_entries(db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Suggested entries added", gl_quick_entry_service.add_suggested_service(db, user))
+
+
+@router.put("/quick-entries/{entry_id}")
+def update_quick_entry(entry_id: int, data: QuickEntryInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Everyday entry saved", gl_quick_entry_service.update_quick_entry_service(db, entry_id, data, user))
+
+
+@router.delete("/quick-entries/{entry_id}")
+def delete_quick_entry(entry_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Everyday entry deleted", gl_quick_entry_service.delete_quick_entry_service(db, entry_id, user))
 
 
 @router.get("/opening-balances")

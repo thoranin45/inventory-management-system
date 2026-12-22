@@ -9,6 +9,9 @@ checks (the chart changes rarely):
   instead. Its code and names can still change (the journal points at the
   account, not at its code), and the change is written to the audit log.
 - A group can be turned off only when nothing inside it is on.
+- Only an asset account that is not a group can hold money (cash or a bank).
+- An account an everyday entry names stays on and stays a posting account that
+  holds no money, and can't be deleted: change that entry first.
 - An account a posting rule uses stays on, stays a posting account of a type
   the rule accepts, and can't be deleted: choose another one there first.
 """
@@ -20,11 +23,13 @@ from app.core.exceptions import AppException
 from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, GlAccount, JournalLine, User
 from app.schemas.gl_schema import GlAccountInput, GlAccountUpdate
-from app.services.gl_chart_template import THAI_SME, parent_code
+from app.services.gl_chart_template import MONEY_ACCOUNTS, THAI_SME, parent_code
+from app.services.gl_quick_entry_service import add_suggested, used_in_quick_entry
 from app.services.gl_rules import ROLE_BY_KEY, rule_roles_of
 
 CHART_LOCK_KEY = 0x474C_0001  # "GL" 1
 IN_A_RULE = "A posting rule uses this account; choose another account there first"
+IN_A_QUICK_ENTRY = "An everyday entry uses this account; change or delete that entry first"
 
 
 def _error(message: str, code: int = status.HTTP_409_CONFLICT):
@@ -62,6 +67,7 @@ def _view(account: GlAccount, level: int, has_entries: bool) -> dict:
         "level": level,
         "is_group": account.is_group,
         "is_active": account.is_active,
+        "is_money": account.is_money,
         "description": account.description,
         "has_entries": has_entries,
     }
@@ -168,6 +174,8 @@ def update_account_service(db: Session, account_id: int, data: GlAccountUpdate, 
         if roles and (data.is_group or not data.is_active
                       or any(data.account_type not in ROLE_BY_KEY[role].types for role in roles)):
             _error(IN_A_RULE)
+        if (data.is_group or not data.is_active or data.is_money) and used_in_quick_entry(db, account.id):
+            _error(IN_A_QUICK_ENTRY)
         before = _label(account)
         changed = [name for name, value in data.model_dump().items() if getattr(account, name) != value]
         if changed:
@@ -189,13 +197,15 @@ def delete_account_service(db: Session, account_id: int, user: User) -> dict:
             _error("Move or delete the accounts inside this group first")
         if rule_roles_of(db, account.id):
             _error(IN_A_RULE)
+        if used_in_quick_entry(db, account.id):
+            _error(IN_A_QUICK_ENTRY)
         _audit(db, user, "DELETE_LEDGER_ACCOUNT", account.id, _label(account))
         db.delete(account)
     return {"id": account_id, "deleted": True}
 
 
 def install_template_service(db: Session, user: User) -> list[dict]:
-    """Fill an empty chart from the template; a chart that has accounts is never touched."""
+    """Fill an empty chart from the template, with its everyday entries; a chart that has accounts is never touched."""
     with UnitOfWork(db):
         _lock_chart(db)
         if db.execute(select(exists().where(GlAccount.id.is_not(None)))).scalar():
@@ -207,11 +217,12 @@ def install_template_service(db: Session, user: User) -> list[dict]:
                 parent = parent_code(code, codes)
                 account = GlAccount(code=code, name_th=name_th, name_en=name_en, account_type=account_type,
                                     parent_id=by_code[parent].id if parent else None,
-                                    is_group=code.endswith("00"), is_active=True)
+                                    is_group=code.endswith("00"), is_active=True, is_money=code in MONEY_ACCOUNTS)
                 db.add(account)
                 if account.is_group:
                     db.flush()  # its id is needed by the accounts inside it
                 by_code[code] = account
         db.flush()
         _audit(db, user, "CREATE_CHART_OF_ACCOUNTS", by_code["1000"].id, f"Template thai_sme: {len(by_code)} accounts")
+        add_suggested(db, user)
     return list_accounts_service(db)

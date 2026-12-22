@@ -187,7 +187,7 @@ def test_rules_accept_only_usable_accounts(client, admin_headers, warehouse_head
     # An account a rule uses can't be deleted, turned off, made a group or given a type the rule refuses.
     used = accounts["4102"]
     body = {key: used[key] for key in ("code", "name_th", "name_en", "account_type", "parent_id", "is_group",
-                                       "description", "is_active")}
+                                       "description", "is_active", "is_money")}
     assert _refused(client.delete(f"{GL}/accounts/{used['id']}", headers=admin_headers), 409)
     for change in ({"is_active": False}, {"is_group": True}, {"account_type": "EXPENSE", "parent_id": None}):
         assert _refused(client.put(f"{GL}/accounts/{used['id']}", headers=admin_headers, json={**body, **change}), 409)

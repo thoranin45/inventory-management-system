@@ -1,9 +1,18 @@
-"""GL0-GL2: request bodies for /api/v1/gl (chart, fiscal years, posting, manual entries, closing)."""
+"""Request bodies for /api/v1/gl: chart, fiscal years, everyday entries, posting, manual entries, closing."""
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.services.gl_posting_service import MAX_LINES
 
@@ -21,6 +30,7 @@ class GlAccountInput(BaseModel):
     account_type: AccountType
     parent_id: int | None = Field(default=None, gt=0)
     is_group: bool = False
+    is_money: bool = False
     description: str | None = Field(default=None, max_length=1000)
 
     @field_validator("code", "name_th", mode="after")
@@ -37,10 +47,18 @@ class GlAccountInput(BaseModel):
         return (value or "").strip() or None
 
 
+    @model_validator(mode="after")
+    def _money_account(self):
+        if self.is_money and (self.is_group or self.account_type != "ASSET"):
+            raise ValueError("Only an asset account that is not a group can hold money")
+        return self
+
+
 class GlAccountUpdate(GlAccountInput):
     """Fully replace an account (PUT)."""
 
     is_active: bool
+    is_money: bool
 
 
 class ChartTemplateInput(BaseModel):
@@ -70,6 +88,30 @@ class FiscalYearInput(BaseModel):
     @field_validator("name", mode="after")
     @classmethod
     def _name(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+
+class QuickEntryInput(BaseModel):
+    """One line of the everyday entries: what the money is for, and its account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    direction: Literal["PAY", "RECEIVE"]
+    name_th: str = Field(..., min_length=1, max_length=200)
+    name_en: str | None = Field(default=None, max_length=200)
+    account_id: int = Field(..., gt=0)
+
+    @field_validator("name_th", mode="after")
+    @classmethod
+    def _name_th(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("name_en", mode="after")
+    @classmethod
+    def _name_en(cls, value: str | None) -> str | None:
         return (value or "").strip() or None
 
 

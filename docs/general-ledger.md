@@ -10,6 +10,7 @@ later without code changes.
 | GL1 | Posting rules an admin can edit; entries posted from every document that changes the accounts; the journal page | this document |
 | GL2 | Manual entries, opening balances, closing a period | this document |
 | GL3 | Profit and loss, balance sheet, trial balance, account ledger, VAT and withholding tax reports, Excel | this document |
+| Easy use | Money in and out in plain words, for people who don't know debit and credit | this document |
 
 Automatic posting is **off** until an admin turns it on. While it is off,
 documents work as before and the journal stays empty.
@@ -103,6 +104,42 @@ depreciation, bank fees, corrections.
 - The entry of a document can't be reversed here: void the document instead.
 - The page sends one `Idempotency-Key` per opened form, so a double click or a
   retry after a lost answer gives the same entry.
+
+## Money in and out
+
+**Reports → Money in and out** (`/money`, admin only) is for people who don't
+know debit and credit. They choose what the money was for ("Pay rent"), type the
+amount and choose the cash or bank account. The page shows in one sentence what
+will be saved, and the two lines behind it for anyone who wants to see them.
+
+| Choice | Debit | Credit |
+|---|---|---|
+| Money out | what it was for | cash or bank account |
+| Money in | cash or bank account | where it came from |
+| Move money | the account it went to | the account it came from |
+
+It posts an ordinary manual entry, so everything above applies: it needs an open
+period, it can't be edited, and it is undone by reversing it.
+
+The choices are a list under **Settings → Accounting setup → Money in and out**.
+Each one is a name and an account, so an accountant can point "Pay rent" at
+another account or add a line without a code change.
+
+- The template chart brings 34 suggested entries. **Add suggested entries** adds
+  those that are missing to a chart made before, where the account codes match.
+- The cash and bank accounts are marked in the chart (**Cash or bank account**).
+  Only an asset account that is not a group can be marked.
+- An account on the list can't be deleted, turned off, made a group or marked as
+  cash or bank until the entry is changed.
+- Receivables, payables, goods received and inventory can't be on the list:
+  documents keep them.
+- Bills with VAT or withholding tax belong in a supplier bill. The tax reports
+  count documents, so they miss tax paid through this page.
+
+Wages, social security and payroll tax count as costs **when they are paid**:
+enter the wages actually paid, and the whole amount sent to social security and
+the Revenue Department. The total cost is right, but it can fall a month later
+than with payroll entries, and what is still owed at month end is not shown.
 
 ## Opening balances
 
@@ -253,6 +290,9 @@ All under `/api/v1/gl`, Admin only, including reads.
 | GET | `/journal-entries/{id}` | One entry with its lines |
 | POST | `/journal-entries` | Post an entry made by hand; needs an `Idempotency-Key` header |
 | POST | `/journal-entries/{id}/reverse` | Reverse one made by hand; `{"entry_date", "reason"}` |
+| GET, POST | `/quick-entries` | The list of Money in and out; add `{"direction", "name_th", "name_en", "account_id"}` |
+| PUT, DELETE | `/quick-entries/{id}` | Replace, delete |
+| POST | `/quick-entries/suggested` | Add the suggested entries that are missing |
 | GET, PUT | `/opening-balances` | Read; replace as a whole with `{"replaces_entry_id", "lines"}` |
 | DELETE | `/opening-balances/{entry_id}` | Reverse them |
 | GET | `/opening-balances/suggestion` | What the documents left at the start date |
@@ -317,4 +357,8 @@ backup taken before the upgrade instead.
 `o01a00000001` (GL1) adds the posting rules, the switch and one row per posted
 document. It posts nothing. The downgrade refuses once a document has a row.
 
-GL2 has no migration.
+GL2 and GL3 have no migration.
+
+`p01a00000001` (Money in and out) adds `gl_accounts.is_money`, false for every
+account, and the empty table `gl_quick_entries`. The downgrade drops both; no
+entry depends on them.

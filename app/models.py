@@ -2775,6 +2775,8 @@ class GlAccount(Base):
         CheckConstraint(" OR ".join(f"account_type = '{t}'" for t in GL_ACCOUNT_TYPES),
                         name="ck_gl_accounts_account_type"),
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_gl_accounts_parent_not_self"),
+        CheckConstraint("NOT is_money OR (account_type = 'ASSET' AND NOT is_group)",
+                        name="ck_gl_accounts_money_is_asset"),
         Index("ix_gl_accounts_parent_id", "parent_id"),
     )
 
@@ -2786,6 +2788,8 @@ class GlAccount(Base):
     parent_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_accounts_parent"), nullable=True)
     is_group = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    # Cash or a bank account: what the everyday entries pay from and into.
+    is_money = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -2923,6 +2927,25 @@ class GlPostingRule(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_gl_posting_rules_updated_by"),
                                 nullable=False)
+
+
+class GlQuickEntry(Base):
+    """p01a00000001: "Pay rent" in plain words, and the account it stands for.
+
+    The page turns it into an ordinary manual entry; nothing points back here.
+    """
+
+    __tablename__ = "gl_quick_entries"
+    __table_args__ = (
+        UniqueConstraint("direction", "name_th", name="uq_gl_quick_entries_name"),
+        CheckConstraint("direction = 'PAY' OR direction = 'RECEIVE'", name="ck_gl_quick_entries_direction"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    direction = Column(String(8), nullable=False)
+    name_th = Column(String(200), nullable=False)
+    name_en = Column(String(200), nullable=True)
+    account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_quick_entries_account"), nullable=False)
 
 
 class GlPostingSettings(Base):
