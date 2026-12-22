@@ -21,6 +21,7 @@ import {
   postingRunEnvelope,
   postingSetupEnvelope,
   postingStatusEnvelope,
+  quickEntriesEnvelope,
   type CloseCheck,
   type DocumentPostings,
   type FiscalYear,
@@ -39,6 +40,8 @@ import {
   type PostingRun,
   type PostingSetup,
   type PostingStatus,
+  type QuickEntry,
+  type QuickEntryInput,
   type SourceType,
 } from "@/lib/api/schemas/gl";
 import { queryKeys } from "./keys";
@@ -115,6 +118,41 @@ export function useCreateFiscalYear() {
 export function useDeleteFiscalYear() {
   return useGlMutation<number, { id: number; deleted: boolean }>(async (id) =>
     (await bffJson(`/api/bff/gl/fiscal-years/${id}`, glDeletedEnvelope, { method: "DELETE" })).data,
+  );
+}
+
+/* ---------------------------------------------------------------- everyday entries: "pay rent" and its account */
+
+export function useQuickEntries() {
+  return useQuery<QuickEntry[]>({
+    queryKey: queryKeys.gl.quickEntries,
+    queryFn: async ({ signal }) => (await bffJson("/api/bff/gl/quick-entries", quickEntriesEnvelope, { signal })).data,
+    staleTime: 30_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+/** Adds a line (`id` null) or replaces one. */
+export function useSaveQuickEntry() {
+  return useGlMutation<{ id: number | null; values: QuickEntryInput }, QuickEntry[]>(async ({ id, values }) =>
+    (
+      await bffJson(id === null ? "/api/bff/gl/quick-entries" : `/api/bff/gl/quick-entries/${id}`, quickEntriesEnvelope, {
+        method: id === null ? "POST" : "PUT",
+        json: values,
+      })
+    ).data,
+  );
+}
+
+export function useDeleteQuickEntry() {
+  return useGlMutation<number, QuickEntry[]>(async (id) =>
+    (await bffJson(`/api/bff/gl/quick-entries/${id}`, quickEntriesEnvelope, { method: "DELETE" })).data,
+  );
+}
+
+export function useAddSuggestedQuickEntries() {
+  return useGlMutation<void, QuickEntry[]>(async () =>
+    (await bffJson("/api/bff/gl/quick-entries/suggested", quickEntriesEnvelope, { method: "POST" })).data,
   );
 }
 

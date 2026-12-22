@@ -136,6 +136,7 @@ export const queryKeys = {
   gl: {
     all: ["gl"] as const,
     accounts: ["gl", "accounts"] as const,
+    quickEntries: ["gl", "quick-entries"] as const,
     fiscalYears: ["gl", "fiscal-years"] as const,
     postingSetup: ["gl", "posting-setup"] as const,
     postingStatus: ["gl", "posting-status"] as const,

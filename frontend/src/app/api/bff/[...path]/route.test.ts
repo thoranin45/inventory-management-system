@@ -170,6 +170,16 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "gl/fiscal-years/3")).toBe(false);
   });
 
+  it("allows the everyday entries and nothing wider", () => {
+    expect(isAllowed("GET", "gl/quick-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/quick-entries")).toBe(true);
+    expect(isAllowed("POST", "gl/quick-entries/suggested")).toBe(true);
+    expect(isAllowed("PUT", "gl/quick-entries/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/quick-entries/3")).toBe(true);
+    expect(isAllowed("DELETE", "gl/quick-entries")).toBe(false);
+    expect(isAllowed("PUT", "gl/quick-entries/suggested")).toBe(false);
+  });
+
   it("GL2: allows manual entries, opening balances and closing and nothing wider", () => {
     expect(isAllowed("POST", "gl/journal-entries")).toBe(true);
     expect(isAllowed("POST", "gl/journal-entries/3/reverse")).toBe(true);

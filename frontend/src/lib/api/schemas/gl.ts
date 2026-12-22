@@ -18,6 +18,8 @@ export const glAccountSchema = z.object({
   level: z.number(),
   is_group: z.boolean(),
   is_active: z.boolean(),
+  /** cash or a bank account */
+  is_money: z.boolean(),
   description: z.string().nullable(),
   has_entries: z.boolean(),
 });
@@ -30,6 +32,7 @@ export interface GlAccountInput {
   account_type: AccountType;
   parent_id: number | null;
   is_group: boolean;
+  is_money: boolean;
   description: string | null;
 }
 export type GlAccountUpdate = GlAccountInput & { is_active: boolean };
@@ -75,6 +78,23 @@ export const glAccountEnvelope = apiEnvelope(glAccountSchema);
 export const fiscalYearsEnvelope = apiEnvelope(z.array(fiscalYearSchema));
 export const fiscalYearEnvelope = apiEnvelope(fiscalYearSchema);
 export const glDeletedEnvelope = apiEnvelope(z.object({ id: z.number(), deleted: z.boolean() }));
+
+/* ---------------------------------------------------------------- everyday entries: "pay rent" and its account */
+
+export const quickEntrySchema = z.object({
+  id: z.number(),
+  direction: z.enum(["PAY", "RECEIVE"]),
+  name_th: z.string(),
+  name_en: z.string().nullable(),
+  account_id: z.number(),
+  account_code: z.string(),
+  account_name_th: z.string(),
+  account_name_en: z.string().nullable(),
+  account_type: z.enum(ACCOUNT_TYPES),
+});
+export type QuickEntry = z.infer<typeof quickEntrySchema>;
+export type QuickEntryInput = Pick<QuickEntry, "direction" | "name_th" | "name_en" | "account_id">;
+export const quickEntriesEnvelope = apiEnvelope(z.array(quickEntrySchema));
 
 /* ---------------------------------------------------------------- GL1: posting documents */
 

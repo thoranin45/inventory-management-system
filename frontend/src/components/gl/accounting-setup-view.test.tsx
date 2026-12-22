@@ -26,6 +26,7 @@ function account(id: number, code: string, name: string, extra: Partial<GlAccoun
     level: 0,
     is_group: false,
     is_active: true,
+    is_money: false,
     description: null,
     has_entries: false,
     ...extra,
@@ -154,6 +155,7 @@ describe("AccountingSetupView: chart of accounts", () => {
     run.create.mockRejectedValueOnce(refused("Account code already exists"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Another account already uses this code");
+    await userEvent.click(screen.getByRole("switch", { name: /^Cash or bank account/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(run.create).toHaveBeenLastCalledWith({
@@ -164,6 +166,7 @@ describe("AccountingSetupView: chart of accounts", () => {
       account_type: "ASSET",
       parent_id: 2,
       is_group: false,
+      is_money: true,
     });
   });
 
@@ -171,7 +174,8 @@ describe("AccountingSetupView: chart of accounts", () => {
     render(<AccountingSetupView />);
     await pick(/1101 Cash/, "Edit");
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("switch")).toBeDisabled();
+    expect(within(dialog).getByRole("switch", { name: /^This is a group/ })).toBeDisabled();
+    expect(within(dialog).getByRole("switch", { name: /^Cash or bank account/ })).toBeEnabled();
     await userEvent.type(within(dialog).getByLabelText("Thai name"), " 2");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(run.update).toHaveBeenCalled());

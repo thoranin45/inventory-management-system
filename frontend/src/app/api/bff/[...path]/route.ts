@@ -265,6 +265,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^gl\/journal-entries\/\d+$/ },
   { method: "POST", pattern: /^gl\/journal-entries$/ },
   { method: "POST", pattern: /^gl\/journal-entries\/\d+\/reverse$/ },
+  // everyday entries: "pay rent" and its account
+  { method: "GET", pattern: /^gl\/quick-entries$/ },
+  { method: "POST", pattern: /^gl\/quick-entries(\/suggested)?$/ },
+  { method: "PUT", pattern: /^gl\/quick-entries\/\d+$/ },
+  { method: "DELETE", pattern: /^gl\/quick-entries\/\d+$/ },
   { method: "GET", pattern: /^gl\/opening-balances$/ },
   { method: "PUT", pattern: /^gl\/opening-balances$/ },
   { method: "DELETE", pattern: /^gl\/opening-balances\/\d+$/ },

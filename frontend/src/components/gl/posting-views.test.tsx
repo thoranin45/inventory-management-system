@@ -75,7 +75,7 @@ const t: T = (key, vars) => translate(DICTIONARIES.en, key, vars);
 function account(id: number, code: string, name: string, extra: Partial<GlAccount> = {}): GlAccount {
   return {
     id, code, name_th: name, name_en: `${name} (en)`, account_type: "ASSET", parent_id: null, level: 0, is_group: false,
-    is_active: true, description: null, has_entries: false, ...extra,
+    is_active: true, is_money: false, description: null, has_entries: false, ...extra,
   };
 }
 

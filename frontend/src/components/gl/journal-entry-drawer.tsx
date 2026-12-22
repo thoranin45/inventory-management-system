@@ -135,7 +135,8 @@ function ReverseDialog({ entry, onClose, onReversed }: { entry: JournalEntryDeta
 
 type Actions = {
   onOpen: (id: number) => void;
-  onCopy: (entry: JournalEntryDetail) => void;
+  /** leave out where there is no form to copy into */
+  onCopy?: (entry: JournalEntryDetail) => void;
 };
 
 function Body({ id, onOpen, onCopy }: { id: number } & Actions) {
@@ -172,10 +173,12 @@ function Body({ id, onOpen, onCopy }: { id: number } & Actions) {
       <EntryLinesTable entry={entry} />
       {byHand ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={() => onCopy(entry)}>
-            <Copy aria-hidden className="h-4 w-4" />
-            {t("entry.copy")}
-          </Button>
+          {onCopy ? (
+            <Button variant="secondary" onClick={() => onCopy(entry)}>
+              <Copy aria-hidden className="h-4 w-4" />
+              {t("entry.copy")}
+            </Button>
+          ) : null}
           {entry.reversed_by_entry_number ? null : (
             <Button variant="secondary" onClick={() => setReversing(true)}>
               <Undo2 aria-hidden className="h-4 w-4" />

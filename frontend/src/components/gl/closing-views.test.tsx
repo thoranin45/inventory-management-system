@@ -64,7 +64,7 @@ vi.mock("@/components/payables/payables-parts", () => ({
 }));
 
 const account = (id: number, code: string, name: string, extra: Partial<GlAccount> = {}): GlAccount => ({
-  id, code, name_th: name, name_en: name, account_type: "ASSET", parent_id: null, level: 0, is_group: false, is_active: true,
+  id, code, name_th: name, name_en: name, account_type: "ASSET", parent_id: null, level: 0, is_group: false, is_active: true, is_money: false,
   description: null, has_entries: false, ...extra,
 });
 const CHART = [

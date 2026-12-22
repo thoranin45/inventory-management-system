@@ -82,6 +82,7 @@ function AccountDialog({
   const [type, setType] = React.useState<AccountType>(account?.account_type ?? parent?.account_type ?? "ASSET");
   const [parentId, setParentId] = React.useState<number | null>(account?.parent_id ?? parent?.id ?? null);
   const [isGroup, setIsGroup] = React.useState(account?.is_group ?? false);
+  const [isMoney, setIsMoney] = React.useState(account?.is_money ?? false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<FormError | null>(null);
   const busy = create.isPending || update.isPending;
@@ -91,6 +92,7 @@ function AccountDialog({
   // The server refuses these changes too; the form says why before the save.
   const typeLocked = !!account && (account.has_entries || hasInside);
   const groupLocked = !!account && (account.has_entries || hasInside);
+  const canHoldMoney = type === "ASSET" && !isGroup;
   const groups = accounts.filter(
     (a) => a.is_group && !blocked.has(a.id) && (a.is_active || a.id === account?.parent_id) && (!typeLocked || a.account_type === type),
   );
@@ -126,6 +128,7 @@ function AccountDialog({
       account_type: type,
       parent_id: parentId,
       is_group: isGroup,
+      is_money: isMoney && canHoldMoney,
     };
     try {
       if (account) await update.mutateAsync({ id: account.id, values: { ...input, is_active: account.is_active } });
@@ -210,6 +213,9 @@ function AccountDialog({
           label={t("gl.isGroup")}
           description={groupLocked ? t("gl.isGroupLocked") : t("gl.isGroupHint")}
         />
+        {canHoldMoney ? (
+          <Switch checked={isMoney} onCheckedChange={setIsMoney} label={t("money.isMoney")} description={t("money.isMoneyHint")} />
+        ) : null}
         <FormAlert error={formError} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
@@ -229,11 +235,11 @@ function RowActions({ account, onPick }: { account: GlAccount; onPick: (p: Pendi
   const update = useUpdateGlAccount();
   const name = `${account.code} ${accountName(account, locale)}`;
   const toggle = () => {
-    const { code, name_th, name_en, account_type, parent_id, is_group, description } = account;
+    const { code, name_th, name_en, account_type, parent_id, is_group, is_money, description } = account;
     update
       .mutateAsync({
         id: account.id,
-        values: { code, name_th, name_en, account_type, parent_id, is_group, description, is_active: !account.is_active },
+        values: { code, name_th, name_en, account_type, parent_id, is_group, is_money, description, is_active: !account.is_active },
       })
       .then(
         () => toast.success(t(account.is_active ? "gl.turnedOff" : "gl.turnedOn", { name })),
@@ -315,7 +321,7 @@ export function ChartOfAccounts() {
     </span>
   );
   const kindCell = (a: GlAccount) => (
-    <span className="text-[12.5px] text-[var(--muted)]">{a.is_group ? t("gl.kindGroup") : t("gl.kindAccount")}</span>
+    <span className="text-[12.5px] text-[var(--muted)]">{t(a.is_group ? "gl.kindGroup" : a.is_money ? "money.kindMoney" : "gl.kindAccount")}</span>
   );
   const stateCell = (a: GlAccount) => (
     <StatusBadge tone={a.is_active ? "success" : "neutral"} label={a.is_active ? t("gl.on") : t("gl.off")} />

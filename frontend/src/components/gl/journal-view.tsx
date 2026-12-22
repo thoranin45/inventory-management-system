@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BookCheck, CalendarClock, Plus } from "lucide-react";
+import { Banknote, BookCheck, CalendarClock, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
@@ -394,10 +394,18 @@ export function JournalView() {
         title={t("posting.title")}
         subtitle={t("posting.subtitle")}
         actions={
-          <Button variant="primary" onClick={() => setDraft({ copy: null })}>
-            <Plus aria-hidden className="h-4 w-4" />
-            {t("entry.new")}
-          </Button>
+          <>
+            <Button asChild>
+              <Link href="/money">
+                <Banknote aria-hidden className="h-4 w-4" />
+                {t("money.title")}
+              </Link>
+            </Button>
+            <Button variant="primary" onClick={() => setDraft({ copy: null })}>
+              <Plus aria-hidden className="h-4 w-4" />
+              {t("entry.new")}
+            </Button>
+          </>
         }
       />
       {now && !now.enabled ? (
