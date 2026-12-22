@@ -174,6 +174,8 @@ def test_opening_balances_are_replaced_as_a_whole(client, admin_headers, warehou
     assert _ok(client.get(OPENING, headers=admin_headers))["entry"]["id"] == second["id"]
 
     assert _refused(client.delete(f"{OPENING}/{first['id']}", headers=admin_headers), 409)
+    # An id that never was one is "not found", also while there are opening balances.
+    assert _refused(client.delete(f"{OPENING}/2147483647", headers=admin_headers), 404)
     assert _ok(client.delete(f"{OPENING}/{second['id']}", headers=admin_headers))["entry"] is None
     assert _refused(client.delete(f"{OPENING}/{second['id']}", headers=admin_headers), 404)
     assert _balances() == {}

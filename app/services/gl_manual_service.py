@@ -157,7 +157,8 @@ def save_opening_balances_service(db: Session, data: OpeningBalancesInput, user:
 
 def remove_opening_balances_service(db: Session, entry_id: int, user: User) -> dict:
     with UnitOfWork(db):
-        if current_opening(db) is None:
+        entry = db.get(JournalEntry, entry_id)
+        if entry is None or entry.source_type != OPENING or current_opening(db) is None:
             _error("There are no opening balances", status.HTTP_404_NOT_FOUND)
         _, opening = _locked_opening(db, entry_id)
         reversal = reverse_entry(db, opening.id, entry_date=opening.entry_date, reason="Opening balances removed",
