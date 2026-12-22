@@ -16,6 +16,7 @@ import {
   type AdjustmentRow,
   type InvoiceDetail,
   type InvoiceDraftPayload,
+  type ServiceInvoicePayload,
   type InvoiceRow,
   type RevenueSummary,
 } from "@/lib/api/schemas/invoices";
@@ -83,6 +84,17 @@ export function useCreateInvoiceFromOrder() {
     mutationFn: async (salesOrderId) =>
       (await bffJson("/api/bff/invoices", invoiceDetailEnvelope, { method: "POST", json: { sales_order_id: salesOrderId } }))
         .data,
+    retry: false,
+    onSuccess: (data) => settle(data),
+  });
+}
+
+/** POST /invoices {customer_id, charges}: a DRAFT for services only, without a sales order. */
+export function useCreateServiceInvoice() {
+  const settle = useSettle();
+  return useMutation<InvoiceDetail, unknown, ServiceInvoicePayload>({
+    mutationFn: async (payload) =>
+      (await bffJson("/api/bff/invoices", invoiceDetailEnvelope, { method: "POST", json: payload })).data,
     retry: false,
     onSuccess: (data) => settle(data),
   });

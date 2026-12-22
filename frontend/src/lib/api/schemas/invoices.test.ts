@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { discountedLinePreview } from "@/components/invoices/invoice-detail";
+import { discountedLinePreview } from "@/components/invoices/charge-lines";
 import { lineRemaining, netUnitPrice } from "@/components/invoices/adjustment-form";
 import { businessYear } from "@/components/invoices/revenue-card";
+import { formMessage } from "@/lib/order-copy";
 import {
   adjustmentActions,
   adjustmentDraftInput,
   invoiceActions,
   invoiceDraftInput,
+  invoiceItemSchema,
   invoiceRowSchema,
   toAdjustmentPayload,
+  serviceInvoiceInput,
   toInvoicePayload,
+  toServiceInvoicePayload,
 } from "./invoices";
 
+const charge = { item_type: "SHIPPING" as const, description: "ค่าจัดส่ง", quantity: "1", unit_price: "150", discount_amount: "" };
 const line = { invoice_item_id: 1, quantity: "1.500", unit_price: "10.00", description: "" };
 
 describe("invoice schemas", () => {
@@ -25,17 +30,50 @@ describe("invoice schemas", () => {
   });
 
   it("draft form: credit days 0..365, discount blank or money", () => {
-    const ok = invoiceDraftInput.safeParse({ credit_days: 0, notes: "", items: [{ line_no: 1, discount_amount: "" }] });
+    const ok = invoiceDraftInput.safeParse({ credit_days: 0, notes: "", items: [{ line_no: 1, discount_amount: "" }], charges: [] });
     expect(ok.success).toBe(true);
-    expect(invoiceDraftInput.safeParse({ credit_days: 366, items: [] }).success).toBe(false);
-    expect(invoiceDraftInput.safeParse({ credit_days: Number.NaN, items: [] }).success).toBe(false);
-    expect(invoiceDraftInput.safeParse({ credit_days: 30, items: [{ line_no: 1, discount_amount: "1.234" }] }).success).toBe(false);
+    expect(invoiceDraftInput.safeParse({ credit_days: 366, items: [], charges: [] }).success).toBe(false);
+    expect(invoiceDraftInput.safeParse({ credit_days: Number.NaN, items: [], charges: [] }).success).toBe(false);
+    expect(invoiceDraftInput.safeParse({ credit_days: 30, items: [{ line_no: 1, discount_amount: "1.234" }], charges: [] }).success).toBe(false);
   });
 
   it("invoice payload: blank discount is 0 and blank description keeps the current one", () => {
     expect(
-      toInvoicePayload({ credit_days: 15, notes: "", items: [{ line_no: 2, discount_amount: "", description: "" }] }),
-    ).toEqual({ credit_days: 15, notes: null, items: [{ line_no: 2, discount_amount: "0", description: null }] });
+      toInvoicePayload({ credit_days: 15, notes: "", items: [{ line_no: 2, discount_amount: "", description: "" }], charges: [charge] }),
+    ).toEqual({
+      credit_days: 15, notes: null, items: [{ line_no: 2, discount_amount: "0", description: null }],
+      charges: [{ item_type: "SHIPPING", description: "ค่าจัดส่ง", quantity: "1", unit_price: "150", discount_amount: "0" }],
+    });
+  });
+
+  it("services only: a customer, at least one line, blank credit days = the customer's terms", () => {
+    const base = { customer_id: 3, credit_days: "", notes: "", charges: [charge] };
+    expect(serviceInvoiceInput.safeParse(base).success).toBe(true);
+    expect(toServiceInvoicePayload(base)).toMatchObject({ customer_id: 3, credit_days: null, notes: null });
+    expect(toServiceInvoicePayload({ ...base, credit_days: "0" }).credit_days).toBe(0);
+    expect(serviceInvoiceInput.safeParse({ ...base, customer_id: 0 }).success).toBe(false);
+    expect(serviceInvoiceInput.safeParse({ ...base, charges: [] }).success).toBe(false);
+    for (const days of ["366", "-1", "1.5", "x"]) expect(serviceInvoiceInput.safeParse({ ...base, credit_days: days }).success, days).toBe(false);
+  });
+
+  it("a delivery or service line needs a text, a price, and a discount within the line; every message is translated", () => {
+    const messages = (over: Partial<typeof charge>) =>
+      (serviceInvoiceInput.safeParse({ customer_id: 3, credit_days: "", charges: [{ ...charge, ...over }] }).error?.issues ?? []).map((i) => i.message);
+    expect(messages({ description: "  " })).toEqual(["Say what the charge is for"]);
+    expect(messages({ quantity: "0" })).toEqual(["Enter a quantity above 0"]);
+    expect(messages({ unit_price: "" })).toEqual(["Enter an amount above 0"]);
+    expect(messages({ discount_amount: "1.234" })).toEqual(["Enter an amount like 10.50"]);
+    expect(messages({ quantity: "2", discount_amount: "300.01" })).toEqual(["The discount is larger than the line amount"]);
+    expect(messages({ quantity: "2", discount_amount: "300" })).toEqual([]);
+    for (const over of [{ description: "" }, { quantity: "0" }, { unit_price: "0" }, { discount_amount: "x" }, { discount_amount: "999" }]) {
+      for (const message of messages(over)) expect("key" in formMessage(message), message).toBe(true);
+    }
+  });
+
+  it("an invoice without a sales order, and one from before line types existed, both parse", () => {
+    const line = { id: 1, line_no: 1, description: "ค่าติดตั้ง", quantity: "1.000", unit_price: "500.00", discount_amount: "0.00", line_total: "500.00", adjusted_amount: "0.00" };
+    expect(invoiceItemSchema.parse({ ...line, item_type: "SERVICE", product_id: null }).item_type).toBe("SERVICE");
+    expect(invoiceItemSchema.parse({ ...line, product_id: 8 }).item_type).toBe("PRODUCT");
   });
 
   it("adjustment form needs a reason, a line, positive amounts and no duplicate lines", () => {

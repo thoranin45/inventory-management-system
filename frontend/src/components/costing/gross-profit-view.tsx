@@ -75,6 +75,9 @@ export function GrossProfitView() {
         </Link>
       );
     }
+    // Delivery and service lines name no product; the report groups them under their type.
+    if (group === "product" && row.key === "SHIPPING") return t("invoices.shippingLine");
+    if (group === "product" && row.key === "SERVICE") return t("invoices.serviceLine");
     return row.label ?? `#${row.key}`;
   };
   const sub = (row: ProfitRow) =>

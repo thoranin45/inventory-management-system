@@ -74,6 +74,19 @@ describe("gross profit", () => {
       expect.objectContaining({ group_by: "product" }));
   });
 
+  it("names delivery and service lines, which belong to no product", async () => {
+    data = { ...report("product"), rows: [
+      { ...report("product").rows[0], key: "SHIPPING", label: null as unknown as string },
+      { ...report("product").rows[1], key: "SERVICE", label: null as unknown as string },
+    ] };
+    render(<GrossProfitView />);
+    await userEvent.click(screen.getByRole("tab", { name: "Product" }));
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Delivery charge")).toBeInTheDocument();
+    expect(within(table).getByText("Service")).toBeInTheDocument();
+    expect(within(table).queryByText(/^#/)).not.toBeInTheDocument();
+  });
+
   it("warns when some sold quantity has no cost", () => {
     data = report("month", "2.000");
     render(<GrossProfitView />);

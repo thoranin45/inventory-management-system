@@ -69,6 +69,7 @@ Body (keys sorted, no spaces, UTF-8):
 ```
 
 Money is a string with fixed decimals (never a float); times are UTC with `Z`.
+`sales_order_id` is `null` for an invoice made without a sales order (services only).
 
 ## Headers and signature
 

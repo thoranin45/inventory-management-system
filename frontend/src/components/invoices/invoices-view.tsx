@@ -36,7 +36,7 @@ const TAB_LABEL: Record<(typeof INVOICE_FILTER_TABS)[number], MessageKey> = {
   VOID: "status.VOID",
 };
 
-/** F2b: invoice list (Admin only). Invoices are created from a shipped sales order. */
+/** F2b: invoice list (Admin only). Goods are invoiced from a shipped sales order; services can be invoiced here without one. */
 export function InvoicesView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
@@ -61,7 +61,7 @@ export function InvoicesView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isError, error, refetch } = useInvoices(query, admin);
-  const { openInvoice, openPayment, drawers } = useFinanceDrawers();
+  const { openInvoice, openServiceForm, openPayment, drawers } = useFinanceDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openInvoice);
 
   if (!admin) {
@@ -97,7 +97,12 @@ export function InvoicesView() {
       key: "so",
       header: t("invoices.salesOrder"),
       secondary: true,
-      cell: (r) => <span className="mono text-[var(--muted)]">{r.sales_order_number ?? `#${r.sales_order_id}`}</span>,
+      cell: (r) =>
+        r.sales_order_id === null ? (
+          <span className="text-[var(--muted)]">{t("invoices.noSalesOrder")}</span>
+        ) : (
+          <span className="mono text-[var(--muted)]">{r.sales_order_number ?? `#${r.sales_order_id}`}</span>
+        ),
     },
     {
       key: "status",
@@ -146,7 +151,12 @@ export function InvoicesView() {
       <PageHeader
         title={t("invoices.title")}
         subtitle={data ? t("invoices.listSubtitle", { n: data.pagination.total_items }) : t("invoices.loading")}
-        actions={<Button variant="secondary" onClick={() => openPayment(null)}>{t("payments.recordPayment")}</Button>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => openPayment(null)}>{t("payments.recordPayment")}</Button>
+            <Button variant="primary" onClick={openServiceForm}>{t("invoices.newService")}</Button>
+          </>
+        }
       />
       <div className="grid gap-3 md:grid-cols-2">
         <RevenueCard />

@@ -103,6 +103,8 @@ export const quickEntriesEnvelope = apiEnvelope(z.array(quickEntrySchema));
 export const POSTING_ROLES = [
   "TRADE_RECEIVABLE",
   "SALES",
+  "SERVICE_INCOME",
+  "DELIVERY_INCOME",
   "SALES_REDUCTION",
   "OUTPUT_VAT",
   "TRADE_PAYABLE",

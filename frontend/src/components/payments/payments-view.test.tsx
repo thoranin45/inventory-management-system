@@ -23,7 +23,7 @@ const invDetail = (over: Record<string, unknown> = {}) => ({
   customer_snapshot: { name: "ร้านลูกค้าดี" }, seller_snapshot: { vat_registered: false },
   subtotal: "700.00", discount_total: "0.00", vat_base: "700.00", vat_amount: "0.00",
   void_reason: null, issued_at: null, voided_at: null,
-  items: [{ id: 11, line_no: 1, product_id: 8, description: "ถุงมือ", quantity: "1.000", unit_price: "700.00",
+  items: [{ id: 11, line_no: 1, item_type: "PRODUCT", product_id: 8, description: "ถุงมือ", quantity: "1.000", unit_price: "700.00",
     discount_amount: "0.00", line_total: "700.00", adjusted_amount: "0.00" }],
   adjustments: [], return_receipts: [], payments: [],
   ...over,

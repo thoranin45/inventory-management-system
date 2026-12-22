@@ -60,7 +60,7 @@ Amounts come from the saved document. Rule names are in `gl_rules.py`.
 
 | Document | Dated | Debit | Credit |
 |---|---|---|---|
-| Invoice issued | Issue date | Trade receivables | Sales, output VAT |
+| Invoice issued | Issue date | Trade receivables | Sales, service income, delivery income, output VAT |
 | Adjustment note issued | Issue date | Sales returns and discounts, output VAT | Trade receivables |
 | Receipt | Date received | Cash, bank, cheque or other; tax withheld by customers | Trade receivables, per invoice |
 | Goods received from a PO | Day received | Inventory at the PO price | Goods received, not billed yet |
@@ -77,6 +77,10 @@ Amounts come from the saved document. Rule names are in `gl_rules.py`.
 - **Before the start date:** the document is not posted (it belongs in the
   opening balances). If it is voided after the start date, the void alone is
   posted (`INVOICE_VOID` and so on).
+- **Delivery and service lines** on an invoice go to their own income accounts
+  (template 4104 and 4102). The amount before VAT is split by line kind; a satang
+  left over by rounding goes to the largest. Adjustment notes for any line go to
+  sales returns and discounts.
 - **Supplier bill:** a price other than the PO's, and discounts, go to purchase
   price differences. Products on a bill without a PO go to goods received
   without a PO, which also takes the credit when they are stocked in by hand.
