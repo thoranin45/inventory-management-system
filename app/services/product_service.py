@@ -28,6 +28,7 @@ from app.schemas.product_schema import (
     ProductResponse,
     ProductUpdate,
 )
+from app.services import unit_brand_service
 from app.schemas.response import (
     PaginatedData,
     PaginationMeta,
@@ -66,6 +67,9 @@ def create_product_service(
         if category is None:
             raise CategoryNotFoundException()
 
+    unit_brand_service.require(db, unit_brand_service.UNITS, data.base_unit_id)
+    unit_brand_service.require(db, unit_brand_service.BRANDS, data.brand_id)
+
     new_product = Product(
         sku=data.sku,
         barcode=data.barcode,
@@ -73,6 +77,8 @@ def create_product_service(
         price=data.price,
         stock_qty=data.stock_qty,
         category_id=data.category_id,
+        base_unit_id=data.base_unit_id,
+        brand_id=data.brand_id,
         track_batch=data.track_batch,
         track_expiry=data.track_expiry,
         is_active=True,
@@ -162,6 +168,10 @@ def enrich_products(balance_repo, products, today, near_expiry_days: int) -> lis
             "safety_stock": p.safety_stock,
             "maximum_stock": p.maximum_stock,
             "category_id": p.category_id,
+            "base_unit_id": p.base_unit_id,
+            "unit_name": p.unit_name,
+            "brand_id": p.brand_id,
+            "brand_name": p.brand_name,
             "image_url": p.image_url,
             "is_active": p.is_active,
             "created_at": p.created_at,
@@ -249,6 +259,9 @@ def update_product_service(
             if category is None:
                 raise CategoryNotFoundException()
 
+    unit_brand_service.require(db, unit_brand_service.UNITS, data.base_unit_id)
+    unit_brand_service.require(db, unit_brand_service.BRANDS, data.brand_id)
+
     old_description = (
         f"Old Data: "
         f"sku={product.sku}, "
@@ -256,7 +269,9 @@ def update_product_service(
         f"name={product.product_name}, "
         f"price={product.price}, "
         f"stock={product.stock_qty}, "
-        f"category_id={product.category_id}"
+        f"category_id={product.category_id}, "
+        f"unit={product.unit_name}, "
+        f"brand={product.brand_name}"
     )
 
     new_track_batch = (
@@ -307,7 +322,7 @@ def update_product_service(
                 f"{product.sku} - "
                 f"{product.product_name}. "
                 f"{old_description}"
-            ),
+            )[:500],
         )
 
         db.add(audit)

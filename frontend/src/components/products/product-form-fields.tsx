@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
-import { useAllCategories } from "@/lib/query/master-data";
+import { brandHooks, unitHooks, useAllCategories } from "@/lib/query/master-data";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,15 @@ export function ProductField({
   );
 }
 
+/** The choice that takes a value away again; the combobox itself can only replace one. */
+const NONE_ID = 0;
+
+function withNone(items: ComboboxItem[], hasValue: boolean, label: string): ComboboxItem[] {
+  return hasValue ? [{ id: NONE_ID, label }, ...items] : items;
+}
+
+const chosenId = (item: ComboboxItem | null) => (item && item.id !== NONE_ID ? item.id : null);
+
 /** Category selector backed by the real backend list (never hard-coded IDs). */
 export function CategoryPicker({
   value,
@@ -73,12 +82,56 @@ export function CategoryPicker({
         id="pf-category"
         ariaLabel={tr("product.searchCategories")}
         value={selected ? { id: selected.id, label: selected.category_name } : null}
-        onChange={(item) => onChange(item?.id ?? null)}
+        onChange={(item) => onChange(chosenId(item))}
         onSearch={setTerm}
-        items={items}
+        items={withNone(items, selected != null, tr("product.chooseNone"))}
         loading={isLoading}
         placeholder={tr("product.searchCategoriesPlaceholder")}
         emptyText={categories.length === 0 ? tr("product.noCategoriesExist") : tr("product.noCategoriesMatch")}
+      />
+    </ProductField>
+  );
+}
+
+/** Unit or brand selector, backed by the lists on their own pages. */
+export function NamePicker({
+  kind,
+  value,
+  currentName,
+  onChange,
+  error,
+}: {
+  kind: "unit" | "brand";
+  value: number | null;
+  /** The saved product's own unit or brand name, in case it is past the first 100 the list loads. */
+  currentName?: string | null;
+  onChange: (id: number | null) => void;
+  error?: string;
+}) {
+  const t = useT();
+  const { data: rows = [], isLoading } = (kind === "unit" ? unitHooks : brandHooks).useAll();
+  const [term, setTerm] = React.useState("");
+  const wanted = term.trim().toLowerCase();
+  const items: ComboboxItem[] = rows.filter((r) => r.name.toLowerCase().includes(wanted)).map((r) => ({ id: r.id, label: r.name }));
+  const name = value == null ? null : (rows.find((r) => r.id === value)?.name ?? currentName ?? null);
+  const none = rows.length === 0 && !isLoading;
+  return (
+    <ProductField
+      label={t(kind === "unit" ? "product.unit" : "product.brand")}
+      htmlFor={`pf-${kind}`}
+      error={error}
+      hint={none ? t(kind === "unit" ? "product.noUnitsHint" : "product.noBrandsHint") : t("product.optional")}
+    >
+      <Combobox
+        id={`pf-${kind}`}
+        ariaLabel={t(kind === "unit" ? "product.searchUnits" : "product.searchBrands")}
+        value={value != null && name ? { id: value, label: name } : null}
+        onChange={(item) => onChange(chosenId(item))}
+        onSearch={setTerm}
+        items={withNone(items, value != null, t("product.chooseNone"))}
+        loading={isLoading}
+        placeholder={t(kind === "unit" ? "product.searchUnits" : "product.searchBrands")}
+        emptyText={t(none ? "product.nothingYet" : "product.nothingMatches")}
       />
     </ProductField>
   );

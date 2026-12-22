@@ -43,6 +43,8 @@ class ProductCreate(BaseModel):
     )
 
     category_id: int | None = None
+    base_unit_id: int | None = None
+    brand_id: int | None = None
 
     track_batch: bool = False
     track_expiry: bool = False
@@ -96,6 +98,8 @@ class ProductUpdate(BaseModel):
     )
 
     category_id: int | None = None
+    base_unit_id: int | None = None
+    brand_id: int | None = None
 
     track_batch: bool | None = None
     track_expiry: bool | None = None
@@ -109,6 +113,10 @@ class ProductResponse(BaseModel):
     price: Decimal
     stock_qty: Decimal
     category_id: int | None = None
+    base_unit_id: int | None = None
+    unit_name: str | None = None
+    brand_id: int | None = None
+    brand_name: str | None = None
     image_url: str | None = None
     is_active: bool
     created_at: datetime | None = None

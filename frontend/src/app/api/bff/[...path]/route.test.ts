@@ -285,6 +285,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
   });
 
+  it("allows units and brands and nothing below them", () => {
+    for (const path of ["units", "brands"]) {
+      expect(isAllowed("GET", path)).toBe(true);
+      expect(isAllowed("POST", path)).toBe(true);
+      expect(isAllowed("PUT", `${path}/3`)).toBe(true);
+      expect(isAllowed("DELETE", `${path}/3`)).toBe(true);
+      expect(isAllowed("GET", `${path}/3/products`)).toBe(false);
+      expect(isAllowed("PUT", path)).toBe(false);
+    }
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);

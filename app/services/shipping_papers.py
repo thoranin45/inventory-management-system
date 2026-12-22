@@ -21,7 +21,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import KeepInFrame, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core import batch_eligibility
 from app.core.config import settings
@@ -71,7 +71,7 @@ def _barcode(value: str, width: float) -> Code128:
 
 def _slip_rows(db: Session, order: dict[str, Any]) -> list[dict[str, Any]]:
     """The order's lines with the names a person packs by, and the lots taken for each."""
-    products = {p.id: p for p in db.execute(select(Product).where(
+    products = {p.id: p for p in db.execute(select(Product).options(selectinload(Product.base_unit)).where(
         Product.id.in_({i["product_id"] for i in order["items"]}))).scalars()}
     lots = dict(db.execute(select(ProductBatch.id, ProductBatch.lot_no).where(ProductBatch.id.in_(
         {a["batch_id"] for i in order["items"] for a in i["batch_allocations"]}))).all())
@@ -80,6 +80,7 @@ def _slip_rows(db: Session, order: dict[str, Any]) -> list[dict[str, Any]]:
         "name": products[i["product_id"]].product_name if i["product_id"] in products else f"#{i['product_id']}",
         "lots": [(lots.get(a["batch_id"]) or f"#{a['batch_id']}", a["quantity"]) for a in i["batch_allocations"]],
         "quantity": i["quantity"],
+        "unit": products[i["product_id"]].unit_name if i["product_id"] in products else None,
     } for i in order["items"]]
 
 
@@ -125,7 +126,7 @@ def _slip_story(order: dict[str, Any], rows: list[dict[str, Any]], sender: dict,
     for number, row in enumerate(rows, start=1):
         item = [_p(row["name"], body)] + [_p(f"ล็อต / Lot {lot}  x {_qty(quantity)}", small)
                                           for lot, quantity in row["lots"]]
-        table.append([_p(number, body), _p(row["sku"], body), item, _p(_qty(row["quantity"]), right), ""])
+        table.append([_p(number, body), _p(row["sku"], body), item, _p(" ".join(filter(None, (_qty(row["quantity"]), row["unit"]))), right), ""])
     boxes = [("BOX", (4, i), (4, i), 0.6, colors.HexColor("#999999")) for i in range(1, len(table))]
     lines = Table(table, colWidths=[10 * mm, 34 * mm, 78 * mm, 28 * mm, 30 * mm], repeatRows=1)
     lines.setStyle(TableStyle([

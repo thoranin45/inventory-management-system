@@ -17,7 +17,7 @@ import {
 import { useProduct, useUpdateProduct } from "@/lib/query/products";
 import { useT } from "@/lib/i18n/client";
 import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
-import { CategoryPicker, ProductField, TrackingFields, productInputCls } from "./product-form-fields";
+import { CategoryPicker, NamePicker, ProductField, TrackingFields, productInputCls } from "./product-form-fields";
 
 type FormValues = {
   sku: string;
@@ -25,6 +25,8 @@ type FormValues = {
   product_name: string;
   price: string;
   category_id: number | null;
+  base_unit_id: number | null;
+  brand_id: number | null;
   track_batch: boolean;
   track_expiry: boolean;
 };
@@ -36,6 +38,8 @@ function toForm(p: ProductDetail): FormValues {
     product_name: p.product_name,
     price: p.price ?? "",
     category_id: p.category_id,
+    base_unit_id: p.base_unit_id ?? null,
+    brand_id: p.brand_id ?? null,
     track_batch: p.track_batch,
     track_expiry: p.track_expiry,
   };
@@ -49,6 +53,8 @@ function diff(before: FormValues, after: FormValues): Record<string, unknown> {
   if (after.product_name !== before.product_name) patch.product_name = after.product_name;
   if (after.price !== before.price) patch.price = after.price;
   if (after.category_id !== before.category_id) patch.category_id = after.category_id;
+  if (after.base_unit_id !== before.base_unit_id) patch.base_unit_id = after.base_unit_id;
+  if (after.brand_id !== before.brand_id) patch.brand_id = after.brand_id;
   if (after.track_batch !== before.track_batch) patch.track_batch = after.track_batch;
   if (after.track_expiry !== before.track_expiry) patch.track_expiry = after.track_expiry;
   return patch;
@@ -72,6 +78,8 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
   const trackBatch = useWatch({ control, name: "track_batch" });
   const trackExpiry = useWatch({ control, name: "track_expiry" });
   const categoryId = useWatch({ control, name: "category_id" });
+  const unitId = useWatch({ control, name: "base_unit_id" });
+  const brandId = useWatch({ control, name: "brand_id" });
 
   const hadInventoryHistory = product.stock_qty !== "0" && product.stock_qty !== "0.000";
 
@@ -144,6 +152,11 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
         onChange={(id) => setValue("category_id", id, { shouldValidate: true })}
         error={fm(errors.category_id?.message)}
       />
+
+      <div className="grid gap-3 min-[480px]:grid-cols-2">
+        <NamePicker kind="unit" value={unitId} currentName={product.unit_name} onChange={(id) => setValue("base_unit_id", id)} error={fm(errors.base_unit_id?.message)} />
+        <NamePicker kind="brand" value={brandId} currentName={product.brand_name} onChange={(id) => setValue("brand_id", id)} error={fm(errors.brand_id?.message)} />
+      </div>
 
       <TrackingFields
         trackBatch={trackBatch}

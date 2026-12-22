@@ -77,8 +77,8 @@ works when that column is renamed to "รายละเอียดที่อ
   spaces collapsed, case ignored). The same value twice in one file is refused on the
   second row ("same as row N").
 - **Products**: the same create rules as the Products form (price, tracking: expiry
-  needs lots). A missing category is created once per file. New products start with
-  no stock.
+  needs lots). A missing category, unit or brand is created once per file. New products
+  start with no stock.
 - **Customers / suppliers**: the same rules as their forms (email, tax ID, branch,
   credit term 0 to 365 days).
 - **Opening stock** is for products with no stock history at all: no ledger movement,
@@ -101,7 +101,8 @@ One transaction per file, under a transaction-scoped advisory lock (one import a
 time); opening stock also takes the usual inventory locks before the rows are checked
 again.
 
-- Products: `CREATE_PRODUCT` audit per product, `CREATE_CATEGORY` per new category.
+- Products: `CREATE_PRODUCT` audit per product, `CREATE_CATEGORY`, `CREATE_UNIT` and `CREATE_BRAND` per new
+  one.
 - Opening stock, per row, the same records as Stock in / Batch in: a stock balance,
   a lot (lot-tracked), a stock transaction (`IN` / `IN_BATCH`, remark
   `Opening balance IMP-…`), a ledger movement (`STOCK_IN` / `BATCH_IN`, reference

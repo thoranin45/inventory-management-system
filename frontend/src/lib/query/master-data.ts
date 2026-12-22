@@ -11,6 +11,8 @@ import {
   customerInput,
   customerListEnvelope,
   customerMutationEnvelope,
+  nameListEnvelope,
+  nameMutationEnvelope,
   supplierInput,
   supplierListEnvelope,
   supplierMutationEnvelope,
@@ -21,6 +23,9 @@ import {
   type CustomerInput,
   type CustomerListEnvelope,
   type CustomerRow,
+  type NameInput,
+  type NameListEnvelope,
+  type NameRow,
   type SupplierInput,
   type SupplierListEnvelope,
   type SupplierRow,
@@ -116,6 +121,58 @@ export function useDeleteCategory() {
     onSuccess: () => invalidate(queryKeys.categories.all, queryKeys.products.all),
   });
 }
+
+/* ====================================================== units and brands === */
+
+/** Units and brands work the same way: one name each, used by products. */
+function nameHooks(path: "units" | "brands") {
+  const keys = queryKeys[path];
+  const useList = (query: Query) =>
+    useQuery<NameListEnvelope["data"]>({
+      queryKey: keys.list(query as Record<string, unknown>),
+      queryFn: async ({ signal }) => (await bffJson(`/api/bff/${path}`, nameListEnvelope, { query, signal })).data,
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      retry: RETRY_ONCE_NOT_AUTH,
+    });
+  /** For a product form's picker: the first 100 by name, as for categories. */
+  const useAll = () =>
+    useQuery<NameRow[]>({
+      queryKey: keys.list({ all: true }),
+      queryFn: async ({ signal }) =>
+        (await bffJson(`/api/bff/${path}`, nameListEnvelope, { query: { page: 1, page_size: 100, sort_by: "name", sort_order: "asc" }, signal })).data.items,
+      staleTime: 60_000,
+      retry: RETRY_ONCE_NOT_AUTH,
+    });
+  const useCreate = () => {
+    const invalidate = useMasterInvalidation();
+    return useMutation<NameRow, unknown, NameInput>({
+      mutationFn: async (json) => (await bffJson(`/api/bff/${path}`, nameMutationEnvelope, { method: "POST", json })).data,
+      retry: false,
+      onSuccess: () => invalidate(keys.all),
+    });
+  };
+  const useUpdate = () => {
+    const invalidate = useMasterInvalidation();
+    return useMutation<NameRow, unknown, { id: number; patch: NameInput }>({
+      mutationFn: async ({ id, patch }) => (await bffJson(`/api/bff/${path}/${id}`, nameMutationEnvelope, { method: "PUT", json: patch })).data,
+      retry: false,
+      onSuccess: () => invalidate(keys.all, queryKeys.products.all),
+    });
+  };
+  const useDelete = () => {
+    const invalidate = useMasterInvalidation();
+    return useMutation<NameRow, unknown, number>({
+      mutationFn: async (id) => (await bffJson(`/api/bff/${path}/${id}`, nameMutationEnvelope, { method: "DELETE" })).data,
+      retry: false,
+      onSuccess: () => invalidate(keys.all),
+    });
+  };
+  return { useList, useAll, useCreate, useUpdate, useDelete };
+}
+
+export const unitHooks = nameHooks("units");
+export const brandHooks = nameHooks("brands");
 
 /* ============================================================= customers === */
 

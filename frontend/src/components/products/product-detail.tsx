@@ -213,6 +213,8 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
         <Row label={t("product.sku")}><span className="mono">{product.sku}</span></Row>
         <Row label={t("product.barcode")}><span className="mono">{product.barcode ?? "—"}</span></Row>
         <Row label={t("product.category")}>{categoryName}</Row>
+        <Row label={t("product.unit")}>{product.unit_name ?? "—"}</Row>
+        <Row label={t("product.brand")}>{product.brand_name ?? "—"}</Row>
         <Row label={t("product.productId")}><span className="mono">{product.id}</span></Row>
         <Row label={t("product.active")}>{yesNo(product.is_active)}</Row>
         <Row label={t("product.unitPrice")}>{product.price ? <MoneyDisplay value={product.price} /> : "—"}</Row>

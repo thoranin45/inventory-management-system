@@ -129,6 +129,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^categories$/ },
   { method: "PUT", pattern: /^categories\/\d+$/ },
   { method: "DELETE", pattern: /^categories\/\d+$/ },
+  // Units and brands
+  { method: "GET", pattern: /^(units|brands)$/ },
+  { method: "POST", pattern: /^(units|brands)$/ },
+  { method: "PUT", pattern: /^(units|brands)\/\d+$/ },
+  { method: "DELETE", pattern: /^(units|brands)\/\d+$/ },
 
   { method: "GET", pattern: /^customers\/\d+$/ },
   { method: "POST", pattern: /^customers$/ },

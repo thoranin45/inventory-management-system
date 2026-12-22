@@ -18,6 +18,8 @@ vi.mock("@/lib/query/warehouses", () => ({
 }));
 vi.mock("@/lib/query/master-data", () => ({
   useAllCategories: () => ({ data: [{ id: 2, category_name: "Beverages" }], isLoading: false }),
+  unitHooks: { useAll: () => ({ data: [], isLoading: false }) },
+  brandHooks: { useAll: () => ({ data: [], isLoading: false }) },
 }));
 const deactivateMut = { mutate: vi.fn(), isPending: false };
 vi.mock("@/lib/query/products", () => ({

@@ -44,7 +44,7 @@ export function useCommitImport() {
     onSuccess: (result) => {
       const keys =
         result.kind === "products"
-          ? [queryKeys.products.all, queryKeys.categories.all]
+          ? [queryKeys.products.all, queryKeys.categories.all, queryKeys.units.all, queryKeys.brands.all]
           : result.kind === "customers"
             ? [queryKeys.customers.all]
             : result.kind === "suppliers"

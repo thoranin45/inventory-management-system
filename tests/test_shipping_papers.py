@@ -7,7 +7,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import KeepInFrame, Paragraph, Table
 
 from app.core.config import settings
-from app.models import CompanyProfile, Product, ProductBatch, SalesOrder, SalesOrderBatchAllocation, SalesOrderItem
+from app.models import CompanyProfile, Product, ProductBatch, SalesOrder, SalesOrderBatchAllocation, SalesOrderItem, Unit
 from app.repositories.sales_order_repository import SalesOrderRepository
 from app.services import shipping_papers
 from app.services.sales_order_service import get_sales_order_service
@@ -42,8 +42,9 @@ def _order(db, order) -> dict:
 
 @pytest.fixture
 def shipped(db_session, make_order):  # noqa: F811
-    """A shipped order with its own delivery address and one line taken from two lots."""
+    """A shipped order with its own delivery address; the gloves have a unit and came from two lots."""
     order = make_order()
+    db_session.get(Product, order.products[1].id).base_unit = Unit(code=f"U-{order.id}", name="คู่", unit_type="GENERAL")
     order.ship_to, order.shipment_number = dict(SHIP_TO), f"SHP-{order.id}"
     line = db_session.query(SalesOrderItem).filter_by(sales_order_id=order.id, product_id=order.products[1].id).one()
     for lot, quantity in (("LOT-A", "1.000"), ("LOT-B", "2.000")):
@@ -82,7 +83,7 @@ def test_the_slip_lists_goods_and_lots_without_prices(db_session, shipped):
     texts = _texts(shipping_papers._slip_story(order, rows, {"name": "ร้านทดสอบ", "address": "1 ถนนใหญ่", "phone": "02-000-0000"}, None))
     at = texts.index("ถุงมือ")
     assert texts[at - 1] == shipped.products[1].sku
-    assert texts[at + 1:at + 4] == ["ล็อต / Lot LOT-A x 1.000", "ล็อต / Lot LOT-B x 2.000", "3.000"]
+    assert texts[at + 1:at + 4] == ["ล็อต / Lot LOT-A x 1.000", "ล็อต / Lot LOT-B x 2.000", "3.000 คู่"]
     assert "1.125" in texts and f"ใบสั่งขาย / Order {shipped.so_number}" in texts
     assert f"เลขที่จัดส่ง / Shipment {shipped.shipment_number}" in texts and "คุณสมหญิง ใจดี" in texts
     assert "หมายเหตุ / Note ฝากไว้ที่ป้อมยาม" in texts

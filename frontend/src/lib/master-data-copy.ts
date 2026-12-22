@@ -27,6 +27,12 @@ export const MASTER_DATA_ERROR_KEY: Record<string, MessageKey> = {
   "Category not found": "masterData.errCategoryNotFound",
   "Category already exists": "masterData.errCategoryExists",
   "Cannot delete category with active products": "masterData.errCategoryInUse",
+  "Unit not found": "masterData.errUnitNotFound",
+  "Unit already exists": "masterData.errUnitExists",
+  "Products use this unit": "masterData.errUnitInUse",
+  "Brand not found": "masterData.errBrandNotFound",
+  "Brand already exists": "masterData.errBrandExists",
+  "Products use this brand": "masterData.errBrandInUse",
   "Customer already exists": "masterData.errCustomerExists",
   "Supplier already exists": "masterData.errSupplierExists",
   "Database constraint error": "masterData.errReferenced",
@@ -86,6 +92,8 @@ const FORM_FIXED: Record<string, MessageKey> = {
 /** zod field label → key, so "{field}" is translated too */
 const FIELD: Record<string, MessageKey> = {
   "Category name": "masterData.categoryName",
+  "Unit name": "masterData.unitName",
+  "Brand name": "masterData.brandName",
   "Customer name": "masterData.customerName",
   "Supplier name": "masterData.supplierName",
   "Contact name": "masterData.contactName",

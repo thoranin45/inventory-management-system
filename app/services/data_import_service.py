@@ -7,7 +7,7 @@ only when no row has a problem, so a file is imported whole or not at all.
 Rules (Owner plan, 2026-12-10):
 - create only: an existing SKU, barcode, customer name or supplier name is refused;
 - opening stock only for products with no stock history, in file order (FIFO);
-- missing categories are created;
+- missing categories, units and brands are created;
 - a retry with the same Idempotency-Key and file replays the stored result.
 
 Stock is written the way PO receiving writes it (balance, lot, cost, stock
@@ -36,6 +36,7 @@ from app.core.thai_address import AddressParts, address_values, legacy_address_v
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
+    Brand,
     Category,
     Customer,
     InventoryMovement,
@@ -45,6 +46,7 @@ from app.models import (
     StockOperationReceipt,
     StockTransaction,
     Supplier,
+    Unit,
     Warehouse,
     WarehouseLocation,
 )
@@ -55,7 +57,7 @@ from app.repositories.stock_repository import StockRepository
 from app.schemas.customer_schema import CustomerCreate
 from app.schemas.product_schema import ProductCreate
 from app.schemas.supplier_schema import SupplierCreate
-from app.services import cost_service, gl_document_posting
+from app.services import cost_service, gl_document_posting, unit_brand_service
 from app.services.import_sheets import (
     LAYOUTS,
     Problem,
@@ -92,7 +94,7 @@ class CheckedRow:
     problems: list[Problem]
     # What the cells held before conversion, to show beside a problem.
     raw: dict[str, Any] = field(default_factory=dict)
-    # Database objects the checks resolved (product, storage, category); never serialised.
+    # Database objects the checks resolved (product, storage, category, unit, brand); never serialised.
     refs: dict[str, Any] = field(default_factory=dict)
 
 
@@ -101,7 +103,8 @@ class Checked:
     kind: str
     rows: list[CheckedRow]
     summary: dict[str, Any]
-    new_categories: "OrderedDict[str, str]" = field(default_factory=OrderedDict)
+    # Names a product file uses that don't exist yet: "category" | "unit" | "brand" -> folded name -> name.
+    new_names: dict[str, "OrderedDict[str, str]"] = field(default_factory=dict)
 
     @property
     def error_rows(self) -> int:
@@ -168,13 +171,22 @@ def _existing_codes(db: Session, column, keys: list[str]) -> set[str]:
     return found
 
 
+# The three names a product row can give: how to list the existing ones and make a new one.
+_PRODUCT_NAMES = {
+    "category": (Category, "category_name", lambda name: Category(category_name=name)),
+    "unit": (Unit, "name", lambda name: unit_brand_service.new_record(unit_brand_service.UNITS, name)),
+    "brand": (Brand, "brand_name", lambda name: unit_brand_service.new_record(unit_brand_service.BRANDS, name)),
+}
+
+
 def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
     skus = [_code_key(r.values["sku"]) for r in rows if r.values.get("sku")]
     barcodes = [_code_key(r.values["barcode"]) for r in rows if r.values.get("barcode")]
     taken_skus = _existing_codes(db, Product.sku, skus)
     taken_barcodes = _existing_codes(db, Product.barcode, barcodes)
-    categories = {fold(c.category_name): c for c in db.query(Category).all()}
-    new_categories: OrderedDict[str, str] = OrderedDict()
+    known = {key: {fold(getattr(record, attr)): record for record in db.query(model).order_by(model.id.desc())}
+             for key, (model, attr, _) in _PRODUCT_NAMES.items()}
+    new_names: dict[str, OrderedDict[str, str]] = {key: OrderedDict() for key in _PRODUCT_NAMES}
     seen_sku: dict[str, int] = {}
     seen_barcode: dict[str, int] = {}
     columns = {c.key for c in LAYOUTS["products"]}
@@ -190,13 +202,14 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
             key = _code_key(v["barcode"])
             if not _mark_duplicate(seen_barcode, key, row, "barcode") and key in taken_barcodes:
                 row.problems.append(Problem("exists", "barcode"))
-        if v.get("category"):
-            key = fold(v["category"])
-            if key in categories:
-                row.refs["category"] = categories[key]
-            else:
-                new_categories.setdefault(key, re.sub(r"\s+", " ", v["category"].strip()))
-                row.refs["new_category"] = key
+        for column in _PRODUCT_NAMES:
+            if v.get(column):
+                key = fold(v[column])
+                if key in known[column]:
+                    row.refs[column] = known[column][key]
+                else:
+                    new_names[column].setdefault(key, re.sub(r"\s+", " ", v[column].strip()))
+                    row.refs[f"new_{column}"] = key
         if not row.problems:
             # Safety net: the API's own create rules (price digits, tracking).
             try:
@@ -206,11 +219,13 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
             except ValidationError as exc:
                 row.problems.extend(_schema_problems(exc, columns))
     summary = {
-        "new_categories": list(new_categories.values()),
+        "new_categories": list(new_names["category"].values()),
+        "new_units": list(new_names["unit"].values()),
+        "new_brands": list(new_names["brand"].values()),
         "lot_tracked": sum(1 for r in rows if r.values.get("track_batch")),
         "expiry_tracked": sum(1 for r in rows if r.values.get("track_expiry")),
     }
-    return Checked("products", rows, summary, new_categories)
+    return Checked("products", rows, summary, new_names)
 
 
 # ---------------------------------------------------------------- customers / suppliers
@@ -481,19 +496,23 @@ def _new_reference() -> str:
 
 
 def _write_products(db: Session, checked: Checked, user: Any, ref: str) -> int:
-    created_categories: dict[str, Category] = {}
-    for key, name in checked.new_categories.items():
-        category = Category(category_name=name)
-        db.add(category)
-        created_categories[key] = category
+    created = {column: {key: make(name) for key, name in checked.new_names[column].items()}
+               for column, (_, _, make) in _PRODUCT_NAMES.items()}
+    for records in created.values():
+        db.add_all(records.values())
     db.flush()
+
+    def named(row: CheckedRow, column: str) -> int | None:
+        record = row.refs.get(column) or created[column].get(row.refs.get(f"new_{column}"))
+        return record.id if record else None
+
     products = []
     for row in checked.rows:
         v = row.values
-        category = row.refs.get("category") or created_categories.get(row.refs.get("new_category"))
         product = Product(sku=v["sku"], barcode=v.get("barcode"), product_name=v["product_name"],
                           price=v["price"], stock_qty=Decimal("0"),
-                          category_id=category.id if category else None,
+                          category_id=named(row, "category"), base_unit_id=named(row, "unit"),
+                          brand_id=named(row, "brand"),
                           track_batch=bool(v.get("track_batch")), track_expiry=bool(v.get("track_expiry")),
                           is_active=True)
         db.add(product)
@@ -503,9 +522,11 @@ def _write_products(db: Session, checked: Checked, user: Any, ref: str) -> int:
         db.add(AuditLog(username=user.username, action="CREATE_PRODUCT", table_name="products",
                         record_id=product.id,
                         description=f"Create Product: {product.sku} - {product.product_name} ({ref})"[:500]))
-    for key, category in created_categories.items():
-        db.add(AuditLog(username=user.username, action="CREATE_CATEGORY", table_name="categories",
-                        record_id=category.id, description=f"Create Category: {category.category_name} ({ref})"[:500]))
+    for column, (model, attr, _) in _PRODUCT_NAMES.items():
+        for record in created[column].values():
+            db.add(AuditLog(username=user.username, action=f"CREATE_{column.upper()}", table_name=model.__tablename__,
+                            record_id=record.id,
+                            description=f"Create {column.capitalize()}: {getattr(record, attr)} ({ref})"[:500]))
     return len(products)
 
 

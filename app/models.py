@@ -205,7 +205,14 @@ class Product(Base):
         back_populates="product",
     )
 
-    
+    @property
+    def unit_name(self) -> str | None:
+        return self.base_unit.name if self.base_unit is not None else None
+
+    @property
+    def brand_name(self) -> str | None:
+        return self.brand.brand_name if self.brand is not None else None
+
 
 class Category(Base):
     __tablename__ = "categories"

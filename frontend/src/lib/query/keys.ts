@@ -96,6 +96,14 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) => ["categories", "list", params] as const,
     detail: (id: number | string) => ["categories", "detail", String(id)] as const,
   },
+  units: {
+    all: ["units"] as const,
+    list: (params: Record<string, unknown>) => ["units", "list", params] as const,
+  },
+  brands: {
+    all: ["brands"] as const,
+    list: (params: Record<string, unknown>) => ["brands", "list", params] as const,
+  },
   batches: {
     all: ["batches"] as const,
     list: (params: Record<string, unknown>) => ["batches", "list", params] as const,
