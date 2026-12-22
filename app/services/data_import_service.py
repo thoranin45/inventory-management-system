@@ -55,7 +55,7 @@ from app.repositories.stock_repository import StockRepository
 from app.schemas.customer_schema import CustomerCreate
 from app.schemas.product_schema import ProductCreate
 from app.schemas.supplier_schema import SupplierCreate
-from app.services import cost_service
+from app.services import cost_service, gl_document_posting
 from app.services.import_sheets import (
     LAYOUTS,
     Problem,
@@ -574,7 +574,7 @@ def commit(db: Session, kind: str, content: bytes, max_bytes: int, user: Any,
             else:
                 created = _write_opening_stock(db, checked, user, ref)
             result = {"kind": kind, "import_ref": ref, "created": created, "summary": checked.summary}
-            stock_repo.create_operation_receipt(StockOperationReceipt(
+            receipt = stock_repo.create_operation_receipt(StockOperationReceipt(
                 operation_type=OPERATION_TYPE, operation_key=operation_key,
                 request_fingerprint=request_fingerprint, response_snapshot=result,
                 created_by_user_id=user.id))
@@ -582,6 +582,8 @@ def commit(db: Session, kind: str, content: bytes, max_bytes: int, user: Any,
                 username=user.username, action=OPERATION_TYPE, table_name=TABLES[kind], record_id=None,
                 description=(f"{ref}: imported {created} {kind.replace('_', ' ')} row(s) from Excel; "
                              f"file sha256 {request_fingerprint[:16]}")[:500]))
+            if kind == "opening_stock":
+                gl_document_posting.document_recorded(db, "OPENING_STOCK", receipt.id, user)
     except IntegrityError:
         db.rollback()
         raise AppException("The data changed while importing; nothing was saved. Check the file again.",

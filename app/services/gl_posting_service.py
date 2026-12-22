@@ -24,14 +24,14 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.document_numbers import allocate_number
 from app.core.exceptions import AppException
 from app.core.money import money
 from app.core.pagination import ListParams, paginate, paginated_body, phase8_json, resolve_ordering
-from app.models import AccountingPeriod, GlAccount, JournalEntry, JournalLine, User
+from app.models import AccountingPeriod, GlAccount, GlPosting, JournalEntry, JournalLine, User
 
 JOURNAL_DOC = "JV"
 ZERO = Decimal("0.00")
@@ -49,6 +49,15 @@ class Posting:
     description: str | None = None
     customer_id: int | None = None
     supplier_id: int | None = None
+
+
+class PostingRefused(AppException):
+    """The entry is fine but the ledger isn't ready for it; ``reason`` says what to fix."""
+
+    def __init__(self, reason: str, message: str, detail: str):
+        super().__init__(message=message, status_code=status.HTTP_409_CONFLICT)
+        self.reason = reason
+        self.detail = detail
 
 
 def _error(message: str, code: int = status.HTTP_409_CONFLICT):
@@ -90,7 +99,7 @@ def _lock_accounts(db: Session, account_ids: set[int], allow_inactive: bool) -> 
         if account.is_group:
             _invalid(f"Account {account.code} is a group; choose an account inside it")
         if not account.is_active and not allow_inactive:
-            _error(f"Account {account.code} is turned off")
+            raise PostingRefused("ACCOUNT_OFF", f"Account {account.code} is turned off", account.code)
 
 
 def _open_period(db: Session, entry_date: date) -> AccountingPeriod:
@@ -99,9 +108,12 @@ def _open_period(db: Session, entry_date: date) -> AccountingPeriod:
                                        AccountingPeriod.end_date >= entry_date)
         .with_for_update(read=True).execution_options(populate_existing=True)).scalar_one_or_none()
     if period is None:
-        _error(f"No fiscal year covers {entry_date}; add it first")
+        raise PostingRefused("NO_FISCAL_YEAR", f"No fiscal year covers {entry_date}; add it first",
+                             entry_date.isoformat())
     if period.status != "OPEN":
-        _error(f"The accounting period {period.start_date} to {period.end_date} is closed")
+        raise PostingRefused("PERIOD_CLOSED",
+                             f"The accounting period {period.start_date} to {period.end_date} is closed",
+                             entry_date.isoformat())
     return period
 
 
@@ -166,13 +178,15 @@ def reverse_entry(db: Session, entry_id: int, *, entry_date: date, reason: str, 
 # ================================================================ reading
 
 
-def _entry_view(entry: JournalEntry, reversed_by: str | None, reverses: str | None) -> dict:
+def _entry_view(entry: JournalEntry, reversed_by: str | None, reverses: str | None,
+                document_number: str | None) -> dict:
     return {
         "id": entry.id,
         "entry_number": entry.entry_number,
         "entry_date": entry.entry_date,
         "source_type": entry.source_type,
         "source_id": entry.source_id,
+        "document_number": document_number,
         "description": entry.description,
         "total": entry.total,
         "reverses_entry_number": reverses,
@@ -183,18 +197,23 @@ def _entry_view(entry: JournalEntry, reversed_by: str | None, reverses: str | No
 
 def _posted_entries(db: Session):
     reversal, original = aliased(JournalEntry), aliased(JournalEntry)
-    return (db.query(JournalEntry, reversal.entry_number, original.entry_number)
+    return (db.query(JournalEntry, reversal.entry_number, original.entry_number, GlPosting.document_number)
             .outerjoin(reversal, reversal.reverses_entry_id == JournalEntry.id)
             .outerjoin(original, original.id == JournalEntry.reverses_entry_id)
+            .outerjoin(GlPosting, and_(GlPosting.source_type == JournalEntry.source_type,
+                                       GlPosting.source_id == JournalEntry.source_id))
             .filter(JournalEntry.status == "POSTED"))
 
 
 def list_entries_service(db: Session, params: ListParams, date_from: date | None, date_to: date | None,
-                         account_id: int | None) -> dict:
+                         account_id: int | None, source_type: str | None = None) -> dict:
     query = _posted_entries(db)
     if params.search:
         query = query.filter(JournalEntry.entry_number.icontains(params.search, autoescape=True)
                              | JournalEntry.description.icontains(params.search, autoescape=True))
+    if source_type:  # with the entries of its voids (INVOICE and INVOICE_VOID)
+        query = query.filter(or_(JournalEntry.source_type == source_type,
+                                 JournalEntry.source_type == source_type + "_VOID"))
     if date_from:
         query = query.filter(JournalEntry.entry_date >= date_from)
     if date_to:

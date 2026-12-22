@@ -55,7 +55,7 @@ from app.models import (
     User,
 )
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
-from app.services import quotation_service
+from app.services import gl_document_posting, quotation_service
 
 BILL_DOC = "BL"
 VOUCHER_DOC = "PV"
@@ -512,6 +512,7 @@ def issue_bill_service(db: Session, bill_id: int, user: User) -> dict:
         bill.updated_at = func.now()
         _audit(db, "supplier_bills", bill.id, bill.bill_number, bill.status, user, "ISSUE_SUPPLIER_BILL",
                f"Total {bill.grand_total}; due {bill.due_date}")
+        gl_document_posting.document_recorded(db, "SUPPLIER_BILL", bill.id, user)
     db.refresh(bill)
     return bill_detail(db, bill)
 
@@ -530,6 +531,7 @@ def void_bill_service(db: Session, bill_id: int, reason: str, user: User) -> dic
         bill.updated_at = func.now()
         _audit(db, "supplier_bills", bill.id, bill.bill_number, bill.status, user, "VOID_SUPPLIER_BILL",
                f"Reason: {reason}")
+        gl_document_posting.document_voided(db, "SUPPLIER_BILL", bill.id, reason, user)
     db.refresh(bill)
     return bill_detail(db, bill)
 
@@ -688,6 +690,7 @@ def create_voucher_service(db: Session, data: PaymentVoucherInput, user: User) -
         numbers = ", ".join(bills[a.supplier_bill_id].bill_number for a in data.allocations)
         _audit(db, "payment_vouchers", voucher.id, voucher.voucher_number, voucher.status, user,
                "CREATE_PAYMENT_VOUCHER", f"Paid {voucher.amount_total}, WHT {voucher.wht_total}; bills {numbers}")
+        gl_document_posting.document_recorded(db, "PAYMENT_VOUCHER", voucher.id, user)
     db.refresh(voucher)
     return {**voucher_detail(db, voucher), "voucher_created": True}
 
@@ -707,6 +710,7 @@ def void_voucher_service(db: Session, voucher_id: int, reason: str, user: User) 
         voucher.voided_by_user_id = user.id
         _audit(db, "payment_vouchers", voucher.id, voucher.voucher_number, voucher.status, user,
                "VOID_PAYMENT_VOUCHER", f"Reason: {reason}")
+        gl_document_posting.document_voided(db, "PAYMENT_VOUCHER", voucher.id, reason, user)
     db.refresh(voucher)
     return voucher_detail(db, voucher)
 

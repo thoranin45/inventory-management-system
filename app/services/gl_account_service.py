@@ -9,6 +9,8 @@ checks (the chart changes rarely):
   instead. Its code and names can still change (the journal points at the
   account, not at its code), and the change is written to the audit log.
 - A group can be turned off only when nothing inside it is on.
+- An account a posting rule uses stays on, stays a posting account of a type
+  the rule accepts, and can't be deleted: choose another one there first.
 """
 from fastapi import status
 from sqlalchemy import exists, func, select
@@ -19,8 +21,10 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, GlAccount, JournalLine, User
 from app.schemas.gl_schema import GlAccountInput, GlAccountUpdate
 from app.services.gl_chart_template import THAI_SME, parent_code
+from app.services.gl_rules import ROLE_BY_KEY, rule_roles_of
 
 CHART_LOCK_KEY = 0x474C_0001  # "GL" 1
+IN_A_RULE = "A posting rule uses this account; choose another account there first"
 
 
 def _error(message: str, code: int = status.HTTP_409_CONFLICT):
@@ -160,6 +164,10 @@ def update_account_service(db: Session, account_id: int, data: GlAccountUpdate, 
             _error("Move or delete the accounts inside this group first")
         if not data.is_active and any(children):
             _error("Turn off the accounts inside this group first")
+        roles = rule_roles_of(db, account.id)
+        if roles and (data.is_group or not data.is_active
+                      or any(data.account_type not in ROLE_BY_KEY[role].types for role in roles)):
+            _error(IN_A_RULE)
         before = _label(account)
         changed = [name for name, value in data.model_dump().items() if getattr(account, name) != value]
         if changed:
@@ -179,6 +187,8 @@ def delete_account_service(db: Session, account_id: int, user: User) -> dict:
             _error("An account with journal entries can't be deleted; turn it off instead")
         if db.execute(select(exists().where(GlAccount.parent_id == account.id))).scalar():
             _error("Move or delete the accounts inside this group first")
+        if rule_roles_of(db, account.id):
+            _error(IN_A_RULE)
         _audit(db, user, "DELETE_LEDGER_ACCOUNT", account.id, _label(account))
         db.delete(account)
     return {"id": account_id, "deleted": True}

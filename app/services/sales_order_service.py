@@ -22,7 +22,7 @@ from app.repositories.product_repository import ProductRepository
 from app.core.thai_address import address_parts_of, compose_address
 from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
-from app.services import cost_service, outbox_service
+from app.services import cost_service, gl_document_posting, outbox_service
 
 SO_STATUS_COMPLETED = "COMPLETED"
 TX_SALE_RETURN = "SALE_RETURN"
@@ -383,6 +383,7 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
         order.status = "SHIPPED"
         _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
         outbox_service.emit_sales_order(db, "sales_order.shipped", order)
+        gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
     return _result(order)
 
 
@@ -963,5 +964,6 @@ def return_sales_order_items_service(
             "returned_items": returned_items,
         })
         receipt.response_snapshot = result
+        gl_document_posting.document_recorded(db, "SALES_RETURN", receipt.id, current_user)
 
     return result

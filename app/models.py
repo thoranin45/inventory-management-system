@@ -2907,3 +2907,81 @@ class JournalLine(Base):
     # Whose receivable or payable this is, so the ledger can be compared with the AR/AP aging reports.
     customer_id = Column(Integer, ForeignKey("customers.id", name="fk_journal_lines_customer"), nullable=True)
     supplier_id = Column(Integer, ForeignKey("suppliers.id", name="fk_journal_lines_supplier"), nullable=True)
+
+
+class GlPostingRule(Base):
+    """GL1 (o01a00000001): which account each part of a document's entry is posted to.
+
+    The roles (trade receivables, sales, output VAT ...) are fixed in
+    ``app.services.gl_rules``; an admin chooses the account.
+    """
+
+    __tablename__ = "gl_posting_rules"
+
+    role = Column(String(40), primary_key=True)
+    account_id = Column(Integer, ForeignKey("gl_accounts.id", name="fk_gl_posting_rules_account"), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_gl_posting_rules_updated_by"),
+                                nullable=False)
+
+
+class GlPostingSettings(Base):
+    """GL1 (o01a00000001): whether documents are posted, and from which date (one row, id = 1; no row = off)."""
+
+    __tablename__ = "gl_posting_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_gl_posting_settings_singleton"),
+        CheckConstraint("NOT enabled OR start_date IS NOT NULL", name="ck_gl_posting_settings_start_date"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    start_date = Column(Date, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_gl_posting_settings_updated_by"),
+                                nullable=False)
+
+
+class GlPosting(Base):
+    """GL1 (o01a00000001): what one document means to the ledger, and whether it is posted yet.
+
+    Written in the same transaction as the document. ``lines`` holds the
+    amounts per role, fixed at that moment; the posting rules only decide the
+    accounts. A document never fails because the ledger is not ready: its
+    posting stays WAITING with the reason and can be tried again.
+
+    WAITING -> POSTED -> (voided) REVERSE_WAITING -> REVERSED;
+    EMPTY has nothing to post; CANCELLED was voided before it was posted.
+    """
+
+    __tablename__ = "gl_postings"
+    __table_args__ = (
+        UniqueConstraint("source_type", "source_id", name="uq_gl_postings_source"),
+        UniqueConstraint("journal_entry_id", name="uq_gl_postings_journal_entry"),
+        CheckConstraint("status ~ '^(WAITING|POSTED|EMPTY|CANCELLED|REVERSE_WAITING|REVERSED)$'",
+                        name="ck_gl_postings_status"),
+        CheckConstraint("(status ~ '^(POSTED|REVERSE_WAITING|REVERSED)$') = (journal_entry_id IS NOT NULL)",
+                        name="ck_gl_postings_entry_iff_posted"),
+        CheckConstraint("(status ~ 'WAITING$') = (problem IS NOT NULL)", name="ck_gl_postings_problem_iff_waiting"),
+        CheckConstraint("status !~ '^REVERSE' OR void_date IS NOT NULL", name="ck_gl_postings_void_date"),
+        CheckConstraint("cost_note ~ '^(MISSING|ESTIMATED)$'", name="ck_gl_postings_cost_note"),
+        Index("ix_gl_postings_waiting", "entry_date", "id", postgresql_where=text("problem IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    source_type = Column(String(32), nullable=False)
+    source_id = Column(Integer, nullable=False)
+    document_number = Column(String(100), nullable=True)
+    description = Column(String(500), nullable=False)
+    entry_date = Column(Date, nullable=False)
+    lines = Column(JSONB, nullable=False)
+    status = Column(String(16), nullable=False)
+    problem = Column(String(32), nullable=True)
+    problem_detail = Column(String(300), nullable=True)
+    cost_note = Column(String(16), nullable=True)
+    journal_entry_id = Column(Integer, ForeignKey("journal_entries.id", name="fk_gl_postings_journal_entry"),
+                              nullable=True)
+    void_date = Column(Date, nullable=True)
+    void_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    tried_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

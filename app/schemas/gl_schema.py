@@ -1,8 +1,8 @@
-"""GL0: request bodies for /api/v1/gl (chart of accounts and fiscal years)."""
+"""GL0-GL1: request bodies for /api/v1/gl (chart of accounts, fiscal years, posting)."""
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 AccountType = Literal["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"]
 
@@ -68,3 +68,38 @@ class FiscalYearInput(BaseModel):
     @classmethod
     def _name(cls, value: str | None) -> str | None:
         return (value or "").strip() or None
+
+
+# ---------------------------------------------------------------- GL1: posting documents
+
+GlSourceType = Literal["INVOICE", "ADJUSTMENT_NOTE", "PAYMENT_RECEIPT", "GOODS_RECEIPT", "SUPPLIER_BILL",
+                       "PAYMENT_VOUCHER", "SHIPMENT", "SALES_RETURN", "STOCK_ADJUSTMENT", "STOCK_IN", "STOCK_OUT",
+                       "OPENING_STOCK"]
+
+
+class PostingRuleInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: int = Field(..., gt=0)
+
+
+class PostingSettingsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+    start_date: date | None = None
+
+    @field_validator("start_date", mode="after")
+    @classmethod
+    def _year(cls, value: date | None) -> date | None:
+        if value is not None and not 2000 <= value.year <= 9998:
+            raise ValueError("start_date year must be between 2000 and 9998")
+        return value
+
+
+class PostingRunInput(BaseModel):
+    """One step of catching up: send null first, then the returned ``started_at`` until nothing remains."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    started_at: AwareDatetime | None = None

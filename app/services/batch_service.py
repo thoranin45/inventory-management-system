@@ -40,6 +40,7 @@ from app.schemas.batch_schema import (
 from app.repositories.inventory_movement_repository import (
     InventoryMovementRepository,
 )
+from app.services import gl_document_posting
 
 
 def _batch_in_fingerprint(data: BatchCreate) -> str:
@@ -214,6 +215,7 @@ def create_batch_service(
                 response_snapshot=result.model_dump(mode="json"),
                 created_by_user_id=created_by_user_id,
             ))
+        gl_document_posting.document_recorded(db, "STOCK_IN", transaction.id, actor)
 
     return result
 

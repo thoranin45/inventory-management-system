@@ -53,7 +53,7 @@ from app.models import (
     User,
 )
 from app.schemas.payment_schema import BillingNoteInput, PaymentReceiptInput
-from app.services import invoice_service, outbox_service, quotation_service
+from app.services import gl_document_posting, invoice_service, outbox_service, quotation_service
 
 RECEIPT_DOC = "RC"
 BILLING_DOC = "BN"
@@ -250,6 +250,7 @@ def create_receipt_service(db: Session, data: PaymentReceiptInput, user: User) -
                "CREATE_RECEIPT", f"Received {receipt.amount_total}, WHT {receipt.wht_total}; invoices {numbers}")
         outbox_service.emit_receipt(db, "payment_receipt.issued", receipt,
                                     [invoices[a.invoice_id].invoice_number for a in data.allocations])
+        gl_document_posting.document_recorded(db, "PAYMENT_RECEIPT", receipt.id, user)
         created = True
     db.refresh(receipt)
     return {**receipt_detail(db, receipt), "receipt_created": created}
@@ -276,6 +277,7 @@ def void_receipt_service(db: Session, receipt_id: int, reason: str, user: User) 
                                                     PaymentReceiptAllocation.invoice_id == Invoice.id)
                 .where(PaymentReceiptAllocation.payment_receipt_id == receipt.id)
                 .order_by(PaymentReceiptAllocation.line_no))])
+        gl_document_posting.document_voided(db, "PAYMENT_RECEIPT", receipt.id, reason, user)
     db.refresh(receipt)
     return receipt_detail(db, receipt)
 

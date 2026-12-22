@@ -80,6 +80,8 @@ THAI_SME: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("5101", "ต้นทุนสินค้าที่ขาย", "Cost of goods sold"),
         ("5102", "ค่าขนส่งเข้า", "Freight in"),
         ("5103", "ผลต่างจากการปรับสต็อก", "Stock adjustment differences"),
+        ("5104", "ผลต่างราคาซื้อและส่วนลดรับ", "Purchase price differences and discounts"),
+        ("5105", "ภาษีซื้อที่ขอคืนไม่ได้", "Input VAT that can't be claimed"),
         ("5200", "ค่าใช้จ่ายในการขายและบริหาร", "Selling and administrative expenses"),
         ("5201", "เงินเดือนและค่าจ้าง", "Salaries and wages"),
         ("5202", "เงินสมทบประกันสังคม", "Social security contributions"),
