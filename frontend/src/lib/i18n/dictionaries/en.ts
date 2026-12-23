@@ -2285,8 +2285,8 @@ export const en = {
     lotsFifoOrdered: "Eligible lots, earliest received first",
     fifoOrderNote: "FIFO order is not shown: receipt dates are not available here.",
     thisSession: "This session",
-    trailHit: "barcode {code} +1",
-    trailUndo: "undo −1",
+    trailHit: "barcode {code} +{n}",
+    trailUndo: "undo −{n}",
   },
   receive: {
     loading: "Loading receiving console…",

@@ -4,7 +4,7 @@ export interface TrailEntry {
   kind: "hit" | "undo";
   text: string;
   at: string;
-  /** how many one scan counted, when it was a carton's bar code; 1 when absent */
+  /** how many it counted or took back, when that was a carton; 1 when absent */
   n?: number;
 }
 
@@ -43,11 +43,9 @@ export function bumpPatch(
   delta: number,
   makeEntry: (kind: TrailEntry["kind"]) => TrailEntry,
 ): Pick<ScanCountLine, "count" | "trail"> | null {
-  if (delta < 0) {
-    if (cur.count === 0) return null;
-    const count = Math.max(0, cur.count - lastScanAmount(cur.trail));
-    return { count, trail: [makeEntry("undo"), ...cur.trail].slice(0, TRAIL_LIMIT) };
-  }
-  const entry = delta === 1 ? makeEntry("hit") : { ...makeEntry("hit"), n: delta };
-  return { count: cur.count + delta, trail: [entry, ...cur.trail].slice(0, TRAIL_LIMIT) };
+  if (delta < 0 && cur.count === 0) return null;
+  const change = delta < 0 ? -Math.min(cur.count, lastScanAmount(cur.trail)) : delta;
+  const n = Math.abs(change);
+  const entry = makeEntry(delta < 0 ? "undo" : "hit");
+  return { count: cur.count + change, trail: [n === 1 ? entry : { ...entry, n }, ...cur.trail].slice(0, TRAIL_LIMIT) };
 }

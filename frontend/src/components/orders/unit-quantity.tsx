@@ -18,11 +18,13 @@ export function UnitQuantity({ value, unit, className }: { value: DecimalString;
     </>
   );
   if (!inBiggerUnit(unit)) return pieces;
+  // in a narrow column the two counts go on two lines, never a number apart from its unit
   return (
     <>
-      <QuantityDisplay value={divideDecimals(value, unit.unit_factor, 3)} className={className} />
-      <span> {unit.unit_name} </span>
-      <span className="text-[var(--muted)]">({pieces})</span>
+      <span className="whitespace-nowrap">
+        <QuantityDisplay value={divideDecimals(value, unit.unit_factor, 3)} className={className} /> {unit.unit_name}
+      </span>{" "}
+      <span className="whitespace-nowrap text-[var(--muted)]">({pieces})</span>
     </>
   );
 }

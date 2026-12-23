@@ -83,7 +83,7 @@ export function useScanCountSession<Line extends ScanCountLine>({
           beepBad();
           setFeedback({ kind: "fraction" });
         } else if (res.product.id === cur.productId) {
-          bump(n, n === 1 ? hitTrailText(code) : `${hitTrailText(code)} (+${n})`);
+          bump(n, hitTrailText(code));
           beepOk();
           setFeedback({ kind: "match", count: cur.count + n });
         } else {

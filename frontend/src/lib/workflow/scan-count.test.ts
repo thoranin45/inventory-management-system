@@ -24,7 +24,7 @@ describe("bumpPatch", () => {
     let line = { count: 0, trail: [] as TrailEntry[] };
     for (const [i, n] of [1, 12, -1, -1].entries()) line = bumpPatch(line, n, entry(i))!;
     expect(line.count).toBe(0);
-    expect(line.trail.map((e) => [e.kind, e.n])).toEqual([["undo", undefined], ["undo", undefined], ["hit", 12], ["hit", undefined]]);
+    expect(line.trail.map((e) => [e.kind, e.n])).toEqual([["undo", undefined], ["undo", 12], ["hit", 12], ["hit", undefined]]);
   });
 
   it("an undo at zero is a no-op and creates no entry", () => {

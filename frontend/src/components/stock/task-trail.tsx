@@ -29,7 +29,7 @@ export function TrailList({ trail }: { trail: TrailEntry[] }) {
         {trail.map((e) => (
           <li key={e.id} className="tabular-nums">
             {e.kind === "hit" ? "✓" : "↶"} {e.at} ·{" "}
-            {e.kind === "hit" ? t("task.trailHit", { code: trailCode(e) }) : t("task.trailUndo")}
+            {e.kind === "hit" ? t("task.trailHit", { code: trailCode(e), n: e.n ?? 1 }) : t("task.trailUndo", { n: e.n ?? 1 })}
           </li>
         ))}
       </ul>
