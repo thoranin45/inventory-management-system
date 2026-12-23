@@ -12,7 +12,7 @@ from tests.database_support import migration_config
 from tests.test_migrations import migration_engine, upgrade
 
 PHASE7 = "e61a00000001"
-HEAD = "y01a00000001"
+HEAD = "z01a00000001"
 
 _EXPECTED_INDEXES = {
     "sales_orders": "ix_sales_orders_status_created_at",
@@ -80,6 +80,8 @@ _ADDED_COLUMNS["customers"] |= {"customer_type", "line_id", "facebook"}
 _ADDED_COLUMNS["sales_orders"] |= {"sales_channel", "ship_to"}
 # y01a00000001: what the customer and the courier gave us
 _ADDED_COLUMNS["sales_orders"] |= {"customer_reference", "promised_date", "notes", "carrier", "tracking_number"}
+# z01a00000001: the customer has paid
+_ADDED_COLUMNS["sales_orders"] |= {"paid_amount", "paid_on", "paid_method", "paid_marked_at", "paid_marked_by_user_id"}
 # I2 l01a00000001: no existing customer is linked to LINE.
 _ADDED_COLUMNS["customers"] |= {"line_user_id", "line_linked_at", "line_unfollowed_at"}
 

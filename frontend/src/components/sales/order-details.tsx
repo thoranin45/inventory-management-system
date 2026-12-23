@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
  * number (whoever hands the parcel over). The notes are never printed.
  */
 
-const inputCls =
+export const detailInputCls =
   "min-h-11 w-full rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[16px] outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] min-[768px]:text-[13px]";
 
 export const NO_DETAILS: OrderDetails = { customer_reference: "", promised_date: "", notes: "" };
@@ -31,7 +31,7 @@ export function detailsOf(order: Partial<Record<keyof OrderDetails, string | nul
   return { customer_reference: order.customer_reference ?? "", promised_date: order.promised_date ?? "", notes: order.notes ?? "" };
 }
 
-function Labelled({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
+export function Labelled({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-[12px] font-semibold text-[var(--muted)]">
@@ -52,7 +52,7 @@ export function OrderDetailsFields({ idPrefix, value, onChange }: { idPrefix: st
         <Labelled id={`${idPrefix}-po`} label={t("sales.customerReference")}>
           <input
             id={`${idPrefix}-po`}
-            className={inputCls}
+            className={detailInputCls}
             autoComplete="off"
             maxLength={100}
             value={value.customer_reference}
@@ -66,7 +66,7 @@ export function OrderDetailsFields({ idPrefix, value, onChange }: { idPrefix: st
       <Labelled id={`${idPrefix}-notes`} label={t("sales.orderNotes")} hint={t("sales.orderNotesHint")}>
         <textarea
           id={`${idPrefix}-notes`}
-          className={cn(inputCls, "min-h-[64px] py-2")}
+          className={cn(detailInputCls, "min-h-[64px] py-2")}
           maxLength={1000}
           value={value.notes}
           onChange={(e) => set("notes")(e.currentTarget.value)}
@@ -102,7 +102,8 @@ export function PromisedDate({ iso, status }: { iso: string; status: string }) {
   );
 }
 
-function SaveDialog({
+/** A small form in a dialog. `onSave` answers false when the form itself is not right yet. */
+export function SaveDialog({
   title,
   description,
   pending,
@@ -123,7 +124,7 @@ function SaveDialog({
     e.preventDefault();
     setFailure(null);
     try {
-      await onSave();
+      if ((await onSave()) === false) return;
       toast.success(t("sales.detailsSaved"));
       onClose();
     } catch (error) {
@@ -181,7 +182,7 @@ function DeliveryDialog({ order, onClose }: { order: SalesOrderDetail; onClose: 
       <Labelled id="so-carrier" label={t("sales.carrier")}>
         <input
           id="so-carrier"
-          className={inputCls}
+          className={detailInputCls}
           autoComplete="off"
           maxLength={100}
           value={carrier}
@@ -209,7 +210,7 @@ function DeliveryDialog({ order, onClose }: { order: SalesOrderDetail; onClose: 
       <Labelled id="so-tracking" label={t("sales.trackingNumber")}>
         <input
           id="so-tracking"
-          className={cn(inputCls, "mono")}
+          className={cn(detailInputCls, "mono")}
           autoComplete="off"
           maxLength={100}
           value={tracking}

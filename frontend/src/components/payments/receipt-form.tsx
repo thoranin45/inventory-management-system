@@ -29,8 +29,8 @@ import {
   type ReceiptForm,
 } from "@/lib/api/schemas/payments";
 import { businessToday, thaiDateHint } from "@/lib/business-date";
-import { sumDecimals } from "@/lib/decimal";
-import { formatDocDate } from "@/lib/format";
+import { compareDecimals, sumDecimals } from "@/lib/decimal";
+import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useRecordPayment } from "@/lib/query/payments";
 import { CustomerPicker, METHOD_LABEL, useOpenInvoices } from "./payment-parts";
@@ -55,18 +55,21 @@ function LinesForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSa
   const record = useRecordPayment();
   // One key per opened form: a double click or a retry after a lost response returns the same receipt.
   const [requestId] = React.useState(newClientRequestId);
+  // The order was marked as paid before it had an invoice: start from what the mark says.
+  const focused = bank ? undefined : invoices.find((inv) => focusInvoiceIds.includes(inv.id));
+  const told = focused?.order_paid && Number(focused.paid_total ?? 0) === 0 ? focused.order_paid : null;
   const { control, register, handleSubmit, formState, getValues, setValue, trigger } = useForm<ReceiptForm>({
     resolver: zodResolver(receiptFormInput),
     defaultValues: {
       customer_id: customerId,
-      received_date: bank?.day ?? businessToday(),
-      method: "TRANSFER",
+      received_date: bank?.day ?? told?.paid_on ?? businessToday(),
+      method: PAYMENT_METHODS.find((m) => m === told?.method) ?? "TRANSFER",
       reference: "",
       notes: "",
       lines: invoices.map((inv) => ({
         invoice_id: inv.id,
         balance: inv.balance,
-        amount: focusInvoiceIds.includes(inv.id) ? inv.balance : "",
+        amount: !focusInvoiceIds.includes(inv.id) ? "" : told && compareDecimals(told.amount, inv.balance) < 0 ? told.amount : inv.balance,
         wht_amount: "",
         wht_certificate_no: "",
       })),
@@ -98,6 +101,15 @@ function LinesForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSa
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("payments.newTitle")}>
       {bank ? <BankMoneyNote bank={bank} cash={cash} /> : null}
+      {told ? (
+        <p className="rounded-[var(--r-md)] bg-[var(--accent-subtle)] px-3 py-2 text-[13px]">
+          {t("payments.orderPaid", {
+            order: focused?.sales_order_number ?? "",
+            amount: formatMoney(told.amount),
+            date: formatDocDate(told.paid_on, locale),
+          })}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payments.receivedDate")} hint={thaiDateHint(receivedDate, locale)} error={errors.received_date?.message} htmlFor="rc-date">
           <Controller

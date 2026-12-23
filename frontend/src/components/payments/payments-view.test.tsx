@@ -18,6 +18,7 @@ const invRow = {
   payment_status: "UNPAID", paid_total: "0.00", created_at: null, updated_at: null,
 };
 const invRow2 = { ...invRow, id: 6, invoice_number: "INV-2026-0002", balance: "250.00", payment_status: "PARTIAL" };
+let openInvoices: object[] = [invRow, invRow2];
 const invDetail = (over: Record<string, unknown> = {}) => ({
   ...invRow, quotation_id: null, quotation_number: null, notes: null,
   customer_snapshot: { name: "ร้านลูกค้าดี" }, seller_snapshot: { vat_registered: false },
@@ -40,7 +41,7 @@ const saveBillingMut = mut();
 const exportRun = vi.fn();
 
 vi.mock("@/lib/query/invoices", () => ({
-  useInvoices: () => page([invRow, invRow2]),
+  useInvoices: () => page(openInvoices),
   useInvoice: () => ({ data: invoice, isLoading: false, isError: false, refetch: vi.fn() }),
   useRevenueSummary: () => ({ data: undefined }),
   useInvoiceAction: () => mut(),
@@ -113,6 +114,7 @@ function wrap(ui: React.ReactNode) {
 }
 
 beforeEach(() => {
+  openInvoices = [invRow, invRow2];
   search = "";
   invoice = invDetail();
   for (const m of [recordMut, voidMut, saveBillingMut]) m.mutate.mockReset();
@@ -172,6 +174,20 @@ describe("record payment", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
     expect(await within(form).findByText("More than the balance")).toBeInTheDocument();
     expect(recordMut.mutate).not.toHaveBeenCalled();
+  });
+
+  it("starts from what the order was marked with, and says so", async () => {
+    openInvoices = [{ ...invRow, order_paid: { amount: "650.00", paid_on: "2026-11-20", method: "CASH" } }, invRow2];
+    search = "open=5";
+    wrap(<InvoicesView />);
+    const detail = await screen.findByRole("dialog", { name: "Invoice" });
+    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(within(form).getByText(/SO-000063 was marked as paid: ฿650.00 on/)).toBeInTheDocument();
+    expect(within(form).getAllByLabelText("Amount received")[0]).toHaveValue("650.00");
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(recordMut.mutate).toHaveBeenCalled());
+    expect(recordMut.mutate.mock.calls[0][0]).toMatchObject({ received_date: "2026-11-20", method: "CASH", allocations: [{ invoice_id: 5, amount: "650.00" }] });
   });
 
   it("an invoice with an issued receipt cannot be voided and lists the payment", async () => {

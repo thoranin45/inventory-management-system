@@ -35,8 +35,9 @@ def add_attachment(db: DatabaseSession, document_type: service.AttachmentDocumen
 
 
 @router.post("/slip")
-def read_slip(db: DatabaseSession, file: UploadFile = File(...), _: User = Depends(require_admin)):
-    return _ok("Slip read", service.read_slip_service(db, file))
+def read_slip(db: DatabaseSession, file: UploadFile = File(...),
+              sales_order_id: int | None = Query(default=None, gt=0), _: User = Depends(require_admin)):
+    return _ok("Slip read", service.read_slip_service(db, file, sales_order_id))
 
 
 @router.get("/{attachment_id}/file", response_class=Response,

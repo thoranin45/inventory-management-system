@@ -25,7 +25,10 @@ vi.mock("@/lib/query/sales", () => ({
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
-// actions + documents have their own suites; here only what the drawer passes them
+// actions, payment + documents have their own suites; here only what the drawer passes them
+vi.mock("./order-payment", () => ({
+  PaymentSection: ({ order, role }: { order: { id: number }; role: string }) => <div data-testid="payment" data-order={order.id} data-role={role} />,
+}));
 vi.mock("./sales-actions", () => ({
   SalesActions: (p: { id: number; status: string; soNumber: string | null; role: string }) => (
     <div data-testid="actions" data-id={p.id} data-status={p.status} data-so={p.soNumber ?? ""} data-role={p.role} />

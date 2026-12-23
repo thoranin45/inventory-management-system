@@ -574,6 +574,12 @@ def _pct(numerator: Decimal, denominator: Decimal) -> float:
     return float((numerator / denominator * 100).quantize(Decimal("0.1")))
 
 
+def _payments():
+    # Invoices are built on quotations, and quotations on this module.
+    from app.services import order_payment_service
+    return order_payment_service
+
+
 def get_sales_orders_service(sales_order_repo, params, channel: str | None = None) -> dict:
     from app.core.batch_eligibility import business_today
     from app.core.pagination import paginate, paginated_body, resolve_ordering
@@ -599,6 +605,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
     blocked = sales_order_repo.blocked_by_expiry_ids(order_ids, business_today())
     names = sales_order_repo.customer_names([o.customer_id for o in items if o.customer_id])
     workers = sales_order_repo.usernames([o.fulfillment_claim_user_id for o in items if o.fulfillment_claim_user_id])
+    payments = _payments().payment_states(sales_order_repo.db, items)
 
     def _naive(t):
         if t is None:
@@ -621,6 +628,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
             "sales_channel": o.sales_channel,
             "promised_date": o.promised_date,
             "tracking_number": o.tracking_number,
+            "payment_state": payments[o.id],
             "item_count": count,
             "total_quantity": total_qty,
             "total_amount": o.total_amount,
@@ -656,6 +664,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
             "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
             "customer_name": customer.customer_name if customer is not None else None,
             **{name: getattr(order, name) for name in DETAIL_LABELS},
+            "payment": _payments().payment_view(sales_order_repo.db, order),
             "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}

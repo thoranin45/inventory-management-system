@@ -3,6 +3,7 @@ import { z } from "zod";
 import { compareDecimals, isDecimalString, multiplyDecimals, roundHalfUp } from "@/lib/decimal";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { costSummarySchema } from "./costing";
+import { orderPaidSchema } from "./sales";
 import { lineUnitFields } from "./units";
 
 /**
@@ -29,6 +30,8 @@ export const invoiceRowSchema = z.object({
   /** null: an invoice for services only, made without a sales order */
   sales_order_id: z.number().nullable(),
   sales_order_number: z.string().nullish(),
+  /** the order's own "paid" mark: a hint for recording the payment, never a payment */
+  order_paid: orderPaidSchema.nullish(),
   customer_id: z.number(),
   customer_name: z.string().nullish(),
   issue_date: z.string().nullish(),

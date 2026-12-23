@@ -90,6 +90,7 @@ const R5_SCOPE = [
   "components/purchase-orders/purchase-orders-view.tsx",
   "components/sales/complete-action.tsx",
   "components/sales/order-details.tsx",
+  "components/sales/order-payment.tsx",
   "components/sales/sales-order-form.tsx",
   "components/sales/return-form.tsx",
   "components/sales/sales-actions.tsx",

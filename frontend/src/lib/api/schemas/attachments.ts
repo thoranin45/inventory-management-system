@@ -13,6 +13,7 @@ export const ATTACHMENT_DOCUMENTS = [
   "PAYMENT_RECEIPT",
   "STOCK_ADJUSTMENT",
   "JOURNAL_ENTRY",
+  "SALES_ORDER",
 ] as const;
 export type AttachmentDocument = (typeof ATTACHMENT_DOCUMENTS)[number];
 
@@ -41,7 +42,7 @@ export const attachmentSchema = z.object({
   original_size: z.number(),
   created_at: z.string(),
   created_by: z.string(),
-  /** read from a photo on a receipt, a voucher or an entry made by hand */
+  /** read from a photo on a receipt, a voucher, a sales order or an entry made by hand */
   slip: slipSchema.nullable(),
   /** other documents that hold the same file, or record the same transfer */
   also_on: otherDocuments,

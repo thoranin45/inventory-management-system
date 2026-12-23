@@ -10,6 +10,7 @@ import { useStatusLabel } from "@/components/orders/lifecycle-steps";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
 import { isAdmin, isWarehouse, type Role } from "@/lib/auth/permissions";
+import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { shipErrorMessage } from "@/lib/order-copy";
 import { useCancelSalesOrder, useConfirmSalesOrder } from "@/lib/query/sales";
@@ -33,12 +34,15 @@ export function SalesActions({
   status,
   soNumber,
   role,
+  paid,
   onDone,
 }: {
   id: number;
   status: string;
   soNumber: string | null;
   role: Role;
+  /** what the customer has paid, if the order is marked so */
+  paid?: string;
   onDone?: () => void;
 }) {
   const t = useT();
@@ -166,6 +170,7 @@ export function SalesActions({
           <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
             <DialogContent title={t("sales.cancelTitle", { order: target })} description={t("sales.cancelDescription")}>
               <StockEffect kind="release" />
+              {paid ? <p className="mt-2 text-[13px] text-[var(--warning)]">{t("sales.cancelPaid", { amount: formatMoney(paid) })}</p> : null}
               {cancelErr ? <ActionError message={cancelErr.message} requestId={cancelErr.requestId} className="mt-2" /> : null}
               <div className="mt-2 flex flex-wrap justify-end gap-2">
                 <DialogClose asChild>

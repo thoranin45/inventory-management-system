@@ -19,7 +19,9 @@ import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sa
 import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Row, Section } from "./detail-parts";
 import { DeliveryButton, DetailsButton, OrderNotes, PromisedDate } from "./order-details";
+import { PaymentSection } from "./order-payment";
 import type { OrderSource } from "./sales-order-form";
 import { channelLabelKey, ShipToDialog, ShipToSummary } from "./ship-to-fields";
 import { SalesLifecycle } from "./sales-lifecycle";
@@ -28,24 +30,6 @@ import { SalesDocuments } from "./sales-documents";
 import { DocPreview, previewLabel, previewVersion, type PreviewDoc } from "@/components/documents/doc-preview";
 import { useInvoices } from "@/lib/query/invoices";
 import { useQuotations } from "@/lib/query/quotations";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border)] py-[7px] text-[13px] last:border-b-0">
-      <span className="flex-none text-[var(--muted)]">{label}</span>
-      <span className="min-w-0 text-right">{children}</span>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="wc-section-label mb-2">{title}</h3>
-      <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3">{children}</div>
-    </section>
-  );
-}
 
 /** A backend timestamp: Bangkok business time when it carries a zone, the stored wall-clock otherwise. */
 function When({ iso }: { iso: string | null | undefined }) {
@@ -262,6 +246,8 @@ function SalesDetailBody({
 
           <ShipToSection detail={detail} role={role} />
 
+          <PaymentSection order={detail} role={role} />
+
           {/* D-R5-7: supported timestamps only — the backend gives user ids, not names */}
           <Section title={t("sales.fulfillment")}>
             {detail.fulfillment_holder?.username ? (
@@ -312,7 +298,7 @@ function SalesDetailBody({
       ) : null}
 
       <div className="mt-1 flex flex-col gap-2 min-[768px]:flex-row min-[768px]:flex-wrap min-[768px]:items-center border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
-        <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} onDone={onDone} />
+        <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} paid={detail?.payment?.paid?.amount} onDone={onDone} />
         {isAdmin(role) && detail && onWrite ? (
           <>
             {upper === "DRAFT" ? (

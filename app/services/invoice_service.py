@@ -222,7 +222,14 @@ def _issued_adjusted_total(db: Session, invoice_id: int, exclude_note_id: int | 
     return Decimal(db.execute(query).scalar_one()).quantize(Decimal("0.01"))
 
 
-def _invoice_summary(invoice: Invoice, customer_name: str | None, so_number: str | None,
+def _order_paid(order) -> dict | None:
+    """The order's own "paid" mark: a hint for whoever records the payment, never a payment itself."""
+    if order is None or order.paid_amount is None:
+        return None
+    return {"amount": order.paid_amount, "paid_on": order.paid_on, "method": order.paid_method}
+
+
+def _invoice_summary(invoice: Invoice, customer_name: str | None, order,
                      adjusted: Decimal, today: date, paid: Decimal = ZERO) -> dict:
     snapshot = invoice.customer_snapshot or {}
     balance = invoice.grand_total - adjusted - paid
@@ -233,7 +240,8 @@ def _invoice_summary(invoice: Invoice, customer_name: str | None, so_number: str
         "is_overdue": _is_overdue(invoice, today, balance),
         "payment_status": payment_status(invoice, paid, balance),
         "sales_order_id": invoice.sales_order_id,
-        "sales_order_number": so_number,
+        "sales_order_number": order.so_number if order is not None else None,
+        "order_paid": _order_paid(order),
         "customer_id": invoice.customer_id,
         "customer_name": snapshot.get("name") or customer_name,
         "issue_date": invoice.issue_date,
@@ -361,7 +369,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
     costing = cost_service.invoice_cost_summary(db, invoice)
     return phase8_json({
         **_invoice_summary(invoice, customer.customer_name if customer else None,
-                           order.so_number if order else None, adjusted, today, paid),
+                           order, adjusted, today, paid),
         "quotation_id": invoice.quotation_id,
         "quotation_number": quotation_number,
         "customer_reference": customer_reference(db, invoice),
@@ -455,8 +463,9 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
     invoice_ids = [i.id for i in items]
     names = dict(db.execute(select(Customer.id, Customer.customer_name)
                             .where(Customer.id.in_(customer_ids))).all()) if customer_ids else {}
-    numbers = dict(db.execute(select(SalesOrder.id, SalesOrder.so_number)
-                              .where(SalesOrder.id.in_(order_ids))).all()) if order_ids else {}
+    orders = {o.id: o for o in db.execute(
+        select(SalesOrder.id, SalesOrder.so_number, SalesOrder.paid_amount, SalesOrder.paid_on, SalesOrder.paid_method)
+        .where(SalesOrder.id.in_(order_ids)))} if order_ids else {}
     adjusted = dict(db.execute(
         select(AdjustmentNote.invoice_id, func.sum(AdjustmentNote.grand_total))
         .where(AdjustmentNote.invoice_id.in_(invoice_ids), AdjustmentNote.status == "ISSUED")
@@ -469,7 +478,7 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
         .where(PaymentReceiptAllocation.invoice_id.in_(invoice_ids), PaymentReceipt.status == "ISSUED")
         .group_by(PaymentReceiptAllocation.invoice_id)
     ).all()) if invoice_ids else {}
-    rows = [_invoice_summary(i, names.get(i.customer_id), numbers.get(i.sales_order_id),
+    rows = [_invoice_summary(i, names.get(i.customer_id), orders.get(i.sales_order_id),
                              Decimal(adjusted.get(i.id, ZERO)).quantize(Decimal("0.01")), today,
                              Decimal(paid.get(i.id, ZERO)).quantize(Decimal("0.01")))
             for i in items]

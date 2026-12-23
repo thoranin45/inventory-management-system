@@ -11,6 +11,7 @@ import {
   fulfillmentHolderEnvelope,
   fulfillmentScanEnvelope,
   orderDetailsInput,
+  orderPaidInput,
   packingSlipDataEnvelope,
   salesMutationEnvelope,
   salesOrderDetailEnvelope,
@@ -28,6 +29,7 @@ import {
   type FulfillmentHolderResult,
   type FulfillmentScanResult,
   type OrderDetails,
+  type OrderPaidInput,
   type PackingSlipData,
   type SalesMutationResult,
   type SalesOrderDetail,
@@ -188,6 +190,26 @@ export function useUpdateDelivery() {
       const json = deliveryInput.parse(delivery);
       return (await bffJson(`/api/bff/sales-orders/${id}/delivery`, salesOrderDetailEnvelope, { method: "PUT", json })).data;
     },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** "The customer has paid": a mark on the order, nothing is posted (admin). */
+export function useMarkOrderPaid() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; paid: OrderPaidInput }>({
+    mutationFn: async ({ id, paid }) =>
+      (await bffJson(`/api/bff/sales-orders/${id}/paid`, salesOrderDetailEnvelope, { method: "PUT", json: orderPaidInput.parse(paid) })).data,
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+export function useClearOrderPaid() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, number>({
+    mutationFn: async (id) => (await bffJson(`/api/bff/sales-orders/${id}/paid`, salesOrderDetailEnvelope, { method: "DELETE" })).data,
     retry: false,
     onSuccess: (data) => invalidate(data.id),
   });

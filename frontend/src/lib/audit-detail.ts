@@ -44,6 +44,9 @@ const ORDER_DETAIL: Record<string, string> = {
 /** "Carrier: none -> Flash; Notes" */
 const orderDetails = (text: string) =>
   text.split("; ").map((c) => c.replace(/^([A-Z][A-Za-z ]+?)(?:: (.*) -> (.*))?$/, (_, k: string, a?: string, b?: string) => `${ORDER_DETAIL[k] ?? k}${a && b ? ` ${value(a)} → ${value(b)}` : ""}`)).join(", ");
+const METHOD: Record<string, string> = { CASH: "เงินสด", TRANSFER: "โอน", CHEQUE: "เช็ค", OTHER: "อื่น ๆ" };
+/** "700.00 on 2026-12-23, TRANSFER" → "700.00 เมื่อ 23 ธ.ค. 2569 (โอน)" */
+const paid = (text: string) => value(text.replace(/^(\S+) on (\S+), (\w+)$/, (_, amount: string, day: string, how: string) => `${amount} เมื่อ ${formatDisplayDate(day, "th")} (${METHOD[how] ?? how})`));
 const USER_CHANGE: Record<string, string> = { activated: "เปิดใช้งาน", deactivated: "ปิดใช้งาน" };
 
 type Rule = [pattern: RegExp, thai: (...groups: string[]) => string];
@@ -81,6 +84,7 @@ const RULES: Rule[] = [
   [/^Was held by (.+?)\.?$/, (who) => `เดิม ${who === "nobody" ? "ไม่มีคนถือ" : `${who} ถืออยู่`}`],
   [/^All quantities taken as picked and packed\.$/, () => "ถือว่าหยิบและแพ็กครบทุกรายการ"],
   [/^Ship-to changed\.$/, () => "เปลี่ยนที่อยู่จัดส่ง"],
+  [/^Paid: (.+) -> (.+)$/, (before, after) => `จ่ายแล้ว ${paid(before)} → ${paid(after)}`],
   [/^Lines (\d+); total (\S+) -> (\S+)$/, (n, before, after) => `${n} รายการ ยอดรวม ${before} → ${after}`],
   [/^((?:Customer PO|Promised date|Notes|Carrier|Tracking)\b.*)$/s, (what) => `แก้ ${orderDetails(what)}`],
   // sales and purchase documents

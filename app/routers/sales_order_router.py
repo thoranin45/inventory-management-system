@@ -18,12 +18,13 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.response import success_response
-from app.services import shipping_papers
+from app.services import order_payment_service, shipping_papers
 from app.services.company_profile_service import sender_block
 from app.core.pagination import ListParams, list_params
 from app.models import User
 from app.schemas.sales_order_schema import (
-    SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, CompleteFulfillment, FulfillmentScan, FulfillmentUndo, ShipTo,
+    SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, SalesOrderPaid, CompleteFulfillment, FulfillmentScan,
+    FulfillmentUndo, ShipTo,
 )
 from app.schemas.sales_return_schema import (
     SalesReturnCreate,
@@ -237,6 +238,30 @@ def update_delivery(
     """The courier and the tracking number, by whoever hands the parcel over."""
     return success_response("Delivery updated", update_delivery_service(
         db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id, data=data, current_user=current_user))
+
+
+@router.put("/{sales_order_id}/paid")
+def mark_paid(
+    sales_order_id: int,
+    data: SalesOrderPaid,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    """The customer has paid. A mark on the order: nothing is posted, the receipt is still made on the invoice."""
+    order_payment_service.mark_paid_service(db, sales_order_id, data, current_user)
+    return success_response("Order marked as paid", get_sales_order_service(sales_order_repo, sales_order_id))
+
+
+@router.delete("/{sales_order_id}/paid")
+def clear_paid(
+    sales_order_id: int,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    order_payment_service.clear_paid_service(db, sales_order_id, current_user)
+    return success_response("Paid mark removed", get_sales_order_service(sales_order_repo, sales_order_id))
 
 
 @router.put("/{sales_order_id}/ship-to")

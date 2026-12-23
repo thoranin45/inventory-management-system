@@ -103,6 +103,12 @@ describe("SalesActions — confirm flow", () => {
 });
 
 describe("SalesActions — cancel flow", () => {
+  it("reminds that the customer has paid", async () => {
+    render(<SalesActions id={5} status="CONFIRMED" soNumber="SO-000005" role="admin" paid="700.00" />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /cancel order/i }));
+    expect(within(screen.getByRole("dialog")).getByText(/already paid ฿700.00/)).toBeInTheDocument();
+  });
+
   it("calls the cancel mutation from its confirmation dialog", async () => {
     const user = userEvent.setup();
     render(<SalesActions id={5} status="CONFIRMED" soNumber="SO-000005" role="warehouse" />);

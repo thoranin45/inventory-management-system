@@ -298,6 +298,8 @@ describe("BFF allow-list", () => {
     }
     expect(isAllowed("GET", "sales-orders/availability")).toBe(true);
     expect(isAllowed("PUT", "sales-orders/availability")).toBe(false);
+    for (const method of ["PUT", "DELETE"]) expect(isAllowed(method, "sales-orders/7/paid")).toBe(true);
+    expect(isAllowed("DELETE", "sales-orders/7")).toBe(false);
     expect(isAllowed("PUT", "sales-orders/7/details/1")).toBe(false);
     expect(isAllowed("PUT", "sales-orders")).toBe(false);
   });

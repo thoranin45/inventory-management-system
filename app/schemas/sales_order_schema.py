@@ -68,6 +68,16 @@ class SalesOrderDelivery(BaseModel):
     trim_texts = field_validator("carrier", "tracking_number", mode="before")(_trimmed)
 
 
+class SalesOrderPaid(BaseModel):
+    """The customer has paid: a mark on the order, not an accounting entry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    paid_on: date
+    method: Literal["CASH", "TRANSFER", "CHEQUE", "OTHER"]
+
+
 class SalesOrderItemCreate(LineUnitInput):
     product_id: int = Field(
         ...,

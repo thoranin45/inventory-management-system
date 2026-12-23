@@ -4,6 +4,7 @@ import { apiEnvelope, decimalString, paginated } from "./common";
 import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 import { nullableText } from "./finance-fields";
 import { addressPartsRowSchema } from "./master-data";
+import { PAYMENT_METHODS } from "./payments";
 import { fitsBaseUnit, lineUnitFields, lineUnitInput, productUnitSchema, oneLinePerUnit, SAME_UNIT_TWICE } from "./units";
 
 /**
@@ -122,6 +123,30 @@ export const fulfillmentHolderSchema = z.object({
 export type FulfillmentHolder = z.infer<typeof fulfillmentHolderSchema>;
 
 /* ---------------- GET /sales-orders/  (list) ---------------- */
+/** RECORDED: the invoice is settled, so the money is in the books. MARKED: only our mark says so. */
+export const PAYMENT_STATES = ["MARKED", "PART", "RECORDED"] as const;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+
+const orderPaidMark = { amount: decimalString, paid_on: z.string(), method: z.string() };
+/** The mark on its own, as an invoice of the order carries it. */
+export const orderPaidSchema = z.object(orderPaidMark);
+export const orderPaymentSchema = z.object({
+  state: z.enum(PAYMENT_STATES).nullable(),
+  /** the issued invoice, or what one made now would come to, VAT included */
+  amount_due: decimalString,
+  paid: z.object({ ...orderPaidMark, marked_by: z.string().nullish(), marked_at: z.string().nullish() }).nullable(),
+  receipts: z.array(z.object({ id: z.number(), receipt_number: z.string() })),
+});
+export type OrderPayment = z.infer<typeof orderPaymentSchema>;
+
+/** PUT /sales-orders/{id}/paid (admin) */
+export const orderPaidInput = z.object({
+  amount: z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/).refine((v) => Number(v) > 0),
+  paid_on: z.string().min(1),
+  method: z.enum(PAYMENT_METHODS),
+});
+export type OrderPaidInput = z.infer<typeof orderPaidInput>;
+
 export const salesOrderRowSchema = z.object({
   id: z.number(),
   so_number: z.string().nullable(),
@@ -135,6 +160,7 @@ export const salesOrderRowSchema = z.object({
   created_at: z.string().nullish(),
   promised_date: z.string().nullish(),
   tracking_number: z.string().nullish(),
+  payment_state: z.enum(PAYMENT_STATES).nullish(),
   last_activity_at: z.string().nullish(),
   picked_pct: z.number(),
   packed_pct: z.number(),
@@ -214,6 +240,7 @@ export const salesOrderDetailSchema = z.object({
   notes: z.string().nullish(),
   carrier: z.string().nullish(),
   tracking_number: z.string().nullish(),
+  payment: orderPaymentSchema.nullish(),
   fulfillment_holder: fulfillmentHolderSchema.nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;

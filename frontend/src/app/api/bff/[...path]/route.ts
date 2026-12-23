@@ -72,6 +72,9 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // a draft written again, PO number + promised date + notes (admin), courier + tracking (warehouse too)
   { method: "PUT", pattern: /^sales-orders\/\d+(\/(details|delivery))?$/ },
   { method: "GET", pattern: /^sales-orders\/availability$/ },
+  // the "paid" mark, nothing in the books (admin)
+  { method: "PUT", pattern: /^sales-orders\/\d+\/paid$/ },
+  { method: "DELETE", pattern: /^sales-orders\/\d+\/paid$/ },
   { method: "GET", pattern: /^customers$/ },
 
   // Phase 4 — Picking / Packing / Scanner (all warehouse+admin on the backend).

@@ -21,6 +21,7 @@ import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/
 import { SalesDetailDrawer } from "./sales-detail";
 import { ChannelChip } from "./ship-to-fields";
 import { PromisedDate } from "./order-details";
+import { PaidChip } from "./order-payment";
 import { SalesOrderFormDrawer, type OrderSource } from "./sales-order-form";
 
 export function SalesView() {
@@ -131,7 +132,12 @@ export function SalesView() {
       key: "status",
       header: t("sales.colStatus"),
       sortField: "status",
-      cell: (r) => <StatusBadge status={r.status.toUpperCase()} />,
+      cell: (r) => (
+        <span className="flex items-center gap-2">
+          <StatusBadge status={r.status.toUpperCase()} />
+          <PaidChip state={r.payment_state} />
+        </span>
+      ),
     },
     {
       key: "items",
@@ -258,6 +264,7 @@ export function SalesView() {
           meta: (
             <>
               <span>{customer(r)}</span>
+              {r.payment_state ? <PaidChip state={r.payment_state} /> : null}
               <span>
                 <MoneyDisplay value={r.total_amount} className="font-medium" />
               </span>

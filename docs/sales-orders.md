@@ -52,3 +52,26 @@ An address that was only the customer's own is taken fresh from the customer.
 
 The migration is `y01a00000001`; it only adds columns. Its downgrade stops if any of them
 holds something.
+
+## Paid before it ships
+
+An invoice can only be made once the goods have left, so a payment that comes first has no
+document to go on. An admin marks the order instead: `PUT /api/v1/sales-orders/{id}/paid` with
+`amount`, `paid_on` and `method`, and `DELETE` on the same address to take the mark off.
+
+**The mark is a note of our own.** It posts nothing to the ledger, settles no invoice and is
+not a receipt. After shipping, issue the invoice and record the payment there; that form
+starts from what the mark says.
+
+- `payment.amount_due` is the issued invoice, or what one made now would come to, VAT included.
+- `payment.state` is `RECORDED` once the invoice is settled by receipts (with or without a
+  mark), `MARKED` while only the mark says so, `PART` when the mark is less than what is
+  due, else `null`. The list shows it beside the status.
+- The slip is kept on the order as an attachment (`document_type` `SALES_ORDER`, admin only).
+  If the same transfer is on another order, or on a receipt that is not for this order, both
+  are named: one slip shown for two orders.
+- A cancelled order keeps its mark until someone takes it off, to say that the money has to go
+  back. It can't be marked anew.
+
+Migration `z01a00000001` adds the columns and lets a sales order hold files. Its downgrade
+stops while an order is marked or holds a file.

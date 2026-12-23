@@ -80,7 +80,7 @@ def _admin_only(method: str, path: str) -> bool:
         return path.endswith(("/approve", "/reject"))
     return path in ("/api/v1/sales-orders/", "/api/v1/sales-orders/{sales_order_id}") or (
         path.startswith("/api/v1/sales-orders/") and path.endswith((
-            "/confirm", "/complete", "/ship-to", "/details", "/ship-in-one-step", "/fulfillment/takeover")))
+            "/confirm", "/complete", "/ship-to", "/details", "/paid", "/ship-in-one-step", "/fulfillment/takeover")))
 
 
 def _missing_resource_url(path: str) -> str:

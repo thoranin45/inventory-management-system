@@ -964,6 +964,11 @@ class SalesOrder(Base):
                         name="ck_sales_orders_sales_channel"),
         CheckConstraint("ship_to IS NULL OR jsonb_typeof(ship_to) = 'object'", name="ck_sales_orders_ship_to_object"),
         Index("ix_sales_orders_sales_channel", "sales_channel"),
+        # z01a00000001: "paid" is one mark, whole or not there.
+        CheckConstraint("num_nonnulls(paid_amount, paid_on, paid_method, paid_marked_at, paid_marked_by_user_id) "
+                        "% 5 = 0", name="ck_sales_orders_paid_complete"),
+        CheckConstraint("paid_amount > 0", name="ck_sales_orders_paid_amount_positive"),
+        CheckConstraint("paid_method ~ '^(CASH|TRANSFER|CHEQUE|OTHER)$'", name="ck_sales_orders_paid_method"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -987,6 +992,13 @@ class SalesOrder(Base):
     notes = Column(Text)
     carrier = Column(String(100))
     tracking_number = Column(String(100))
+    # z01a00000001: the customer has paid, as far as we know. A mark of our own, never an
+    # accounting entry: the receipt on the invoice is (order_payment_service).
+    paid_amount = Column(Numeric(14, 2))
+    paid_on = Column(Date)
+    paid_method = Column(String(16))
+    paid_marked_at = Column(DateTime(timezone=True))
+    paid_marked_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_paid_marked_by"))
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -3105,7 +3117,7 @@ class GlPosting(Base):
 
 
 ATTACHMENT_OWNER_COLUMNS = ("supplier_bill_id", "payment_voucher_id", "payment_receipt_id",
-                            "stock_adjustment_request_id", "journal_entry_id")
+                            "stock_adjustment_request_id", "journal_entry_id", "sales_order_id")
 ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
 
@@ -3132,6 +3144,7 @@ class DocumentAttachment(Base):
         UniqueConstraint("payment_receipt_id", "sha256", name="uq_document_attachments_payment_receipt"),
         UniqueConstraint("stock_adjustment_request_id", "sha256", name="uq_document_attachments_stock_adjustment"),
         UniqueConstraint("journal_entry_id", "sha256", name="uq_document_attachments_journal_entry"),
+        UniqueConstraint("sales_order_id", "sha256", name="uq_document_attachments_sales_order"),
         Index("ix_document_attachments_sha256", "sha256"),
         CheckConstraint("num_nonnulls(slip_bank, slip_reference) <> 1", name="ck_document_attachments_slip_complete"),
         Index("ix_document_attachments_slip_reference", "slip_reference"),
@@ -3151,13 +3164,16 @@ class DocumentAttachment(Base):
         nullable=True)
     journal_entry_id = Column(
         Integer, ForeignKey("journal_entries.id", name="fk_document_attachments_journal_entry"), nullable=True)
+    # z01a00000001: the slip of an order paid before it ships, or the customer's own PO
+    sales_order_id = Column(
+        Integer, ForeignKey("sales_orders.id", name="fk_document_attachments_sales_order"), nullable=True)
     file_name = Column(String(200), nullable=False)
     content_type = Column(String(32), nullable=False)
     byte_size = Column(Integer, nullable=False)
     original_size = Column(Integer, nullable=False)
     sha256 = Column(String(64), nullable=False)
     content = deferred(Column(LargeBinary, nullable=False))
-    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers and entries (slip_qr.py).
+    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers, entries and orders (slip_qr.py).
     slip_bank = Column(String(3), nullable=True)
     slip_reference = Column(String(99), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
