@@ -7,6 +7,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { auditDetailText } from "@/lib/audit-detail";
 import { localizeStatusCodes } from "@/lib/status";
 import { localizeReasonCodes } from "@/lib/api/schemas/stock-adjustment-requests";
 import { useSession } from "@/components/session-provider";
@@ -75,8 +76,8 @@ export function AuditView() {
   const { user } = useSession();
   const { t, locale } = useI18n();
   const admin = isAdmin(user.role);
-  // Server-written descriptions keep raw codes: statuses (UAT U12) and adjustment reasons (UI-QA-1).
-  const describe = (text: string) => localizeReasonCodes(localizeStatusCodes(text, t), locale);
+  // Server-written descriptions are English and keep raw codes: statuses (UAT U12) and adjustment reasons (UI-QA-1).
+  const describe = (text: string) => localizeReasonCodes(localizeStatusCodes(auditDetailText(text, locale), t), locale);
   const q = useAuditLogs(admin);
   const [search, setSearch] = React.useState("");
   const [kind, setKind] = React.useState<"all" | AuditKind>("all");
