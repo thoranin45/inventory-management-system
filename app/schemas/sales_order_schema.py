@@ -105,9 +105,21 @@ class CompleteFulfillment(BaseModel):
 
 
 class FulfillmentScan(BaseModel):
-    barcode: str = Field(min_length=1, max_length=100)
+    """One count: a scanned barcode, or a quantity typed for one allocation.
+
+    A typed count has no barcode, so it must name the allocation. It is the only
+    way to count a product that has no barcode.
+    """
+
+    barcode: str | None = Field(default=None, min_length=1, max_length=100)
     quantity: Decimal = Field(default=Decimal("1"), gt=0, max_digits=18, decimal_places=3, allow_inf_nan=False)
     allocation_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def names_what_was_counted(self):
+        if self.barcode is None and self.allocation_id is None:
+            raise ValueError("barcode or allocation_id is required")
+        return self
 
 
 class FulfillmentUndo(BaseModel):

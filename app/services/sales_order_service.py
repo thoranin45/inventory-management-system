@@ -261,12 +261,15 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     Shared by the legacy route service below and the keyed integrity service.
     """
     _require_state(order, "PACKING" if packing else "PICKING")
-    product = ProductRepository(db).get_active_by_barcode(data.barcode)
-    if product is None:
-        _raise_error("BARCODE_NOT_FOUND", 404)
+    typed = data.barcode is None
     items = sales_order_repo.get_order_items(order.id)
-    if product.id not in {i.product_id for i in items}:
-        _raise_error("PRODUCT_NOT_IN_ORDER")
+    product = None
+    if not typed:
+        product = ProductRepository(db).get_active_by_barcode(data.barcode)
+        if product is None:
+            _raise_error("BARCODE_NOT_FOUND", 404)
+        if product.id not in {i.product_id for i in items}:
+            _raise_error("PRODUCT_NOT_IN_ORDER")
     balance_repo.lock_inventory([i.product_id for i in items])
     allocations = _allocations(sales_order_repo, order, items)
     if data.allocation_id is not None:
@@ -277,7 +280,7 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
         target = next((a for a in allocations if a.id == data.allocation_id), None)
         if target is None:
             _raise_error("ALLOCATION_NOT_IN_ORDER", 404)
-        if target.product_id != product.id:
+        if not typed and target.product_id != product.id:
             _raise_error("SCANNED_PRODUCT_MISMATCHES_LINE")
         a = target
     else:
@@ -292,7 +295,8 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     if current is None or limit is None or current + data.quantity > limit:
         _raise_error("ALLOCATION_SCAN_EXCEEDS_REMAINING")
     setattr(a, field, current + data.quantity)
-    _audit(db, order, current_user, "SCAN_PACK" if packing else "SCAN_PICK",
+    # a typed count was not checked against a barcode: the history says so
+    _audit(db, order, current_user, ("COUNT_" if typed else "SCAN_") + ("PACK" if packing else "PICK"),
            detail=f"Allocation {a.id}; increment {data.quantity}; {field}={getattr(a, field)}")
     return a
 

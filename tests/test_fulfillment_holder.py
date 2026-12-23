@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.security import create_access_token, hash_password
-from app.models import AuditLog, FulfillmentAttemptReceipt, SalesOrder, SalesOrderBatchAllocation, User
+from app.models import AuditLog, FulfillmentAttemptReceipt, Product, SalesOrder, SalesOrderBatchAllocation, User
 from tests import test_sales_order as sales
 from tests.test_inventory_concurrency import concurrent_inventory, overlap  # noqa: F401  (fixture + helper)
 from tests.test_sales_order_fulfillment import action, advance, detail
@@ -282,3 +282,62 @@ def test_two_workers_at_the_same_moment_only_one_gets_the_order(concurrent_inven
     assert sorted(r.status_code for r in responses) == [200, 409]
     with s.sessions() as db:
         assert db.query(SalesOrderBatchAllocation).one().picked_quantity == Decimal("1")
+
+
+# --------------------------------------------------------------- a typed quantity
+
+
+def _count(client, headers, order_id, allocation_id, quantity, *, name="scan-pick", key=None):
+    headers = {**headers, "Idempotency-Key": key} if key else headers
+    return client.post(f"/api/v1/sales-orders/{order_id}/{name}", headers=headers,
+                       json={"allocation_id": allocation_id, "quantity": quantity})
+
+
+@pytest.mark.parametrize("packing", [False, True])
+def test_a_typed_quantity_counts_at_once(client, admin_headers, warehouse_headers, db_session, packing):
+    _, order_id = make_order(client, admin_headers, state="PACKING" if packing else "PICKING", quantity="2.500")
+    name, field, audit = ("scan-pack", "packed_quantity", "COUNT_PACK") if packing else (
+        "scan-pick", "picked_quantity", "COUNT_PICK")
+    allocation_id = _allocation(db_session, order_id).id
+
+    first = _count(client, warehouse_headers, order_id, allocation_id, "2.250", name=name, key="typed-1")
+    again = _count(client, warehouse_headers, order_id, allocation_id, "2.250", name=name, key="typed-1")
+
+    assert first.status_code == again.status_code == 200, first.text
+    assert again.json()["data"] == first.json()["data"]
+    assert getattr(_allocation(db_session, order_id), field) == Decimal("2.250")
+    assert len(_audits(db_session, order_id, audit)) == 1
+    _refused(_count(client, warehouse_headers, order_id, allocation_id, "0.251", name=name),
+             "ALLOCATION_SCAN_EXCEEDS_REMAINING")
+    assert getattr(_allocation(db_session, order_id), field) == Decimal("2.250")
+
+
+def test_a_product_without_a_barcode_can_be_picked_and_packed(client, admin_headers, warehouse_headers, db_session):
+    product, order_id = make_order(client, admin_headers)
+    db_session.query(Product).filter_by(id=product["id"]).update({"barcode": None})
+    db_session.commit()
+    allocation_id = _allocation(db_session, order_id).id
+    for name, done in (("scan-pick", "complete-picking"), ("scan-pack", "complete-packing")):
+        assert _count(client, warehouse_headers, order_id, allocation_id, "2", name=name).status_code == 200
+        completed = client.post(f"/api/v1/sales-orders/{order_id}/{done}", headers=warehouse_headers,
+                                json={"allocations": [{"allocation_id": allocation_id, "quantity": "2"}]})
+        assert completed.status_code == 200, completed.text
+    assert detail(client, admin_headers, order_id)["status"] == "READY_TO_SHIP"
+
+
+def test_a_typed_quantity_must_name_a_line_of_this_order(client, admin_headers, warehouse_headers, db_session):
+    _, order_id = make_order(client, admin_headers)
+    _, other_id = make_order(client, admin_headers)
+    unnamed = client.post(f"/api/v1/sales-orders/{order_id}/scan-pick", headers=warehouse_headers,
+                          json={"quantity": "1"})
+    assert unnamed.status_code == 422
+    foreign = _count(client, warehouse_headers, order_id, _allocation(db_session, other_id).id, "1")
+    assert (foreign.status_code, foreign.json()["message"]) == (404, "ALLOCATION_NOT_IN_ORDER")
+
+
+def test_only_the_worker_who_has_the_order_types_quantities(
+        client, admin_headers, warehouse_headers, second_worker, db_session):
+    _, order_id = make_order(client, admin_headers)
+    allocation_id = _allocation(db_session, order_id).id
+    assert _count(client, warehouse_headers, order_id, allocation_id, "1").status_code == 200
+    _refused(_count(client, second_worker[1], order_id, allocation_id, "1"))
