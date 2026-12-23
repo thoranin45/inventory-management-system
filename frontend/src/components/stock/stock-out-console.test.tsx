@@ -24,6 +24,7 @@ vi.mock("@/components/work/use-beep", () => ({
 }));
 
 const PRODUCT = { id: 5, sku: "WH-COFFEE", product_name: "Coffee 1kg", is_active: true, barcode: "880000000005" };
+const PLAIN = { id: 7, sku: "WH-CUP", product_name: "Cup", is_active: true, barcode: "880000000007", track_batch: false };
 const OTHER = { id: 6, sku: "WH-TEA", product_name: "Tea 1kg", is_active: true, barcode: "880000000006" };
 
 const resolveBarcode = vi.fn();
@@ -44,7 +45,7 @@ vi.mock("@/lib/query/warehouses", () => ({
 }));
 vi.mock("@/lib/query/hooks", () => ({
   useAllProductStock: () => ({ data: { items: stockRows }, isLoading: false, isError: false }),
-  useProducts: () => ({ data: { items: [PRODUCT, OTHER] }, isFetching: false }),
+  useProducts: () => ({ data: { items: [PRODUCT, OTHER, PLAIN] }, isFetching: false }),
 }));
 
 const saveMutate = vi.fn();
@@ -181,6 +182,26 @@ describe("StockOutConsole — setup", () => {
     const fifoButton = screen.getByRole("button", { name: /^FIFO/i });
     await user.click(fifoButton);
     expect(fifoButton).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("StockOutConsole — product without lots", () => {
+  it("has no strategy or lots to choose, and saves to one endpoint", async () => {
+    const user = userEvent.setup();
+    render(<StockOutConsole />);
+    await pick(user, /cup/i);
+    expect(screen.getByText(/this product has no lots/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^FEFO/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/eligible lots/i)).not.toBeInTheDocument();
+
+    await startScanning(user);
+    resolveBarcode.mockResolvedValueOnce(lookupResult(PLAIN));
+    await scan(user, PLAIN.barcode);
+    await user.click(reviewButton());
+    const review = within(screen.getByRole("dialog"));
+    expect(review.queryByText(/FIFO|FEFO|lots/i)).not.toBeInTheDocument();
+    await user.click(review.getByRole("button", { name: /^confirm /i }));
+    expect(saveMutate.mock.calls[0]![0].body).toEqual({ endpoint: "stock/out-fifo", json: { product_id: 7, quantity: "1" } });
   });
 });
 

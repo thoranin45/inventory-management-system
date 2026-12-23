@@ -80,6 +80,9 @@ interface SessionLine {
    *  are the real, authoritative check at Save time. */
   availableQty: string | null;
   strategy: StockOutStrategy;
+  /** false: the product has no lots, so there is no order to choose. Absent on
+   *  older drafts, which could only be issued from lots. */
+  trackBatch?: boolean;
   expected: string;
   remark: string;
   /** local scan tally — NO stock moves until Save */
@@ -148,6 +151,7 @@ export function StockOutConsole() {
   const mode: EntryMode = line?.entryMode ?? "scan";
   const locked = attempt !== null;
   const storage = useDefaultStorage(line ? line.productId : null);
+  const hasLots = line?.trackBatch !== false;
 
   const strategyLabel = (s: StockOutStrategy) => t(s === "fefo" ? "task.fefo" : "task.fifo");
   const strategyHint = (s: StockOutStrategy) => t(s === "fefo" ? "task.fefoHint" : "task.fifoHint");
@@ -174,7 +178,7 @@ export function StockOutConsole() {
       : { page: 1, page_size: 20 },
   );
   const rowsById = React.useMemo(() => {
-    const m = new Map<number, { id: number; sku: string; product_name: string; barcode?: string | null }>();
+    const m = new Map<number, { id: number; sku: string; product_name: string; barcode?: string | null; track_batch?: boolean }>();
     for (const p of productQ.data?.items ?? []) m.set(p.id, p);
     return m;
   }, [productQ.data]);
@@ -215,7 +219,9 @@ export function StockOutConsole() {
       name: row.product_name,
       barcode: row.barcode ?? null,
       availableQty: null,
-      strategy: "fefo",
+      // without lots both endpoints take from the same balance; FIFO is the plain one
+      strategy: row.track_batch === false ? "fifo" : "fefo",
+      trackBatch: row.track_batch !== false,
       expected: "",
       remark: "",
       count: 0,
@@ -452,33 +458,39 @@ export function StockOutConsole() {
                     </span>
                   </div>
 
-                  <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-1 text-[12px] text-[var(--muted)]">{t("task.strategy")}</legend>
-                    <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
-                      {(["fefo", "fifo"] as const).map((s) => {
-                        const active = line.strategy === s;
-                        return (
-                          <button
-                            key={s}
-                            type="button"
-                            onClick={() => patch({ strategy: s })}
-                            className={
-                              "flex min-h-11 flex-col items-start gap-[2px] rounded-[var(--r-sm)] border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] " +
-                              (active
-                                ? "border-[var(--accent)] bg-[var(--accent-subtle)] shadow-[inset_0_0_0_1px_var(--accent)]"
-                                : "border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--accent)]")
-                            }
-                            aria-pressed={active}
-                          >
-                            <span className="text-[14px] font-semibold">{strategyLabel(s)}</span>
-                            <span className="text-[12px] text-[var(--muted)]">{strategyHint(s)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
+                  {hasLots ? (
+                    <>
+                      <fieldset className="flex flex-col gap-2">
+                        <legend className="mb-1 text-[12px] text-[var(--muted)]">{t("task.strategy")}</legend>
+                        <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+                          {(["fefo", "fifo"] as const).map((s) => {
+                            const active = line.strategy === s;
+                            return (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => patch({ strategy: s })}
+                                className={
+                                  "flex min-h-11 flex-col items-start gap-[2px] rounded-[var(--r-sm)] border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[var(--focus)] " +
+                                  (active
+                                    ? "border-[var(--accent)] bg-[var(--accent-subtle)] shadow-[inset_0_0_0_1px_var(--accent)]"
+                                    : "border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--accent)]")
+                                }
+                                aria-pressed={active}
+                              >
+                                <span className="text-[14px] font-semibold">{strategyLabel(s)}</span>
+                                <span className="text-[12px] text-[var(--muted)]">{strategyHint(s)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
 
-                  <LotPreview storage={storage} strategy={line.strategy} />
+                      <LotPreview storage={storage} strategy={line.strategy} />
+                    </>
+                  ) : (
+                    <p className="text-[12px] text-[var(--muted)]">{t("task.noLotsNote")}</p>
+                  )}
 
                   <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
                     <label className="flex flex-col gap-1 text-[12px] text-[var(--muted)]">
@@ -523,7 +535,7 @@ export function StockOutConsole() {
                   <div className="text-[15px] font-semibold">{line.name}</div>
                   <div className="mt-[3px] flex flex-wrap items-center gap-x-3 text-[12px] text-[var(--muted)]">
                     <span className="mono">{line.sku}</span>
-                    <span>{strategyLabel(line.strategy)}</span>
+                    {hasLots ? <span>{strategyLabel(line.strategy)}</span> : null}
                     {line.availableQty != null ? (
                       <span>
                         {t("task.availableShort")} <QuantityDisplay value={line.availableQty} />
@@ -772,8 +784,12 @@ export function StockOutConsole() {
               )}
             </ReviewCell>
           </div>
-          <ReviewCell label={t("task.strategy")}>{strategyLabel(line.strategy)}</ReviewCell>
-          <LotPreview storage={storage} strategy={line.strategy} />
+          {hasLots ? (
+            <>
+              <ReviewCell label={t("task.strategy")}>{strategyLabel(line.strategy)}</ReviewCell>
+              <LotPreview storage={storage} strategy={line.strategy} />
+            </>
+          ) : null}
           {line.remark ? <ReviewCell label={t("task.noteLabel")}>{line.remark}</ReviewCell> : null}
           <p className="text-[12px] text-[var(--muted)]">{t("review.estimateNote")}</p>
         </ReviewSheet>

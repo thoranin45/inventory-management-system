@@ -417,6 +417,11 @@ def test_manual_stock_and_adjustments(client, admin_headers, warehouse_headers, 
         "product_id": batched["id"], "lot_no": "L1", "quantity": "4", **costing._dates()}), 201)
     _ok(client.post("/api/v1/stock/out-fifo", headers=costing._key(admin_headers),
                     json={"product_id": batched["id"], "quantity": "1"}))
+    plain = _costed_product(client, admin_headers, batch=False, cost="3.00")
+    _ok(client.post("/api/v1/stock/in", headers=costing._key(admin_headers),
+                    json={"product_id": plain["id"], "quantity": "5"}))
+    _ok(client.post("/api/v1/stock/out-fifo", headers=costing._key(admin_headers),
+                    json={"product_id": plain["id"], "quantity": "2"}))
 
     def last(product_id):
         return db_session.execute(text("SELECT max(id) FROM stock_transactions WHERE product_id = :p"),
@@ -425,6 +430,7 @@ def test_manual_stock_and_adjustments(client, admin_headers, warehouse_headers, 
     assert _posted("STOCK_IN", last(product["id"])) == {"1120": "40.00", "5103": "-40.00"}
     assert _posted("STOCK_IN", last(batched["id"]) - 1) == {"1120": "10.00", "5103": "-10.00"}
     assert _posted("STOCK_OUT", last(batched["id"])) == {"1120": "-2.50", "5103": "2.50"}
+    assert _posted("STOCK_OUT", last(plain["id"])) == {"1120": "-6.00", "5103": "6.00"}
 
     created = _ok(_create_request(client, warehouse_headers, product_id=product["id"], observed="10.000",
                                   requested="7.000", notes="ความลับ"), 201)
