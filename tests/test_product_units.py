@@ -10,6 +10,7 @@ from tests import test_costing as costing
 from tests import test_payables as payables
 from tests import test_purchase_order as purchase
 from tests import test_sales_order as sales
+from tests.test_general_ledger import empty_ledger  # noqa: F401 - runs by itself: the ledger starts empty
 from tests.test_gl_document_posting import _posted, _receipt_ids, ledger, posting  # noqa: F401
 from tests.test_sales_order_fulfillment import action, advance, detail
 from tests.test_stock import _create_product
