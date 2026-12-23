@@ -90,14 +90,18 @@
      the same Inter + Anuphan as the text; .mono adds tabular figures. */
   --font-code: var(--font-display);
 
-  /* B fixed metrics: sidebar 236 · header 54 · detail pane 400 · content max 1680 (centred beyond it) */
+  /* B fixed metrics: sidebar 236 · header 54 · content max 1680 (centred beyond it).
+     Larger on a big monitor: see wide-screen.css */
   --sidebar-w: 236px;
   --rail-w: 76px; /* B iPad icon rail */
   --sidebar-collapsed-w: 64px; /* UI pack 2: desktop menu narrowed to icons */
   --bottom-nav-h: 64px; /* B phone bottom bar: 52px items + 2x6px padding (safe area added separately) */
   --topbar-h: 54px;
   --content-max: 1680px;
-  --drawer-w: 400px;
+  /* half the window (Owner 2026-12-23); the other half is the document preview's */
+  --drawer-w: clamp(480px, 50vw, 1400px);
+  --drawer-small-w: clamp(420px, 30vw, 640px);
+  --type-scale: 1;
 
   color-scheme: light;
 }
@@ -243,7 +247,7 @@
     background: var(--bg);
     color: var(--foreground);
     font-family: var(--font-body);
-    font-size: 13.5px; /* B body; 14.5px on phones (below) */
+    font-size: calc(13.5px * var(--type-scale)); /* B body; 14.5px on phones (below) */
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -293,7 +297,7 @@
 
 @media (max-width: 767.98px) {
   body {
-    font-size: 14.5px; /* B phone body text */
+    font-size: calc(14.5px * var(--type-scale)); /* B phone body text */
   }
 }
 
@@ -378,7 +382,7 @@ textarea:focus-visible,
   background: var(--primary);
   color: var(--primary-fg);
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--type-scale));
   transform: translateY(-160%);
   transition: transform var(--dur-1) var(--ease);
 }
@@ -419,7 +423,7 @@ textarea:focus-visible,
 }
 .wc-section-label {
   font-family: var(--font-display);
-  font-size: 12px; /* B: uppercase labels never below 12px */
+  font-size: calc(12px * var(--type-scale)); /* B: uppercase labels never below 12px */
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -457,7 +461,7 @@ textarea:focus-visible,
   background: linear-gradient(180deg, #dc3b3b 0%, #c62828 100%);
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: calc(14px * var(--type-scale));
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -469,7 +473,7 @@ textarea:focus-visible,
 }
 @media (max-width: 480px) {
   .wc-env-banner {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--type-scale));
     letter-spacing: 0;
   }
 }
@@ -792,7 +796,7 @@ html[data-env-banner] .min-h-dvh {
 @media (prefers-reduced-motion: no-preference) {
   /* right-side detail drawer: slides in from the right edge, out a little faster */
   .wc-drawer[data-state="open"] {
-    animation: wc-drawer-in 320ms var(--ease-out-soft);
+    animation: wc-drawer-in 360ms var(--ease-out-soft);
   }
   .wc-drawer[data-state="closed"] {
     animation: wc-drawer-out 220ms var(--ease-in-soft) forwards;
@@ -1121,7 +1125,7 @@ html[data-env-banner] .min-h-dvh {
   gap: 8px;
 }
 .wc-kpi-label {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--type-scale));
   line-height: 1.35;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -1137,7 +1141,7 @@ html[data-env-banner] .min-h-dvh {
   color: var(--kpi-ink);
 }
 .wc-kpi-value {
-  font-size: 26px;
+  font-size: calc(26px * var(--type-scale));
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.01em;
@@ -1147,7 +1151,7 @@ html[data-env-banner] .min-h-dvh {
   color: var(--kpi-ink);
 }
 .wc-kpi-hint {
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   font-weight: 600;
   color: var(--kpi-ink);
 }
@@ -1177,7 +1181,7 @@ html[data-env-banner] .min-h-dvh {
   gap: 8px;
 }
 .wc-kpi-group-title {
-  font-size: 12px;
+  font-size: calc(12px * var(--type-scale));
   font-weight: 600;
   color: var(--muted);
 }
@@ -1328,13 +1332,13 @@ html[data-env-banner] .min-h-dvh {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--type-scale));
 }
 .wc-act-table th {
   overflow: hidden;
   padding: 9px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  font-size: calc(11px * var(--type-scale));
   font-weight: 600;
   text-align: left;
   text-overflow: ellipsis;
@@ -1426,7 +1430,7 @@ html[data-env-banner] .min-h-dvh {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .wc-kpi-value {
-    font-size: 24px;
+    font-size: calc(24px * var(--type-scale));
   }
   .wc-act-table {
     display: none;
@@ -1545,14 +1549,14 @@ html[data-env-banner] .min-h-dvh {
   }
   .wc-work-side .wc-scan-msg {
     min-height: 0;
-    font-size: 12px;
+    font-size: calc(12px * var(--type-scale));
     line-height: 1.35;
     max-height: 2.8em;
     overflow: hidden;
   }
   .wc-work-side .wc-scan-input {
     height: 46px;
-    font-size: 16px; /* iOS: ≥16px avoids the focus zoom */
+    font-size: calc(16px * var(--type-scale)); /* iOS: ≥16px avoids the focus zoom */
   }
 
   /* "More" open => the one bottom surface is the nav; the dock drops away */

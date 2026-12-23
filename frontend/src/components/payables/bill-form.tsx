@@ -163,7 +163,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payables.billFormLabel")}>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("payables.billFormLabel")}>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payables.supplierInvoiceNo")} hint={t("payables.supplierInvoiceNoHint")} error={errors.supplier_invoice_no?.message} htmlFor="bl-inv-no">
           <input id="bl-inv-no" className={inputCls} maxLength={50} autoComplete="off" {...register("supplier_invoice_no")} />

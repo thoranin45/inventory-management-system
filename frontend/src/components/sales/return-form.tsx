@@ -775,7 +775,7 @@ function ReturnBody({
 
       {formError ? <ActionError message={formError.message} requestId={formError.requestId} /> : null}
 
-      <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
         <span className="text-[12px] text-[var(--muted)]">
           {t("sales.returningWord")} <ReturningTotal total={total} />
         </span>

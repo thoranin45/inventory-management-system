@@ -175,7 +175,7 @@ function MasterForm<Row, Input>({
   return (
     // noValidate: our Zod messages are the source of truth, not the browser's
     // native email/required bubbles.
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={submit} className="wc-form flex flex-col gap-4" noValidate>
       {cfg.fields.map((f) => {
         const id = `md-${cfg.resource}-${f.name}`;
         if (f.showWhen && !f.showWhen(values)) return null;
@@ -298,7 +298,7 @@ function MasterForm<Row, Input>({
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
         {mode === "edit" && onRequestDelete && row ? (
           <Button variant="danger" className="mr-auto" onClick={() => onRequestDelete(row)}>
             {t("masterData.deleteResource", { noun: cfg.noun })}
@@ -489,7 +489,10 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
 
       {canWrite ? (
         <Drawer open={formOpen} onOpenChange={setFormOpen}>
-          <DrawerContent title={t(editing ? "masterData.editResource" : "masterData.newResource", { noun: cfg.noun })}>
+          <DrawerContent
+            title={t(editing ? "masterData.editResource" : "masterData.newResource", { noun: cfg.noun })}
+            size={cfg.fields.length <= 2 ? "small" : "half"}
+          >
             {formOpen ? (
               <MasterForm
                 cfg={cfg}

@@ -125,7 +125,7 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
   };
 
   return (
-    <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={handleSubmit(submit)} className="wc-form flex flex-col gap-4" noValidate>
       <ProductField label={t("product.sku")} htmlFor="pe-sku" required error={fm(errors.sku?.message)}>
         <input id="pe-sku" className={productInputCls} autoComplete="off" {...register("sku")} />
       </ProductField>
@@ -181,7 +181,7 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
         <Button variant="ghost" onClick={onClose}>
           {t("product.cancel")}
         </Button>

@@ -91,7 +91,7 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("invoices.editTitle")}>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("invoices.editTitle")}>
       {fields.map((f, i) => {
         const item = products[i];
         return (
@@ -280,7 +280,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
   const terms = inv.credit_days === 0 ? t("invoices.cashTerms") : t("invoices.daysTerms", { n: inv.credit_days });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{inv.invoice_number ?? t("invoices.draftRef", { id: inv.id })}</div>

@@ -343,7 +343,7 @@ function StockBalancesTable() {
       ) : null}
 
       {split ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_clamp(400px,30%,720px)] items-start gap-4">
           <div className="min-w-0">{table}</div>
           <StockDetailPane
             key={selectedRow?.id ?? "none"}

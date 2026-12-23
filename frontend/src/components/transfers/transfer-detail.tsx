@@ -81,7 +81,7 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
     (detail?.items ?? []).some((it) => it.batch_id != null && batchExpiry[it.batch_id]?.is_expired);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="mono text-[15px] font-semibold">{row.transfer_number}</div>

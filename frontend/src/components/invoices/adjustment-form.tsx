@@ -148,7 +148,7 @@ function AdjustmentForm({
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("adjustments.newTitle")}>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("adjustments.newTitle")}>
       <div className="text-[13px]">
         <span className="text-[var(--muted)]">{t("adjustments.invoice")}: </span>
         <span className="mono font-medium">{invoice.invoice_number ?? `#${invoice.id}`}</span>

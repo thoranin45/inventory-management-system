@@ -1,0 +1,126 @@
+/**
+ * Wide screens (Owner 2026-12-23: "fit a 32-inch 2K monitor", 2560 x 1440).
+ *
+ *  1. From 1536 px a drawer is at least 768 px wide, so its content sits in two
+ *     columns: a detail's sections flow like a newspaper, a form's fields pair up.
+ *  2. From 2200 px everything is one size larger. A 32-inch 2K monitor has the
+ *     pixel size of a 24-inch Full HD one but stands farther away, so 12 px text
+ *     is hard to read there. `rem` (paddings, buttons, icons) grows with the root
+ *     size; the text sizes, which the components give in px, grow with
+ *     --type-scale. The list below must name every size in use: wide-screen.test.ts
+ *     checks it.
+ *
+ * Imported after globals.css. Rules without a layer win over Tailwind's utilities.
+ */
+@media (min-width: 1536px) {
+  .wc-detail {
+    display: block;
+    columns: 2;
+    column-gap: 24px;
+  }
+  .wc-detail > * {
+    margin-bottom: 20px;
+  }
+  .wc-detail > section {
+    break-inside: avoid;
+  }
+  /* status, buttons, notes and anything else that is not a section: full width */
+  .wc-detail > :not(section) {
+    column-span: all;
+  }
+
+  /* a lone button or link is inline: make it a row of its own, so it spans too */
+  .wc-detail > :is(a, button) {
+    display: flex;
+    width: fit-content;
+  }
+
+  .wc-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    align-items: start;
+  }
+  /* one labelled field takes one cell; rows of fields, lines, totals and buttons
+     take the full width */
+  .wc-form > :not(label, :has(> label:first-child)),
+  .wc-drawer[data-size="small"] .wc-form > * {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 2200px) {
+  :root {
+    --type-scale: 1.125;
+    --sidebar-w: 264px;
+    --topbar-h: 60px;
+    --content-max: 2240px;
+  }
+  html {
+    font-size: 18px;
+  }
+  .text-\[10px\] {
+    font-size: calc(10px * var(--type-scale));
+  }
+  .text-\[10\.5px\] {
+    font-size: calc(10.5px * var(--type-scale));
+  }
+  .text-\[11px\] {
+    font-size: calc(11px * var(--type-scale));
+  }
+  .text-\[11\.5px\] {
+    font-size: calc(11.5px * var(--type-scale));
+  }
+  .text-\[12px\] {
+    font-size: calc(12px * var(--type-scale));
+  }
+  .text-\[12\.5px\] {
+    font-size: calc(12.5px * var(--type-scale));
+  }
+  .text-\[13px\] {
+    font-size: calc(13px * var(--type-scale));
+  }
+  .text-\[13\.5px\] {
+    font-size: calc(13.5px * var(--type-scale));
+  }
+  .text-\[14px\] {
+    font-size: calc(14px * var(--type-scale));
+  }
+  .text-\[15px\] {
+    font-size: calc(15px * var(--type-scale));
+  }
+  .text-\[16px\] {
+    font-size: calc(16px * var(--type-scale));
+  }
+  .text-\[17px\] {
+    font-size: calc(17px * var(--type-scale));
+  }
+  .text-\[18px\] {
+    font-size: calc(18px * var(--type-scale));
+  }
+  .text-\[20px\] {
+    font-size: calc(20px * var(--type-scale));
+  }
+  .text-\[22px\] {
+    font-size: calc(22px * var(--type-scale));
+  }
+  .text-\[24px\] {
+    font-size: calc(24px * var(--type-scale));
+  }
+  .text-\[26px\] {
+    font-size: calc(26px * var(--type-scale));
+  }
+  /* sizes that start at a breakpoint: after the plain ones, as in Tailwind */
+  .min-\[768px\]\:text-\[13px\] {
+    font-size: calc(13px * var(--type-scale));
+  }
+  .min-\[768px\]\:text-\[15px\] {
+    font-size: calc(15px * var(--type-scale));
+  }
+  .min-\[1024px\]\:text-\[12px\] {
+    font-size: calc(12px * var(--type-scale));
+  }
+  .\[\&_span\:last-child\]\:text-\[16px\] span:last-child {
+    font-size: calc(16px * var(--type-scale));
+  }
+}

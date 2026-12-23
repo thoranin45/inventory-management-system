@@ -58,7 +58,7 @@ function EntryForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label={t("entry.newTitle")}>
+    <form onSubmit={submit} className="wc-form flex flex-col gap-4" noValidate aria-label={t("entry.newTitle")}>
       <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
         <Field id="entry-date" label={t("posting.colDate")} error={dateError}>
           <DateInput
@@ -136,7 +136,7 @@ export function ManualEntryDrawer({
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      <DrawerContent title={t("entry.newTitle")} className="w-[min(960px,100vw)]">
+      <DrawerContent title={t("entry.newTitle")} className="w-[min(max(var(--drawer-w),960px),100vw)]">
         {open ? <Loaded copy={copy} onClose={onClose} onPosted={onPosted} /> : null}
       </DrawerContent>
     </Drawer>

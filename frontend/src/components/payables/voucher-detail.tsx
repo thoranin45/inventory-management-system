@@ -78,7 +78,7 @@ function DetailBody({ id, onOpenBill }: { id: number; onOpenBill: (billId: numbe
   const hasWht = pv.wht_total !== "0.00";
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{pv.voucher_number}</div>

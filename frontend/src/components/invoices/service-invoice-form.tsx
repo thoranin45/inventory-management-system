@@ -45,7 +45,7 @@ function ServiceForm({ onClose, onSaved }: { onClose: () => void; onSaved: (invo
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("invoices.serviceTitle")}>
+      <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("invoices.serviceTitle")}>
         <p className="text-[13px] text-[var(--muted)]">{t("invoices.serviceIntro")}</p>
         <CustomerPicker
           id="svc-customer"
@@ -73,7 +73,7 @@ function ServiceForm({ onClose, onSaved }: { onClose: () => void; onSaved: (invo
         </section>
 
         {create.isError ? <ActionError {...errorText(create.error, t("sales.somethingWrong"))} /> : null}
-        <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-3">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
           <Button variant="ghost" onClick={onClose}>{t("orders.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>
             {create.isPending ? t("masterData.saving") : t("invoices.saveDraft")}

@@ -66,7 +66,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("billing.formLabel")}>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("billing.formLabel")}>
       <Controller
         control={control}
         name="invoice_ids"

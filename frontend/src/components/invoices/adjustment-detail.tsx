@@ -106,7 +106,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
   const vatOn = vatRegistered(note.seller_snapshot, note.vat_amount);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{note.adjustment_number ?? t("adjustments.draftRef", { id: note.id })}</div>

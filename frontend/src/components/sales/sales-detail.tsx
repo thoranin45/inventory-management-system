@@ -181,7 +181,7 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
   const allocated = detail?.items.some((it) => it.fulfillment_allocations.length > 0) ?? false;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{soNumber ?? t("sales.soRef", { id: row.id })}</div>
@@ -273,7 +273,7 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
         </>
       ) : null}
 
-      <div className="mt-1 flex flex-col gap-2 border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="mt-1 flex flex-col gap-2 min-[768px]:flex-row min-[768px]:flex-wrap min-[768px]:items-center border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
         <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} onDone={onDone} />
         {isAdmin(role) ? <LinkedDocumentsPreview orderId={row.id} /> : null}
       </div>

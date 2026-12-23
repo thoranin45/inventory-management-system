@@ -278,7 +278,7 @@ describe("DataTable — soft change of rows", () => {
   const table = (data: typeof rows, props: { isLoading?: boolean; isSwitching?: boolean } = {}) => (
     <DataTable columns={columns} rows={data} getRowKey={(r) => String(r.id)} {...props} />
   );
-  const animate = vi.fn((..._args: unknown[]) => ({ cancel: vi.fn() }));
+  const animate = vi.fn<(frames: unknown) => { cancel: () => void }>(() => ({ cancel: vi.fn() }));
   const moved = () => animate.mock.contexts as unknown as HTMLElement[];
   beforeEach(() => {
     animate.mockClear();

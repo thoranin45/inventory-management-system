@@ -307,7 +307,7 @@ function DraftForm({
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate>
       <CustomerField value={customer} onPick={pickCustomer} error={errors.customer_id?.message} />
 
       <div className="flex flex-col gap-3">
@@ -381,7 +381,7 @@ function DraftForm({
         />
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
         <Button variant="ghost" onClick={onClose}>
           {t("orders.cancel")}
         </Button>
