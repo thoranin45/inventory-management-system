@@ -30,7 +30,8 @@ def _product(client, headers, **fields):
 
 @pytest.mark.parametrize("path, field, name_field, label", KINDS)
 def test_add_rename_and_delete(client, admin_headers, db_session, path, field, name_field, label):
-    row = _add(client, admin_headers, path, "  กล่อง   ใหญ่ " + (tail := uuid4().hex[:8]))
+    tail = f"k{uuid4().hex[:7]}"  # with a letter: eight digits have no capitals, so the rename below would change nothing
+    row = _add(client, admin_headers, path, f"  กล่อง   ใหญ่ {tail}")
     assert row == {"id": row["id"], "name": f"กล่อง ใหญ่ {tail}", "product_count": 0}
 
     again = client.post(f"{API}/{path}", json={"name": f"กล่อง ใหญ่ {tail.upper()}"}, headers=admin_headers)
