@@ -251,7 +251,7 @@ def _stock_out(
 
     A lot-tracked product is taken lot by lot in the order of `strategy`. A
     product without lots has one balance row per location (batch_id NULL), so
-    there is nothing to order: both strategies take from that row.
+    both strategies take from that row.
     """
     operation = f"STOCK_OUT_{strategy}"
     fingerprint = _stock_out_fingerprint(data, operation)
@@ -278,22 +278,24 @@ def _stock_out(
         if previous_stock < data.quantity:
             raise InsufficientStockException()
 
-        if product.track_batch:
-            today = batch_eligibility.business_today()
-            # Neither strategy may become an expiry bypass: expired dated lots are
-            # skipped. NULL-expiry / non-expiry-tracked lots stay eligible.
-            get_batches = (
-                stock_repo.get_fifo_batches_for_update
-                if strategy == "FIFO"
-                else stock_repo.get_fefo_batches_for_update
-            )
-            batch_ids = [batch.id for batch in get_batches(product.id, eligible_only=True, today=today)]
-            if stock_repo.get_eligible_batch_stock_total(
-                product.id, warehouse.id, location.id, today,
-            ) < data.quantity:
-                raise InsufficientBatchStockException()
-        else:
-            batch_ids = [None]
+        today = batch_eligibility.business_today()
+        # Neither strategy may become an expiry bypass: expired dated lots are
+        # skipped. NULL-expiry / non-expiry-tracked lots stay eligible.
+        get_batches = (
+            stock_repo.get_fifo_batches_for_update
+            if strategy == "FIFO"
+            else stock_repo.get_fefo_batches_for_update
+        )
+        batch_ids: list[int | None] = [
+            batch.id for batch in get_batches(product.id, eligible_only=True, today=today)
+        ]
+        if not product.track_batch:
+            # lots can remain from before lot tracking was a product setting: they go first
+            batch_ids.append(None)
+        elif stock_repo.get_eligible_batch_stock_total(
+            product.id, warehouse.id, location.id, today,
+        ) < data.quantity:
+            raise InsufficientBatchStockException()
 
         transaction = StockTransaction(
             product_id=product.id,
