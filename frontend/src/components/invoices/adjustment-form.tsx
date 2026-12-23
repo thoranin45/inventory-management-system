@@ -23,7 +23,7 @@ import {
   type InvoiceItem,
 } from "@/lib/api/schemas/invoices";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
-import { formatDocDate, formatMoney, formatQty } from "@/lib/format";
+import { formatDocDate, formatMoney, formatQty, shortReceiptRef } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useInvoice, useSaveAdjustmentDraft } from "@/lib/query/invoices";
 import { errorText, Field, inputCls } from "./doc-parts";
@@ -177,7 +177,7 @@ function AdjustmentForm({
             onChange={(v) => pickReceipt(Number(v))}
             options={invoice.return_receipts.map((r) => ({
               value: String(r.id),
-              label: `${r.receipt_number}${r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}`,
+              label: `${shortReceiptRef(r.receipt_number)}${r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}`,
             }))}
           />
         </Field>

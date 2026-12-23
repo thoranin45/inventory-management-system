@@ -9,7 +9,7 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
-import { formatDocDate } from "@/lib/format";
+import { formatDocDate, shortReceiptRef } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
 import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section, vatRegistered } from "./doc-parts";
@@ -129,7 +129,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
         <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date, locale)}</Row>
         {note.sales_return_receipt_number ? (
           <Row label={t("adjustments.returnReceipt")}>
-            <span className="mono">{note.sales_return_receipt_number}</span>
+            <span className="mono" title={note.sales_return_receipt_number}>{shortReceiptRef(note.sales_return_receipt_number)}</span>
           </Row>
         ) : null}
         <Row label={t("adjustments.reason")}>{note.reason}</Row>

@@ -189,7 +189,8 @@ def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number
     head = [f"เลขที่ / No. {note.adjustment_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(note.issue_date)}",
             f"อ้างอิงใบแจ้งหนี้ / Invoice {invoice.invoice_number} ({_date(invoice.issue_date)})"]
     if receipt_number:
-        head.append(f"ใบรับคืน / Return {receipt_number}")
+        # SRR-<32 hex>: the first 8, in capitals, as the screens show it (shortReceiptRef)
+        head.append(f"ใบรับคืน / Return {receipt_number[:12].upper()}")
     if note.status == "VOID":
         head.append("ยกเลิกแล้ว / VOID")
     rows = [[_p("#", s["bold"]), _p("รายการ / Description", s["bold"]), _p("จำนวน / Qty", s["right"]),
