@@ -51,7 +51,7 @@ export function Topbar() {
         <span className="truncate">{t("shell.searchPlaceholder")}</span>
         <kbd
           aria-hidden
-          className="ml-auto rounded-[var(--r-sm)] border border-[var(--border-strong)] px-[6px] text-[11px] text-[var(--muted)]"
+          className="ml-auto flex-none whitespace-nowrap rounded-[var(--r-sm)] border border-[var(--border-strong)] px-[6px] text-[11px] text-[var(--muted)]"
         >
           Ctrl K
         </kbd>
