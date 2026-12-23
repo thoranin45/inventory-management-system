@@ -83,6 +83,17 @@ it is `v1.1.0-rc.17`. The table `fulfillment_reconciliations` and the column
 `sales_orders.fulfillment_claim_token_hash` stay in the database, unused, so
 that no history is lost.
 
+## Shipping a small order in one step
+
+`POST /sales-orders/{id}/ship-in-one-step` (admin) confirms a draft if needed,
+takes every line as picked and packed, and ships it, in one transaction. If stock
+is short or a lot has expired, nothing changes and the order stays as it was.
+
+It starts only from `DRAFT` or `CONFIRMED`: an order that someone is picking is
+finished the usual way. Nothing is scanned, so the history has a line
+`SKIP_PICK_AND_PACK` between the confirmation and the shipment. A second request
+gets 409, so stock never leaves twice.
+
 ## Papers for the box
 
 Both are PDFs made when asked for, never stored. Warehouse and admin can print

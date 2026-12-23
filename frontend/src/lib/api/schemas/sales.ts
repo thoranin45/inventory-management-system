@@ -425,6 +425,8 @@ export const shippingLabelDataEnvelope = apiEnvelope(shippingLabelDataSchema);
 export const SO_STATE_CONFLICT_RE = /^Sales Order state conflict: (\w+); requires (\w+)$/;
 
 export const SHIP_STARTABLE_STATUS = "READY_TO_SHIP";
+/** `ship-in-one-step` starts here (admin only): nobody has begun to pick yet. */
+export const ONE_STEP_SHIP_STATUSES = ["DRAFT", "CONFIRMED"] as const;
 export const COMPLETE_STARTABLE_STATUS = "SHIPPED";
 export const RETURNABLE_STATUSES = ["SHIPPED", "COMPLETED"] as const;
 

@@ -35,6 +35,7 @@ from app.services.sales_order_service import (
     get_sales_order_service,
     get_sales_orders_service,
     return_sales_order_items_service,
+    ship_in_one_step_service,
     ship_sales_order_service,
     confirm_sales_order_service, fulfillment_transition_service, scan_fulfillment_service,
     undo_fulfillment_service,
@@ -270,6 +271,18 @@ def ship_sales_order(
         "Sales Order Shipped",
         result,
     )
+
+
+@router.post("/{sales_order_id}/ship-in-one-step")
+def ship_in_one_step(sales_order_id: int, db: DatabaseSession,
+                     sales_order_repo: SalesOrderRepositoryDependency,
+                     balance_repo: StockBalanceRepositoryDependency,
+                     movement_repo: InventoryMovementRepositoryDependency,
+                     current_user: User = Depends(require_admin)):
+    """Small orders: confirm, pick, pack and ship at once, without scanning. Admin only."""
+    return success_response("Sales Order Shipped", ship_in_one_step_service(
+        db, sales_order_repo, balance_repo, movement_repo, sales_order_id, current_user))
+
 
 # Fulfillment actions retain the router's Phase 1 authentication boundary.
 

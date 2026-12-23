@@ -90,6 +90,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // Phase 9 — Shipping / Complete / Return / Invoice / Audit. Backend enforces
   // role (ship/return = warehouse+admin, complete = admin, audit = admin).
   { method: "POST", pattern: /^sales-orders\/\d+\/ship$/ },
+  // small orders: confirm, pick, pack and ship at once (admin; the API decides)
+  { method: "POST", pattern: /^sales-orders\/\d+\/ship-in-one-step$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/complete$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/return$/ },
   { method: "GET", pattern: /^audit-logs$/ },

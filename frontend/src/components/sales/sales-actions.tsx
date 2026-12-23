@@ -11,7 +11,7 @@ import { isApiError } from "@/lib/api/errors";
 import { isAdmin, isWarehouse, type Role } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
 import { useCancelSalesOrder, useConfirmSalesOrder } from "@/lib/query/sales";
-import { RETURNABLE_STATUSES } from "@/lib/api/schemas/sales";
+import { ONE_STEP_SHIP_STATUSES, RETURNABLE_STATUSES } from "@/lib/api/schemas/sales";
 import { ShipAction } from "./ship-action";
 import { CompleteAction } from "./complete-action";
 import { ReturnDrawer } from "./return-form";
@@ -60,9 +60,10 @@ export function SalesActions({
   const cancelDisabled = !CANCELLABLE.has(upper);
   const canReturn = (isAdmin(role) || isWarehouse(role)) && (RETURNABLE_STATUSES as readonly string[]).includes(upper);
   const showShip = (isAdmin(role) || isWarehouse(role)) && upper === "READY_TO_SHIP";
+  const showShipNow = isAdmin(role) && (ONE_STEP_SHIP_STATUSES as readonly string[]).includes(upper);
   const showComplete = isAdmin(role) && upper === "SHIPPED";
 
-  if (!showConfirm && !showCancel && !canReturn && !showShip && !showComplete) return null;
+  if (!showConfirm && !showCancel && !canReturn && !showShip && !showShipNow && !showComplete) return null;
 
   const fallback = t("sales.somethingWrong");
   const order = (n: string | null | undefined) => n ?? soNumber ?? t("sales.order");
@@ -138,6 +139,10 @@ export function SalesActions({
             </DialogContent>
           </Dialog>
         </>
+      ) : null}
+
+      {showShipNow ? (
+        <ShipAction id={id} status={status} soNumber={soNumber} role={role} onShipped={() => onDone?.()} oneStep />
       ) : null}
 
       {showCancel ? (

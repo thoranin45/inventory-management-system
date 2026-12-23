@@ -36,6 +36,7 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   RELEASE_FULFILLMENT: "auditCopy.act_RELEASE_FULFILLMENT",
   TAKE_OVER_FULFILLMENT: "auditCopy.act_TAKE_OVER_FULFILLMENT",
   SHIP_SALES_ORDER: "auditCopy.act_SHIP_SALES_ORDER",
+  SKIP_PICK_AND_PACK: "auditCopy.act_SKIP_PICK_AND_PACK",
   COMPLETE: "auditCopy.act_COMPLETE",
   SALES_RETURN: "auditCopy.act_SALES_RETURN",
   CREATE_TRANSFER: "auditCopy.act_CREATE_TRANSFER",

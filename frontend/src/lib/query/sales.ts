@@ -169,12 +169,15 @@ export function useCancelSalesOrder() {
 
 /* ================= Phase 9 — Ship / Complete / Return ================= */
 
-/** POST /sales-orders/{id}/ship — READY_TO_SHIP → SHIPPED. No body. */
-export function useShipSalesOrder() {
+/**
+ * POST /sales-orders/{id}/ship — READY_TO_SHIP → SHIPPED. No body.
+ * POST /sales-orders/{id}/ship-in-one-step — DRAFT or CONFIRMED → SHIPPED (admin).
+ */
+export function useShipSalesOrder(action: "ship" | "ship-in-one-step" = "ship") {
   const invalidate = useSalesInvalidation();
   return useMutation<SalesMutationResult, unknown, number>({
     mutationFn: async (id) => {
-      const env = await bffJson(`/api/bff/sales-orders/${id}/ship`, salesMutationEnvelope, { method: "POST" });
+      const env = await bffJson(`/api/bff/sales-orders/${id}/${action}`, salesMutationEnvelope, { method: "POST" });
       return env.data;
     },
     retry: false,

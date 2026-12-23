@@ -158,43 +158,48 @@ def confirm_sales_order_service(db: Session, sales_order_repo: SalesOrderReposit
                                 balance_repo: StockBalanceRepository, sales_order_id: int, current_user: Any) -> dict:
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        _require_state(order, "DRAFT")
-        items = sales_order_repo.get_order_items(order.id)
-        if not items:
-            _raise_error("Order has no items")
-        balance_repo.lock_inventory([i.product_id for i in items])
-        for item in items:
-            product = sales_order_repo.get_active_product_by_id(item.product_id)
-            if product is None:
-                _raise_error("Product not found", 404)
-            if sales_order_repo.get_item_allocations(order.id, item.id):
-                _raise_error("Draft already has allocation evidence")
-            if product.track_batch:
-                today = batch_eligibility.business_today()
-                batches = sales_order_repo.get_available_batches_fefo(product.id)
-                candidates = [(b.id, balance_repo.get_default_batch_balance_for_update(product.id, b.id))
-                              for b in batches if batch_eligibility.is_batch_eligible(b, today)]
-            else:
-                candidates = [(None, balance_repo.get_default_product_balance_for_update(product.id))]
-            remaining = item.quantity
-            for batch_id, balance in candidates:
-                if balance is None:
-                    continue
-                quantity = min(remaining, balance.on_hand_qty - balance.reserved_qty)
-                if quantity <= 0:
-                    continue
-                balance.reserved_qty += quantity
-                sales_order_repo.create_batch_allocation(SalesOrderBatchAllocation(
-                    sales_order_id=order.id, sales_order_item_id=item.id, product_id=item.product_id,
-                    batch_id=batch_id, stock_balance_id=balance.id, quantity=quantity,
-                    picked_quantity=Decimal(0), packed_quantity=Decimal(0)))
-                remaining -= quantity
-            if remaining:
-                raise InsufficientAvailableStockException()
-        order.status = "CONFIRMED"
-        _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
-        outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
+        _confirm(db, sales_order_repo, balance_repo, order, current_user)
     return _result(order)
+
+
+def _confirm(db, sales_order_repo, balance_repo, order, current_user) -> None:
+    """Reserve stock for a draft. The caller owns the transaction and the order row lock."""
+    _require_state(order, "DRAFT")
+    items = sales_order_repo.get_order_items(order.id)
+    if not items:
+        _raise_error("Order has no items")
+    balance_repo.lock_inventory([i.product_id for i in items])
+    for item in items:
+        product = sales_order_repo.get_active_product_by_id(item.product_id)
+        if product is None:
+            _raise_error("Product not found", 404)
+        if sales_order_repo.get_item_allocations(order.id, item.id):
+            _raise_error("Draft already has allocation evidence")
+        if product.track_batch:
+            today = batch_eligibility.business_today()
+            batches = sales_order_repo.get_available_batches_fefo(product.id)
+            candidates = [(b.id, balance_repo.get_default_batch_balance_for_update(product.id, b.id))
+                          for b in batches if batch_eligibility.is_batch_eligible(b, today)]
+        else:
+            candidates = [(None, balance_repo.get_default_product_balance_for_update(product.id))]
+        remaining = item.quantity
+        for batch_id, balance in candidates:
+            if balance is None:
+                continue
+            quantity = min(remaining, balance.on_hand_qty - balance.reserved_qty)
+            if quantity <= 0:
+                continue
+            balance.reserved_qty += quantity
+            sales_order_repo.create_batch_allocation(SalesOrderBatchAllocation(
+                sales_order_id=order.id, sales_order_item_id=item.id, product_id=item.product_id,
+                batch_id=batch_id, stock_balance_id=balance.id, quantity=quantity,
+                picked_quantity=Decimal(0), packed_quantity=Decimal(0)))
+            remaining -= quantity
+        if remaining:
+            raise InsufficientAvailableStockException()
+    order.status = "CONFIRMED"
+    _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
+    outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
 
 
 COMPLETED_PHASE = {"complete-picking": "PICK", "complete-packing": "PACK"}
@@ -382,45 +387,77 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
                              sales_order_id: int, current_user: Any) -> dict:
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        _require_state(order, "READY_TO_SHIP")
-        items = sales_order_repo.get_order_items(order.id)
-        balance_repo.lock_inventory([i.product_id for i in items])
-        allocations = _allocations(sales_order_repo, order, items)
-        demand, sources = {}, {}
-        for a in allocations:
-            if a.picked_quantity != a.quantity or a.packed_quantity != a.quantity:
-                _raise_error(f"Allocation not completely picked and packed: {a.id}")
-            balance = _source(db, a)
-            _expiry(sales_order_repo, a)
-            demand[balance.id] = demand.get(balance.id, Decimal(0)) + a.quantity
-            sources[balance.id] = balance
-        for balance_id, quantity in demand.items():
-            b = sources[balance_id]
-            if b.reserved_qty < quantity or b.on_hand_qty < quantity:
-                _raise_error("Insufficient reserved or on-hand stock")
-        for balance_id, quantity in demand.items():
-            b = sources[balance_id]
-            before = b.on_hand_qty
-            b.on_hand_qty -= quantity
-            b.reserved_qty -= quantity
-            movement_repo.create(InventoryMovement(product_id=b.product_id, batch_id=b.batch_id,
-                warehouse_id=b.warehouse_id, location_id=b.location_id, movement_type="SALES_SHIPMENT",
-                quantity=-quantity, balance_before=before, balance_after=b.on_hand_qty,
-                reference_type="SALES_ORDER", reference_id=order.id, reference_number=order.so_number,
-                remark=f"Shipment from {order.so_number}", created_by_user_id=current_user.id))
-        for item in items:
-            sales_order_repo.create_stock_transaction(StockTransaction(product_id=item.product_id,
-                transaction_type="SALE_SHIPMENT", quantity=-item.quantity, remark=f"Shipment from {order.so_number}"))
-            balance_repo.sync_aggregates(item.product_id, current_user.username)
-        cost_service.snapshot_shipment_costs(db, allocations)  # F4a: freeze cost of goods sold
-        order.shipment_number = f"SHIP-{order.id:06d}"
-        order.shipped_at = datetime.now(timezone.utc)
-        order.shipped_by_user_id = current_user.id
-        order.status = "SHIPPED"
-        _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
-        outbox_service.emit_sales_order(db, "sales_order.shipped", order)
-        gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
+        _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
     return _result(order)
+
+
+def ship_in_one_step_service(db: Session, sales_order_repo: SalesOrderRepository,
+                             balance_repo: StockBalanceRepository, movement_repo: InventoryMovementRepository,
+                             sales_order_id: int, current_user: Any) -> dict:
+    """Confirm if needed, take the whole order as picked and packed, and ship it.
+
+    For small orders whose goods are already in hand. It is one transaction: if
+    stock is short or a lot has expired, the order stays as it was. Nothing was
+    scanned, and the history says so. An order that is already being picked is
+    finished the usual way.
+    """
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, "DRAFT", "CONFIRMED")
+        if order.status == "DRAFT":
+            _confirm(db, sales_order_repo, balance_repo, order, current_user)
+            db.flush()  # the allocations are read back below
+        now = datetime.now(timezone.utc)
+        for a in _allocations(sales_order_repo, order, sales_order_repo.get_order_items(order.id)):
+            a.picked_quantity = a.packed_quantity = a.quantity
+        order.picked_at = order.packed_at = now
+        order.picked_by_user_id = order.packed_by_user_id = current_user.id
+        order.status = "READY_TO_SHIP"
+        _audit(db, order, current_user, "SKIP_PICK_AND_PACK", "CONFIRMED", "All quantities taken as picked and packed.")
+        _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+    return _result(order)
+
+
+def _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user) -> None:
+    """Take the goods out of stock. The caller owns the transaction and the order row lock."""
+    _require_state(order, "READY_TO_SHIP")
+    items = sales_order_repo.get_order_items(order.id)
+    balance_repo.lock_inventory([i.product_id for i in items])
+    allocations = _allocations(sales_order_repo, order, items)
+    demand, sources = {}, {}
+    for a in allocations:
+        if a.picked_quantity != a.quantity or a.packed_quantity != a.quantity:
+            _raise_error(f"Allocation not completely picked and packed: {a.id}")
+        balance = _source(db, a)
+        _expiry(sales_order_repo, a)
+        demand[balance.id] = demand.get(balance.id, Decimal(0)) + a.quantity
+        sources[balance.id] = balance
+    for balance_id, quantity in demand.items():
+        b = sources[balance_id]
+        if b.reserved_qty < quantity or b.on_hand_qty < quantity:
+            _raise_error("Insufficient reserved or on-hand stock")
+    for balance_id, quantity in demand.items():
+        b = sources[balance_id]
+        before = b.on_hand_qty
+        b.on_hand_qty -= quantity
+        b.reserved_qty -= quantity
+        movement_repo.create(InventoryMovement(product_id=b.product_id, batch_id=b.batch_id,
+            warehouse_id=b.warehouse_id, location_id=b.location_id, movement_type="SALES_SHIPMENT",
+            quantity=-quantity, balance_before=before, balance_after=b.on_hand_qty,
+            reference_type="SALES_ORDER", reference_id=order.id, reference_number=order.so_number,
+            remark=f"Shipment from {order.so_number}", created_by_user_id=current_user.id))
+    for item in items:
+        sales_order_repo.create_stock_transaction(StockTransaction(product_id=item.product_id,
+            transaction_type="SALE_SHIPMENT", quantity=-item.quantity, remark=f"Shipment from {order.so_number}"))
+        balance_repo.sync_aggregates(item.product_id, current_user.username)
+    cost_service.snapshot_shipment_costs(db, allocations)  # F4a: freeze cost of goods sold
+    order.shipment_number = f"SHIP-{order.id:06d}"
+    order.shipped_at = datetime.now(timezone.utc)
+    order.shipped_by_user_id = current_user.id
+    order.status = "SHIPPED"
+    _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
+    outbox_service.emit_sales_order(db, "sales_order.shipped", order)
+    gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
 
 
 def cancel_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
