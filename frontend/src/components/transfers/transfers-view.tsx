@@ -47,7 +47,7 @@ export function TransfersView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, tab.status],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useTransfers(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useTransfers(query);
   const rows = data?.items ?? [];
 
   const [selected, setSelected] = React.useState<TransferRow | null>(null);
@@ -212,6 +212,7 @@ export function TransfersView() {
         onRowActivate={openRow}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("transfers.emptyFilter")}

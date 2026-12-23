@@ -412,7 +412,7 @@ function RowActions({ user, self, onPick }: { user: UserRow; self: boolean; onPi
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
           <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "role", user, role: admin ? "WAREHOUSE" : "ADMIN" })}>
             {admin ? <Warehouse aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" /> : <ShieldCheck aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />}

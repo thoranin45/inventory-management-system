@@ -55,7 +55,7 @@ export function QuotationsView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useQuotations(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useQuotations(query, admin);
 
   const [detailId, setDetailId] = React.useState<number | null>(null);
   const [detailOpen, setDetailOpen] = React.useState(false);
@@ -161,6 +161,7 @@ export function QuotationsView() {
         onRowActivate={(r) => openDetail(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("quotations.empty")}

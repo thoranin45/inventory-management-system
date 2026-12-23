@@ -29,7 +29,7 @@ function Recent() {
   const { t, locale } = useI18n();
   const [page, setPage] = React.useState(1);
   const [openId, setOpenId] = React.useState<number | null>(null);
-  const { data, isLoading, isFetching, error, refetch } = useJournalEntries(
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useJournalEntries(
     { source_type: "MANUAL", page, page_size: PAGE_SIZE, sort_by: "entry_number", sort_order: "desc" },
     true,
   );
@@ -73,6 +73,7 @@ function Recent() {
         onRowActivate={(e) => setOpenId(e.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={error ?? undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("money.recentEmpty")}

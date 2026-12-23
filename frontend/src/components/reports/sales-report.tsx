@@ -86,6 +86,7 @@ export function SalesReport() {
           rows={rows}
           getRowKey={(r) => String(r.id)}
           isFetching={q.isFetching}
+          isSwitching={q.isPlaceholderData}
           pagination={
             pg
               ? { page: pg.page, pageSize: pg.page_size, totalItems: pg.total_items, totalPages: pg.total_pages, onPageChange: rp.setPage }

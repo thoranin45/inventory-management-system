@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+
+import { replaceQuery } from "@/lib/replace-query";
 
 /**
  * URL query state for a report screen. Deep links survive refresh / back /
@@ -47,7 +49,6 @@ export interface ReportParamsDefaults {
 }
 
 export function useReportParams(keys: readonly ReportParamKey[], defaults: ReportParamsDefaults = {}) {
-  const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
   const spString = sp.toString();
@@ -82,10 +83,9 @@ export function useReportParams(keys: readonly ReportParamKey[], defaults: Repor
         if (!PAGE_KEYS.has(k)) touchedFilter = true;
       }
       if (touchedFilter && !("page" in patch)) next.delete("page");
-      const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      replaceQuery(pathname, next);
     },
-    [router, pathname, spString],
+    [pathname, spString],
   );
 
   const setPage = React.useCallback((p: number) => setParams({ page: p <= 1 ? null : p }), [setParams]);

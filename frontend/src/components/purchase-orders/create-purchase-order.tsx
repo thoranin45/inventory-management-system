@@ -235,7 +235,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
   const apiErr = create.isError && isApiError(create.error) ? create.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4">
       <SupplierField value={supplier} onPick={pickSupplier} error={errors.supplier_id?.message} />
 
       <div className="flex flex-col gap-3">
@@ -285,7 +285,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         />
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
         <Button variant="ghost" onClick={onClose}>
           {t("orders.cancel")}
         </Button>

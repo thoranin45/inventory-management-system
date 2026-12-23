@@ -101,7 +101,7 @@ export function ProductsView() {
     [derived, filter, state.page, state.pageSize, state.search, state.sortBy, state.sortOrder],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useProducts(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useProducts(query);
 
   const rows = React.useMemo(() => {
     const items = data?.items ?? [];
@@ -234,6 +234,7 @@ export function ProductsView() {
             onRowActivate={openProduct}
             isLoading={isLoading}
             isFetching={isFetching}
+            isSwitching={isPlaceholderData}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             emptyMessage={t("product.emptyFilter")}

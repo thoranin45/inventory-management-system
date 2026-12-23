@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+
+import { replaceQuery } from "@/lib/replace-query";
 
 /**
  * List state lives in the URL (`?page=&page_size=&search=&sort_by=&sort_order=&filter=`),
@@ -52,7 +54,6 @@ function parse(
 }
 
 export function useListParams(defaults: ListParamsDefaults = {}) {
-  const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
 
@@ -89,10 +90,9 @@ export function useListParams(defaults: ListParamsDefaults = {}) {
       // when a column is sorted, always show the direction explicitly
       put("sort_order", merged.sortOrder, merged.sortBy === null);
 
-      const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      replaceQuery(pathname, next);
     },
-    [router, pathname, spString, pageSize, sortOrder, filterDefault, filterKey],
+    [pathname, spString, pageSize, sortOrder, filterDefault, filterKey],
   );
 
   const setSearch = React.useCallback((search: string) => commit({ search }, { resetPage: true }), [commit]);

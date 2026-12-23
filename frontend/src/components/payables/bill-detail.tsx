@@ -98,7 +98,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
   const issued = bill.status !== "DRAFT";
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{billRef(t, bill)}</div>

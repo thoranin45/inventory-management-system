@@ -134,7 +134,7 @@ function Transactions({ accounts, openAccounts }: { accounts: BankAccount[]; ope
     sort_by: state.sortBy || undefined,
     sort_order: state.sortBy ? state.sortOrder : undefined,
   };
-  const { data, isLoading, isFetching, error, refetch } = useBankTransactions(query, true);
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useBankTransactions(query, true);
   const autoMatch = useAutoMatch();
   const [open, setOpen] = React.useState<OpenDrawer>(null);
   // Kept while a drawer closes, so it still has content.
@@ -274,6 +274,7 @@ function Transactions({ accounts, openAccounts }: { accounts: BankAccount[]; ope
         }}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={error ?? undefined}
         onRetry={() => void refetch()}
         emptyMessage={t(filter === "OPEN" && !state.search ? "bank.emptyOpen" : "bank.empty")}

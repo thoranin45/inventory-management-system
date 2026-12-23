@@ -10,11 +10,11 @@ vi.mock("@/lib/business-date", async (original) => ({
   ...(await original<typeof import("@/lib/business-date")>()),
   businessToday: () => "2027-03-10",
 }));
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn(), push: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
   usePathname: () => "/accounting-reports",
-  useRouter: () => ({ replace: nav.replace, push: nav.push }),
+  useRouter: () => ({ replace: vi.fn(), push: nav.push }),
 }));
 const asked = vi.hoisted(() => vi.fn());
 const answers = vi.hoisted(() => ({}) as Record<string, unknown>);
@@ -114,6 +114,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   session.role = "ADMIN";
   nav.search = "";
+  window.history.replaceState(null, "", "/accounting-reports");
   Object.assign(answers, { profit: profit(), trial, balance, ledger, vat: vat(), wht });
 });
 const lastUrl = (go: typeof nav.push) => new URL(go.mock.lastCall![0], "http://x").searchParams;
@@ -157,7 +158,7 @@ describe("Accounting reports", () => {
     await userEvent.click(screen.getByRole("button", { name: "Export Excel" }));
     expect(exporter.run).toHaveBeenCalledWith("/api/bff/gl/reports/export", { date_from: "2027-02-01", date_to: "2027-02-28" });
     await userEvent.click(screen.getByRole("button", { name: "This fiscal year" }));
-    expect(Object.fromEntries(lastUrl(nav.replace))).toEqual({ tab: "vat", from: "2027-01-01", to: "2027-03-10" });
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ tab: "vat", from: "2027-01-01", to: "2027-03-10" });
   });
 
   it("asks for one fiscal year at a time, except for the tax reports", () => {
@@ -202,7 +203,7 @@ describe("Accounting reports", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Account" }));
     expect(screen.queryByRole("option", { name: /Money/ })).toBeNull();
     await userEvent.click(screen.getByRole("option", { name: "1103 Bank" }));
-    expect(lastUrl(nav.replace).get("account")).toBe("2");
+    expect(new URLSearchParams(window.location.search).get("account")).toBe("2");
     unmount();
 
     nav.search = "tab=ledger&account=2&page=2";

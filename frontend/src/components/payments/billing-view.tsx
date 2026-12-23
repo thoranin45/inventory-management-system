@@ -51,7 +51,7 @@ export function BillingView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useBillingNotes(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useBillingNotes(query, admin);
   const { openBilling, openBillingForm, drawers } = useFinanceDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openBilling);
 
@@ -120,6 +120,7 @@ export function BillingView() {
         onRowActivate={(r) => openBilling(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("billing.empty")}

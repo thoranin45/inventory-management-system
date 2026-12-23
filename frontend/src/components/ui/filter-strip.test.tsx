@@ -80,14 +80,58 @@ describe("FilterStrip", () => {
     // the tab itself no longer paints a highlight of its own
     expect(screen.getByRole("tab", { name: /Draft/ })).not.toHaveClass("bg-[var(--surface)]");
 
-    // gliding is switched on after the first frame
-    await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
-    expect(screen.getByTestId("filter-strip-pill")).toHaveAttribute("data-glide");
+    expect(pill).not.toHaveAttribute("data-glide");
 
     await user.click(screen.getByRole("tab", { name: /Issued/ }));
+    expect(screen.getByTestId("filter-strip-pill")).toHaveAttribute("data-glide");
     expect(screen.getByRole("tab", { name: /Issued/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("filter-strip-pill").style.transform).toBe("translate(166px, 2px)");
     expect(screen.getAllByTestId("filter-strip-pill")).toHaveLength(1);
+  });
+
+  it("follows a tab that only changed size at once, without gliding", () => {
+    fakeTabLayout();
+    const strip = (count: number) => (
+      <LanguageProvider initialLocale="en">
+        <FilterStrip value="draft" onChange={() => undefined} options={[OPTIONS[0], { ...OPTIONS[1], count }]} />
+      </LanguageProvider>
+    );
+    const { rerender } = render(strip(3));
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(96);
+    rerender(strip(1200));
+    const pill = screen.getByTestId("filter-strip-pill");
+    expect(pill.style.width).toBe("96px");
+    expect(pill).not.toHaveAttribute("data-glide");
+  });
+
+  it("moves on the click itself, while the page is still preparing its new list", async () => {
+    fakeTabLayout();
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (open = r));
+    // a page that is busy (a slow address change) before it shows the new tab
+    function SlowPage() {
+      const [v, setV] = React.useState("all");
+      const change = (key: string) =>
+        React.startTransition(async () => {
+          await gate;
+          React.startTransition(() => setV(key));
+        });
+      return (
+        <LanguageProvider initialLocale="en">
+          <FilterStrip options={OPTIONS} value={v} onChange={change} />
+          <p>{`list: ${v}`}</p>
+        </LanguageProvider>
+      );
+    }
+    const user = userEvent.setup();
+    render(<SlowPage />);
+    await user.click(screen.getByRole("tab", { name: /Issued/ }));
+    expect(screen.getByRole("tab", { name: /Issued/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("filter-strip-pill").style.transform).toBe("translate(166px, 2px)");
+    expect(screen.getByText("list: all")).toBeInTheDocument();
+    await act(async () => open());
+    expect(await screen.findByText("list: issued")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Issued/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("keeps the tabs above the highlight and the tablist as its positioning box", () => {

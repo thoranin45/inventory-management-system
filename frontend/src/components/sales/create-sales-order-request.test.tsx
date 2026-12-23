@@ -73,7 +73,8 @@ describe("CreateSalesOrderDrawer — request characterization (R5.0)", () => {
     await pickFrom(user, /search products for line 1/i, /Sea Salt 500g/);
     await user.type(screen.getByLabelText("Quantity"), "2");
     await user.type(screen.getByLabelText("Unit price"), "10");
-    await user.selectOptions(screen.getByLabelText("Sales channel"), "LINE");
+    await user.click(screen.getByRole("combobox", { name: "Sales channel" }));
+    await user.click(screen.getByRole("option", { name: "LINE" }));
     await user.click(screen.getByRole("radio", { name: "Someone else or another address" }));
     // the receiver starts as the customer; emptied, the order is not sent
     const receiver = screen.getByLabelText(/^Receiver \*/);

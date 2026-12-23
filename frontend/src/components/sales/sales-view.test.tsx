@@ -81,8 +81,7 @@ describe("SalesView — URL sort state", () => {
     const user = userEvent.setup();
     render(<SalesView />);
     await user.click(screen.getByRole("button", { name: /^SO number/i }));
-    expect(replace).toHaveBeenCalled();
-    const url = replace.mock.calls.at(-1)![0] as string;
+    const url = window.location.href;
     expect(url).toMatch(/sort_by=so_number/);
     expect(url).toMatch(/sort_order=desc/);
   });
@@ -93,7 +92,7 @@ describe("SalesView — URL sort state", () => {
     window.history.replaceState(null, "", "/sales?status=CONFIRMED");
     render(<SalesView />);
     await user.click(screen.getByRole("button", { name: /^Total amount/i }));
-    const url = replace.mock.calls.at(-1)![0] as string;
+    const url = window.location.href;
     expect(url).toMatch(/status=CONFIRMED/);
     expect(url).toMatch(/sort_by=total_amount/);
   });

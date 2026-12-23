@@ -61,7 +61,7 @@ export function StockAdjustmentRequestList() {
     [state.page, state.pageSize, tab.status],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useStockAdjustmentRequests(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useStockAdjustmentRequests(query);
   const rows = data?.items ?? [];
   // the Pending tab's count (same one-row query as the dashboard's approvals tile, so it is shared)
   const pendingCount = useStockAdjustmentRequests(PENDING_COUNT_QUERY).data?.pagination.total_items;
@@ -146,6 +146,7 @@ export function StockAdjustmentRequestList() {
         onRowActivate={openRow}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("adjust.empty")}

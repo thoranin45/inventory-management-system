@@ -63,7 +63,7 @@ function PurchaseOrderDetailBody({ row, role, onDone }: { row: PurchaseOrderRow;
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{poNumber ?? t("po.poRef", { id: row.id })}</div>
@@ -170,7 +170,7 @@ function PurchaseOrderDetailBody({ row, role, onDone }: { row: PurchaseOrderRow;
         </>
       ) : null}
 
-      <div className="mt-1 flex flex-col gap-2 border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
+      <div className="mt-1 flex flex-col gap-2 min-[768px]:flex-row min-[768px]:flex-wrap min-[768px]:items-center border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
         <PurchaseOrderActions id={row.id} status={status} poNumber={poNumber} role={role} onDone={onDone} />
         {/* UI pack 3c: the purchase order as the supplier receives it (a draft shows a DRAFT mark) */}
         <DocPreview

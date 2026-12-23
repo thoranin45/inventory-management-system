@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Presence } from "@radix-ui/react-presence";
 
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
@@ -80,7 +81,8 @@ function SuggestInput({
       searchThaiAddress(typed)
         .then((found) => {
           if (!live) return;
-          setOptions(found);
+          // nothing found: the list closes with its last names in it, not empty
+          if (found.length > 0) setOptions(found);
           setActive(0);
           setOpen(found.length > 0);
         })
@@ -96,10 +98,11 @@ function SuggestInput({
 
   // Keep the open list and its highlighted option on screen: the form may sit
   // in a scrolling drawer, and the list itself scrolls past eight options.
-  const listRef = React.useRef<HTMLUListElement>(null);
-  React.useEffect(() => {
-    if (open) listRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [open]);
+  const listRef = React.useRef<HTMLUListElement | null>(null);
+  const showList = React.useCallback((list: HTMLUListElement | null) => {
+    listRef.current = list;
+    list?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   React.useEffect(() => {
     // Scroll only the list itself here: a second scrollIntoView would stop the
     // page's smooth scroll above before the list is fully on screen.
@@ -163,13 +166,14 @@ function SuggestInput({
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
       />
-      {suggest && open ? (
+      <Presence present={suggest && open}>
         <ul
-          ref={listRef}
+          ref={showList}
           id={listId}
           role="listbox"
           aria-label={t("address.suggestions")}
-          className="absolute inset-x-0 z-30 mt-1 max-h-[264px] overflow-y-auto rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[0_8px_24px_rgba(15,23,42,.12)]"
+          data-state={open ? "open" : "closed"}
+          className="wc-menu absolute inset-x-0 z-30 mt-1 scroll-my-4 max-h-[264px] overflow-y-auto rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[0_8px_24px_rgba(15,23,42,.12)]"
         >
           {options.map((s, i) => (
             <li
@@ -201,7 +205,7 @@ function SuggestInput({
             </li>
           ))}
         </ul>
-      ) : null}
+      </Presence>
     </div>
   );
 }

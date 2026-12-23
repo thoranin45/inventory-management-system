@@ -343,7 +343,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
   const apiErr = create.isError && isApiError(create.error) ? create.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4">
       <p className="rounded-[var(--r-sm)] bg-[var(--surface-sunken)] p-2 text-[11px] text-[var(--muted)]">
         {t("transfers.createNote")}
       </p>
@@ -438,7 +438,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
         <Button variant="ghost" onClick={onClose}>
           {t("masterData.cancel")}
         </Button>

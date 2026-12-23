@@ -204,7 +204,7 @@ function DetailBody({
   const vatOn = vatRegistered(q.seller_snapshot, q.vat_amount);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{q.quotation_number ?? t("quotations.draftRef", { id: q.id })}</div>

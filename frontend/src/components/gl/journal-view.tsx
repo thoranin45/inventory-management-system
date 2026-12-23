@@ -113,7 +113,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
   const { state, setSearch, setPage, cycleSort } = list;
   const [source, setSource] = React.useState("");
   const [range, setRange] = React.useState<DateRange>({ from: "", to: "" });
-  const { data, isLoading, isFetching, error, refetch } = useJournalEntries(
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useJournalEntries(
     {
       page: state.page,
       page_size: state.pageSize,
@@ -209,6 +209,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
         onRowActivate={(e) => onOpen(e.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={error ?? undefined}
         onRetry={() => void refetch()}
         emptyMessage={state.search || source || range.from || range.to ? t("common.emptyFilter") : t("posting.empty")}
@@ -302,7 +303,7 @@ function MoveDialog({ posting, onClose }: { posting: GlPosting; onClose: () => v
 function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" | "cost_missing"; onOpen: (id: number) => void }) {
   const { t, locale } = useI18n();
   const { state, setPage } = list;
-  const { data, isLoading, isFetching, error, refetch } = usePostings({ show, page: state.page, page_size: state.pageSize }, true);
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = usePostings({ show, page: state.page, page_size: state.pageSize }, true);
   const [moving, setMoving] = React.useState<GlPosting | null>(null);
   const waiting = show === "waiting";
   const reason = (p: GlPosting) => (
@@ -347,6 +348,7 @@ function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" 
         getRowKey={(p) => String(p.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={error ?? undefined}
         onRetry={() => void refetch()}
         emptyMessage={t(waiting ? "posting.emptyWaiting" : "posting.emptyCost")}
@@ -448,9 +450,12 @@ export function JournalView() {
           { key: "cost", label: t("posting.tabCost", { n: now?.cost_missing ?? 0 }) },
         ]}
       />
-      {tab === "entries" ? <EntriesTab list={list} onOpen={setOpenId} /> : null}
-      {tab === "waiting" ? <PostingsTab key="waiting" list={list} show="waiting" onOpen={setOpenId} /> : null}
-      {tab === "cost" ? <PostingsTab key="cost" list={list} show="cost_missing" onOpen={setOpenId} /> : null}
+      {/* keyed: another tab's panel fades in */}
+      <div key={tab} className="wc-view-in flex flex-col gap-5">
+        {tab === "entries" ? <EntriesTab list={list} onOpen={setOpenId} /> : null}
+        {tab === "waiting" ? <PostingsTab key="waiting" list={list} show="waiting" onOpen={setOpenId} /> : null}
+        {tab === "cost" ? <PostingsTab key="cost" list={list} show="cost_missing" onOpen={setOpenId} /> : null}
+      </div>
       <JournalEntryDrawer
         id={openId}
         onClose={() => setOpenId(null)}

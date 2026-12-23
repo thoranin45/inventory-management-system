@@ -129,8 +129,7 @@ describe("StockAdjustmentRequestList — one page with a Pending tab (UI pack 3)
     expect(screen.getByRole("heading", { name: 'No "Pending" requests' })).toBeInTheDocument();
     expect(screen.getByText("There are 5 requests in other tabs")).toBeInTheDocument();
     screen.getByRole("button", { name: "View all" }).click();
-    expect(replace).toHaveBeenCalled();
-    expect(String(replace.mock.calls.at(-1)?.[0])).toContain("status=all");
+    expect(window.location.href).toContain("status=all");
   });
 
   it("with no requests at all, it explains the page and offers the first request", () => {

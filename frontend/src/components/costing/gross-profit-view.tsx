@@ -121,7 +121,7 @@ export function GrossProfitView() {
         <EmptyState title={t("profit.emptyTitle")}
           message={t("profit.emptyBody", { from: formatDocDate(data.date_from, locale), to: formatDocDate(data.date_to, locale) })} />
       ) : (
-        <>
+        <div key={group} className="wc-view-in flex flex-col gap-5">
           {costIncomplete(data.totals.cost_missing_quantity) ? (
             <Banner tone="warning" title={t("profit.missingBanner", { qty: data.totals.cost_missing_quantity })} />
           ) : null}
@@ -207,7 +207,7 @@ export function GrossProfitView() {
               </tfoot>
             </table>
           </ScrollRegion>
-        </>
+        </div>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("profit.note")}</p>
     </div>

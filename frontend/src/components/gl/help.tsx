@@ -53,7 +53,7 @@ export function Help({ term }: { term: Term }) {
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="wc-popover z-[95] flex w-[min(320px,calc(100vw-16px))] flex-col gap-1 p-3 text-[13px] leading-[1.55]"
+          className="wc-popover wc-menu z-[95] flex w-[min(320px,calc(100vw-16px))] flex-col gap-1 p-3 text-[13px] leading-[1.55]"
         >
           <p className="font-semibold">{name}</p>
           <p>{t(`terms.${term}`)}</p>

@@ -161,7 +161,7 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="wc-detail flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[16px] font-semibold">{product.product_name}</div>

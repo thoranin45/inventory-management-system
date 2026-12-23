@@ -95,7 +95,7 @@ function LinesForm({ supplierId, bills, focusBillIds, bank, onCancel, onSaved }:
   const apiErr = record.isError && isApiError(record.error) ? record.error : null;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate aria-label={t("payables.newVoucherTitle")}>
+    <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("payables.newVoucherTitle")}>
       {bank ? <BankMoneyNote bank={bank} cash={cash} /> : null}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("payables.paidDate")} hint={thaiDateHint(paidDate, locale)} error={errors.paid_date?.message} htmlFor="pv-date">

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { FiscalYear } from "@/lib/api/schemas/gl";
 import { daysBetween, MAX_RANGE_DAYS, previousMonth } from "@/lib/api/schemas/accounting-pack";
 import { isIsoDate } from "@/lib/business-date";
+import { replaceQuery } from "@/lib/replace-query";
 
 export const REPORT_TABS = ["profit", "balance", "trial", "ledger", "vat", "wht"] as const;
 export type ReportTab = (typeof REPORT_TABS)[number];
@@ -71,7 +72,8 @@ export function useReportParams(today: string) {
       if (value === null || (key === "page" && value === 1)) next.delete(key);
       else next.set(key, String(value));
     }
-    router[push ? "push" : "replace"](`${pathname}?${next.toString()}`, { scroll: false });
+    if (push) router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    else replaceQuery(pathname, next);
   };
   return { params, change };
 }

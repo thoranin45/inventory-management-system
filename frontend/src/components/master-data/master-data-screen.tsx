@@ -49,6 +49,7 @@ interface UseListResult<Row> {
   data?: { items: Row[]; pagination: { page: number; page_size: number; total_items: number; total_pages: number } };
   isLoading: boolean;
   isFetching: boolean;
+  isPlaceholderData?: boolean;
   isError: boolean;
   error: unknown;
   refetch: () => void;
@@ -174,7 +175,7 @@ function MasterForm<Row, Input>({
   return (
     // noValidate: our Zod messages are the source of truth, not the browser's
     // native email/required bubbles.
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <form onSubmit={submit} className="wc-form flex flex-col gap-4" noValidate>
       {cfg.fields.map((f) => {
         const id = `md-${cfg.resource}-${f.name}`;
         if (f.showWhen && !f.showWhen(values)) return null;
@@ -297,7 +298,7 @@ function MasterForm<Row, Input>({
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
         {mode === "edit" && onRequestDelete && row ? (
           <Button variant="danger" className="mr-auto" onClick={() => onRequestDelete(row)}>
             {t("masterData.deleteResource", { noun: cfg.noun })}
@@ -349,7 +350,7 @@ function RowMenu({ name, onEdit, onDelete }: { name: string; onEdit: () => void;
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] min-w-[180px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] min-w-[180px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
           onClick={(e) => e.stopPropagation()}
         >
           <DropdownMenu.Item className={MENU_ITEM} onSelect={onEdit}>
@@ -383,7 +384,7 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = cfg.useList(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = cfg.useList(query);
   const del = cfg.useDelete();
 
   const [formOpen, setFormOpen] = React.useState(false);
@@ -449,6 +450,7 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
         onRowActivate={canWrite ? openEdit : undefined}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("masterData.empty", { items: cfg.items })}
@@ -487,7 +489,10 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
 
       {canWrite ? (
         <Drawer open={formOpen} onOpenChange={setFormOpen}>
-          <DrawerContent title={t(editing ? "masterData.editResource" : "masterData.newResource", { noun: cfg.noun })}>
+          <DrawerContent
+            title={t(editing ? "masterData.editResource" : "masterData.newResource", { noun: cfg.noun })}
+            size={cfg.fields.length <= 2 ? "small" : "half"}
+          >
             {formOpen ? (
               <MasterForm
                 cfg={cfg}

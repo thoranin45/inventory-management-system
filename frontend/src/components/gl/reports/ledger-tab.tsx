@@ -29,7 +29,7 @@ function AccountLedger({
   onOpenEntry: (id: number) => void;
 }) {
   const { t, locale } = useI18n();
-  const { data, isLoading, isFetching, error, refetch } = useAccountLedger({
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useAccountLedger({
     account_id: account,
     date_from: period.from,
     date_to: period.to,
@@ -85,6 +85,7 @@ function AccountLedger({
         onRowActivate={(row) => onOpenEntry(row.entry_id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         emptyMessage={t("glReports.noLines")}
         fitColumns
         pagination={

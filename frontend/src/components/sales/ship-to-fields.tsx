@@ -7,6 +7,7 @@ import { z } from "zod";
 import { AddressFields } from "@/components/ui/address-fields";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { isApiError } from "@/lib/api/errors";
 import { SALES_CHANNELS, shipToInput, type SalesChannel, type ShipTo, type ShipToInput } from "@/lib/api/schemas/sales";
@@ -83,16 +84,18 @@ export function ChannelChip({ channel }: { channel: SalesChannel }) {
 export function ChannelSelect({ value, onChange, id }: { value: SalesChannel; onChange: (v: SalesChannel) => void; id: string }) {
   const t = useT();
   return (
-    <label className="flex flex-col gap-1" htmlFor={id}>
-      <span className="text-[12px] font-semibold text-[var(--muted)]">{t("sales.channel")}</span>
-      <select id={id} className={inputCls} value={value} onChange={(e) => onChange(e.currentTarget.value as SalesChannel)}>
-        {SALES_CHANNELS.map((c) => (
-          <option key={c} value={c}>
-            {t(CHANNEL_LABEL[c])}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[12px] font-semibold text-[var(--muted)]">
+        {t("sales.channel")}
+      </label>
+      <Select
+        id={id}
+        className="h-11"
+        value={value}
+        onChange={(next) => onChange(next as SalesChannel)}
+        options={SALES_CHANNELS.map((c) => ({ value: c, label: t(CHANNEL_LABEL[c]) }))}
+      />
+    </div>
   );
 }
 

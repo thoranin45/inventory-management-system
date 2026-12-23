@@ -6,6 +6,7 @@ import { getLocale, getServerT } from "@/lib/i18n/server";
 import { fontVariables } from "./app-fonts";
 import { Providers } from "./providers";
 import "./globals.css";
+import "./wide-screen.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getServerT();

@@ -50,7 +50,7 @@ export function AdjustmentsView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useAdjustments(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useAdjustments(query, admin);
   const { openNote, drawers } = useFinanceDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openNote);
 
@@ -125,6 +125,7 @@ export function AdjustmentsView() {
         onRowActivate={(r) => openNote(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("adjustments.empty")}

@@ -3,11 +3,12 @@
 import * as React from "react";
 import { ChevronsUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 
+import { useSoftSwap } from "@/lib/hooks/use-soft-swap";
 import { useMediaQuery } from "@/lib/hooks/use-viewport";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { EmptyState, ErrorState, LoadingState } from "./states";
+import { EmptyState, ErrorState, Skeleton } from "./states";
 
 export interface Column<Row> {
   key: string;
@@ -44,7 +45,11 @@ export interface DataTablePagination {
  *    DEFAULT→DESC→ASC→DEFAULT cycle, usually through the URL). Falls back to
  *    internal sorting when `onSort` is absent; internal sort tiebreaks on the
  *    row key for determinism.
- *  - Loading / empty / error states, server pagination footer.
+ *  - Loading (grey rows in the table's own box) / empty / error states, server
+ *    pagination footer.
+ *  - Soft change of view (`useSoftSwap`): another tab, filter, page or order fades
+ *    in as one block while the height eases; `isSwitching` dims the old rows until
+ *    the new ones are here.
  *  - Sortable headers are buttons inside the `<th>` (Enter/Space), `aria-sort`
  *    on the `<th>`.
  *  - `onRowActivate`: rows are focusable and open on click or Enter; cards open
@@ -53,6 +58,28 @@ export interface DataTablePagination {
  *  - `fitColumns`: also hides `secondary` columns whenever all the columns do not
  *    fit the table's box, so no primary column is cut off on a mid-size desktop.
  */
+/** Grey rows while the first page loads: the table's own box, so nothing jumps when the rows arrive. */
+function ListSkeleton() {
+  const t = useT();
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="wc-skeleton-in overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)]"
+    >
+      <span className="sr-only">{t("common.loading")}</span>
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="flex h-11 items-center gap-6 border-b border-[var(--border)] px-3 last:border-b-0">
+          <Skeleton className="h-3 w-[14%]" />
+          <Skeleton className={cn("h-3", ["w-[34%]", "w-[26%]", "w-[30%]"][i % 3])} />
+          <Skeleton className="ml-auto h-3 w-[10%]" />
+          <Skeleton className="h-3 w-[8%]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function DataTable<Row>({
   columns,
   rows,
@@ -61,6 +88,7 @@ export function DataTable<Row>({
   renderCard,
   isLoading,
   isFetching,
+  isSwitching,
   error,
   onRetry,
   emptyMessage,
@@ -79,6 +107,8 @@ export function DataTable<Row>({
   renderCard?: (row: Row) => { title: React.ReactNode; meta: React.ReactNode; badge?: React.ReactNode };
   isLoading?: boolean;
   isFetching?: boolean;
+  /** the rows shown still belong to the previous tab, filter or page (react-query's `isPlaceholderData`) */
+  isSwitching?: boolean;
   error?: unknown;
   onRetry?: () => void;
   emptyMessage?: string;
@@ -172,8 +202,16 @@ export function DataTable<Row>({
     return () => observer.disconnect();
   }, [fitColumns, compact, tooWide, displayRows, visibleColumns, isLoading, error]);
 
+  // What is on screen, for the soft change to another view. A layout switch (table,
+  // cards) is not another view: it keeps the same rows.
+  const listRef = React.useRef<HTMLDivElement>(null);
+  useSoftSwap(
+    listRef,
+    isLoading ? ["loading"] : error ? ["error"] : rows.length ? displayRows.map((row, i) => getRowKey(row, i)) : ["empty"],
+  );
+
   const body = (() => {
-    if (isLoading) return <LoadingState />;
+    if (isLoading) return <ListSkeleton />;
     if (error) return <ErrorState error={error} onRetry={onRetry} className="m-4" />;
     if (!rows.length) return emptyState ?? <EmptyState message={emptyMessage ?? t("common.emptyFilter")} />;
 
@@ -189,7 +227,8 @@ export function DataTable<Row>({
             return (
               <div
                 key={getRowKey(row, i)}
-                className="wc-row-in relative flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left"
+                data-row={getRowKey(row, i)}
+                className="relative flex flex-col gap-[6px] rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-[13px] text-left"
               >
                 <div className="flex items-start justify-between gap-[10px]">
                   {onRowActivate ? (
@@ -262,6 +301,7 @@ export function DataTable<Row>({
             {displayRows.map((row, i) => (
               <tr
                 key={getRowKey(row, i)}
+                data-row={getRowKey(row, i)}
                 // Clickable rows keep their table semantics (no role="button": a button
                 // cannot contain the links and buttons some rows have). The row itself
                 // is focusable and Enter opens it; Enter on a control inside the row
@@ -276,9 +316,6 @@ export function DataTable<Row>({
                     }
                   : {})}
                 className={cn(
-                  // wc-row-in: a row fades in when it first appears (new tab, filter or
-                  // page); rows kept by key across a refetch do not blink
-                  "wc-row-in",
                   onRowActivate && "cursor-pointer",
                   "hover:bg-[var(--surface-sunken)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)]",
                 )}
@@ -304,7 +341,9 @@ export function DataTable<Row>({
 
   return (
     <div className={cn("flex flex-col gap-3", className)} aria-busy={isFetching || undefined}>
-      {body}
+      <div ref={listRef} className="wc-list-body" data-switching={isSwitching || undefined}>
+        {body}
+      </div>
       {pagination && !isLoading && !error && rows.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--muted)]">
           <span className="tnum">

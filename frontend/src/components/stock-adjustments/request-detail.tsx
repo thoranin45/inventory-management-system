@@ -198,7 +198,7 @@ export function StockAdjustmentRequestDetailBody({
   const diffSign = compareDecimals(diff, "0");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="wc-detail flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <StatusBadge status={request.status} />
         {request.reference_number ? <span className="mono text-[12px] text-[var(--muted)]">{request.reference_number}</span> : null}

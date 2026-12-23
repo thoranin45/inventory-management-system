@@ -78,6 +78,7 @@ export function MovementHistoryReport() {
         rows={rows}
         getRowKey={(r) => String(r.id)}
         isFetching={q.isFetching}
+        isSwitching={q.isPlaceholderData}
         pagination={
           pg
             ? {

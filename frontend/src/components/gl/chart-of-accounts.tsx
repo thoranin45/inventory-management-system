@@ -258,7 +258,7 @@ function RowActions({ account, onPick }: { account: GlAccount; onPick: (p: Pendi
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
           {account.is_group && account.is_active ? (
             <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "create", parent: account })}>

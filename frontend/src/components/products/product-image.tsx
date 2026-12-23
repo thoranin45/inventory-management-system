@@ -100,7 +100,8 @@ export function ProductImagePanel({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid h-40 w-full place-items-center overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)]">
+      {/* flex, not grid: in a grid the picture took its own height and was cut off */}
+      <div className="flex h-40 w-full items-center justify-center overflow-hidden rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)]">
         {shown ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={shown} alt={t("product.imageAlt", { name: product.product_name })} className="h-full w-full object-contain" />
