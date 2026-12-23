@@ -52,6 +52,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/imports$/, "imports"],
   [/^\/integrations$/, "integrations"],
   [/^\/stock$/, "stock"],
+  [/^\/warehouses$/, "warehouses"],
   [/^\/inventory\/ledger$/, "inventory-ledger"],
   [/^\/stock-in$/, "stock-in"],
   [/^\/stock-out$/, "stock-out"],
@@ -100,7 +101,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 
 /** Every concrete route the registry covers (used by tests). */
 export const REGISTERED_ROUTE_EXAMPLES = [
-  "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/inventory/ledger",
+  "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/warehouses", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments", "/stock-adjustments/new",
   "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders",
   "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",

@@ -296,6 +296,17 @@ describe("BFF allow-list", () => {
     }
   });
 
+  it("allows warehouses and locations to be added and changed, never deleted", () => {
+    expect(isAllowed("GET", "warehouses")).toBe(true);
+    expect(isAllowed("POST", "warehouses")).toBe(true);
+    expect(isAllowed("PUT", "warehouses/3")).toBe(true);
+    expect(isAllowed("POST", "warehouses/3/locations")).toBe(true);
+    expect(isAllowed("PUT", "warehouses/3/locations/5")).toBe(true);
+    expect(isAllowed("DELETE", "warehouses/3")).toBe(false);
+    expect(isAllowed("DELETE", "warehouses/3/locations/5")).toBe(false);
+    expect(isAllowed("PUT", "warehouses")).toBe(false);
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);

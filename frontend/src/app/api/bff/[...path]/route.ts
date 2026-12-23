@@ -132,6 +132,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^categories$/ },
   { method: "PUT", pattern: /^categories\/\d+$/ },
   { method: "DELETE", pattern: /^categories\/\d+$/ },
+  // Warehouses and their locations (the list is the read-only directory above)
+  { method: "POST", pattern: /^warehouses$/ },
+  { method: "PUT", pattern: /^warehouses\/\d+$/ },
+  { method: "POST", pattern: /^warehouses\/\d+\/locations$/ },
+  { method: "PUT", pattern: /^warehouses\/\d+\/locations\/\d+$/ },
   // Units and brands
   { method: "GET", pattern: /^(units|brands)$/ },
   { method: "POST", pattern: /^(units|brands)$/ },

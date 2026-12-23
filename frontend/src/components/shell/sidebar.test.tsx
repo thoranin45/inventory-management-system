@@ -25,7 +25,7 @@ beforeEach(() => {
 describe("Concept B navigation model", () => {
   it("keeps every destination (grouping is presentation only); requests and approvals are one page since UI pack 3", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
-      "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/inventory/ledger", "/stock-in", "/stock-out",
+      "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/warehouses", "/inventory/ledger", "/stock-in", "/stock-out",
       "/stock-adjustments", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
       "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/audit",
     ]);
