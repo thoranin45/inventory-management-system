@@ -39,6 +39,7 @@ function useSettle() {
     void qc.invalidateQueries({ queryKey: queryKeys.bank.all }); // a transaction it is matched with
     void qc.invalidateQueries({ queryKey: queryKeys.invoices.all });
     void qc.invalidateQueries({ queryKey: queryKeys.aging.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.sales.all }); // an order says whether it is paid
     void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
   };
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiEnvelope, decimalString, paginated } from "./common";
+import { fitsBaseUnit, lineUnitFields, lineUnitInput } from "./units";
 
 /**
  * Purchase Order contracts — verified against the live FastAPI (Phase 5 gate).
@@ -77,6 +78,7 @@ export const purchaseOrderItemSchema = z.object({
   remaining_quantity: decimalString,
   unit_price: decimalString,
   total_price: decimalString,
+  ...lineUnitFields,
 });
 export type PurchaseOrderItem = z.infer<typeof purchaseOrderItemSchema>;
 
@@ -157,11 +159,14 @@ const qtyInput = (label: string) =>
     .refine((v) => Number(v) > 0, `${label} must be greater than 0`)
     .refine((v) => (v.split(".")[1]?.length ?? 0) <= 3, `${label} allows at most 3 decimal places`);
 
-export const purchaseOrderLineInput = z.object({
-  product_id: z.number().int().positive("Choose a product"),
-  quantity: qtyInput("Quantity"),
-  unit_price: priceInput,
-});
+export const purchaseOrderLineInput = z
+  .object({
+    product_id: z.number().int().positive("Choose a product"),
+    quantity: qtyInput("Quantity"),
+    unit_price: priceInput,
+    ...lineUnitInput,
+  })
+  .superRefine(fitsBaseUnit);
 export const createPurchaseOrderInput = z.object({
   supplier_id: z.number().int().positive("Choose a supplier"),
   items: z

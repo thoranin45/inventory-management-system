@@ -1,6 +1,7 @@
 import hashlib
 import json
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -236,17 +237,24 @@ def _stock_out_fingerprint(data: StockOut, operation: str) -> str:
     ).hexdigest()
 
 
-def stock_out_fifo_service(
+def _stock_out(
     db: Session,
     stock_repo: StockRepository,
     balance_repo: StockBalanceRepository,
     movement_repo: InventoryMovementRepository,
     data: StockOut,
     created_by_user_id: int | None,
-    operation_key: str | None = None,
+    operation_key: str | None,
+    strategy: Literal["FIFO", "FEFO"],
 ) -> StockOperationResponse:
+    """Issue stock from one storage location.
 
-    fingerprint = _stock_out_fingerprint(data, "STOCK_OUT_FIFO")
+    A lot-tracked product is taken lot by lot in the order of `strategy`. A
+    product without lots has one balance row per location (batch_id NULL), so
+    both strategies take from that row.
+    """
+    operation = f"STOCK_OUT_{strategy}"
+    fingerprint = _stock_out_fingerprint(data, operation)
 
     with UnitOfWork(db):
         balance_repo.lock_inventory([data.product_id])
@@ -257,135 +265,80 @@ def stock_out_fifo_service(
         if operation_key is not None:
             existing = stock_repo.get_operation_receipt(operation_key)
             if existing is not None:
-                if (
-                    existing.operation_type != "STOCK_OUT_FIFO"
-                    or existing.request_fingerprint != fingerprint
-                ):
+                if existing.operation_type != operation or existing.request_fingerprint != fingerprint:
                     raise IdempotencyKeyConflictException()
                 return StockOperationResponse.model_validate(existing.response_snapshot)
 
         warehouse, location = balance_repo.resolve_storage(data.warehouse_id, data.location_id)
-        product = (
-            stock_repo
-            .get_active_product_for_update(
-                data.product_id
-            )
-        )
-
+        product = stock_repo.get_active_product_for_update(data.product_id)
         if product is None:
             raise ProductNotFoundException()
 
         previous_stock = balance_repo.product_quantity(product.id)
-
-        today = batch_eligibility.business_today()
-
-        # FIFO must never become an expiry bypass: expired dated lots are skipped;
-        # NULL-expiry / non-expiry-tracked lots keep their existing FIFO behavior.
-        batches = (
-            stock_repo
-            .get_fifo_batches_for_update(
-                product.id, eligible_only=True, today=today,
-            )
-        )
-
         if previous_stock < data.quantity:
             raise InsufficientStockException()
-        if stock_repo.get_eligible_batch_stock_total(product.id, warehouse.id, location.id, today) < data.quantity:
-            raise InsufficientBatchStockException()
 
-        remaining_quantity = (
-            data.quantity
+        today = batch_eligibility.business_today()
+        # Neither strategy may become an expiry bypass: expired dated lots are
+        # skipped. NULL-expiry / non-expiry-tracked lots stay eligible.
+        get_batches = (
+            stock_repo.get_fifo_batches_for_update
+            if strategy == "FIFO"
+            else stock_repo.get_fefo_batches_for_update
         )
+        batch_ids: list[int | None] = [
+            batch.id for batch in get_batches(product.id, eligible_only=True, today=today)
+        ]
+        if not product.track_batch:
+            # lots can remain from before lot tracking was a product setting: they go first
+            batch_ids.append(None)
+        elif stock_repo.get_eligible_batch_stock_total(
+            product.id, warehouse.id, location.id, today,
+        ) < data.quantity:
+            raise InsufficientBatchStockException()
 
         transaction = StockTransaction(
             product_id=product.id,
-            transaction_type="OUT_FIFO",
+            transaction_type=f"OUT_{strategy}",
             quantity=-data.quantity,
             remark=data.remark,
         )
+        stock_repo.create_transaction(transaction)
 
-        stock_repo.create_transaction(
-            transaction
-        )
-
-        for batch in batches:
+        remaining_quantity = data.quantity
+        for batch_id in batch_ids:
             if remaining_quantity <= 0:
                 break
 
-            balance = (
-                balance_repo
-                .get_balance_for_update(
-                    product_id=product.id, warehouse_id=warehouse.id, location_id=location.id,
-                    batch_id=batch.id,
-                )
+            balance = balance_repo.get_balance_for_update(
+                product_id=product.id, warehouse_id=warehouse.id, location_id=location.id,
+                batch_id=batch_id,
             )
-
             if balance is None:
                 continue
 
-            available_qty = (
-                balance.on_hand_qty
-                - balance.reserved_qty
-            )
-
-            if available_qty <= 0:
-                continue
-
-            quantity_to_deduct = min(
-                available_qty,
-                remaining_quantity,
-            )
-
+            quantity_to_deduct = min(balance.on_hand_qty - balance.reserved_qty, remaining_quantity)
             if quantity_to_deduct <= 0:
                 continue
 
-            balance_before = (
-                balance.on_hand_qty
-            )
-
-            balance.on_hand_qty -= (
-                quantity_to_deduct
-            )
-
-            movement = InventoryMovement(
+            balance_before = balance.on_hand_qty
+            balance.on_hand_qty -= quantity_to_deduct
+            movement_repo.create(InventoryMovement(
                 product_id=product.id,
-                batch_id=batch.id,
-                warehouse_id=(
-                    balance.warehouse_id
-                ),
-                location_id=(
-                    balance.location_id
-                ),
-                movement_type=(
-                    "STOCK_OUT_FIFO"
-                ),
-                quantity=(
-                    -quantity_to_deduct
-                ),
-                balance_before=(
-                    balance_before
-                ),
-                balance_after=(
-                    balance.on_hand_qty
-                ),
-                reference_type=(
-                    "STOCK_TRANSACTION"
-                ),
+                batch_id=batch_id,
+                warehouse_id=balance.warehouse_id,
+                location_id=balance.location_id,
+                movement_type=operation,
+                quantity=-quantity_to_deduct,
+                balance_before=balance_before,
+                balance_after=balance.on_hand_qty,
+                reference_type="STOCK_TRANSACTION",
                 reference_id=transaction.id,
                 reference_number=None,
                 remark=data.remark,
-                created_by_user_id=(
-                    created_by_user_id
-                ),
-            )
-
-            movement_repo.create(
-                movement
-            )
-
-            remaining_quantity -= (
-                quantity_to_deduct
-            )
+                created_by_user_id=created_by_user_id,
+            ))
+            remaining_quantity -= quantity_to_deduct
 
         if remaining_quantity > 0:
             raise InsufficientStockException()
@@ -393,7 +346,7 @@ def stock_out_fifo_service(
         actor = db.get(User, created_by_user_id) if created_by_user_id is not None else None
         db.add(AuditLog(
             username=actor.username if actor else "system",
-            action="STOCK_OUT_FIFO",
+            action=operation,
             table_name="stock_transactions",
             record_id=transaction.id,
             description=(
@@ -418,7 +371,7 @@ def stock_out_fifo_service(
         # can only ever replay a committed result.
         if operation_key is not None:
             stock_repo.create_operation_receipt(StockOperationReceipt(
-                operation_type="STOCK_OUT_FIFO",
+                operation_type=operation,
                 operation_key=operation_key,
                 request_fingerprint=fingerprint,
                 response_snapshot=result.model_dump(mode="json"),
@@ -427,6 +380,21 @@ def stock_out_fifo_service(
         gl_document_posting.document_recorded(db, "STOCK_OUT", transaction.id, actor)
 
     return result
+
+
+def stock_out_fifo_service(
+    db: Session,
+    stock_repo: StockRepository,
+    balance_repo: StockBalanceRepository,
+    movement_repo: InventoryMovementRepository,
+    data: StockOut,
+    created_by_user_id: int | None,
+    operation_key: str | None = None,
+) -> StockOperationResponse:
+    """First In, First Out: earliest received lot first."""
+    return _stock_out(
+        db, stock_repo, balance_repo, movement_repo, data, created_by_user_id, operation_key, "FIFO",
+    )
 
 
 def stock_out_fefo_service(
@@ -438,188 +406,10 @@ def stock_out_fefo_service(
     created_by_user_id: int | None,
     operation_key: str | None = None,
 ) -> StockOperationResponse:
-
-    fingerprint = _stock_out_fingerprint(data, "STOCK_OUT_FEFO")
-
-    with UnitOfWork(db):
-        balance_repo.lock_inventory([data.product_id])
-
-        # Idempotency replay/mismatch check runs *after* the per-product
-        # advisory lock so a concurrent retry of the same key serialises here
-        # and replays the stored response instead of deducting stock twice.
-        if operation_key is not None:
-            existing = stock_repo.get_operation_receipt(operation_key)
-            if existing is not None:
-                if (
-                    existing.operation_type != "STOCK_OUT_FEFO"
-                    or existing.request_fingerprint != fingerprint
-                ):
-                    raise IdempotencyKeyConflictException()
-                return StockOperationResponse.model_validate(existing.response_snapshot)
-
-        warehouse, location = balance_repo.resolve_storage(data.warehouse_id, data.location_id)
-        product = (
-            stock_repo
-            .get_active_product_for_update(
-                data.product_id
-            )
-        )
-
-        if product is None:
-            raise ProductNotFoundException()
-
-        previous_stock = balance_repo.product_quantity(product.id)
-
-        today = batch_eligibility.business_today()
-
-        # FEFO selects First Expired First Out among eligible lots only; expired
-        # lots are never selected even though they would sort first.
-        batches = (
-            stock_repo
-            .get_fefo_batches_for_update(
-                product.id, eligible_only=True, today=today,
-            )
-        )
-
-        if previous_stock < data.quantity:
-            raise InsufficientStockException()
-        if stock_repo.get_eligible_batch_stock_total(product.id, warehouse.id, location.id, today) < data.quantity:
-            raise InsufficientBatchStockException()
-
-        remaining_quantity = (
-            data.quantity
-        )
-
-        transaction = StockTransaction(
-            product_id=product.id,
-            transaction_type="OUT_FEFO",
-            quantity=-data.quantity,
-            remark=data.remark,
-        )
-
-        stock_repo.create_transaction(
-            transaction
-        )
-
-        for batch in batches:
-            if remaining_quantity <= 0:
-                break
-
-            balance = (
-                balance_repo
-                .get_balance_for_update(
-                    product_id=product.id, warehouse_id=warehouse.id, location_id=location.id,
-                    batch_id=batch.id,
-                )
-            )
-
-            if balance is None:
-                continue
-
-            available_qty = (
-                balance.on_hand_qty
-                - balance.reserved_qty
-            )
-
-            if available_qty <= 0:
-                continue
-
-            quantity_to_deduct = min(
-                available_qty,
-                remaining_quantity,
-            )
-
-            if quantity_to_deduct <= 0:
-                continue
-
-            balance_before = (
-                balance.on_hand_qty
-            )
-
-            balance.on_hand_qty -= (
-                quantity_to_deduct
-            )
-
-            movement = InventoryMovement(
-                product_id=product.id,
-                batch_id=batch.id,
-                warehouse_id=(
-                    balance.warehouse_id
-                ),
-                location_id=(
-                    balance.location_id
-                ),
-                movement_type=(
-                    "STOCK_OUT_FEFO"
-                ),
-                quantity=(
-                    -quantity_to_deduct
-                ),
-                balance_before=(
-                    balance_before
-                ),
-                balance_after=(
-                    balance.on_hand_qty
-                ),
-                reference_type=(
-                    "STOCK_TRANSACTION"
-                ),
-                reference_id=transaction.id,
-                reference_number=None,
-                remark=data.remark,
-                created_by_user_id=(
-                    created_by_user_id
-                ),
-            )
-
-            movement_repo.create(
-                movement
-            )
-
-            remaining_quantity -= (
-                quantity_to_deduct
-            )
-
-        if remaining_quantity > 0:
-            raise InsufficientStockException()
-
-        actor = db.get(User, created_by_user_id) if created_by_user_id is not None else None
-        db.add(AuditLog(
-            username=actor.username if actor else "system",
-            action="STOCK_OUT_FEFO",
-            table_name="stock_transactions",
-            record_id=transaction.id,
-            description=(
-                f"Product {product.id}; -{data.quantity} from "
-                f"{warehouse.warehouse_code}/{location.location_code}; "
-                f"actor_id={created_by_user_id}"
-            ),
-        ))
-
-        balance_repo.sync_aggregates(product.id, f"user_id={created_by_user_id}")
-
-        result = StockOperationResponse(
-            product_id=product.id,
-            product_name=product.product_name,
-            previous_stock=previous_stock,
-            current_stock=product.stock_qty,
-            difference=-data.quantity,
-        )
-
-        # Persist the durable replay record inside the same transaction as the
-        # stock movements and audit entry it describes, so a retry of this key
-        # can only ever replay a committed result.
-        if operation_key is not None:
-            stock_repo.create_operation_receipt(StockOperationReceipt(
-                operation_type="STOCK_OUT_FEFO",
-                operation_key=operation_key,
-                request_fingerprint=fingerprint,
-                response_snapshot=result.model_dump(mode="json"),
-                created_by_user_id=created_by_user_id,
-            ))
-        gl_document_posting.document_recorded(db, "STOCK_OUT", transaction.id, actor)
-
-    return result
+    """First Expired, First Out: lot closest to its expiry date first."""
+    return _stock_out(
+        db, stock_repo, balance_repo, movement_repo, data, created_by_user_id, operation_key, "FEFO",
+    )
 
 
 def execute_adjustment_mutation(

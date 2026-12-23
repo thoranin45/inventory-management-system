@@ -19,7 +19,7 @@ from app.core.pdf_fonts import build_document, thai_style
 from app.models import AdjustmentNote, Invoice
 from app.services.promptpay import PromptPayRequest, matrix
 from app.services.quotation_pdf import (
-    DRAFT_NUMBER, _date, _money, _p, _qty, baht_text, customer_box, document_marks, seller_lines,
+    DRAFT_NUMBER, _date, _money, _p, baht_text, customer_box, document_marks, quantity_cell, seller_lines,
 )
 
 # I3: the printed payment QR. 4 modules of white around it, as the QR standard asks.
@@ -138,7 +138,8 @@ def _vat_rows(document, seller: dict, s: dict) -> list:
 
 def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None,
                        logo: bytes | None = None, parties: tuple[dict, dict] | None = None,
-                       payment: PromptPayRequest | None = None, today: date | None = None) -> bytes:
+                       payment: PromptPayRequest | None = None, today: date | None = None,
+                       customer_reference: str | None = None) -> bytes:
     s = _styles("inv")
     seller, customer = parties or (invoice.seller_snapshot or {}, invoice.customer_snapshot or {})
     head = [f"เลขที่ / No. {invoice.invoice_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(invoice.issue_date)}",
@@ -148,20 +149,22 @@ def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotati
         head.append(f"ใบสั่งขาย / Sales order {sales_order_number}")
     if quotation_number:
         head.append(f"ใบเสนอราคา / Quotation {quotation_number}")
+    if customer_reference:
+        head.append(f"PO ลูกค้า / Customer PO {customer_reference}")
     if invoice.status == "VOID":
         head.append("ยกเลิกแล้ว / VOID")
 
     has_discount = any(item.discount_amount for item in invoice.items)
     header_row = [_p("#", s["bold"]), _p("รายการ / Description", s["bold"]), _p("จำนวน / Qty", s["right"]),
                   _p("ราคาต่อหน่วย / Unit price", s["right"])]
-    widths = [10 * mm, 82 * mm, 24 * mm, 32 * mm, 32 * mm]
+    widths = [10 * mm, 78 * mm, 28 * mm, 32 * mm, 32 * mm]
     if has_discount:
         header_row.append(_p("ส่วนลด / Discount", s["right"]))
-        widths = [10 * mm, 66 * mm, 22 * mm, 28 * mm, 24 * mm, 30 * mm]
+        widths = [10 * mm, 60 * mm, 28 * mm, 28 * mm, 24 * mm, 30 * mm]
     header_row.append(_p("จำนวนเงิน / Amount", s["right"]))
     rows = [header_row]
     for item in invoice.items:
-        row = [_p(item.line_no, s["body"]), _p(item.description, s["body"]), _p(_qty(item.quantity), s["right"]),
+        row = [_p(item.line_no, s["body"]), _p(item.description, s["body"]), quantity_cell(item, s["right"], s["right_small"]),
                _p(_money(item.unit_price), s["right"])]
         if has_discount:
             row.append(_p(_money(item.discount_amount) if item.discount_amount else "-", s["right"]))
@@ -189,15 +192,16 @@ def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number
     head = [f"เลขที่ / No. {note.adjustment_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(note.issue_date)}",
             f"อ้างอิงใบแจ้งหนี้ / Invoice {invoice.invoice_number} ({_date(invoice.issue_date)})"]
     if receipt_number:
-        head.append(f"ใบรับคืน / Return {receipt_number}")
+        # SRR-<32 hex>: the first 8, in capitals, as the screens show it (shortReceiptRef)
+        head.append(f"ใบรับคืน / Return {receipt_number[:12].upper()}")
     if note.status == "VOID":
         head.append("ยกเลิกแล้ว / VOID")
     rows = [[_p("#", s["bold"]), _p("รายการ / Description", s["bold"]), _p("จำนวน / Qty", s["right"]),
              _p("ลดต่อหน่วย / Reduction per unit", s["right"]), _p("จำนวนเงิน / Amount", s["right"])]]
     for item in note.items:
-        rows.append([_p(item.line_no, s["body"]), _p(item.description, s["body"]), _p(_qty(item.quantity), s["right"]),
+        rows.append([_p(item.line_no, s["body"]), _p(item.description, s["body"]), quantity_cell(item, s["right"], s["right_small"]),
                      _p(_money(item.unit_price), s["right"]), _p(_money(item.line_total), s["right"])])
-    lines = Table(rows, colWidths=[10 * mm, 82 * mm, 24 * mm, 32 * mm, 32 * mm], repeatRows=1)
+    lines = Table(rows, colWidths=[10 * mm, 78 * mm, 28 * mm, 32 * mm, 32 * mm], repeatRows=1)
     lines.setStyle(_LINE_STYLE)
     totals = [[_p("มูลค่าตามใบแจ้งหนี้เดิม / Original invoice total", s["right"]),
                _p(_money(invoice.grand_total), s["right"])],

@@ -18,26 +18,33 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.response import success_response
-from app.services import shipping_papers
+from app.services import order_payment_service, shipping_papers
 from app.services.company_profile_service import sender_block
 from app.core.pagination import ListParams, list_params
 from app.models import User
 from app.schemas.sales_order_schema import (
-    SalesOrderCreate, CompleteFulfillment, FulfillmentScan, FulfillmentUndo, ShipTo,
+    SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, SalesOrderPaid, CompleteFulfillment, FulfillmentScan,
+    FulfillmentUndo, ShipTo,
 )
 from app.schemas.sales_return_schema import (
     SalesReturnCreate,
 )
 from app.services.fulfillment_holder_service import release_fulfillment_service, take_over_fulfillment_service
+from app.services.product_unit_service import LINE_UNIT
 from app.services.sales_order_service import (
     cancel_sales_order_service,
     create_sales_order_service,
     get_sales_order_service,
     get_sales_orders_service,
     return_sales_order_items_service,
+    sellable_stock_service,
+    ship_in_one_step_service,
     ship_sales_order_service,
     confirm_sales_order_service, fulfillment_transition_service, scan_fulfillment_service,
     undo_fulfillment_service,
+    update_delivery_service,
+    update_details_service,
+    update_sales_order_service,
     update_ship_to_service,
 )
 
@@ -83,6 +90,16 @@ def get_sales_orders(
     return get_sales_orders_service(sales_order_repo=sales_order_repo, params=params, channel=channel)
 
 
+@router.get("/availability")
+def sellable_stock(
+    balance_repo: StockBalanceRepositoryDependency,
+    product_ids: Annotated[str, Query(pattern=r"^\d{1,9}(,\d{1,9}){0,99}$", description="Product ids, comma separated")],
+):
+    """How much of each product an order could reserve now."""
+    ids = sorted({int(i) for i in product_ids.split(",")})
+    return success_response("Stock available to sell", sellable_stock_service(balance_repo, ids))
+
+
 @router.get("/{sales_order_id}")
 def get_sales_order(
     sales_order_id: int,
@@ -114,6 +131,7 @@ def packing_slip_data(
         "status": order["status"],
         "created_at": order["created_at"],
         "shipment_number": order.get("shipment_number"),
+        **{name: order[name] for name in ("customer_reference", "promised_date", "carrier", "tracking_number")},
         "sender": sender_block(db),  # UI pack 3c
         "customer": {
             "id": order["customer_id"],
@@ -126,6 +144,7 @@ def packing_slip_data(
             {
                 "product_id": item["product_id"],
                 "quantity": item["quantity"],
+                **{key: item[key] for key in LINE_UNIT},
                 "batch_allocations": item["batch_allocations"],
                 "fulfillment_allocations": item["fulfillment_allocations"],
             }
@@ -180,6 +199,69 @@ def shipping_label_pdf(sales_order_id: int, db: DatabaseSession, sales_order_rep
     """The shipping label (one 100 x 150 mm page)."""
     order = get_sales_order_service(sales_order_repo=sales_order_repo, sales_order_id=sales_order_id)
     return _paper(shipping_papers.shipping_label_pdf(db, order), f"{order['so_number']}-label")
+
+
+@router.put("/{sales_order_id}")
+def update_sales_order(
+    sales_order_id: int,
+    data: SalesOrderCreate,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    """Write a draft again from the start: the same body as a new order."""
+    return success_response("Sales Order Updated", update_sales_order_service(
+        db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id, data=data, current_user=current_user))
+
+
+@router.put("/{sales_order_id}/details")
+def update_details(
+    sales_order_id: int,
+    data: SalesOrderDetails,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    """The customer's PO number, the promised date and our notes."""
+    return success_response("Order details updated", update_details_service(
+        db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id, data=data, current_user=current_user))
+
+
+@router.put("/{sales_order_id}/delivery")
+def update_delivery(
+    sales_order_id: int,
+    data: SalesOrderDelivery,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_warehouse),
+):
+    """The courier and the tracking number, by whoever hands the parcel over."""
+    return success_response("Delivery updated", update_delivery_service(
+        db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id, data=data, current_user=current_user))
+
+
+@router.put("/{sales_order_id}/paid")
+def mark_paid(
+    sales_order_id: int,
+    data: SalesOrderPaid,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    """The customer has paid. A mark on the order: nothing is posted, the receipt is still made on the invoice."""
+    order_payment_service.mark_paid_service(db, sales_order_id, data, current_user)
+    return success_response("Order marked as paid", get_sales_order_service(sales_order_repo, sales_order_id))
+
+
+@router.delete("/{sales_order_id}/paid")
+def clear_paid(
+    sales_order_id: int,
+    db: DatabaseSession,
+    sales_order_repo: SalesOrderRepositoryDependency,
+    current_user: User = Depends(require_admin),
+):
+    order_payment_service.clear_paid_service(db, sales_order_id, current_user)
+    return success_response("Paid mark removed", get_sales_order_service(sales_order_repo, sales_order_id))
 
 
 @router.put("/{sales_order_id}/ship-to")
@@ -270,6 +352,18 @@ def ship_sales_order(
         "Sales Order Shipped",
         result,
     )
+
+
+@router.post("/{sales_order_id}/ship-in-one-step")
+def ship_in_one_step(sales_order_id: int, db: DatabaseSession,
+                     sales_order_repo: SalesOrderRepositoryDependency,
+                     balance_repo: StockBalanceRepositoryDependency,
+                     movement_repo: InventoryMovementRepositoryDependency,
+                     current_user: User = Depends(require_admin)):
+    """Small orders: confirm, pick, pack and ship at once, without scanning. Admin only."""
+    return success_response("Sales Order Shipped", ship_in_one_step_service(
+        db, sales_order_repo, balance_repo, movement_repo, sales_order_id, current_user))
+
 
 # Fulfillment actions retain the router's Phase 1 authentication boundary.
 

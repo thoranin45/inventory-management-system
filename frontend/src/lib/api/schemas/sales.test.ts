@@ -32,7 +32,7 @@ describe("Sales list Zod contract (Phase 8 list body — decimals as strings)", 
   });
 
   it("exposes the backend sort allow-list and pipeline", () => {
-    expect(SO_SORT_FIELDS).toEqual(["id", "created_at", "status", "so_number", "total_amount"]);
+    expect(SO_SORT_FIELDS).toEqual(["id", "created_at", "status", "so_number", "total_amount", "promised_date"]);
     expect(SO_PIPELINE[0]).toBe("DRAFT");
     expect(SO_PIPELINE.at(-1)).toBe("COMPLETED");
     expect(SO_PIPELINE).not.toContain("CANCELLED");
@@ -101,16 +101,15 @@ describe("Create Sales Order request validation", () => {
     expect(r.success).toBe(false);
   });
 
-  it("rejects a duplicate product_id across lines", () => {
-    const r = createSalesOrderInput.safeParse({
-      customer_id: 1,
-      items: [
-        { product_id: 3, quantity: "1.000", unit_price: "1.00" },
-        { product_id: 3, quantity: "2.000", unit_price: "2.00" },
-      ],
-    });
-    expect(r.success).toBe(false);
-    expect(JSON.stringify(r.error?.issues)).toMatch(/more than one line/i);
+  it("takes one product on two lines only in two units: 2 cartons and 3 bottles", () => {
+    const bottles = { product_id: 3, quantity: "3", unit_price: "10.00", unit_id: null, unit_factor: "1" };
+    const cartons = { product_id: 3, quantity: "2", unit_price: "100.00", unit_id: 8, unit_factor: "12.000" };
+    const parse = (...items: object[]) => createSalesOrderInput.safeParse({ customer_id: 1, items });
+    expect(parse(cartons, bottles).success).toBe(true);
+    for (const twice of [parse(bottles, { ...bottles, unit_factor: undefined }), parse(cartons, { ...cartons, unit_factor: "12" })]) {
+      expect(twice.success).toBe(false);
+      expect(JSON.stringify(twice.error?.issues)).toMatch(/two lines in the same unit/i);
+    }
   });
 
   it("rejects a non-positive quantity and over-precise price", () => {

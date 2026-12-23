@@ -9,11 +9,15 @@ let detail: unknown;
 let detailState = { isLoading: false, isError: false, error: undefined as unknown };
 const refetch = vi.fn();
 const shipToSave = { mutateAsync: vi.fn(), isPending: false };
+const detailsSave = { mutateAsync: vi.fn(), isPending: false };
+const deliverySave = { mutateAsync: vi.fn(), isPending: false };
 const toastSuccess = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 vi.mock("@/lib/query/sales", () => ({
   useSalesOrder: () => ({ data: detail, ...detailState, refetch }),
   useUpdateShipTo: () => shipToSave,
+  useUpdateOrderDetails: () => detailsSave,
+  useUpdateDelivery: () => deliverySave,
   useProductLookup: () => ({
     data: { 5: { id: 5, sku: "WH-SALT", product_name: "Sea Salt 500g", barcode: "880", track_batch: false, track_expiry: false } },
   }),
@@ -21,7 +25,10 @@ vi.mock("@/lib/query/sales", () => ({
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
-// actions + documents have their own suites; here only what the drawer passes them
+// actions, payment + documents have their own suites; here only what the drawer passes them
+vi.mock("./order-payment", () => ({
+  PaymentSection: ({ order, role }: { order: { id: number }; role: string }) => <div data-testid="payment" data-order={order.id} data-role={role} />,
+}));
 vi.mock("./sales-actions", () => ({
   SalesActions: (p: { id: number; status: string; soNumber: string | null; role: string }) => (
     <div data-testid="actions" data-id={p.id} data-status={p.status} data-so={p.soNumber ?? ""} data-role={p.role} />
@@ -44,7 +51,7 @@ vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
     docs.length ? <ul data-testid="preview">{docs.map((d) => <li key={d.key} data-path={d.path}>{d.label}</li>)}</ul> : null,
 }));
 
-import { SalesDetailDrawer } from "./sales-detail";
+import { rowToOpen, SalesDetailDrawer } from "./sales-detail";
 
 const ROW = {
   id: 7,
@@ -105,6 +112,16 @@ const open = (row = ROW, role: "admin" | "warehouse" = "admin") =>
   render(<SalesDetailDrawer row={row} open onOpenChange={() => {}} role={role} />);
 
 describe("SalesDetailDrawer — characterization (R5.0)", () => {
+  it("an order just made shows its own customer, lines and total, though no list holds it yet", () => {
+    detail = { ...DETAIL, customer_name: "Mae Shop" };
+    render(<SalesDetailDrawer row={rowToOpen({ sales_order_id: 7, so_number: "SO-000007", status: "DRAFT" })} open onOpenChange={() => {}} role="ADMIN" onWrite={vi.fn()} />);
+    const value = (label: string) => screen.getAllByText(label).map((node) => node.parentElement!.textContent).join(" ");
+    expect(value("Customer")).toContain("Mae Shop");
+    expect(value("Items")).toContain("1");
+    expect(value("Total quantity")).toContain("2.5");
+    expect(value("Total amount")).toContain("1,250.00");
+  });
+
   it("shows the order identity, customer and money at two decimals", () => {
     open();
     expect(screen.getAllByText("SO-000007").length).toBeGreaterThan(0);
@@ -248,5 +265,72 @@ describe("SalesDetailDrawer — C1 channel and ship-to", () => {
     open(ROW, "warehouse");
     expect(screen.getByText("Khun Mae")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change ship-to" })).toBeNull();
+  });
+});
+
+describe("SalesDetailDrawer — details, courier, edit and order again", () => {
+  const TOLD = { customer_reference: "PO-9", promised_date: "2020-01-05", notes: "call first\nbefore noon", carrier: "Flash Express", tracking_number: "TH0123" };
+  const open = (over: object, role: "ADMIN" | "WAREHOUSE" = "ADMIN") => {
+    detail = { ...DETAIL, ...over };
+    const onWrite = vi.fn();
+    const status = (over as { status?: string }).status ?? DETAIL.status;
+    render(<SalesDetailDrawer row={{ ...ROW, status }} open onOpenChange={() => {}} role={role} onWrite={onWrite} />);
+    return onWrite;
+  };
+
+  it("shows what the order says, and that the promised day has passed", () => {
+    open(TOLD);
+    for (const text of ["PO-9", "Flash Express", "TH0123", "late"]) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText(/call first/)).toBeInTheDocument();
+  });
+
+  it("says nothing about what was not told, and a shipped order is not late", () => {
+    open({ status: "SHIPPED", promised_date: "2020-01-05" });
+    for (const text of ["Customer PO number", "Courier", "Tracking number", "late"]) expect(screen.queryByText(text)).toBeNull();
+  });
+
+  it("warehouse staff fill in the tracking number, and only that", async () => {
+    deliverySave.mutateAsync.mockResolvedValue({});
+    const onWrite = open({ status: "SHIPPED" }, "WAREHOUSE");
+    for (const name of ["Change details", "Order again", "Edit order"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Add tracking number" }));
+    const dialog = await screen.findByRole("dialog", { name: "Courier and tracking number" });
+    await user.click(within(dialog).getByRole("button", { name: "Flash Express" }));
+    await user.type(within(dialog).getByLabelText("Tracking number"), "TH9");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(deliverySave.mutateAsync).toHaveBeenCalledWith({ id: 7, delivery: { carrier: "Flash Express", tracking_number: "TH9" } });
+    expect(onWrite).not.toHaveBeenCalled();
+  });
+
+  it("an admin changes the details, also after shipping", async () => {
+    detailsSave.mutateAsync.mockResolvedValue({});
+    open({ ...TOLD, status: "SHIPPED" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Change details" }));
+    const dialog = await screen.findByRole("dialog", { name: "Order details" });
+    await user.clear(within(dialog).getByLabelText("Customer PO number"));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(detailsSave.mutateAsync).toHaveBeenCalledWith({
+      id: 7,
+      details: { customer_reference: "", promised_date: "2020-01-05", notes: TOLD.notes },
+    });
+  });
+
+  it("only a draft can be edited; any order can be made again", async () => {
+    const user = userEvent.setup();
+    const onWrite = open({ status: "DRAFT" });
+    await user.click(screen.getByRole("button", { name: "Edit order" }));
+    expect(onWrite.mock.calls[0][0]).toMatchObject({ mode: "edit", order: { id: 7 } });
+    expect(onWrite.mock.calls[0][0].productOf(5)).toEqual({ name: "Sea Salt 500g", sku: "WH-SALT" });
+    await user.click(screen.getByRole("button", { name: "Order again" }));
+    expect(onWrite.mock.calls[1][0].mode).toBe("repeat");
+    expect(screen.queryByRole("button", { name: /tracking number/i })).toBeNull(); // nothing to carry yet
+  });
+
+  it("a cancelled order can be made again but not changed", () => {
+    open({ status: "CANCELLED" });
+    expect(screen.getByRole("button", { name: "Order again" })).toBeInTheDocument();
+    for (const name of ["Change details", "Edit order", "Add tracking number"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 });

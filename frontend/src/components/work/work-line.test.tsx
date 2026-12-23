@@ -31,6 +31,12 @@ describe("WorkLine", () => {
     expect(screen.getByRole("button", { name: /scan one/i })).toBeDisabled();
   });
 
+  it("a product without a barcode offers only the typed quantity", () => {
+    render(<WorkLine {...base} done="0.000" required="4.000" onEnterQuantity={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /enter quantity/i })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /scan one/i })).not.toBeInTheDocument();
+  });
+
   it("[Undo] calls back and is disabled when the line has no progress", async () => {
     const user = userEvent.setup();
     const onUndo = vi.fn();

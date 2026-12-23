@@ -21,12 +21,14 @@ from app.core.pagination import ListParams, list_params
 from app.schemas.product_schema import (
     ProductCreate,
     ProductResponse,
+    ProductUnitsInput,
     ProductUpdate,
 )
 from app.schemas.response import (
     ApiResponse,
     PaginatedData,
 )
+from app.services.product_unit_service import set_units_service
 from app.services.product_service import (
     create_product_service,
     delete_product_service,
@@ -80,9 +82,11 @@ def get_products(
     current_user: CurrentUser,
     params: ListParams = Depends(list_params),
     category_id: int | None = Query(default=None, gt=0),
+    ids: str | None = Query(default=None, pattern=r"^\d{1,9}(,\d{1,9}){0,99}$", description="Only these products, such as 3,17"),
 ) -> dict:
     return get_products_service(
         product_repo=product_repo, balance_repo=balance_repo, params=params, category_id=category_id,
+        ids=[int(i) for i in ids.split(",")] if ids else None,
     )
 
 
@@ -165,6 +169,17 @@ def get_product(
         message="Product retrieved successfully",
         data=product,
     )
+
+
+@router.put("/{product_id}/units", response_model=ApiResponse[ProductResponse])
+def set_product_units(
+    product_id: int,
+    data: ProductUnitsInput,
+    db: DatabaseSession,
+    current_user: User = Depends(require_admin),
+) -> ApiResponse[ProductResponse]:
+    """Replace the bigger units (pack, carton) the product is bought and sold in."""
+    return ApiResponse(message="Units saved", data=set_units_service(db, product_id, data, current_user))
 
 
 @router.put(

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { compareDecimals, isDecimalString, multiplyDecimals, roundHalfUp } from "@/lib/decimal";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { costSummarySchema } from "./costing";
+import { orderPaidSchema } from "./sales";
+import { lineUnitFields } from "./units";
 
 /**
  * F2b: invoices and internal adjustment notes. Mirrors app/services/invoice_service.py
@@ -28,6 +30,8 @@ export const invoiceRowSchema = z.object({
   /** null: an invoice for services only, made without a sales order */
   sales_order_id: z.number().nullable(),
   sales_order_number: z.string().nullish(),
+  /** the order's own "paid" mark: a hint for recording the payment, never a payment */
+  order_paid: orderPaidSchema.nullish(),
   customer_id: z.number(),
   customer_name: z.string().nullish(),
   issue_date: z.string().nullish(),
@@ -60,6 +64,7 @@ export const invoiceItemSchema = z.object({
   unit_price: decimalString,
   discount_amount: decimalString,
   line_total: decimalString,
+  ...lineUnitFields,
   adjusted_amount: decimalString,
   // F4a: frozen cost of what was shipped and not returned (Admin only).
   cost_total: decimalString.optional(),
@@ -85,6 +90,8 @@ export type ReturnReceipt = z.infer<typeof returnReceiptSchema>;
 export const invoiceDetailSchema = invoiceRowSchema.extend({
   quotation_id: z.number().nullish(),
   quotation_number: z.string().nullish(),
+  /** the customer's own PO number, from the sales order */
+  customer_reference: z.string().nullish(),
   notes: z.string().nullish(),
   customer_snapshot: snapshotSchema.nullish(),
   seller_snapshot: snapshotSchema.nullish(),
@@ -181,6 +188,7 @@ export const adjustmentDetailSchema = adjustmentRowSchema.extend({
       quantity: decimalString,
       unit_price: decimalString,
       line_total: decimalString,
+      ...lineUnitFields,
     }),
   ),
 });

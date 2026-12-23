@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { LocalDate } from "@/components/ui/local-date";
+import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
@@ -131,15 +132,15 @@ function PurchaseOrderDetailBody({ row, role, onDone }: { row: PurchaseOrderRow;
                     <dl className="mt-1 grid grid-cols-3 gap-x-4 gap-y-1 text-[12px] text-[var(--muted)] min-[480px]:grid-cols-5">
                       <div>
                         <dt>{t("receive.ordered")}</dt>
-                        <dd><QuantityDisplay value={it.quantity} className="text-[var(--foreground)]" /></dd>
+                        <dd><UnitQuantity value={it.quantity} unit={it} className="text-[var(--foreground)]" /></dd>
                       </div>
                       <div>
                         <dt>{t("receive.received")}</dt>
-                        <dd><QuantityDisplay value={it.received_quantity} className="text-[var(--foreground)]" /></dd>
+                        <dd><UnitQuantity value={it.received_quantity} unit={it} className="text-[var(--foreground)]" /></dd>
                       </div>
                       <div>
                         <dt>{t("receive.outstanding")}</dt>
-                        <dd><QuantityDisplay value={it.remaining_quantity} className="font-semibold text-[var(--foreground)]" /></dd>
+                        <dd><UnitQuantity value={it.remaining_quantity} unit={it} className="font-semibold text-[var(--foreground)]" /></dd>
                       </div>
                       <div>
                         <dt>{t("orders.fieldUnitPrice")}</dt>

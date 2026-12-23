@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Copy, Ellipsis, KeyRound, Pencil, Plus, Power, PowerOff, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Ellipsis, KeyRound, Pencil, Plus, Power, PowerOff, RotateCcw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useSession } from "@/components/session-provider";
@@ -40,6 +40,8 @@ import {
 import { cn } from "@/lib/utils";
 import { EmailSettingsPanel } from "./document-email";
 import { LineSettingsPanel } from "./line-document";
+import { ApiKeysPanel } from "./api-keys-panel";
+import { ConfirmDialog, SecretDialog } from "./dialogs";
 import { errorOf, FormAlert, MessageStatus, ModeNotice, STATUS_VIEW, type FormError, type T } from "./parts";
 
 /**
@@ -229,88 +231,6 @@ function WebhookDialog({
           </Button>
         </div>
       </form>
-    </DialogContent>
-  );
-}
-
-/** Shown once, right after a webhook is created or its secret replaced. */
-function SecretDialog({ result, rotated, onClose }: { result: WebhookWithSecret; rotated: boolean; onClose: () => void }) {
-  const { t } = useI18n();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(result.secret);
-      toast.success(t("integrations.copied"));
-    } catch {
-      toast.error(t("integrations.copyFailed"));
-    }
-  };
-  return (
-    <DialogContent
-      title={rotated ? t("integrations.secretNewTitle") : t("integrations.secretTitle", { name: result.endpoint.name })}
-      description={t("integrations.secretLede")}
-      className="w-[min(560px,94vw)]"
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-[5px]">
-          <label htmlFor="webhook-secret" className="text-[12px] font-medium">
-            {t("integrations.secret")}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="webhook-secret"
-              readOnly
-              className={cn(passwordFieldClass, "mono select-all")}
-              value={result.secret}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <Button type="button" className="h-[38px] flex-none max-[1023.98px]:h-11" onClick={() => void copy()}>
-              <Copy aria-hidden className="h-4 w-4" />
-              {t("integrations.copy")}
-            </Button>
-          </div>
-        </div>
-        <p className="text-[12.5px] text-[var(--muted)]">{t("integrations.verifyHint")}</p>
-        <div className="flex justify-end">
-          <Button type="button" variant="primary" onClick={onClose}>
-            {t("integrations.secretDone")}
-          </Button>
-        </div>
-      </div>
-    </DialogContent>
-  );
-}
-
-function ConfirmDialog({
-  title,
-  body,
-  danger,
-  busy,
-  confirmLabel,
-  onConfirm,
-  onClose,
-  error,
-}: {
-  title: string;
-  body: string;
-  danger?: boolean;
-  busy: boolean;
-  confirmLabel: string;
-  onConfirm: () => void;
-  onClose: () => void;
-  error: FormError | null;
-}) {
-  const { t } = useI18n();
-  return (
-    <DialogContent title={title} description={body}>
-      <FormAlert error={error} />
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {t("integrations.cancel")}
-        </Button>
-        <Button type="button" variant={danger ? "danger" : "primary"} disabled={busy} onClick={onConfirm}>
-          {busy ? t("integrations.saving") : confirmLabel}
-        </Button>
-      </div>
     </DialogContent>
   );
 }
@@ -636,6 +556,8 @@ export function IntegrationsView() {
       <EmailSettingsPanel email={status.data?.email} />
       <LineSettingsPanel line={status.data?.line} />
 
+      <ApiKeysPanel />
+
       <OutboxLog enabled={admin} />
 
       <Dialog open={dialogOpen} onOpenChange={(open) => (open ? null : close())}>
@@ -649,7 +571,16 @@ export function IntegrationsView() {
           <RotateDialog webhook={pending.webhook} onClose={close} onRotated={(result) => setPending({ kind: "secret", result, rotated: true })} />
         ) : null}
         {pending?.kind === "delete" ? <DeleteDialog webhook={pending.webhook} onClose={close} /> : null}
-        {pending?.kind === "secret" ? <SecretDialog result={pending.result} rotated={pending.rotated} onClose={close} /> : null}
+        {pending?.kind === "secret" ? (
+          <SecretDialog
+            title={pending.rotated ? t("integrations.secretNewTitle") : t("integrations.secretTitle", { name: pending.result.endpoint.name })}
+            lede={t("integrations.secretLede")}
+            label={t("integrations.secret")}
+            value={pending.result.secret}
+            hint={t("integrations.verifyHint")}
+            onClose={close}
+          />
+        ) : null}
       </Dialog>
     </div>
   );

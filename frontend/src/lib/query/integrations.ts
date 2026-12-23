@@ -4,11 +4,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { bffJson } from "@/lib/api/browser";
 import {
+  apiKeysEnvelope,
   deletedEnvelope,
   documentEmailEnvelope,
   documentEmailsEnvelope,
   emailDefaultsEnvelope,
   integrationStatusEnvelope,
+  newApiKeyEnvelope,
   outboxMessageEnvelope,
   outboxPageEnvelope,
   webhookEnvelope,
@@ -262,4 +264,35 @@ export function useRevokeDocumentLink() {
   return useIntegrationMutation<number, DocumentLink>(async (id) =>
     (await bffJson(`/api/bff/integrations/line/document-links/${id}/revoke`, documentLinkEnvelope, { method: "POST" })).data,
   );
+}
+
+/* ---------------------------------------------------- keys to hand in chat orders with */
+
+export function useApiKeys() {
+  return useQuery({
+    queryKey: queryKeys.integrations.apiKeys,
+    queryFn: async ({ signal }) => (await bffJson("/api/bff/integrations/api-keys", apiKeysEnvelope, { signal })).data,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
+export function useCreateApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string }) =>
+      (await bffJson("/api/bff/integrations/api-keys", newApiKeyEnvelope, { method: "POST", json: input })).data,
+    retry: false,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.integrations.apiKeys }),
+  });
+}
+
+export function useDeleteApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await bffJson(`/api/bff/integrations/api-keys/${id}`, deletedEnvelope, { method: "DELETE" });
+    },
+    retry: false,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.integrations.apiKeys }),
+  });
 }

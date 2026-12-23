@@ -90,13 +90,15 @@ def _payables(db: Session, start: date):
 def _goods_not_invoiced(db: Session, start: date):
     return _balances(
         db, Supplier, Supplier.supplier_name,
-        select(PurchaseOrder.supplier_id, func.round(InventoryMovement.quantity * PurchaseOrderItem.unit_price, 2))
+        select(PurchaseOrder.supplier_id, func.round(
+            InventoryMovement.quantity * PurchaseOrderItem.unit_price / PurchaseOrderItem.unit_factor, 2))
         .select_from(PurchaseOrderReceipt)
         .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderReceipt.po_id)
         .join(InventoryMovement, InventoryMovement.purchase_receipt_id == PurchaseOrderReceipt.id)
         .join(PurchaseOrderItem, PurchaseOrderItem.id == InventoryMovement.purchase_order_item_id)
         .where(_in_force("GOODS_RECEIPT", start)),
-        select(SupplierBill.supplier_id, -func.round(SupplierBillItem.quantity * PurchaseOrderItem.unit_price, 2))
+        select(SupplierBill.supplier_id, -func.round(
+            SupplierBillItem.quantity * PurchaseOrderItem.unit_price / PurchaseOrderItem.unit_factor, 2))
         .join(SupplierBillItem, SupplierBillItem.supplier_bill_id == SupplierBill.id)
         .join(PurchaseOrderItem, PurchaseOrderItem.id == SupplierBillItem.purchase_order_item_id)
         .where(_in_force("SUPPLIER_BILL", start)))

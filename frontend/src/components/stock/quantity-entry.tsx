@@ -292,54 +292,30 @@ const STEP_CLS =
   "grid h-14 w-14 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
- * The manual quantity field (Enter Quantity mode). Raw text is never rewritten
- * while typing; the canonical value is previewed. Defence in depth against a
- * keyboard-wedge scanner: Enter never submits anything here, and a burst of
- * keys faster than a person types (the scanner hook's own timing) is rejected
- * and rolled back, with an explanation.
+ * Keeps a hardware scanner out of a number field: Enter never submits, and a
+ * burst of keys faster than a person types (the scanner hook's own timing) is
+ * refused and what it typed so far rolled back.
  */
-export function TypedQuantityField({
-  id,
-  label,
-  value,
-  onChange,
-  readOnly,
-  inputRef,
-  timing,
-  now = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (next: string) => void;
-  /** locked while an attempt is pending or its outcome is unknown */
-  readOnly?: boolean;
-  inputRef?: React.Ref<HTMLInputElement>;
-  timing?: Partial<ScannerTiming>;
-  now?: () => number;
-}) {
-  const t = useT();
+export function useScannerGuard(
+  timing?: Partial<ScannerTiming>,
+  now: () => number = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+) {
   const { interKeyMs, minChars } = { ...DEFAULT_SCANNER_TIMING, ...timing };
-  const parsed = parseTypedQuantity(value);
-  const errorKey = ERROR_KEY[parsed.status];
-  const helpId = `${id}-help`;
-  const [scannerRejected, setScannerRejected] = React.useState(false);
-
-  // burst tracking: the value before the current fast run, the run length and the last key time
+  const [rejected, setRejected] = React.useState(false);
+  // the value before the current fast run, the run length and the last key time
   const burst = React.useRef<{ last: number; run: number; before: string; rejecting: boolean }>({
     last: -Infinity,
     run: 0,
-    before: value,
+    before: "",
     rejecting: false,
   });
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, value: string, restore: (value: string) => void) => {
     const b = burst.current;
     const ts = now();
     const fast = ts - b.last < interKeyMs;
     b.last = ts;
     if (e.key === "Enter") {
-      // Enter never submits or opens Review from this field
       e.preventDefault();
       b.run = 0;
       b.rejecting = false;
@@ -357,15 +333,56 @@ export function TypedQuantityField({
       e.preventDefault();
       if (!b.rejecting) {
         b.rejecting = true;
-        onChange(b.before); // roll back the start of the burst
-        setScannerRejected(true);
+        restore(b.before); // roll back the start of the burst
+        setRejected(true);
       }
     }
   };
+  /** May this change of the text go through? */
+  const accept = () => {
+    if (burst.current.rejecting) return false;
+    setRejected(false);
+    return true;
+  };
+  return { rejected, onKeyDown, accept, clear: () => setRejected(false) };
+}
+
+/**
+ * The manual quantity field (Enter Quantity mode). Raw text is never rewritten
+ * while typing; the canonical value is previewed. Defence in depth against a
+ * keyboard-wedge scanner: Enter never submits anything here, and a burst of
+ * keys faster than a person types (the scanner hook's own timing) is rejected
+ * and rolled back, with an explanation.
+ */
+export function TypedQuantityField({
+  id,
+  label,
+  value,
+  onChange,
+  readOnly,
+  inputRef,
+  timing,
+  now,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  /** locked while an attempt is pending or its outcome is unknown */
+  readOnly?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
+  timing?: Partial<ScannerTiming>;
+  now?: () => number;
+}) {
+  const t = useT();
+  const guard = useScannerGuard(timing, now);
+  const parsed = parseTypedQuantity(value);
+  const errorKey = ERROR_KEY[parsed.status];
+  const helpId = `${id}-help`;
 
   const set = (next: string) => {
     if (readOnly) return;
-    setScannerRejected(false);
+    guard.clear();
     onChange(next);
   };
   const step = (delta: 1 | -1) => {
@@ -399,10 +416,9 @@ export function TypedQuantityField({
           placeholder="0.000"
           aria-invalid={errorKey ? true : undefined}
           aria-describedby={helpId}
-          onKeyDown={onKeyDown}
+          onKeyDown={(e) => guard.onKeyDown(e, value, onChange)}
           onChange={(e) => {
-            if (burst.current.rejecting) return;
-            set(e.target.value);
+            if (guard.accept()) set(e.target.value);
           }}
         />
         <button type="button" className={STEP_CLS} aria-label={t("qtyEntry.increase")} onClick={() => step(1)} disabled={!canInc}>
@@ -410,7 +426,7 @@ export function TypedQuantityField({
         </button>
       </div>
       <div id={helpId} aria-live="polite" className="flex flex-col gap-[2px] text-[12px]">
-        {scannerRejected ? (
+        {guard.rejected ? (
           <span className="text-[var(--danger)]">{t("qtyEntry.scannerRejected")}</span>
         ) : errorKey ? (
           <span className="text-[var(--danger)]">{t(errorKey)}</span>

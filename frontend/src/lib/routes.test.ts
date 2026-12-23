@@ -85,8 +85,8 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("money");
     expect(wh).not.toContain("month-end");
     expect(wh).not.toContain("bank");
-    // 23 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end and I6 bank transactions)
-    expect(wh).toHaveLength(NAV_ITEMS.length - 23);
+    // 24 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end, I6 bank transactions and orders from a chat)
+    expect(wh).toHaveLength(NAV_ITEMS.length - 24);
   });
 
   it("active matching is segment-aware", () => {

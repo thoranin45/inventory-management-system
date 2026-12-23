@@ -47,15 +47,20 @@ def resolve_barcode_service(db, product_repo, balance_repo, barcode: str, contex
                 "operational_available_quantity": bc.get("operational_available_quantity", Decimal("0")),
             })
 
+    unit = product.unit_with_barcode(barcode)
     body = {
         "barcode": barcode,
         "context": context,
+        # the bigger unit this bar code is on (a carton); null for the product's own bar code
+        "unit_id": unit.from_unit_id if unit else None,
         "product": {
             "id": product.id,
             "sku": product.sku,
             "product_name": product.product_name,
             "track_batch": product.track_batch,
             "track_expiry": product.track_expiry,
+            "unit_name": product.unit_name,
+            "units": product.units,
             "operational_available_quantity": op_available,
             # Phase 12D: lets a lookup-only caller (Stock page scan) classify
             # In stock / Low stock / Out of stock the same way the Stock and

@@ -61,7 +61,7 @@ from app.models import (
 )
 from app.repositories.attachment_repository import attachment_counts
 from app.schemas.payables_schema import PaymentVoucherInput, SupplierBillInput
-from app.services import bank_links, gl_document_posting, gl_rules, quotation_service
+from app.services import bank_links, gl_document_posting, gl_rules, product_unit_service, quotation_service
 
 BILL_DOC = "BL"
 VOUCHER_DOC = "PV"
@@ -217,7 +217,7 @@ def bill_detail(db: Session, bill: SupplierBill) -> dict:
             {"id": i.id, "line_no": i.line_no, "purchase_order_item_id": i.purchase_order_item_id,
              "product_id": i.product_id, "expense_account": accounts.get(i.expense_account_id),
              "description": i.description, "quantity": i.quantity, "unit_price": i.unit_price,
-             "line_total": i.line_total}
+             "line_total": i.line_total, **product_unit_service.unit_of(i)}
             for i in bill.items
         ],
         "payments": [
@@ -335,6 +335,7 @@ def po_lines_service(db: Session, purchase_order_id: int, exclude_bill_id: int |
             "billed_quantity": done.quantize(QTY),
             "billable_quantity": max(Decimal(item.received_quantity) - done, Decimal("0")).quantize(QTY),
             "unit_price": Decimal(item.unit_price).quantize(ZERO),
+            **product_unit_service.unit_of(item),
         })
     return phase8_json({
         "purchase_order_id": po.id, "po_number": po.po_number, "status": po.status,
@@ -356,7 +357,7 @@ def billable_pos_service(db: Session, supplier_id: int) -> dict:
     for item in items:
         rest = Decimal(item.received_quantity) - billed.get(item.id, Decimal("0"))
         if rest > 0:
-            left[item.po_id] = left.get(item.po_id, Decimal("0")) + rest * Decimal(item.unit_price)
+            left[item.po_id] = left.get(item.po_id, Decimal("0")) + rest * Decimal(item.unit_price) / item.unit_factor
     return phase8_json({"items": [
         {"id": p.id, "po_number": p.po_number, "status": p.status, "created_at": p.created_at,
          "billable_amount": round_money(left[p.id])}
@@ -466,10 +467,18 @@ def _fill_bill(db: Session, bill: SupplierBill, supplier: Supplier, po: Purchase
             product_id = po_items[line.purchase_order_item_id].product_id
         product = products.get(product_id)
         description = line.description or (product.product_name if product else None) or "-"
-        total = round_money(line.quantity * line.unit_price)
+        # billed in the unit it was ordered in
+        if line.purchase_order_item_id:
+            unit = product_unit_service.unit_of(po_items[line.purchase_order_item_id])
+        elif product is not None:
+            unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
+        else:
+            unit = {"unit_factor": product_unit_service.ONE}
+        total = round_money(line.quantity * line.unit_price / unit["unit_factor"])
         bill.items.append(SupplierBillItem(
             line_no=number, purchase_order_item_id=line.purchase_order_item_id, product_id=product_id,
-            expense_account_id=line.expense_account_id, description=description[:300], quantity=line.quantity, unit_price=line.unit_price, line_total=total))
+            expense_account_id=line.expense_account_id, description=description[:300], quantity=line.quantity, unit_price=line.unit_price,
+            line_total=total, **unit))
         subtotal += total
     if data.discount_amount > subtotal:
         _invalid("The discount is larger than the bill's lines")

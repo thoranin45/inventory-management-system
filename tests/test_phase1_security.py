@@ -30,9 +30,11 @@ from tests.test_stock import _create_product
 # Include every business route, including aliases, exports, labels, and invoices.
 # Expectations below are independent of the application's dependency declarations.
 # I2: the LINE webhook checks LINE's signature and a document link checks its
-# token instead of a sign-in (tests/test_line_oa.py covers both).
+# token instead of a sign-in (tests/test_line_oa.py covers both). Chat orders come
+# in with an API key (tests/test_chat_orders.py).
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
-                "/api/v1/line/webhook", "/api/v1/public/documents/{token}"}
+                "/api/v1/line/webhook", "/api/v1/public/documents/{token}",
+                "/api/v1/public/chat-orders"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
@@ -59,6 +61,7 @@ def _admin_only(method: str, path: str) -> bool:
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
         "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
+        "/api/v1/chat-orders",
     )) or path in {
         "/api/v1/auth/register",
         # I3: the PromptPay check QR is for the admin who sets the id up.
@@ -71,14 +74,16 @@ def _admin_only(method: str, path: str) -> bool:
         return False
     if any(path.startswith(f"/api/v1/{resource}") for resource in (
         "products", "categories", "customers", "suppliers", "stock-balances",
-        "company-profile", "units", "brands",
+        "company-profile", "units", "brands", "warehouses",
     )):
         return True
     if path.startswith("/api/v1/purchase-orders"):
         return not path.endswith("/receive")
     if path.startswith("/api/v1/stock-adjustment-requests"):
         return path.endswith(("/approve", "/reject"))
-    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to", "/fulfillment/takeover")))
+    return path in ("/api/v1/sales-orders/", "/api/v1/sales-orders/{sales_order_id}") or (
+        path.startswith("/api/v1/sales-orders/") and path.endswith((
+            "/confirm", "/complete", "/ship-to", "/details", "/paid", "/ship-in-one-step", "/fulfillment/takeover")))
 
 
 def _missing_resource_url(path: str) -> str:

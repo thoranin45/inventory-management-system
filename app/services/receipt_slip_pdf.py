@@ -4,6 +4,11 @@ One page exactly as tall as its content, because a roll printer feeds and cuts
 page by page. Black only: a thermal head prints grey as dots, so nothing here
 uses the grey text or the faint watermark of the A4 documents. Same data as the
 A4 receipt (the document's own snapshots) and never written to disk.
+
+It carries only what a customer needs at the counter, in Thai (Owner, 2026-12-23):
+who sold, number, date, customer, goods, VAT and the money received. The bank
+reference, the customer's tax ID, product codes and withholding certificates are
+on the A4 receipt.
 """
 from __future__ import annotations
 
@@ -12,20 +17,23 @@ from io import BytesIO
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
 from app.core.config import settings
 from app.core.pdf_fonts import thai_style
-from app.models import Invoice, PaymentReceipt
+from app.models import Invoice, InvoiceItem, PaymentReceipt, Product
 from app.services.payment_pdf import METHOD_LABELS
 from app.services.quotation_pdf import _date, _money, _p, _qty, logo_flowable
 
 PAPER_WIDTH = 80 * mm
 MARGIN = 4 * mm  # an 80 mm printer prints the middle 72 mm
 WIDTH = PAPER_WIDTH - 2 * MARGIN
+LABEL_WIDTH = 17 * mm
 AMOUNT_WIDTH = 24 * mm
+LOGO_HEIGHT = 15 * mm
 # A page wider than tall would be turned on its side by the print dialog.
 MIN_HEIGHT = 100 * mm
 
@@ -35,136 +43,181 @@ _TIGHT = [("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1
 
 
 def _styles() -> dict:
+    def style(name: str, size: float, leading: float, **more) -> ParagraphStyle:
+        return thai_style(f"slip-{name}", fontSize=size, leading=leading, **more)
+
     return {
-        "body": thai_style("slip-body", fontSize=9, leading=13),
-        "right": thai_style("slip-right", fontSize=9, leading=13, alignment=TA_RIGHT),
-        "center": thai_style("slip-center", fontSize=9, leading=13, alignment=TA_CENTER),
-        "small": thai_style("slip-small", fontSize=8, leading=11.5),
-        "small_center": thai_style("slip-small-center", fontSize=8, leading=11.5, alignment=TA_CENTER),
-        "bold": thai_style("slip-bold", bold=True, fontSize=9, leading=13),
-        "seller": thai_style("slip-seller", bold=True, fontSize=11, leading=15.5, alignment=TA_CENTER),
-        "title": thai_style("slip-title", bold=True, fontSize=12, leading=17, alignment=TA_CENTER),
-        "total": thai_style("slip-total", bold=True, fontSize=12, leading=17),
-        "total_right": thai_style("slip-total-right", bold=True, fontSize=12, leading=17, alignment=TA_RIGHT),
+        "body": style("body", 9, 13),
+        "right": style("right", 9, 13, alignment=TA_RIGHT),
+        "small": style("small", 7.5, 10.5),
+        "small_center": style("small-center", 7.5, 11, alignment=TA_CENTER),
+        "mark": style("mark", 8.5, 11, bold=True, alignment=TA_CENTER),
+        "seller": style("seller", 12, 17, bold=True, alignment=TA_CENTER),
+        "title": style("title", 13, 18, bold=True, alignment=TA_CENTER),
+        "thanks": style("thanks", 9.5, 14, bold=True, alignment=TA_CENTER),
+        "total": style("total", 11, 16, bold=True),
+        "total_right": style("total-right", 16, 21, bold=True, alignment=TA_RIGHT),
     }
 
 
-def _row(label: str, amount: str, s: dict, left: str = "body", right: str = "right") -> Table:
-    return Table([[_p(label, s[left]), _p(amount, s[right])]], colWidths=[WIDTH - AMOUNT_WIDTH, AMOUNT_WIDTH],
-                 style=TableStyle(_TIGHT))
+def _pair(left: Paragraph, right: Paragraph, left_width: float) -> Table:
+    return Table([[left, right]], colWidths=[left_width, WIDTH - left_width], style=TableStyle(_TIGHT))
+
+
+def _fact(label: str, value: str, s: dict) -> Table:
+    return _pair(_p(label, s["body"]), _p(value, s["right"]), LABEL_WIDTH)
+
+
+def _amount(label: str, amount: str, s: dict) -> Table:
+    return _pair(_p(label, s["body"]), _p(amount, s["right"]), WIDTH - AMOUNT_WIDTH)
 
 
 class _Rule(Spacer):
-    """A dashed line in the middle of its own height (a table cell ignores space before and after)."""
+    """A line in the middle of its own height (a table cell ignores space before and after)."""
 
-    def __init__(self) -> None:
-        super().__init__(WIDTH, 9)
+    def __init__(self, *, dashed: bool = True, thick: float = 0.7, height: float = 11) -> None:
+        super().__init__(WIDTH, height)
+        self.dashed, self.thick = dashed, thick
 
     def draw(self) -> None:
-        self.canv.setLineWidth(0.8)
-        self.canv.setDash(2, 2)
+        self.canv.setLineWidth(self.thick)
+        if self.dashed:
+            self.canv.setDash(2, 2)
         self.canv.line(0, self.height / 2, WIDTH, self.height / 2)
 
 
 def _mark(words: str, s: dict) -> Table:
-    """A boxed line, in place of the watermark: "ทดสอบ / TEST" or "ยกเลิกแล้ว / VOID"."""
-    return Table([[_p(words, s["title"])]], colWidths=[WIDTH],
-                 style=TableStyle([("BOX", (0, 0), (-1, -1), 1.2, colors.black), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                                   ("TOPPADDING", (0, 0), (-1, -1), 3)]))
+    """A small box, in place of the watermark: "ทดสอบ" or "ยกเลิกแล้ว"."""
+    return Table([[_p(words, s["mark"])]], colWidths=[26 * mm],
+                 style=TableStyle([("BOX", (0, 0), (-1, -1), 1, colors.black), ("ROUNDEDCORNERS", [3, 3, 3, 3]),
+                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("TOPPADDING", (0, 0), (-1, -1), 1)]))
 
 
-def _branch(party: dict) -> str:
-    code = party.get("branch_code")
-    if code is None:
-        return ""
-    return "  สำนักงานใหญ่ / Head office" if code == "00000" else f"  สาขา / Branch {code}"
+def _balanced(text: str, style: ParagraphStyle) -> Paragraph:
+    """Centred text whose lines are about as long as each other, so no single word is left on the last one."""
+    height = _p(text, style).wrap(WIDTH, 0)[1]
+    indent = 0
+    while indent < WIDTH / 4 and _p(text, style).wrap(WIDTH - 2 * (indent + 2), 0)[1] <= height:
+        indent += 2
+    return _p(text, ParagraphStyle(f"{style.name}-balanced", parent=style, leftIndent=indent, rightIndent=indent))
 
 
 def _seller(seller: dict, s: dict, logo: bytes | None) -> list:
     image = logo_flowable(logo)
-    lines: list = [image, Spacer(1, 4)] if image is not None else []
-    lines.append(_p(seller.get("legal_name_th") or seller.get("legal_name_en") or "-", s["seller"]))
+    lines: list = []
+    if image is not None:
+        scale = min(1, LOGO_HEIGHT / image.drawHeight)
+        image.drawWidth, image.drawHeight = image.drawWidth * scale, image.drawHeight * scale
+        lines += [image, Spacer(1, 5)]
+    lines.append(_balanced(seller.get("legal_name_th") or seller.get("legal_name_en") or "-", s["seller"]))
     address = seller.get("address_th") or seller.get("address_en")
     if address:
-        lines.append(_p(address, s["small_center"]))
+        lines.append(_balanced(address, s["small_center"]))
     if seller.get("phone"):
-        lines.append(_p(f"โทร / Tel {seller['phone']}", s["small_center"]))
+        lines.append(_p(f"โทร {seller['phone']}", s["small_center"]))
     if seller.get("tax_id"):
-        lines.append(_p(f"เลขประจำตัวผู้เสียภาษี / Tax ID {seller['tax_id']}", s["small_center"]))
-        lines.append(_p(_branch({"branch_code": seller.get("branch_code") or "00000"}).strip(), s["small_center"]))
+        code = seller.get("branch_code") or "00000"
+        branch = "สำนักงานใหญ่" if code == "00000" else f"สาขา {code}"
+        lines.append(_p(f"เลขประจำตัวผู้เสียภาษี {seller['tax_id']} ({branch})", s["small_center"]))
     return lines
 
 
-def _goods(invoice: Invoice, s: dict) -> list:
-    """What one paid invoice was for, down to its total."""
+def _short_quantity(quantity: Decimal) -> str:
+    """"7" for 7.000 and "1.125" for 1.125."""
+    return _qty(quantity).rstrip("0").rstrip(".")
+
+
+def _line(item: InvoiceItem, product: Product | None, s: dict) -> list:
+    """One line of goods: its name and amount, then how many at what price."""
+    name = item.description
+    if product is not None and product.sku:
+        name = name.removeprefix(f"{product.sku} ") or name
+    base = item.base_unit_name or (product.unit_name if product is not None else None)
+    if item.unit_factor == 1:
+        quantity = " ".join(filter(None, (_short_quantity(item.quantity), base)))
+    else:
+        quantity = f"{_short_quantity(item.quantity / item.unit_factor)} {item.unit_name}"
+    price = f"{quantity} × {_money(item.unit_price)}"
+    if item.discount_amount:
+        price += f"  ลด {_money(item.discount_amount)}"
+    return [_amount(name, _money(item.line_total), s), _p(price, s["small"]), Spacer(1, 3)]
+
+
+def _goods(invoice: Invoice, products: dict[int, Product], s: dict) -> list:
+    """What one paid invoice was for."""
     lines: list = []
     for item in invoice.items:
-        lines.append(_p(item.description, s["body"]))
-        price = f"{_qty(item.quantity)} x {_money(item.unit_price)}"
-        if item.discount_amount:
-            price += f"  ลด / Disc. {_money(item.discount_amount)}"
-        lines.append(_row(price, _money(item.line_total), s, left="small"))
-    lines.append(_Rule())
+        lines += _line(item, products.get(item.product_id), s)
+    return lines[:-1]  # no space before the rule that follows
+
+
+def _sums(invoice: Invoice, receipt: PaymentReceipt, s: dict) -> list:
+    """From the goods to the money received; nothing when the two are the same."""
+    lines: list = []
     if invoice.vat_amount:
-        rate = (invoice.seller_snapshot or {}).get("vat_rate") or "7.00"
-        lines += [_row("ก่อนภาษี / Before VAT", _money(invoice.vat_base), s),
-                  _row(f"ภาษีมูลค่าเพิ่ม / VAT {rate}%", _money(invoice.vat_amount), s)]
-    lines.append(_row("ยอดใบแจ้งหนี้ / Invoice total", _money(invoice.grand_total), s))
+        rate = Decimal((invoice.seller_snapshot or {}).get("vat_rate") or "7").normalize()
+        lines += [_amount("ยอดก่อน VAT", _money(invoice.vat_base), s),
+                  _amount(f"VAT {rate:f}%", _money(invoice.vat_amount), s)]
+    if receipt.amount_total != invoice.grand_total:
+        lines.append(_amount("ยอดใบแจ้งหนี้", _money(invoice.grand_total), s))
+        if receipt.wht_total and receipt.settled_total != invoice.grand_total:
+            lines.append(_amount("ชำระครั้งนี้", _money(receipt.settled_total), s))
     return lines
 
 
-def _story(receipt: PaymentReceipt, invoices: dict[int, Invoice], s: dict, logo: bytes | None) -> list:
+def _story(receipt: PaymentReceipt, invoices: dict[int, Invoice], products: dict[int, Product], s: dict,
+           logo: bytes | None) -> list:
     customer = receipt.customer_snapshot or {}
-    story: list = []
-    if settings.pdf_test_watermark:
-        story += [_mark("ทดสอบ / TEST", s), Spacer(1, 6)]
-    story += _seller(receipt.seller_snapshot or {}, s, logo)
-    story += [_Rule(), _p("ใบเสร็จรับเงิน / RECEIPT", s["title"])]
-    if receipt.status == "VOID":
-        story += [Spacer(1, 3), _mark("ยกเลิกแล้ว / VOID", s), Spacer(1, 5)]
-    story += [_p(f"เลขที่ / No. {receipt.receipt_number}", s["body"]),
-              _p(f"วันที่รับเงิน / Received {_date(receipt.received_date)}", s["body"]),
-              _p(f"ชำระโดย / Paid by {METHOD_LABELS.get(receipt.method, receipt.method)}", s["body"])]
-    if receipt.reference:
-        story.append(_p(f"อ้างอิง / Ref. {receipt.reference}", s["body"]))
-    story.append(_p(f"ลูกค้า / Customer {customer.get('name') or '-'}", s["body"]))
-    if customer.get("tax_id"):
-        story.append(_p(f"เลขประจำตัวผู้เสียภาษี / Tax ID {customer['tax_id']}{_branch(customer)}", s["small"]))
-    story.append(_Rule())
-
     # The goods are listed when the receipt pays one invoice (a counter sale). A receipt
     # for several invoices lists the invoices, like the A4 receipt.
     allocations = list(receipt.allocations)
     only = invoices.get(allocations[0].invoice_id) if len(allocations) == 1 else None
+
+    story: list = []
+    if settings.pdf_test_watermark:
+        story += [_mark("ทดสอบ", s), Spacer(1, 7)]
+    story += _seller(receipt.seller_snapshot or {}, s, logo)
+    story += [_Rule(dashed=False, height=13), _p("ใบเสร็จรับเงิน", s["title"]), Spacer(1, 4)]
+    if receipt.status == "VOID":
+        story += [_mark("ยกเลิกแล้ว", s), Spacer(1, 6)]
+    story += [_fact("เลขที่", receipt.receipt_number, s),
+              _fact("วันที่", _date(receipt.received_date), s),
+              _fact("ลูกค้า", customer.get("name") or "-", s),
+              _fact("ชำระโดย", METHOD_LABELS.get(receipt.method, receipt.method).split(" / ")[0], s)]
     if only is not None:
-        story.append(_p(f"ใบแจ้งหนี้ / Invoice {only.invoice_number}", s["bold"]))
-        story += _goods(only, s)
-        if receipt.settled_total != only.grand_total:
-            story.append(_row("ชำระครั้งนี้ / This payment", _money(receipt.settled_total), s))
+        story.append(_fact("ใบแจ้งหนี้", only.invoice_number, s))
+    story.append(_Rule())
+
+    if only is not None:
+        story += _goods(only, products, s)
+        sums = _sums(only, receipt, s)
     else:
-        story.append(_p("ใบแจ้งหนี้ที่ชำระ / Invoices paid", s["bold"]))
         for allocation in allocations:
             invoice = invoices.get(allocation.invoice_id)
-            label = f"{invoice.invoice_number}  {_date(invoice.issue_date)}" if invoice \
-                else f"#{allocation.invoice_id}"
-            story.append(_row(label, _money(allocation.amount + allocation.wht_amount), s))
-        story += [_Rule(), _row("ชำระหนี้รวม / Total settled", _money(receipt.settled_total), s)]
+            label = invoice.invoice_number if invoice else f"#{allocation.invoice_id}"
+            story.append(_amount(label, _money(allocation.amount + allocation.wht_amount), s))
+        sums = [_amount("รวม", _money(receipt.settled_total), s)] if receipt.wht_total else []
     if receipt.wht_total:
-        story.append(_row("หัก ณ ที่จ่าย / WHT", f"-{_money(receipt.wht_total)}", s))
-        story += [_p(f"หนังสือรับรอง / Certificate {a.wht_certificate_no}", s["small"])
-                  for a in allocations if a.wht_certificate_no]
-    story += [_row("รับเงิน / Received", _money(receipt.amount_total), s, left="total", right="total_right"), _Rule()]
+        sums.append(_amount("หัก ณ ที่จ่าย", f"-{_money(receipt.wht_total)}", s))
+    if sums:
+        story += [_Rule(), *sums]
+    part = only is not None and receipt.settled_total != only.grand_total
+    total = Table([[_p("รับเงินครั้งนี้" if part else "รับเงินแล้ว", s["total"]),
+                    _p(_money(receipt.amount_total), s["total_right"])]], colWidths=[28 * mm, WIDTH - 28 * mm],
+                  style=TableStyle([*_TIGHT, ("TOPPADDING", (0, 0), (0, 0), 4.5)]))  # both on one baseline
+    story += [_Rule(dashed=False, thick=1.2, height=9), total, _Rule(dashed=False, thick=1.2, height=11)]
     if receipt.notes:
-        story += [_p(receipt.notes, s["small"]), _Rule()]
-    # Always printed: a slip that lists goods and a tax id is easily taken for an abbreviated tax invoice.
-    story += [_p("ใบเสร็จรับเงินเท่านั้น ไม่ใช่ใบกำกับภาษี", s["small_center"]),
-              _p("Receipt only, not a tax invoice", s["small_center"]),
-              _p("ขอบคุณที่ใช้บริการ / Thank you", s["center"])]
+        story += [_p(receipt.notes, s["small"]), Spacer(1, 5)]
+    # The last line is always printed: a slip that lists goods and a tax id is easily taken for an
+    # abbreviated tax invoice.
+    story += [_p("ขอบคุณที่ใช้บริการ", s["thanks"]),
+              _p("ใบเสร็จรับเงินเท่านั้น ไม่ใช่ใบกำกับภาษี", s["small_center"])]
     return story
 
 
-def render_receipt_slip(receipt: PaymentReceipt, invoices: dict[int, Invoice], logo: bytes | None = None) -> bytes:
-    story = _story(receipt, invoices, _styles(), logo)
+def render_receipt_slip(receipt: PaymentReceipt, invoices: dict[int, Invoice],
+                        products: dict[int, Product] | None = None, logo: bytes | None = None) -> bytes:
+    story = _story(receipt, invoices, products or {}, _styles(), logo)
     column = Table([[flowable] for flowable in story], colWidths=[WIDTH],
                    style=TableStyle([*_TIGHT, ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
     _, tall = column.wrap(WIDTH, 0)

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, TriangleAlert } from "lucide-react";
 
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ExpiryBadge } from "@/components/ui/expiry-badge";
 import { compareDecimals, isDecimalString, subtractDecimals, type DecimalString } from "@/lib/decimal";
@@ -135,6 +136,13 @@ export function TransferReceiveLine({
               onChange={(e) => onChange(e.target.value)}
             />
           </label>
+          <BigUnitEntry
+            id={`${anchorId}-qty`}
+            units={product?.units ?? []}
+            base={product?.unit_name}
+            value={quantity ?? ""}
+            onChange={onChange}
+          />
           <p className="text-[12px] text-[var(--muted)]">
             {t("receive.inTransitAfterReceipt")}{" "}
             <QuantityDisplay value={inTransitAfter} className="font-semibold text-[var(--foreground)]" />

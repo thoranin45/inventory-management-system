@@ -35,8 +35,12 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Transfer slip references: s01a00000001 (document_attachments.slip_bank, slip_reference)
 # Delivery and service lines, invoices without an order: t01a00000001 (invoice_items.item_type)
 # One worker per order: u01a00000001 (a fulfilment holder without a claim token)
-# Bill expense account: v01a00000001 (what a free line of a supplier bill is a cost of)
-EXPECTED_ALEMBIC_HEAD = "v01a00000001"
+# Units of a product and of a document line: w01a00000001
+# One product on two lines of a sales document, in two units: x01a00000001
+# Customer's PO number, promised date, notes, carrier and tracking of a sales order: y01a00000001
+# A sales order marked as paid, and files kept with a sales order: z01a00000001
+# Orders written in a chat, and the keys they come in with: za1a00000001
+EXPECTED_ALEMBIC_HEAD = "za1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

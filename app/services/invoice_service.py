@@ -75,7 +75,7 @@ from app.models import (
     User,
 )
 from app.schemas.invoice_schema import AdjustmentDraftInput, ChargeInput, InvoiceCreateInput, InvoiceDraftUpdate
-from app.services import cost_service, gl_document_posting, outbox_service, quotation_service
+from app.services import cost_service, gl_document_posting, outbox_service, product_unit_service, quotation_service
 
 INVOICE_DOC = "INV"
 ADJUSTMENT_DOC = "ADJ"
@@ -159,7 +159,7 @@ def _vat_from_snapshot(snapshot: dict | None) -> dict:
 
 def _apply_invoice_totals(db: Session, invoice: Invoice, vat: dict | None = None) -> None:
     totals = document_totals(
-        (Line(item.quantity, item.unit_price, item.discount_amount) for item in invoice.items),
+        (Line(item.quantity, item.unit_price, item.discount_amount, item.unit_factor) for item in invoice.items),
         **(vat or quotation_service._vat_settings(db)),
     )
     invoice.subtotal = totals.subtotal
@@ -222,7 +222,14 @@ def _issued_adjusted_total(db: Session, invoice_id: int, exclude_note_id: int | 
     return Decimal(db.execute(query).scalar_one()).quantize(Decimal("0.01"))
 
 
-def _invoice_summary(invoice: Invoice, customer_name: str | None, so_number: str | None,
+def _order_paid(order) -> dict | None:
+    """The order's own "paid" mark: a hint for whoever records the payment, never a payment itself."""
+    if order is None or order.paid_amount is None:
+        return None
+    return {"amount": order.paid_amount, "paid_on": order.paid_on, "method": order.paid_method}
+
+
+def _invoice_summary(invoice: Invoice, customer_name: str | None, order,
                      adjusted: Decimal, today: date, paid: Decimal = ZERO) -> dict:
     snapshot = invoice.customer_snapshot or {}
     balance = invoice.grand_total - adjusted - paid
@@ -233,7 +240,8 @@ def _invoice_summary(invoice: Invoice, customer_name: str | None, so_number: str
         "is_overdue": _is_overdue(invoice, today, balance),
         "payment_status": payment_status(invoice, paid, balance),
         "sales_order_id": invoice.sales_order_id,
-        "sales_order_number": so_number,
+        "sales_order_number": order.so_number if order is not None else None,
+        "order_paid": _order_paid(order),
         "customer_id": invoice.customer_id,
         "customer_name": snapshot.get("name") or customer_name,
         "issue_date": invoice.issue_date,
@@ -255,6 +263,25 @@ def _returned_by_product(receipt: SalesReturnReceipt) -> dict[int, Decimal]:
         product_id = int(line["product_id"])
         totals[product_id] = totals.get(product_id, Decimal("0")) + Decimal(str(line["returned_quantity"]))
     return totals
+
+
+def _share_among_lines(quantity: Decimal, room: list[tuple[InvoiceItem, Decimal]]) -> dict[int, Decimal]:
+    """Which invoice lines a returned quantity of one product belongs to.
+
+    Goods sold as 2 cartons and 3 bottles come back as one count of bottles.
+    Whole cartons go to the carton line and the rest to the bottle line, each as
+    far as the line has room; what is over then goes wherever there is room.
+    """
+    shares = {item.id: Decimal("0") for item, _ in room}
+    by_size = sorted(room, key=lambda pair: (-pair[0].unit_factor, pair[0].id))
+    for whole_units, lines in ((True, by_size), (False, by_size[::-1])):
+        for item, free in lines:
+            part = min(quantity, max(free - shares[item.id], Decimal("0")))
+            if whole_units:
+                part -= part % item.unit_factor
+            shares[item.id] += part
+            quantity -= part
+    return shares
 
 
 def _adjusted_quantities(db: Session, receipt_id: int, exclude_note_id: int | None = None) -> dict[int, Decimal]:
@@ -283,6 +310,13 @@ def _adjusted_amounts(db: Session, invoice_id: int, exclude_note_id: int | None 
     return {item_id: Decimal(amount) for item_id, amount in db.execute(query).all()}
 
 
+def customer_reference(db: Session, invoice: Invoice) -> str | None:
+    """The customer's PO number: a draft shows the order's as it is now, an issued invoice keeps its own."""
+    if invoice.issued_at is not None or invoice.sales_order_id is None:
+        return invoice.customer_reference
+    return db.execute(select(SalesOrder.customer_reference).where(SalesOrder.id == invoice.sales_order_id)).scalar()
+
+
 def invoice_detail(db: Session, invoice: Invoice) -> dict:
     customer = db.get(Customer, invoice.customer_id)
     order = db.get(SalesOrder, invoice.sales_order_id) if invoice.sales_order_id else None
@@ -295,7 +329,11 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         select(AdjustmentNote).where(AdjustmentNote.invoice_id == invoice.id).order_by(AdjustmentNote.id)
     ).scalars().all()
     adjusted = sum((n.grand_total for n in notes if n.status == "ISSUED"), ZERO)
-    item_by_product = {item.product_id: item for item in invoice.items if item.product_id is not None}
+    items_by_product: dict[int, list[InvoiceItem]] = {}
+    for item in invoice.items:
+        if item.product_id is not None:
+            items_by_product.setdefault(item.product_id, []).append(item)
+    room = {item.id: item.quantity for item in invoice.items}  # not returned by an earlier receipt
     receipts = db.execute(
         select(SalesReturnReceipt).where(SalesReturnReceipt.sales_order_id == invoice.sales_order_id)
         .order_by(SalesReturnReceipt.id)
@@ -305,12 +343,18 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         done = _adjusted_quantities(db, receipt.id)
         lines = []
         for product_id, quantity in sorted(_returned_by_product(receipt).items()):
-            item = item_by_product.get(product_id)
-            if item is None:
-                continue
-            lines.append({"invoice_item_id": item.id, "product_id": product_id,
-                          "returned_quantity": quantity.quantize(Decimal("0.001")),
-                          "adjusted_quantity": done.get(item.id, Decimal("0")).quantize(Decimal("0.001"))})
+            items = items_by_product.get(product_id, [])
+            credited = {item.id: done.get(item.id, Decimal("0")) for item in items}
+            for item in items:
+                room[item.id] -= credited[item.id]
+            shares = _share_among_lines(quantity - sum(credited.values()), [(item, room[item.id]) for item in items])
+            for item in items:
+                room[item.id] -= shares[item.id]
+                returned = credited[item.id] + shares[item.id]
+                if returned:
+                    lines.append({"invoice_item_id": item.id, "product_id": product_id,
+                                  "returned_quantity": returned.quantize(Decimal("0.001")),
+                                  "adjusted_quantity": credited[item.id].quantize(Decimal("0.001"))})
         receipt_rows.append({"id": receipt.id, "receipt_number": receipt.receipt_number,
                              "returned_at": receipt.returned_at, "items": lines})
     amounts = _adjusted_amounts(db, invoice.id)
@@ -325,9 +369,10 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
     costing = cost_service.invoice_cost_summary(db, invoice)
     return phase8_json({
         **_invoice_summary(invoice, customer.customer_name if customer else None,
-                           order.so_number if order else None, adjusted, today, paid),
+                           order, adjusted, today, paid),
         "quotation_id": invoice.quotation_id,
         "quotation_number": quotation_number,
+        "customer_reference": customer_reference(db, invoice),
         "notes": invoice.notes,
         "customer_snapshot": invoice.customer_snapshot,
         "seller_snapshot": invoice.seller_snapshot,
@@ -348,6 +393,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
                 "unit_price": item.unit_price,
                 "discount_amount": item.discount_amount,
                 "line_total": item.line_total,
+                **product_unit_service.unit_of(item),
                 "adjusted_amount": amounts.get(item.id, ZERO),
                 **costing["lines"][item.id],
             }
@@ -417,8 +463,9 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
     invoice_ids = [i.id for i in items]
     names = dict(db.execute(select(Customer.id, Customer.customer_name)
                             .where(Customer.id.in_(customer_ids))).all()) if customer_ids else {}
-    numbers = dict(db.execute(select(SalesOrder.id, SalesOrder.so_number)
-                              .where(SalesOrder.id.in_(order_ids))).all()) if order_ids else {}
+    orders = {o.id: o for o in db.execute(
+        select(SalesOrder.id, SalesOrder.so_number, SalesOrder.paid_amount, SalesOrder.paid_on, SalesOrder.paid_method)
+        .where(SalesOrder.id.in_(order_ids)))} if order_ids else {}
     adjusted = dict(db.execute(
         select(AdjustmentNote.invoice_id, func.sum(AdjustmentNote.grand_total))
         .where(AdjustmentNote.invoice_id.in_(invoice_ids), AdjustmentNote.status == "ISSUED")
@@ -431,7 +478,7 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
         .where(PaymentReceiptAllocation.invoice_id.in_(invoice_ids), PaymentReceipt.status == "ISSUED")
         .group_by(PaymentReceiptAllocation.invoice_id)
     ).all()) if invoice_ids else {}
-    rows = [_invoice_summary(i, names.get(i.customer_id), numbers.get(i.sales_order_id),
+    rows = [_invoice_summary(i, names.get(i.customer_id), orders.get(i.sales_order_id),
                              Decimal(adjusted.get(i.id, ZERO)).quantize(Decimal("0.01")), today,
                              Decimal(paid.get(i.id, ZERO)).quantize(Decimal("0.01")))
             for i in items]
@@ -476,7 +523,8 @@ def create_invoice_from_order_service(db: Session, sales_order_id: int, user: Us
                     quantity=line.quantity,
                     unit_price=line.unit_price,
                     discount_amount=ZERO,
-                    line_total=line_amount(line.quantity, line.unit_price),
+                    line_total=line_amount(line.quantity, line.unit_price, factor=line.unit_factor),
+                    **product_unit_service.unit_of(line),
                 ))
             _apply_invoice_totals(db, invoice)
             db.flush()
@@ -500,7 +548,7 @@ def _replace_charges(db: Session, invoice: Invoice, charges: list[ChargeInput]) 
         invoice.items.append(InvoiceItem(
             line_no=number, item_type=charge.item_type, product_id=None, description=charge.description,
             quantity=charge.quantity, unit_price=charge.unit_price, discount_amount=charge.discount_amount,
-            line_total=total,
+            unit_factor=product_unit_service.ONE, line_total=total,
         ))
     if not invoice.items:
         _invalid("An invoice needs at least one line")
@@ -539,7 +587,7 @@ def update_invoice_service(db: Session, invoice_id: int, data: InvoiceDraftUpdat
             edit = edits.get(number)
             discount = edit.discount_amount if edit else ZERO
             try:
-                item.line_total = line_amount(item.quantity, item.unit_price, discount)
+                item.line_total = line_amount(item.quantity, item.unit_price, discount, item.unit_factor)
             except ValueError:
                 _invalid(f"Line {number}: the discount is larger than the line amount")
             item.discount_amount = discount
@@ -581,6 +629,7 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
         invoice.due_date = today + timedelta(days=invoice.credit_days)
         invoice.seller_snapshot = quotation_service._seller_snapshot(db)
         invoice.customer_snapshot = quotation_service._customer_snapshot(db.get(Customer, invoice.customer_id))
+        invoice.customer_reference = customer_reference(db, invoice)
         invoice.issued_at = func.now()
         invoice.issued_by_user_id = user.id
         invoice.updated_at = func.now()
@@ -710,14 +759,15 @@ def note_detail(db: Session, note: AdjustmentNote) -> dict:
         "voided_at": note.voided_at,
         "items": [
             {"id": i.id, "line_no": i.line_no, "invoice_item_id": i.invoice_item_id, "description": i.description,
-             "quantity": i.quantity, "unit_price": i.unit_price, "line_total": i.line_total}
+             "quantity": i.quantity, "unit_price": i.unit_price, "line_total": i.line_total,
+             **product_unit_service.unit_of(i)}
             for i in note.items
         ],
     })
 
 
 def _apply_note_totals(note: AdjustmentNote, invoice: Invoice) -> None:
-    totals = document_totals((Line(i.quantity, i.unit_price) for i in note.items),
+    totals = document_totals((Line(i.quantity, i.unit_price, factor=i.unit_factor) for i in note.items),
                              **_vat_from_snapshot(invoice.seller_snapshot))
     note.subtotal = totals.subtotal
     note.vat_base = totals.vat_base
@@ -730,13 +780,16 @@ def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
     exclude = note.id
     items = {item.id: item for item in invoice.items}
     taken = _adjusted_amounts(db, invoice.id, exclude)
-    returned = done = None
+    returned = None
     if note.sales_return_receipt_id:
         receipt = db.get(SalesReturnReceipt, note.sales_return_receipt_id)
         if receipt is None or receipt.sales_order_id != invoice.sales_order_id:
             _invalid("The return receipt does not belong to this invoice's sales order")
         returned = _returned_by_product(receipt)
         done = _adjusted_quantities(db, receipt.id, exclude)
+        for item in invoice.items:  # a product may be on two lines: what came back is one count for both
+            if item.id in done:
+                returned[item.product_id] = returned.get(item.product_id, Decimal("0")) - done[item.id]
     for line in note.items:
         item = items.get(line.invoice_item_id)
         if item is None:
@@ -744,9 +797,10 @@ def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
         if line.quantity > item.quantity:
             _invalid(f"Line {line.line_no}: quantity is more than the invoiced quantity ({item.quantity})")
         if returned is not None:
-            left = returned.get(item.product_id, Decimal("0")) - done.get(item.id, Decimal("0"))
+            left = returned.get(item.product_id, Decimal("0"))
             if line.quantity > left:
                 _invalid(f"Line {line.line_no}: only {left.quantize(Decimal('0.001'))} returned and not yet adjusted")
+            returned[item.product_id] = left - line.quantity
         if line.line_total > item.line_total - taken.get(item.id, ZERO):
             _invalid(f"Line {line.line_no}: the adjustment is larger than what is left of the invoice line")
     if note.grand_total > invoice.grand_total - _issued_adjusted_total(db, invoice.id, exclude):
@@ -770,7 +824,8 @@ def _replace_note_lines(db: Session, note: AdjustmentNote, invoice: Invoice, dat
         note.items.append(AdjustmentNoteItem(
             line_no=number, invoice_item_id=item.id, description=description[:300],
             quantity=line.quantity, unit_price=line.unit_price,
-            line_total=line_amount(line.quantity, line.unit_price),
+            line_total=line_amount(line.quantity, line.unit_price, factor=item.unit_factor),
+            **product_unit_service.unit_of(item),  # a reduction per carton, for goods sold by the carton
         ))
     _apply_note_totals(note, invoice)
     db.flush()

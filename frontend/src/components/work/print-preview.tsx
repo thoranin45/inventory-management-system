@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { PrintPdfButton } from "@/components/documents/print-pdf-button";
 import { LocalDate } from "@/components/ui/local-date";
+import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useStatusLabel } from "@/components/orders/lifecycle-steps";
@@ -85,7 +86,9 @@ function SlipDoc({ data, productName }: { data: PackingSlipData; productName: (i
           {data.items.map((it, i) => (
             <li key={`${it.product_id}-${i}`} className="flex items-baseline justify-between gap-3 py-[5px] text-[13px]">
               <span className="min-w-0">{productName(it.product_id)}</span>
-              <QuantityDisplay value={it.quantity} className="font-semibold" />
+              <span className="text-right">
+                <UnitQuantity value={it.quantity} unit={it} className="font-semibold" />
+              </span>
             </li>
           ))}
         </ul>

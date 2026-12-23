@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy.orm import declarative_base, deferred, relationship
+from sqlalchemy.orm import declarative_base, declared_attr, deferred, relationship
 from sqlalchemy import (
     Column,
     Integer,
@@ -203,11 +203,24 @@ class Product(Base):
     unit_conversions = relationship(
         "ProductUnitConversion",
         back_populates="product",
+        cascade="all, delete-orphan",
     )
 
     @property
     def unit_name(self) -> str | None:
         return self.base_unit.name if self.base_unit is not None else None
+
+    def unit_with_barcode(self, barcode: str) -> "ProductUnitConversion | None":
+        """The bigger unit this bar code is on; None when it is the product's own."""
+        return next((c for c in self.unit_conversions if c.barcode == barcode), None)
+
+    @property
+    def units(self) -> list[dict]:
+        """The bigger units it is bought and sold in, smallest first."""
+        return [{"unit_id": c.from_unit_id, "unit_name": c.from_unit.name,
+                 "factor": Decimal(c.conversion_factor).quantize(Decimal("0.001")),
+                 "sale_price": c.sale_price, "barcode": c.barcode}
+                for c in sorted(self.unit_conversions, key=lambda c: (c.conversion_factor, c.id))]
 
     @property
     def brand_name(self) -> str | None:
@@ -288,6 +301,29 @@ class Brand(Base):
         "Product",
         back_populates="brand",
     )
+
+
+class LineUnitMixin:
+    """The unit a document line was written in, such as a carton.
+
+    ``quantity`` stays in the product's base unit, the one stock is counted in.
+    ``unit_price`` is the price of one ``unit_name``, which holds ``unit_factor``
+    base units, so a line is worth quantity x unit_price / unit_factor. 24 bottles
+    at 100.00 a carton of 12 are 200.00.
+
+    The names and the factor are what they were when the line was written; a later
+    change to the product changes no document. Lines from before units existed
+    have no names and a factor of 1.
+    """
+
+    @declared_attr
+    def unit_id(cls):  # NULL: the base unit
+        return Column(Integer, ForeignKey("units.id", name=f"fk_{cls.__tablename__}_unit", ondelete="SET NULL"),
+                      nullable=True)
+
+    unit_name = Column(String(100), nullable=True)
+    unit_factor = Column(Numeric(12, 3), nullable=False, default=Decimal("1"), server_default=text("1"))
+    base_unit_name = Column(String(100), nullable=True)
 
 
 class Unit(Base):
@@ -735,10 +771,11 @@ class PurchaseOrder(Base):
     supplier_snapshot = Column(JSONB, nullable=True)
 
 
-class PurchaseOrderItem(Base):
+class PurchaseOrderItem(LineUnitMixin, Base):
     __tablename__ = "purchase_order_items"
 
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_purchase_order_items_unit_factor_positive"),
         UniqueConstraint("po_id", "product_id", name="uq_purchase_order_items_po_product"),
         CheckConstraint(
             "quantity > 0",
@@ -927,6 +964,11 @@ class SalesOrder(Base):
                         name="ck_sales_orders_sales_channel"),
         CheckConstraint("ship_to IS NULL OR jsonb_typeof(ship_to) = 'object'", name="ck_sales_orders_ship_to_object"),
         Index("ix_sales_orders_sales_channel", "sales_channel"),
+        # z01a00000001: "paid" is one mark, whole or not there.
+        CheckConstraint("num_nonnulls(paid_amount, paid_on, paid_method, paid_marked_at, paid_marked_by_user_id) "
+                        "% 5 = 0", name="ck_sales_orders_paid_complete"),
+        CheckConstraint("paid_amount > 0", name="ck_sales_orders_paid_amount_positive"),
+        CheckConstraint("paid_method ~ '^(CASH|TRANSFER|CHEQUE|OTHER)$'", name="ck_sales_orders_paid_method"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -944,6 +986,19 @@ class SalesOrder(Base):
     # (copied from the customer at create; NULL on older orders = customer's current data).
     sales_channel = Column(String(16), nullable=False, default="DIRECT", server_default=text("'DIRECT'"))
     ship_to = Column(JSONB(none_as_null=True), nullable=True)  # None = SQL NULL, never JSON null
+    # y01a00000001: what the customer and the courier gave us. The notes are for our own staff.
+    customer_reference = Column(String(100))
+    promised_date = Column(Date)
+    notes = Column(Text)
+    carrier = Column(String(100))
+    tracking_number = Column(String(100))
+    # z01a00000001: the customer has paid, as far as we know. A mark of our own, never an
+    # accounting entry: the receipt on the invoice is (order_payment_service).
+    paid_amount = Column(Numeric(14, 2))
+    paid_on = Column(Date)
+    paid_method = Column(String(16))
+    paid_marked_at = Column(DateTime(timezone=True))
+    paid_marked_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_paid_marked_by"))
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -963,11 +1018,13 @@ class SalesOrder(Base):
     fulfillment_claim_acquired_at = Column(DateTime(timezone=True))
 
 
-class SalesOrderItem(Base):
+class SalesOrderItem(LineUnitMixin, Base):
     __tablename__ = "sales_order_items"
 
     __table_args__ = (
-        UniqueConstraint("sales_order_id", "product_id", name="uq_sales_order_items_order_product"),
+        CheckConstraint("unit_factor > 0", name="ck_sales_order_items_unit_factor_positive"),
+        # one product may be on two lines when their units differ: 2 cartons and 3 bottles
+        UniqueConstraint("sales_order_id", "product_id", "unit_factor", name="uq_sales_order_items_order_product_unit"),
         CheckConstraint(
             "quantity > 0",
             name="ck_sales_order_items_quantity_positive",
@@ -1074,6 +1131,8 @@ class ProductUnitConversion(Base):
             "conversion_factor > 0",
             name="ck_conversion_factor_positive",
         ),
+        CheckConstraint("sale_price > 0", name="ck_conversion_sale_price_positive"),
+        UniqueConstraint("barcode", name="uq_product_unit_conversions_barcode"),
         CheckConstraint(
             "from_unit_id <> to_unit_id",
             name="ck_conversion_units_different",
@@ -1115,10 +1174,17 @@ class ProductUnitConversion(Base):
         nullable=False,
     )
 
+    # 1 from_unit = conversion_factor to_unit; to_unit is always the product's base unit
     conversion_factor = Column(
         Numeric(18, 6),
         nullable=False,
     )
+
+    # price of one from_unit; NULL: the product's price x conversion_factor
+    sale_price = Column(Numeric(10, 2), nullable=True)
+
+    # the bar code on the carton; no product or other unit may have the same one
+    barcode = Column(String(100), nullable=True)
 
     is_active = Column(
         Boolean,
@@ -1387,6 +1453,12 @@ class InventoryTransfer(Base):
         back_populates="transfer",
         cascade="all, delete-orphan",
     )
+
+    dispatched_by = relationship("User", foreign_keys=[dispatched_by_user_id])
+
+    @property
+    def dispatched_by_username(self) -> str | None:
+        return self.dispatched_by.username if self.dispatched_by else None
 
     source_warehouse = relationship(
         "Warehouse",
@@ -2176,12 +2248,13 @@ class Quotation(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class QuotationItem(Base):
+class QuotationItem(LineUnitMixin, Base):
     """F1a: one product line of a quotation (no discounts in F1, Owner 26 Nov)."""
 
     __tablename__ = "quotation_items"
     __table_args__ = (
-        UniqueConstraint("quotation_id", "product_id", name="uq_quotation_items_quotation_product"),
+        CheckConstraint("unit_factor > 0", name="ck_quotation_items_unit_factor_positive"),
+        UniqueConstraint("quotation_id", "product_id", "unit_factor", name="uq_quotation_items_quotation_product_unit"),
         UniqueConstraint("quotation_id", "line_no", name="uq_quotation_items_quotation_line"),
         CheckConstraint("line_no >= 1", name="ck_quotation_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_quotation_items_quantity_positive"),
@@ -2246,6 +2319,8 @@ class Invoice(Base):
     credit_days = Column(SmallInteger, nullable=False)
     due_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)
+    # y01a00000001: the customer's own PO number, copied from the order when the invoice is issued
+    customer_reference = Column(String(100), nullable=True)
     customer_snapshot = Column(JSONB, nullable=True)
     seller_snapshot = Column(JSONB, nullable=True)
     subtotal = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
@@ -2266,7 +2341,7 @@ class Invoice(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class InvoiceItem(Base):
+class InvoiceItem(LineUnitMixin, Base):
     """F2a: one invoice line, copied from a sales order line (qty and price locked).
 
     t01a00000001: or a delivery or service charge typed on the invoice.
@@ -2274,7 +2349,8 @@ class InvoiceItem(Base):
 
     __tablename__ = "invoice_items"
     __table_args__ = (
-        UniqueConstraint("invoice_id", "product_id", name="uq_invoice_items_invoice_product"),
+        CheckConstraint("unit_factor > 0", name="ck_invoice_items_unit_factor_positive"),
+        UniqueConstraint("invoice_id", "product_id", "unit_factor", name="uq_invoice_items_invoice_product_unit"),
         UniqueConstraint("invoice_id", "line_no", name="uq_invoice_items_invoice_line"),
         CheckConstraint("line_no >= 1", name="ck_invoice_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_invoice_items_quantity_positive"),
@@ -2346,11 +2422,12 @@ class AdjustmentNote(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class AdjustmentNoteItem(Base):
+class AdjustmentNoteItem(LineUnitMixin, Base):
     """F2a: one adjustment line: a quantity of an invoice line at a reduction per unit."""
 
     __tablename__ = "adjustment_note_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_adjustment_note_items_unit_factor_positive"),
         UniqueConstraint("adjustment_note_id", "invoice_item_id", name="uq_adjustment_note_items_note_invoice_item"),
         UniqueConstraint("adjustment_note_id", "line_no", name="uq_adjustment_note_items_note_line"),
         CheckConstraint("line_no >= 1", name="ck_adjustment_note_items_line_no_positive"),
@@ -2564,11 +2641,12 @@ class SupplierBill(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class SupplierBillItem(Base):
+class SupplierBillItem(LineUnitMixin, Base):
     """F4b: one line of a supplier bill; optionally tied to a received PO line."""
 
     __tablename__ = "supplier_bill_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_supplier_bill_items_unit_factor_positive"),
         UniqueConstraint("supplier_bill_id", "line_no", name="uq_supplier_bill_items_bill_line"),
         CheckConstraint("line_no >= 1", name="ck_supplier_bill_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_supplier_bill_items_quantity_positive"),
@@ -3039,7 +3117,7 @@ class GlPosting(Base):
 
 
 ATTACHMENT_OWNER_COLUMNS = ("supplier_bill_id", "payment_voucher_id", "payment_receipt_id",
-                            "stock_adjustment_request_id", "journal_entry_id")
+                            "stock_adjustment_request_id", "journal_entry_id", "sales_order_id")
 ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
 
@@ -3066,6 +3144,7 @@ class DocumentAttachment(Base):
         UniqueConstraint("payment_receipt_id", "sha256", name="uq_document_attachments_payment_receipt"),
         UniqueConstraint("stock_adjustment_request_id", "sha256", name="uq_document_attachments_stock_adjustment"),
         UniqueConstraint("journal_entry_id", "sha256", name="uq_document_attachments_journal_entry"),
+        UniqueConstraint("sales_order_id", "sha256", name="uq_document_attachments_sales_order"),
         Index("ix_document_attachments_sha256", "sha256"),
         CheckConstraint("num_nonnulls(slip_bank, slip_reference) <> 1", name="ck_document_attachments_slip_complete"),
         Index("ix_document_attachments_slip_reference", "slip_reference"),
@@ -3085,13 +3164,16 @@ class DocumentAttachment(Base):
         nullable=True)
     journal_entry_id = Column(
         Integer, ForeignKey("journal_entries.id", name="fk_document_attachments_journal_entry"), nullable=True)
+    # z01a00000001: the slip of an order paid before it ships, or the customer's own PO
+    sales_order_id = Column(
+        Integer, ForeignKey("sales_orders.id", name="fk_document_attachments_sales_order"), nullable=True)
     file_name = Column(String(200), nullable=False)
     content_type = Column(String(32), nullable=False)
     byte_size = Column(Integer, nullable=False)
     original_size = Column(Integer, nullable=False)
     sha256 = Column(String(64), nullable=False)
     content = deferred(Column(LargeBinary, nullable=False))
-    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers and entries (slip_qr.py).
+    # s01a00000001: from the QR of a transfer slip, on receipts, vouchers, entries and orders (slip_qr.py).
     slip_bank = Column(String(3), nullable=True)
     slip_reference = Column(String(99), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -3203,3 +3285,64 @@ class BankTransaction(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     resolved_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_transactions_resolved_by"),
                                  nullable=True)
+
+
+class ApiKey(Base):
+    """za1a00000001: lets another program (n8n) hand in chat orders, and nothing else.
+
+    The key is shown once, when it is made. Only an HMAC of it is stored, so a copy of
+    the database opens nothing, and a copy on another server (UAT) does not take it.
+    """
+
+    __tablename__ = "api_keys"
+    __table_args__ = (UniqueConstraint("key_hash", name="uq_api_keys_key_hash"),)
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    key_hash = Column(String(64), nullable=False)
+    last_characters = Column(String(4), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_api_keys_created_by"), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ChatOrder(Base):
+    """za1a00000001: what a customer asked for in a chat, before anyone has looked at it.
+
+    Not a sales order: it holds no stock and no price. A person turns it into a draft
+    sales order, or sets it aside.
+    """
+
+    __tablename__ = "chat_orders"
+    __table_args__ = (
+        # the same message sent again is the same order
+        UniqueConstraint("channel", "message_id", name="uq_chat_orders_message"),
+        UniqueConstraint("sales_order_id", name="uq_chat_orders_sales_order"),
+        CheckConstraint("channel = 'LINE' OR channel = 'FACEBOOK' OR channel = 'OTHER'", name="ck_chat_orders_channel"),
+        CheckConstraint("jsonb_typeof(lines) = 'array'", name="ck_chat_orders_lines_array"),
+        CheckConstraint(
+            "(status = 'NEW' AND sales_order_id IS NULL AND handled_at IS NULL AND handled_by_user_id IS NULL) OR "
+            "(status = 'ORDERED' AND sales_order_id IS NOT NULL AND handled_at IS NOT NULL "
+            "AND handled_by_user_id IS NOT NULL) OR "
+            "(status = 'DISMISSED' AND sales_order_id IS NULL AND handled_at IS NOT NULL "
+            "AND handled_by_user_id IS NOT NULL)",
+            name="ck_chat_orders_status"),
+        Index("ix_chat_orders_status_id", "status", "id"),
+        Index("ix_chat_orders_sender", "channel", "sender_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    channel = Column(String(16), nullable=False)
+    message_id = Column(String(200), nullable=False)
+    source = Column(String(100), nullable=False)  # the name of the key it came in with
+    sender_id = Column(String(100), nullable=True)  # who wrote it, as the chat app knows them
+    sender_name = Column(String(255), nullable=True)
+    phone = Column(String(50), nullable=True)
+    address = Column(String(500), nullable=True)
+    message = Column(Text, nullable=True)
+    lines = Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"), default=list)
+    status = Column(String(16), nullable=False, server_default="NEW", default="NEW")
+    received_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_chat_orders_sales_order"), nullable=True)
+    handled_at = Column(DateTime(timezone=True), nullable=True)
+    handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_chat_orders_handled_by"), nullable=True)

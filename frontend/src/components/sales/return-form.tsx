@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
@@ -382,7 +383,20 @@ function ReturnBody({
     };
   }, []);
 
-  const productIds = React.useMemo(() => (detail?.items ?? []).map((it) => it.product_id), [detail]);
+  // Goods come back per product: sold as 2 cartons and 3 bottles, they are one line here.
+  const sold = React.useMemo(() => {
+    const byProduct = new Map<number, { product_id: number; quantity: string; unit_id?: number | null }>();
+    for (const it of detail?.items ?? []) {
+      const same = byProduct.get(it.product_id);
+      byProduct.set(it.product_id, {
+        product_id: it.product_id,
+        quantity: same ? sumDecimals([same.quantity, String(it.quantity)], 3) : String(it.quantity),
+        unit_id: same?.unit_id ?? it.unit_id,
+      });
+    }
+    return [...byProduct.values()];
+  }, [detail]);
+  const productIds = React.useMemo(() => sold.map((it) => it.product_id), [sold]);
   const lookup = useProductLookup(productIds);
   const name = (pid: number) => lookup.data?.[pid]?.product_name ?? t("receive.productFallback", { id: pid });
   const sku = (pid: number) => lookup.data?.[pid]?.sku ?? "";
@@ -400,8 +414,8 @@ function ReturnBody({
   if (detail && seededFor !== detail.id) {
     setSeededFor(detail.id);
     const init: Record<number, LineDraft> = {};
-    for (const it of detail.items) {
-      init[it.product_id] = { product_id: it.product_id, ordered: String(it.quantity), quantity: "", reason: "" };
+    for (const it of sold) {
+      init[it.product_id] = { product_id: it.product_id, ordered: it.quantity, quantity: "", reason: "" };
     }
     setLines(init);
   }
@@ -620,7 +634,7 @@ function ReturnBody({
       <p className="text-[13px] text-[var(--muted)]">{t("sales.returnIntro")}</p>
 
       <div className="flex flex-col gap-3">
-        {detail.items.map((it) => {
+        {sold.map((it) => {
           const l = lines[it.product_id];
           if (!l) return null;
           const sent = intentItems?.find((i) => i.product_id === it.product_id);
@@ -630,7 +644,7 @@ function ReturnBody({
           const ceiling = remainingReturnable(it.product_id, l.ordered);
           const afterThis = quantity.trim() ? subtractDecimals(ceiling, quantity.trim(), 3) : ceiling;
           return (
-            <div key={it.id} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
+            <div key={it.product_id} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
               <div className="mb-2">
                 <div className="text-[13px] font-medium">{name(it.product_id)}</div>
                 <div className="mono text-[11px] text-[var(--faint)]">{sku(it.product_id)}</div>
@@ -676,6 +690,19 @@ function ReturnBody({
                     }}
                   />
                 </label>
+              </div>
+              <div className="mt-2 empty:hidden">
+                <BigUnitEntry
+                  id={`ret-${it.product_id}`}
+                  units={lookup.data?.[it.product_id]?.units ?? []}
+                  base={lookup.data?.[it.product_id]?.unit_name}
+                  preferred={it.unit_id}
+                  value={quantity}
+                  onChange={(v) => {
+                    if (!locked) setLine(it.product_id, { quantity: v });
+                  }}
+                  disabled={locked}
+                />
               </div>
               {l.error && !locked ? <p className="mt-1 text-[11px] text-[var(--danger)]">{l.error}</p> : null}
             </div>

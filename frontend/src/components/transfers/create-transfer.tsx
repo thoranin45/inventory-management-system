@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { ProductUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
 import { isApiError } from "@/lib/api/errors";
@@ -102,6 +103,7 @@ function TransferLine({
   onProduct,
   onBatch,
   onBatchTracked,
+  onQuantity,
   onRemove,
   canRemove,
   errors,
@@ -115,6 +117,7 @@ function TransferLine({
   onBatch: (index: number, batchId: number | null) => void;
   /** Tells the form whether this line's product needs a lot picked. */
   onBatchTracked: (index: number, tracked: boolean) => void;
+  onQuantity: (index: number, quantity: string) => void;
   onRemove: () => void;
   canRemove: boolean;
   errors: { product_id?: string; batch_id?: string; quantity?: string; from_location_id?: string };
@@ -241,6 +244,14 @@ function TransferLine({
             )}
           </div>
         </div>
+        {productId > 0 ? (
+          <ProductUnitEntry
+            id={`tr-line-${index}-qty`}
+            productId={productId}
+            value={String(line?.quantity ?? "")}
+            onChange={(quantity) => onQuantity(index, quantity)}
+          />
+        ) : null}
         {overAvail ? (
           <p className="text-[11px] text-[var(--danger)]">{t("transfers.onlyAvailable", { qty: avail })}</p>
         ) : null}
@@ -387,6 +398,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
             onProduct={pickProduct}
             onBatch={pickBatch}
             onBatchTracked={reportBatchTracked}
+            onQuantity={(n, quantity) => setValue(`items.${n}.quantity`, quantity, { shouldDirty: true, shouldValidate: quantity !== "" })}
             onRemove={() => {
               remove(i);
               setProductLabels((m) => {

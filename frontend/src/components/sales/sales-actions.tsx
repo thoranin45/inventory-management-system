@@ -7,22 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ActionError, StockEffect } from "@/components/orders/order-dialog-parts";
 import { useStatusLabel } from "@/components/orders/lifecycle-steps";
+import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
 import { isAdmin, isWarehouse, type Role } from "@/lib/auth/permissions";
+import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
+import { shipErrorMessage } from "@/lib/order-copy";
 import { useCancelSalesOrder, useConfirmSalesOrder } from "@/lib/query/sales";
-import { RETURNABLE_STATUSES } from "@/lib/api/schemas/sales";
+import { ONE_STEP_SHIP_STATUSES, RETURNABLE_STATUSES } from "@/lib/api/schemas/sales";
 import { ShipAction } from "./ship-action";
 import { CompleteAction } from "./complete-action";
 import { ReturnDrawer } from "./return-form";
 
 const CANCELLABLE = new Set(["DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP"]);
 const TERMINAL = new Set(["SHIPPED", "COMPLETED", "CANCELLED"]);
-
-function errLine(error: unknown, fallback: string): { message: string; requestId?: string } {
-  if (isApiError(error)) return { message: error.userMessage, requestId: error.requestId };
-  return { message: error instanceof Error ? error.message : fallback };
-}
 
 /**
  * Confirm / Cancel affordances for one Sales Order. Both go through the
@@ -36,16 +34,20 @@ export function SalesActions({
   status,
   soNumber,
   role,
+  paid,
   onDone,
 }: {
   id: number;
   status: string;
   soNumber: string | null;
   role: Role;
+  /** what the customer has paid, if the order is marked so */
+  paid?: string;
   onDone?: () => void;
 }) {
   const t = useT();
   const statusLabel = useStatusLabel();
+  const copy = useOrderCopy();
   const upper = status.toUpperCase();
   const confirm = useConfirmSalesOrder();
   const cancel = useCancelSalesOrder();
@@ -60,11 +62,16 @@ export function SalesActions({
   const cancelDisabled = !CANCELLABLE.has(upper);
   const canReturn = (isAdmin(role) || isWarehouse(role)) && (RETURNABLE_STATUSES as readonly string[]).includes(upper);
   const showShip = (isAdmin(role) || isWarehouse(role)) && upper === "READY_TO_SHIP";
+  const showShipNow = isAdmin(role) && (ONE_STEP_SHIP_STATUSES as readonly string[]).includes(upper);
   const showComplete = isAdmin(role) && upper === "SHIPPED";
 
-  if (!showConfirm && !showCancel && !canReturn && !showShip && !showComplete) return null;
+  if (!showConfirm && !showCancel && !canReturn && !showShip && !showShipNow && !showComplete) return null;
 
-  const fallback = t("sales.somethingWrong");
+  const errLine = (error: unknown): { message: string; requestId?: string } => {
+    if (!isApiError(error)) return { message: error instanceof Error ? error.message : t("sales.somethingWrong") };
+    const known = shipErrorMessage(error.message);
+    return { message: known ? copy(known) : error.userMessage, requestId: error.requestId };
+  };
   const order = (n: string | null | undefined) => n ?? soNumber ?? t("sales.order");
   const withRid = (e: { message: string; requestId?: string }) =>
     e.requestId ? `${e.message} · ${t("task.requestRef", { id: e.requestId })}` : e.message;
@@ -79,7 +86,7 @@ export function SalesActions({
         onDone?.();
       },
       onError: (error) => {
-        toast.error(t("sales.confirmFailed"), { description: withRid(errLine(error, fallback)) });
+        toast.error(t("sales.confirmFailed"), { description: withRid(errLine(error)) });
       },
     });
   };
@@ -92,13 +99,13 @@ export function SalesActions({
         onDone?.();
       },
       onError: (error) => {
-        toast.error(t("sales.cancelFailed"), { description: withRid(errLine(error, fallback)) });
+        toast.error(t("sales.cancelFailed"), { description: withRid(errLine(error)) });
       },
     });
   };
 
-  const confirmErr = confirm.isError ? errLine(confirm.error, fallback) : null;
-  const cancelErr = cancel.isError ? errLine(cancel.error, fallback) : null;
+  const confirmErr = confirm.isError ? errLine(confirm.error) : null;
+  const cancelErr = cancel.isError ? errLine(cancel.error) : null;
   const target = soNumber ?? t("sales.salesOrderLower");
 
   return (
@@ -140,6 +147,10 @@ export function SalesActions({
         </>
       ) : null}
 
+      {showShipNow ? (
+        <ShipAction id={id} status={status} soNumber={soNumber} role={role} onShipped={() => onDone?.()} oneStep />
+      ) : null}
+
       {showCancel ? (
         <>
           <Button
@@ -159,6 +170,7 @@ export function SalesActions({
           <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
             <DialogContent title={t("sales.cancelTitle", { order: target })} description={t("sales.cancelDescription")}>
               <StockEffect kind="release" />
+              {paid ? <p className="mt-2 text-[13px] text-[var(--warning)]">{t("sales.cancelPaid", { amount: formatMoney(paid) })}</p> : null}
               {cancelErr ? <ActionError message={cancelErr.message} requestId={cancelErr.requestId} className="mt-2" /> : null}
               <div className="mt-2 flex flex-wrap justify-end gap-2">
                 <DialogClose asChild>

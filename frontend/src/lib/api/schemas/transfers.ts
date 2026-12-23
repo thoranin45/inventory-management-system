@@ -100,6 +100,7 @@ export const transferDetailSchema = z.object({
   destination_warehouse_id: z.number(),
   requested_by_user_id: z.number().nullable(),
   dispatched_by_user_id: z.number().nullable(),
+  dispatched_by_username: z.string().nullish(),
   completed_by_user_id: z.number().nullable(),
   legacy_completed: z.boolean(),
   remark: z.string().nullable(),

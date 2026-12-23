@@ -44,6 +44,8 @@ import {
 } from "@/lib/api/schemas/reports";
 
 const run = vi.fn();
+const asked = vi.fn();
+let chartDays: { date: string; orders: number; sales: string }[] = [];
 const ok = (data: unknown) => ({ data, isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn() });
 
 // Parse fixtures through the real schemas so the mocked hooks return the same
@@ -52,15 +54,15 @@ vi.mock("@/lib/query/reports", () => ({
   useReportExport: () => ({ running: false, run }),
   useOperationalStockReport: () => ok(operationalStockEnvelope.parse(operationalStockReportResponse)),
   useMovementReport: () => ok(movementReportEnvelope.parse(movementReportResponse)),
-  useSalesReport: () => ok(salesReportEnvelope.parse(salesOrderListResponse)),
+  useSalesReport: (q: unknown) => (asked("sales", q), ok(salesReportEnvelope.parse(salesOrderListResponse))),
   usePurchaseOrdersReport: () => ok(purchaseOrdersReportEnvelope.parse(purchaseOrderListResponse)),
   useTransfersReport: () => ok(transfersReportEnvelope.parse(transferListResponse)),
   useExpiredStockReport: () => ok(expiredStockSchema.parse(expiredStockReportResponse)),
   useNearExpiryReport: () => ok(nearExpiryStockSchema.parse(nearExpiryReportResponse)),
   useInTransitReport: () => ok(inTransitStockSchema.parse(inTransitReportResponse)),
   useLowStockOperationalReport: () => ok(lowStockOperationalSchema.parse(lowStockOperationalReportResponse)),
-  useSalesSummary: () => ok(salesSummarySchema.parse(salesSummaryResponse)),
-  useSalesChart: () => ok([]),
+  useSalesSummary: (q: unknown) => (asked("summary", q), ok(salesSummarySchema.parse(salesSummaryResponse))),
+  useSalesChart: (q: unknown) => (asked("chart", q), ok(chartDays)),
   useStockChart: () => ok(chartStockSchema.parse(chartStockResponse)),
   useExpiryChart: () => ok(chartExpirySchema.parse(chartExpiryResponse)),
 }));
@@ -87,6 +89,8 @@ import { LowStockReport } from "./low-stock-report";
 beforeEach(() => {
   replace.mockReset();
   run.mockReset();
+  asked.mockReset();
+  chartDays = [];
   search = "";
   window.history.replaceState(null, "", "/reports/x");
 });
@@ -132,7 +136,8 @@ describe("Movement history report", () => {
 describe("Sales report", () => {
   it("renders rows, the summary strip and an export button", () => {
     render(<SalesReport />);
-    expect(screen.getByText(/orders \(all time\)/i)).toBeInTheDocument();
+    expect(screen.getByText("orders sold")).toBeInTheDocument();
+    expect(screen.getByText(/drafts and cancelled orders are not counted/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /export .xlsx/i })).toBeInTheDocument();
     expect(screen.getAllByText(/SO-\d+/).length).toBeGreaterThan(0);
   });
@@ -141,6 +146,23 @@ describe("Sales report", () => {
     await userEvent.click(screen.getByLabelText("Status"));
     await userEvent.click(await screen.findByRole("option", { name: /^Cancel/ }));
     expect(window.location.href).toMatch(/status=CANCELLED/);
+  });
+  it("the list, the totals, the chart and the workbook follow the same filters", async () => {
+    search = "date_from=2026-11-01&date_to=2026-11-30&search=cafe&page=2";
+    chartDays = Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, orders: 1, sales: "10" }));
+    render(<SalesReport />);
+    const filters = { search: "cafe", status: undefined, date_from: "2026-11-01", date_to: "2026-11-30" };
+    expect(asked).toHaveBeenCalledWith("sales", { ...filters, page: 2, page_size: 25 });
+    expect(asked).toHaveBeenCalledWith("summary", filters);
+    expect(asked).toHaveBeenCalledWith("chart", filters);
+    expect(screen.getByText("Sales by day (latest 30 days with sales)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /export .xlsx/i }));
+    expect(run).toHaveBeenCalledWith("/api/bff/reports/export/sales", filters);
+  });
+  it("without dates the chart keeps to two weeks", () => {
+    chartDays = Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, orders: 1, sales: "10" }));
+    render(<SalesReport />);
+    expect(screen.getByText("Sales by day (latest 14 days with sales)")).toBeInTheDocument();
   });
 });
 

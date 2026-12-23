@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import batch_eligibility
-from app.core.exceptions import AppException, InsufficientAvailableStockException
+from app.core.exceptions import AppException
+from app.core.money import line_amount
 from app.core.quantity import encode_quantities
 from app.core.unit_of_work import UnitOfWork
 from app.models import (AuditLog, InventoryMovement, SalesOrder, SalesOrderBatchAllocation, SalesOrderItem,
@@ -20,14 +21,20 @@ from app.repositories.stock_balance_repository import StockBalanceRepository
 from app.repositories.inventory_movement_repository import InventoryMovementRepository
 from app.repositories.product_repository import ProductRepository
 from app.core.thai_address import address_parts_of, compose_address
-from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
+from app.schemas.sales_order_schema import SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
-from app.services import cost_service, fulfillment_holder_service, gl_document_posting, outbox_service
+from app.services import (cost_service, fulfillment_holder_service, gl_document_posting, outbox_service,
+                          product_unit_service)
 
 SO_STATUS_COMPLETED = "COMPLETED"
+QTY_STEP = Decimal("0.001")
 TX_SALE_RETURN = "SALE_RETURN"
 # C1: the ship-to can change until the order leaves the warehouse.
 SHIP_TO_EDITABLE = ("DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP")
+# A tracking number often comes after the parcel has left.
+DELIVERY_EDITABLE = ("CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP", "SHIPPED", "COMPLETED")
+DETAIL_LABELS = {"customer_reference": "Customer PO", "promised_date": "Promised date", "notes": "Notes",
+                 "carrier": "Carrier", "tracking_number": "Tracking"}
 
 
 def ship_to_snapshot(data: ShipTo) -> dict:
@@ -49,10 +56,12 @@ def effective_ship_to(order, customer) -> dict | None:
     """Where this order ships: its own snapshot, or (orders made before C1)
     the customer's current details. ``source`` says which."""
     if order.ship_to:
-        return {**order.ship_to, "source": "order"}
+        # a copy of the customer's details follows the customer when the order is written again
+        same = customer is not None and order.ship_to == ship_to_from_customer(customer)
+        return {**order.ship_to, "source": "order", "matches_customer": same}
     if customer is None:
         return None
-    return {**ship_to_from_customer(customer), "source": "customer"}
+    return {**ship_to_from_customer(customer), "source": "customer", "matches_customer": True}
 
 
 def _raise_error(message, status_code=409):
@@ -134,67 +143,130 @@ def _expiry(repo, allocation):
 
 def create_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
                                balance_repo: StockBalanceRepository, data: SalesOrderCreate, current_user: Any) -> dict:
+    with UnitOfWork(db):
+        order = add_draft(db, sales_order_repo, data, current_user)
+    return {**_result(order), "total_amount": float(order.total_amount)}
+
+
+def add_draft(db: Session, sales_order_repo: SalesOrderRepository, data: SalesOrderCreate, current_user: Any,
+              detail: str = "") -> SalesOrder:
+    """A new draft order. The caller owns the transaction."""
+    order = SalesOrder(so_number=None, status="DRAFT")
+    _write_draft(sales_order_repo, order, data)
+    _audit(db, order, current_user, "CREATE_SALES_ORDER", detail=detail)
+    return order
+
+
+def update_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                               data: SalesOrderCreate, current_user: Any) -> dict:
+    """Write a draft again from the start. A confirmed order holds stock, so it is cancelled and ordered again."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, "DRAFT")
+        before = order.total_amount
+        sales_order_repo.delete_order_items(order.id)
+        _write_draft(sales_order_repo, order, data)
+        _audit(db, order, current_user, "UPDATE_SALES_ORDER",
+               detail=f"Lines {len(data.items)}; total {before} -> {order.total_amount}")
+    return {**_result(order), "total_amount": float(order.total_amount)}
+
+
+def _write_draft(sales_order_repo, order, data: SalesOrderCreate) -> None:
+    """The whole draft as asked: customer, ship-to, details and lines. The caller owns the transaction."""
     customer = sales_order_repo.get_customer_by_id(data.customer_id)
     if customer is None:
         _raise_error("Customer not found", 404)
-    ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
-    with UnitOfWork(db):
-        order = SalesOrder(so_number=None, customer_id=data.customer_id, status="DRAFT", total_amount=Decimal(0),
-                           sales_channel=data.sales_channel, ship_to=ship_to)
+    order.customer_id = customer.id
+    order.sales_channel = data.sales_channel
+    order.ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
+    for name in SalesOrderDetails.model_fields:
+        setattr(order, name, getattr(data, name))
+    order.total_amount = Decimal("0.00")
+    if order.id is None:
         sales_order_repo.create_sales_order(order)
         order.so_number = f"SO-{order.id:06d}"
-        for line in data.items:
-            if sales_order_repo.get_active_product_by_id(line.product_id) is None:
-                _raise_error(f"Product not found: {line.product_id}", 404)
-            amount = line.quantity * line.unit_price
-            sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
-                product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount))
-            order.total_amount += amount
-        _audit(db, order, current_user, "CREATE_SALES_ORDER")
-    return {**_result(order), "total_amount": float(order.total_amount)}
+    for line in data.items:
+        product = sales_order_repo.get_active_product_by_id(line.product_id)
+        if product is None:
+            _raise_error(f"Product not found: {line.product_id}", 404)
+        unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
+        amount = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
+        sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
+            product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount,
+            **unit))
+        order.total_amount += amount
+
+
+def sellable_stock_service(balance_repo: StockBalanceRepository, product_ids: list[int]) -> list[dict]:
+    """What an order could reserve now. Only a help while typing: confirming counts again, under a lock."""
+    sellable = balance_repo.sellable_by_product(product_ids, batch_eligibility.business_today())
+    return [{"product_id": i, "available": sellable.get(i, Decimal(0)).quantize(QTY_STEP)} for i in product_ids]
 
 
 def confirm_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
                                 balance_repo: StockBalanceRepository, sales_order_id: int, current_user: Any) -> dict:
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        _require_state(order, "DRAFT")
-        items = sales_order_repo.get_order_items(order.id)
-        if not items:
-            _raise_error("Order has no items")
-        balance_repo.lock_inventory([i.product_id for i in items])
-        for item in items:
-            product = sales_order_repo.get_active_product_by_id(item.product_id)
-            if product is None:
-                _raise_error("Product not found", 404)
-            if sales_order_repo.get_item_allocations(order.id, item.id):
-                _raise_error("Draft already has allocation evidence")
-            if product.track_batch:
-                today = batch_eligibility.business_today()
-                batches = sales_order_repo.get_available_batches_fefo(product.id)
-                candidates = [(b.id, balance_repo.get_default_batch_balance_for_update(product.id, b.id))
-                              for b in batches if batch_eligibility.is_batch_eligible(b, today)]
-            else:
-                candidates = [(None, balance_repo.get_default_product_balance_for_update(product.id))]
-            remaining = item.quantity
-            for batch_id, balance in candidates:
-                if balance is None:
-                    continue
-                quantity = min(remaining, balance.on_hand_qty - balance.reserved_qty)
-                if quantity <= 0:
-                    continue
-                balance.reserved_qty += quantity
-                sales_order_repo.create_batch_allocation(SalesOrderBatchAllocation(
-                    sales_order_id=order.id, sales_order_item_id=item.id, product_id=item.product_id,
-                    batch_id=batch_id, stock_balance_id=balance.id, quantity=quantity,
-                    picked_quantity=Decimal(0), packed_quantity=Decimal(0)))
-                remaining -= quantity
-            if remaining:
-                raise InsufficientAvailableStockException()
-        order.status = "CONFIRMED"
-        _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
-        outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
+        _confirm(db, sales_order_repo, balance_repo, order, current_user)
     return _result(order)
+
+
+def _confirm(db, sales_order_repo, balance_repo, order, current_user) -> None:
+    """Reserve stock for a draft. The caller owns the transaction and the order row lock."""
+    _require_state(order, "DRAFT")
+    items = sales_order_repo.get_order_items(order.id)
+    if not items:
+        _raise_error("Order has no items")
+    balance_repo.lock_inventory([i.product_id for i in items])
+    _require_enough_stock(sales_order_repo, balance_repo, items)
+    for item in items:
+        product = sales_order_repo.get_active_product_by_id(item.product_id)
+        if product is None:
+            _raise_error("Product not found", 404)
+        if sales_order_repo.get_item_allocations(order.id, item.id):
+            _raise_error("Draft already has allocation evidence")
+        if product.track_batch:
+            today = batch_eligibility.business_today()
+            batches = sales_order_repo.get_available_batches_fefo(product.id)
+            candidates = [(b.id, balance_repo.get_default_batch_balance_for_update(product.id, b.id))
+                          for b in batches if batch_eligibility.is_batch_eligible(b, today)]
+        else:
+            candidates = [(None, balance_repo.get_default_product_balance_for_update(product.id))]
+        remaining = item.quantity
+        for batch_id, balance in candidates:
+            if balance is None:
+                continue
+            quantity = min(remaining, balance.on_hand_qty - balance.reserved_qty)
+            if quantity <= 0:
+                continue
+            balance.reserved_qty += quantity
+            sales_order_repo.create_batch_allocation(SalesOrderBatchAllocation(
+                sales_order_id=order.id, sales_order_item_id=item.id, product_id=item.product_id,
+                batch_id=batch_id, stock_balance_id=balance.id, quantity=quantity,
+                picked_quantity=Decimal(0), packed_quantity=Decimal(0)))
+            remaining -= quantity
+        if remaining:
+            _raise_error(f"Not enough stock of product {product.id}")
+    order.status = "CONFIRMED"
+    _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
+    outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
+
+
+def _require_enough_stock(sales_order_repo, balance_repo, items) -> None:
+    """Refuse the whole order at once, naming every product that is short and by how much."""
+    needed: dict[int, Decimal] = {}
+    for item in items:  # one product can be on two lines, in two units
+        needed[item.product_id] = needed.get(item.product_id, Decimal(0)) + item.quantity
+    sellable = balance_repo.sellable_by_product(list(needed), batch_eligibility.business_today())
+    short = []
+    for product_id, quantity in needed.items():
+        available = sellable.get(product_id, Decimal(0))
+        product = sales_order_repo.get_product_by_id(product_id)
+        if available < quantity and product is not None:
+            short.append(f"{product.sku} {product.product_name} "
+                         f"(needs {quantity.normalize():f}, has {available.normalize():f} {product.unit_name or ''}".rstrip() + ")")
+    if short:
+        _raise_error(f"Not enough stock: {'; '.join(short)}")
 
 
 COMPLETED_PHASE = {"complete-picking": "PICK", "complete-packing": "PACK"}
@@ -252,6 +324,12 @@ def apply_fulfillment_transition(db, sales_order_repo, balance_repo, order, curr
     return _result(order)
 
 
+def _has_room(allocation, counted, packing) -> bool:
+    done, limit = ((allocation.packed_quantity, allocation.picked_quantity) if packing
+                   else (allocation.picked_quantity, allocation.quantity))
+    return done is not None and limit is not None and done + counted <= limit
+
+
 def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_user, data, packing=False):
     """Transaction-free scan business core (R5-SAFE.1B extraction, logic unchanged).
 
@@ -261,12 +339,20 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     Shared by the legacy route service below and the keyed integrity service.
     """
     _require_state(order, "PACKING" if packing else "PICKING")
-    product = ProductRepository(db).get_active_by_barcode(data.barcode)
-    if product is None:
-        _raise_error("BARCODE_NOT_FOUND", 404)
+    typed = data.barcode is None
+    counted = data.quantity
     items = sales_order_repo.get_order_items(order.id)
-    if product.id not in {i.product_id for i in items}:
-        _raise_error("PRODUCT_NOT_IN_ORDER")
+    product = None
+    if not typed:
+        product = ProductRepository(db).get_active_by_barcode(data.barcode)
+        if product is None:
+            _raise_error("BARCODE_NOT_FOUND", 404)
+        if product.id not in {i.product_id for i in items}:
+            _raise_error("PRODUCT_NOT_IN_ORDER")
+        carton = product.unit_with_barcode(data.barcode)
+        scanned_factor = carton.conversion_factor if carton is not None else Decimal(1)
+        if carton is not None:  # one scan of a carton counts what is in it
+            counted = (data.quantity * scanned_factor).quantize(QTY_STEP)
     balance_repo.lock_inventory([i.product_id for i in items])
     allocations = _allocations(sales_order_repo, order, items)
     if data.allocation_id is not None:
@@ -277,23 +363,29 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
         target = next((a for a in allocations if a.id == data.allocation_id), None)
         if target is None:
             _raise_error("ALLOCATION_NOT_IN_ORDER", 404)
-        if target.product_id != product.id:
+        if not typed and target.product_id != product.id:
             _raise_error("SCANNED_PRODUCT_MISMATCHES_LINE")
         a = target
     else:
         matches = [a for a in allocations if a.product_id == product.id]
-        if len(matches) != 1:
+        if len({a.batch_id for a in matches}) != 1:
             _raise_error("ALLOCATION_IDENTIFICATION_REQUIRED")
+        # Sold in two units, the same goods are on two lines: count on the line in the scanned
+        # unit while it has room, then on the other.
+        factors = {i.id: i.unit_factor for i in items}
+        matches.sort(key=lambda m: (not _has_room(m, counted, packing),
+                                    factors[m.sales_order_item_id] != scanned_factor, m.id))
         a = matches[0]
     _source(db, a)
     field = "packed_quantity" if packing else "picked_quantity"
     limit = a.picked_quantity if packing else a.quantity
     current = getattr(a, field)
-    if current is None or limit is None or current + data.quantity > limit:
+    if not _has_room(a, counted, packing):
         _raise_error("ALLOCATION_SCAN_EXCEEDS_REMAINING")
-    setattr(a, field, current + data.quantity)
-    _audit(db, order, current_user, "SCAN_PACK" if packing else "SCAN_PICK",
-           detail=f"Allocation {a.id}; increment {data.quantity}; {field}={getattr(a, field)}")
+    setattr(a, field, current + counted)
+    # a typed count was not checked against a barcode: the history says so
+    _audit(db, order, current_user, ("COUNT_" if typed else "SCAN_") + ("PACK" if packing else "PICK"),
+           detail=f"Allocation {a.id}; increment {counted}; {field}={getattr(a, field)}")
     return a
 
 
@@ -378,45 +470,77 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
                              sales_order_id: int, current_user: Any) -> dict:
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        _require_state(order, "READY_TO_SHIP")
-        items = sales_order_repo.get_order_items(order.id)
-        balance_repo.lock_inventory([i.product_id for i in items])
-        allocations = _allocations(sales_order_repo, order, items)
-        demand, sources = {}, {}
-        for a in allocations:
-            if a.picked_quantity != a.quantity or a.packed_quantity != a.quantity:
-                _raise_error(f"Allocation not completely picked and packed: {a.id}")
-            balance = _source(db, a)
-            _expiry(sales_order_repo, a)
-            demand[balance.id] = demand.get(balance.id, Decimal(0)) + a.quantity
-            sources[balance.id] = balance
-        for balance_id, quantity in demand.items():
-            b = sources[balance_id]
-            if b.reserved_qty < quantity or b.on_hand_qty < quantity:
-                _raise_error("Insufficient reserved or on-hand stock")
-        for balance_id, quantity in demand.items():
-            b = sources[balance_id]
-            before = b.on_hand_qty
-            b.on_hand_qty -= quantity
-            b.reserved_qty -= quantity
-            movement_repo.create(InventoryMovement(product_id=b.product_id, batch_id=b.batch_id,
-                warehouse_id=b.warehouse_id, location_id=b.location_id, movement_type="SALES_SHIPMENT",
-                quantity=-quantity, balance_before=before, balance_after=b.on_hand_qty,
-                reference_type="SALES_ORDER", reference_id=order.id, reference_number=order.so_number,
-                remark=f"Shipment from {order.so_number}", created_by_user_id=current_user.id))
-        for item in items:
-            sales_order_repo.create_stock_transaction(StockTransaction(product_id=item.product_id,
-                transaction_type="SALE_SHIPMENT", quantity=-item.quantity, remark=f"Shipment from {order.so_number}"))
-            balance_repo.sync_aggregates(item.product_id, current_user.username)
-        cost_service.snapshot_shipment_costs(db, allocations)  # F4a: freeze cost of goods sold
-        order.shipment_number = f"SHIP-{order.id:06d}"
-        order.shipped_at = datetime.now(timezone.utc)
-        order.shipped_by_user_id = current_user.id
-        order.status = "SHIPPED"
-        _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
-        outbox_service.emit_sales_order(db, "sales_order.shipped", order)
-        gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
+        _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
     return _result(order)
+
+
+def ship_in_one_step_service(db: Session, sales_order_repo: SalesOrderRepository,
+                             balance_repo: StockBalanceRepository, movement_repo: InventoryMovementRepository,
+                             sales_order_id: int, current_user: Any) -> dict:
+    """Confirm if needed, take the whole order as picked and packed, and ship it.
+
+    For small orders whose goods are already in hand. It is one transaction: if
+    stock is short or a lot has expired, the order stays as it was. Nothing was
+    scanned, and the history says so. An order that is already being picked is
+    finished the usual way.
+    """
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, "DRAFT", "CONFIRMED")
+        if order.status == "DRAFT":
+            _confirm(db, sales_order_repo, balance_repo, order, current_user)
+            db.flush()  # the allocations are read back below
+        now = datetime.now(timezone.utc)
+        for a in _allocations(sales_order_repo, order, sales_order_repo.get_order_items(order.id)):
+            a.picked_quantity = a.packed_quantity = a.quantity
+        order.picked_at = order.packed_at = now
+        order.picked_by_user_id = order.packed_by_user_id = current_user.id
+        order.status = "READY_TO_SHIP"
+        _audit(db, order, current_user, "SKIP_PICK_AND_PACK", "CONFIRMED", "All quantities taken as picked and packed.")
+        _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+    return _result(order)
+
+
+def _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user) -> None:
+    """Take the goods out of stock. The caller owns the transaction and the order row lock."""
+    _require_state(order, "READY_TO_SHIP")
+    items = sales_order_repo.get_order_items(order.id)
+    balance_repo.lock_inventory([i.product_id for i in items])
+    allocations = _allocations(sales_order_repo, order, items)
+    demand, sources = {}, {}
+    for a in allocations:
+        if a.picked_quantity != a.quantity or a.packed_quantity != a.quantity:
+            _raise_error(f"Allocation not completely picked and packed: {a.id}")
+        balance = _source(db, a)
+        _expiry(sales_order_repo, a)
+        demand[balance.id] = demand.get(balance.id, Decimal(0)) + a.quantity
+        sources[balance.id] = balance
+    for balance_id, quantity in demand.items():
+        b = sources[balance_id]
+        if b.reserved_qty < quantity or b.on_hand_qty < quantity:
+            _raise_error("Insufficient reserved or on-hand stock")
+    for balance_id, quantity in demand.items():
+        b = sources[balance_id]
+        before = b.on_hand_qty
+        b.on_hand_qty -= quantity
+        b.reserved_qty -= quantity
+        movement_repo.create(InventoryMovement(product_id=b.product_id, batch_id=b.batch_id,
+            warehouse_id=b.warehouse_id, location_id=b.location_id, movement_type="SALES_SHIPMENT",
+            quantity=-quantity, balance_before=before, balance_after=b.on_hand_qty,
+            reference_type="SALES_ORDER", reference_id=order.id, reference_number=order.so_number,
+            remark=f"Shipment from {order.so_number}", created_by_user_id=current_user.id))
+    for item in items:
+        sales_order_repo.create_stock_transaction(StockTransaction(product_id=item.product_id,
+            transaction_type="SALE_SHIPMENT", quantity=-item.quantity, remark=f"Shipment from {order.so_number}"))
+        balance_repo.sync_aggregates(item.product_id, current_user.username)
+    cost_service.snapshot_shipment_costs(db, allocations)  # F4a: freeze cost of goods sold
+    order.shipment_number = f"SHIP-{order.id:06d}"
+    order.shipped_at = datetime.now(timezone.utc)
+    order.shipped_by_user_id = current_user.id
+    order.status = "SHIPPED"
+    _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
+    outbox_service.emit_sales_order(db, "sales_order.shipped", order)
+    gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
 
 
 def cancel_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
@@ -457,7 +581,14 @@ def _pct(numerator: Decimal, denominator: Decimal) -> float:
     return float((numerator / denominator * 100).quantize(Decimal("0.1")))
 
 
-def get_sales_orders_service(sales_order_repo, params, channel: str | None = None) -> dict:
+def _payments():
+    # Invoices are built on quotations, and quotations on this module.
+    from app.services import order_payment_service
+    return order_payment_service
+
+
+def get_sales_orders_service(sales_order_repo, params, channel: str | None = None,
+                             date_from: date | None = None, date_to: date | None = None) -> dict:
     from app.core.batch_eligibility import business_today
     from app.core.pagination import paginate, paginated_body, resolve_ordering
     from app.models import SalesOrder as _SO
@@ -468,10 +599,12 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
         "status": _SO.status,
         "so_number": _SO.so_number,
         "total_amount": _SO.total_amount,
+        "promised_date": _SO.promised_date,
     }
     ordering = resolve_ordering(params, sorts, "created_at", _SO.id)
     items, total = paginate(
-        sales_order_repo.list_query(search=params.search, status=params.status, channel=channel),
+        sales_order_repo.list_query(search=params.search, status=params.status, channel=channel,
+                                    date_from=date_from, date_to=date_to),
         params,
         ordering,
     )
@@ -481,6 +614,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
     blocked = sales_order_repo.blocked_by_expiry_ids(order_ids, business_today())
     names = sales_order_repo.customer_names([o.customer_id for o in items if o.customer_id])
     workers = sales_order_repo.usernames([o.fulfillment_claim_user_id for o in items if o.fulfillment_claim_user_id])
+    payments = _payments().payment_states(sales_order_repo.db, items)
 
     def _naive(t):
         if t is None:
@@ -501,6 +635,9 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
             "customer_name": names.get(o.customer_id),
             "status": o.status,
             "sales_channel": o.sales_channel,
+            "promised_date": o.promised_date,
+            "tracking_number": o.tracking_number,
+            "payment_state": payments[o.id],
             "item_count": count,
             "total_quantity": total_qty,
             "total_amount": o.total_amount,
@@ -522,6 +659,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
         allocations = sales_order_repo.get_item_allocations(order.id, item.id)
         items.append({"id": item.id, "sales_order_id": order.id, "product_id": item.product_id,
                       "quantity": item.quantity, "unit_price": float(item.unit_price), "total_price": float(item.total_price),
+                      **product_unit_service.unit_of(item),
                       "batch_allocations": [{"id": a.id, "batch_id": a.batch_id, "quantity": a.quantity}
                                             for a in allocations if a.batch_id is not None],
                       "fulfillment_allocations": [{"id": a.id, "batch_id": a.batch_id, "lot_no": lots.get(a.batch_id),
@@ -533,6 +671,9 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
             "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
+            "customer_name": customer.customer_name if customer is not None else None,
+            **{name: getattr(order, name) for name in DETAIL_LABELS},
+            "payment": _payments().payment_view(sales_order_repo.db, order),
             "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}
@@ -546,6 +687,39 @@ def update_ship_to_service(db: Session, sales_order_repo: SalesOrderRepository, 
         _require_state(order, *SHIP_TO_EDITABLE)
         order.ship_to = ship_to_snapshot(data)
         _audit(db, order, current_user, "UPDATE_SHIP_TO", detail="Ship-to changed.")
+    return get_sales_order_service(sales_order_repo, sales_order_id)
+
+
+def _set_details(db, order, data: SalesOrderDetails | SalesOrderDelivery, current_user, action: str) -> None:
+    """Write the fields of ``data`` on the order. The history says what changed, but not what a note says."""
+    changed = []
+    for name in type(data).model_fields:
+        before, after = getattr(order, name), getattr(data, name)
+        if before != after:
+            setattr(order, name, after)
+            changed.append(DETAIL_LABELS[name] + ("" if name == "notes" else f": {before or 'none'} -> {after or 'none'}"))
+    if changed:
+        _audit(db, order, current_user, action, detail="; ".join(changed))
+
+
+def update_details_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                           data: SalesOrderDetails, current_user: Any) -> dict:
+    """The customer's PO number, the promised date and our notes, at any time."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        if order.status == "CANCELLED":
+            _raise_error("The order is cancelled")
+        _set_details(db, order, data, current_user, "UPDATE_ORDER_DETAILS")
+    return get_sales_order_service(sales_order_repo, sales_order_id)
+
+
+def update_delivery_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                            data: SalesOrderDelivery, current_user: Any) -> dict:
+    """The courier and the tracking number."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, *DELIVERY_EDITABLE)
+        _set_details(db, order, data, current_user, "UPDATE_DELIVERY")
     return get_sales_order_service(sales_order_repo, sales_order_id)
 
 
@@ -642,15 +816,15 @@ def return_sales_order_items_service(
             _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
 
         for return_item in data.items:
-            sold_item = (
+            sold_items = (
                 sales_order_repo
-                .get_order_item_by_product(
+                .get_order_items_of_product(
                     sales_order_id=sales_order.id,
                     product_id=return_item.product_id,
                 )
             )
 
-            if sold_item is None:
+            if not sold_items:
                 _raise_error(
                     message=(
                         f"Product "
@@ -668,7 +842,7 @@ def return_sales_order_items_service(
             )
 
             remaining_returnable = (
-                sold_item.quantity
+                sum(sold.quantity for sold in sold_items)
                 - previously_returned
             )
 
@@ -704,19 +878,24 @@ def return_sales_order_items_service(
             # Batch product
             # =================================================
             if product.track_batch:
-                allocations = (
-                    sales_order_repo
-                    .get_item_allocations(
-                        sales_order_id=sales_order.id,
+                allocations = []
+
+                for sold_item in sold_items:
+                    rows = (
+                        sales_order_repo
+                        .get_item_allocations(
+                            sales_order_id=sales_order.id,
+                            sales_order_item_id=sold_item.id,
+                        )
+                    )
+
+                    _validate_allocations(
+                        allocations=rows,
+                        expected_quantity=sold_item.quantity,
                         sales_order_item_id=sold_item.id,
                     )
-                )
 
-                _validate_allocations(
-                    allocations=allocations,
-                    expected_quantity=sold_item.quantity,
-                    sales_order_item_id=sold_item.id,
-                )
+                    allocations += [(sold_item, a) for a in rows]
 
                 remaining_previous = (
                     previously_returned
@@ -726,7 +905,7 @@ def return_sales_order_items_service(
                     return_item.quantity
                 )
 
-                for allocation in allocations:
+                for sold_item, allocation in allocations:
                     allocation_quantity = (
                         allocation.quantity
                     )
@@ -866,7 +1045,12 @@ def return_sales_order_items_service(
             # Non-batch product
             # =================================================
             else:
-                balance = _return_source(db, balance_repo, sales_order_repo, sales_order, sold_item)
+                sources = [_return_source(db, balance_repo, sales_order_repo, sales_order, sold)
+                           for sold in sold_items]
+                balance = sources[0]  # goods without lots are kept in one place
+
+                if any(source is not balance for source in sources):
+                    _raise_error("Ambiguous non-batch return source")
 
                 if balance is None:
                     _raise_error(

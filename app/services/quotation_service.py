@@ -42,6 +42,7 @@ from app.models import (
     User,
 )
 from app.schemas.quotation_schema import QuotationDraftInput
+from app.services import product_unit_service
 from app.services.sales_order_service import ship_to_from_customer
 
 DOC_TYPE = "QT"
@@ -98,7 +99,7 @@ def _vat_settings(db: Session) -> dict:
 
 def _apply_totals(db: Session, quotation: Quotation) -> None:
     totals = document_totals(
-        (Line(item.quantity, item.unit_price) for item in quotation.items),
+        (Line(item.quantity, item.unit_price, factor=item.unit_factor) for item in quotation.items),
         **_vat_settings(db),
     )
     if totals.grand_total > SALES_ORDER_MAX:
@@ -123,7 +124,8 @@ def _replace_lines(db: Session, quotation: Quotation, data: QuotationDraftInput)
         product = db.get(Product, line.product_id)
         if product is None or not product.is_active:
             _error(f"Product not found: {line.product_id}", status.HTTP_404_NOT_FOUND)
-        total = line_amount(line.quantity, line.unit_price)
+        unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
+        total = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
         if total > SALES_ORDER_MAX:
             _error(f"Line {number} is larger than a sales order line can hold (99,999,999.99)",
                    status.HTTP_422_UNPROCESSABLE_CONTENT)
@@ -135,6 +137,7 @@ def _replace_lines(db: Session, quotation: Quotation, data: QuotationDraftInput)
             quantity=line.quantity,
             unit_price=line.unit_price,
             line_total=total,
+            **unit,
         ))
     _apply_totals(db, quotation)
 
@@ -206,6 +209,7 @@ def detail(db: Session, quotation: Quotation) -> dict:
                 "quantity": item.quantity,
                 "unit_price": item.unit_price,
                 "line_total": item.line_total,
+                **product_unit_service.unit_of(item),
             }
             for item in quotation.items
         ],
@@ -414,6 +418,7 @@ def revise_quotation_service(db: Session, quotation_id: int, user: User) -> dict
             draft.items.append(QuotationItem(
                 line_no=item.line_no, product_id=item.product_id, description=item.description,
                 quantity=item.quantity, unit_price=item.unit_price, line_total=item.line_total,
+                **product_unit_service.unit_of(item),
             ))
         _apply_totals(db, draft)
         db.flush()
@@ -451,7 +456,7 @@ def convert_quotation_service(db: Session, quotation_id: int, user: User) -> dic
                 # Rounded line totals, so the order total equals the quotation total.
                 db.add(SalesOrderItem(sales_order_id=order.id, product_id=item.product_id,
                                       quantity=item.quantity, unit_price=item.unit_price,
-                                      total_price=item.line_total))
+                                      total_price=item.line_total, **product_unit_service.unit_of(item)))
                 order.total_amount += item.line_total
             db.add(AuditLog(username=user.username, action="CREATE_SALES_ORDER", table_name="sales_orders",
                             record_id=order.id,

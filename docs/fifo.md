@@ -6,6 +6,10 @@ manufacturing date play no part. Expiry plays no part either, except that
 expired lots are never issued (see "FEFO / FIFO stock out" in
 `database-v3.md`).
 
+A product without lots has no order to follow: its stock is one balance row per
+location. `out-fifo` and `out-fefo` both take from that row, up to on hand minus
+reserved.
+
 ## How the server implements it
 
 The FIFO key is `ProductBatch.created_at ASC, ProductBatch.id ASC`

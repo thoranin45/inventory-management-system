@@ -6,10 +6,11 @@ import { stockOperationEnvelope, stockOperationSchema, type StockOperationResult
  * Phase 14A — Stock Out (FIFO / FEFO).
  *
  * POST /api/v1/stock/out-fifo and POST /api/v1/stock/out-fefo both select
- * batches algorithmically (earliest-received / earliest-expiring) and only
- * ever deduct from batch-linked balances — never the warehouse/location
- * picker's concern, so (same interim choice as Stock-In) this never sends
- * warehouse_id/location_id; the backend's MAIN/DEFAULT resolution applies.
+ * batches algorithmically (earliest-received / earliest-expiring). A product
+ * without lots has one balance and both take from it. Which lots are used is
+ * never the warehouse/location picker's concern, so (same interim choice as
+ * Stock-In) this never sends warehouse_id/location_id; the backend's
+ * MAIN/DEFAULT resolution applies.
  * A real multi-warehouse picker becomes possible once Phase 14B's
  * GET /warehouses ships — not this phase's problem to solve.
  *

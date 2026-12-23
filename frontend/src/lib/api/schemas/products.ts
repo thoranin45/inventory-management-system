@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { MASTER_DATA_ERROR_COPY, masterDataErrorCopy } from "./master-data";
+import { productUnitSchema } from "./units";
 
 /**
  * GET /api/v1/products — Phase 8 list contract:
@@ -29,6 +30,7 @@ export const productRowSchema = z.object({
   category_id: z.number().nullable(),
   base_unit_id: z.number().nullish(),
   unit_name: z.string().nullish(),
+  units: z.array(productUnitSchema).optional(),
   brand_id: z.number().nullish(),
   brand_name: z.string().nullish(),
   image_url: z.string().nullable(),
@@ -84,6 +86,7 @@ export const productDetailSchema = z.object({
   category_id: z.number().nullable(),
   base_unit_id: z.number().nullish(),
   unit_name: z.string().nullish(),
+  units: z.array(productUnitSchema).optional(),
   brand_id: z.number().nullish(),
   brand_name: z.string().nullish(),
   image_url: z.string().nullable(),
@@ -170,6 +173,20 @@ export const productUpdateInput = z
     path: ["track_expiry"],
   });
 export type ProductUpdateInput = z.infer<typeof productUpdateInput>;
+
+/** One row of `PUT /products/{id}/units`: 1 of this unit = `factor` base units. */
+export const productUnitInput = z.object({
+  unit_id: z.number().int().positive("Choose a unit"),
+  factor: z
+    .string()
+    .trim()
+    .regex(/^\d{1,6}(\.\d{1,3})?$/, "Enter how many it holds")
+    .refine((v) => Number(v) > 0 && Number(v) !== 1, "Enter how many it holds"),
+  sale_price: priceString.refine((v) => Number(v) > 0, "Price must be greater than 0").or(z.literal("")),
+  barcode: z.string().trim().max(64, "Barcode must be 64 characters or fewer").regex(BARCODE_RE, "Use letters, digits or dashes only").or(z.literal("")),
+});
+export const productUnitsInput = z.object({ units: z.array(productUnitInput) });
+export type ProductUnitsInput = z.infer<typeof productUnitsInput>;
 
 /** Image upload constraints — must match app/services/product_service.py (Phase 9). */
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;

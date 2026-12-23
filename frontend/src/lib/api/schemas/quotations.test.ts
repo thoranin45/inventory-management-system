@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { roundHalfUp } from "@/lib/decimal";
 import { quotationActions, quotationDetailSchema, quotationDraftInput, toDraftPayload } from "./quotations";
+import { SAME_UNIT_TWICE } from "./units";
 
 describe("roundHalfUp (backend ROUND_HALF_UP for money)", () => {
   it.each([
@@ -39,7 +40,7 @@ describe("quotation draft form", () => {
   it.each([
     [{ ...base, customer_id: 0 }, "Choose a customer"],
     [{ ...base, items: [] }, "Add at least one product line"],
-    [{ ...base, items: [base.items[0], base.items[0]] }, "The same product appears on more than one line"],
+    [{ ...base, items: [base.items[0], base.items[0]] }, SAME_UNIT_TWICE],
     [{ ...base, valid_until: "27/11/2026" }, "Enter a date"],
     [{ ...base, items: [{ ...base.items[0], unit_price: "0" }] }, "Unit price must be greater than 0"],
     [{ ...base, items: [{ ...base.items[0], quantity: "1.0001" }] }, "Quantity allows at most 3 decimal places"],

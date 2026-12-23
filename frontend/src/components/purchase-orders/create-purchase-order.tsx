@@ -15,14 +15,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineAmounts, lineTotalPreview } from "@/components/orders/line-amounts";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { OrderSummary } from "@/components/orders/order-summary";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
-import { multiplyDecimals, sumDecimals } from "@/lib/decimal";
+import { sumDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
-import { formMessage } from "@/lib/order-copy";
+import { formMessage, saveErrorMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
 import { useCreatePurchaseOrder, useSupplierSearch } from "@/lib/query/purchase-orders";
 import {
@@ -30,10 +30,11 @@ import {
   type CreatePurchaseOrderInput,
   type PurchaseOrderDetail,
 } from "@/lib/api/schemas/purchase-orders";
+import { toApiLine } from "@/lib/api/schemas/units";
 
 type FormValues = CreatePurchaseOrderInput;
 
-const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "" };
+const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "", unit_id: null, unit_factor: "1" };
 
 function Field({ label, error, children, htmlFor }: { label: string; error?: string; children: React.ReactNode; htmlFor?: string }) {
   const copy = useOrderCopy();
@@ -45,9 +46,6 @@ function Field({ label, error, children, htmlFor }: { label: string; error?: str
     </label>
   );
 }
-
-const inputCls =
-  "min-h-11 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[16px] tabular-nums outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] min-[768px]:text-[13px]";
 
 /* ---------------- supplier selector ---------------- */
 function SupplierField({
@@ -91,6 +89,7 @@ function ProductLine({
   control,
   register,
   onProduct,
+  onUnit,
   onRemove,
   canRemove,
   errors,
@@ -100,9 +99,10 @@ function ProductLine({
   control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
   onProduct: (index: number, item: ComboboxItem | null) => void;
+  onUnit: (index: number, ...choice: Parameters<React.ComponentProps<typeof LineAmounts>["onUnit"]>) => void;
   onRemove: () => void;
   canRemove: boolean;
-  errors: { product_id?: string; quantity?: string; unit_price?: string };
+  errors: { product_id?: string; quantity?: string; unit_price?: string; unit_id?: string };
   selectedLabel: ComboboxItem | null;
 }) {
   const t = useT();
@@ -114,7 +114,6 @@ function ProductLine({
     .map((r) => ({ id: Number(r.id), label: r.label, sublabel: r.sublabel ?? undefined }));
 
   const line = useWatch({ control, name: `items.${index}` });
-  const lineTotal = multiplyDecimals(String(line?.quantity || "0"), String(line?.unit_price || "0"));
   const n = index + 1;
 
   return (
@@ -143,33 +142,15 @@ function ProductLine({
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t("orders.fieldQuantity")} error={errors.quantity} htmlFor={`po-line-${index}-qty`}>
-            <input
-              id={`po-line-${index}-qty`}
-              inputMode="decimal"
-              autoComplete="off"
-              className={inputCls}
-              placeholder="0.000"
-              {...register(`items.${index}.quantity`)}
-            />
-          </Field>
-          <Field label={t("orders.fieldUnitPrice")} error={errors.unit_price} htmlFor={`po-line-${index}-price`}>
-            <input
-              id={`po-line-${index}-price`}
-              inputMode="decimal"
-              autoComplete="off"
-              className={inputCls}
-              placeholder="0.00"
-              {...register(`items.${index}.unit_price`)}
-            />
-          </Field>
-        </div>
-
-        <div className="flex items-baseline justify-between text-[12px]">
-          <span className="text-[var(--muted)]">{t("orders.lineTotal")}</span>
-          <MoneyDisplay value={lineTotal} className="font-semibold" />
-        </div>
+        <LineAmounts
+          idPrefix={`po-line-${index}`}
+          productId={line?.product_id ?? 0}
+          line={line}
+          quantityField={register(`items.${index}.quantity`)}
+          priceField={register(`items.${index}.unit_price`)}
+          errors={errors}
+          onUnit={(...choice) => onUnit(index, ...choice)}
+        />
       </div>
     </div>
   );
@@ -199,7 +180,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
 
   const items = useWatch({ control, name: "items" });
   const grandTotal = sumDecimals(
-    (items ?? []).map((it) => multiplyDecimals(String(it?.quantity || "0"), String(it?.unit_price || "0"))),
+    (items ?? []).map((it) => lineTotalPreview(it?.quantity, it?.unit_price)),
     2,
   );
 
@@ -210,13 +191,20 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
   const pickProduct = (index: number, item: ComboboxItem | null) => {
     setProductLabels((m) => ({ ...m, [index]: item }));
     setValue(`items.${index}.product_id`, item?.id ?? 0, { shouldValidate: true });
+    setValue(`items.${index}.unit_id`, null, { shouldValidate: true });
+    setValue(`items.${index}.unit_factor`, "1");
+  };
+  const pickUnit: React.ComponentProps<typeof ProductLine>["onUnit"] = (index, choice) => {
+    setValue(`items.${index}.unit_id`, choice.unit_id, { shouldValidate: true });
+    setValue(`items.${index}.unit_factor`, choice.unit_factor);
+    setValue(`items.${index}.unit_price`, ""); // a price per bottle means nothing for a carton
   };
 
   const rootError = errors.items?.root?.message ?? errors.items?.message;
 
   // the request is unchanged: one submit → one un-keyed POST /purchase-orders, never retried
   const onSubmit = (values: FormValues) => {
-    create.mutate(values, {
+    create.mutate({ ...values, items: values.items.map(toApiLine) }, {
       onSuccess: (data) => {
         toast.success(t("sales.createdToast", { order: data.po_number ?? t("po.draftPo") }), { description: t("po.createdHint") });
         reset({ supplier_id: 0, items: [{ ...EMPTY_LINE }] });
@@ -225,7 +213,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         onCreated(data);
       },
       onError: (error) => {
-        const msg = isApiError(error) ? error.userMessage : t("po.createFailedFallback");
+        const msg = isApiError(error) ? copy(saveErrorMessage(error.userMessage)) : t("po.createFailedFallback");
         const rid = isApiError(error) ? error.requestId : undefined;
         toast.error(t("orders.createFailed"), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
       },
@@ -246,6 +234,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
             control={control}
             register={register}
             onProduct={pickProduct}
+            onUnit={pickUnit}
             onRemove={() => {
               remove(i);
               setProductLabels((m) => {
@@ -264,6 +253,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
               product_id: errors.items?.[i]?.product_id?.message,
               quantity: errors.items?.[i]?.quantity?.message,
               unit_price: errors.items?.[i]?.unit_price?.message,
+              unit_id: errors.items?.[i]?.unit_id?.message,
             }}
           />
         ))}
@@ -279,7 +269,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
       {rootError ? <ActionError message={copy(formMessage(rootError))} /> : null}
       {apiErr ? (
         <ActionError
-          message={[apiErr.userMessage, ...apiErr.details.map((d) => `${d.field ? `${d.field}: ` : ""}${d.message}`)].join("\n")}
+          message={[copy(saveErrorMessage(apiErr.userMessage)), ...apiErr.details.map((d) => `${d.field ? `${d.field}: ` : ""}${d.message}`)].join("\n")}
           requestId={apiErr.requestId}
           className="whitespace-pre-line"
         />

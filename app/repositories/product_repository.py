@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import or_
 
-from app.models import Product, ProductBatch, StockBalance, InventoryMovement, StockTransaction, SalesOrderBatchAllocation, SalesOrderItem
+from app.models import Product, ProductBatch, ProductUnitConversion, StockBalance, InventoryMovement, StockTransaction, SalesOrderBatchAllocation, SalesOrderItem
 from app.repositories.base_repository import BaseRepository
 
 
@@ -46,9 +46,14 @@ class ProductRepository(BaseRepository):
             Product.barcode == barcode
         ).first()
 
+    def unit_with_barcode(self, barcode: str) -> ProductUnitConversion | None:
+        return self.db.query(ProductUnitConversion).filter(ProductUnitConversion.barcode == barcode).first()
+
     def _named(self):
-        """Products with their unit and brand loaded, one query each for the whole list."""
-        return self.db.query(Product).options(selectinload(Product.base_unit), selectinload(Product.brand))
+        """Products with their units and brand loaded, one query each for the whole list."""
+        return self.db.query(Product).options(
+            selectinload(Product.base_unit), selectinload(Product.brand),
+            selectinload(Product.unit_conversions).joinedload(ProductUnitConversion.from_unit))
 
     def search_active(self, keyword: str):
         return self._named().filter(
@@ -57,13 +62,16 @@ class ProductRepository(BaseRepository):
             or_(
                 Product.product_name.ilike(f"%{keyword}%"),
                 Product.sku.ilike(f"%{keyword}%"),
-                Product.barcode.ilike(f"%{keyword}%")
+                Product.barcode.ilike(f"%{keyword}%"),
+                Product.unit_conversions.any(ProductUnitConversion.barcode.ilike(f"%{keyword}%")),
             )
         ).all()
 
     def list_query(self, *, search: str | None = None, status: str | None = None,
-                   category_id: int | None = None):
+                   category_id: int | None = None, ids: list[int] | None = None):
         query = self._named()
+        if ids is not None:
+            query = query.filter(Product.id.in_(ids))
         if status == "inactive":
             query = query.filter(Product.is_active.is_(False))
         elif status != "all":
@@ -77,13 +85,16 @@ class ProductRepository(BaseRepository):
                     Product.product_name.ilike(like),
                     Product.sku.ilike(like),
                     Product.barcode.ilike(like),
+                    Product.unit_conversions.any(ProductUnitConversion.barcode.ilike(like)),
                 )
             )
         return query
 
     def get_active_by_barcode(self, barcode: str):
+        """The product with this bar code, or with a unit that has it (``Product.unit_with_barcode``)."""
         return self.db.query(Product).filter(
-            Product.barcode == barcode,
+            or_(Product.barcode == barcode,
+                Product.unit_conversions.any(ProductUnitConversion.barcode == barcode)),
             Product.is_active == True
         ).first()
 

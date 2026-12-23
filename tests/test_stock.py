@@ -507,14 +507,22 @@ def test_stock_out_fefo_success(
 def test_stock_out_batch_stock_not_enough(
     client: TestClient,
     admin_headers: dict[str, str],
+    business_date,
 ) -> None:
-    # Product มี stock_qty แต่ไม่มี Batch
+    # Product มี stock_qty แต่ล็อตเดียวที่มีหมดอายุแล้ว
     # จึงผ่านการตรวจ stock รวม แต่ไม่ผ่าน Batch stock
     product = _create_product(
         client=client,
         admin_headers=admin_headers,
-        initial_stock=10,
     )
+    _create_batch(
+        client=client,
+        admin_headers=admin_headers,
+        product_id=product["id"],
+        quantity=10,
+        expiry_days=5,
+    )
+    business_date(date.today() + timedelta(days=30))
 
     response = client.post(
         "/api/v1/stock/out-fefo",

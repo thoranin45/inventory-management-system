@@ -81,6 +81,20 @@ def _qty(value) -> str:
     return format(Decimal(value).quantize(Decimal("0.001")), ",f")
 
 
+def quantity_texts(quantity, unit_name: str | None, unit_factor, base_unit_name: str | None) -> list[str]:
+    """How a line's quantity is printed: ["24 ขวด"], or ["2 ลัง", "(24 ขวด)"] for cartons of 12."""
+    pieces = " ".join(filter(None, (_qty(quantity), base_unit_name)))
+    if unit_factor == 1:
+        return [pieces]
+    return [f"{_qty(Decimal(quantity) / unit_factor)} {unit_name}", f"({pieces})"]
+
+
+def quantity_cell(line, style, note_style, base_unit_name: str | None = None) -> list:
+    """The quantity of a document line; ``base_unit_name`` is for lines from before units were kept."""
+    texts = quantity_texts(line.quantity, line.unit_name, line.unit_factor, line.base_unit_name or base_unit_name)
+    return [_p(text, note_style if index else style) for index, text in enumerate(texts)]
+
+
 # Printed dates use the Buddhist-era year, like the Thai screens (Owner decision,
 # UAT U7, 2026-12-08). Document numbers keep their Gregorian year (INV-2026-0001).
 BUDDHIST_ERA_OFFSET = 543
@@ -201,6 +215,8 @@ def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None,
     small = thai_style("qt-small", fontSize=8.5, leading=12, textColor=colors.HexColor("#555555"))
     bold = thai_style("qt-bold", bold=True, fontSize=9.5, leading=14)
     right = thai_style("qt-right", fontSize=9.5, leading=14, alignment=TA_RIGHT)
+    small_right = thai_style("qt-small-right", fontSize=8.5, leading=12, alignment=TA_RIGHT,
+                             textColor=colors.HexColor("#555555"))
     right_bold = thai_style("qt-right-bold", bold=True, fontSize=10.5, leading=15, alignment=TA_RIGHT)
     title = thai_style("qt-title", bold=True, fontSize=16, leading=22, alignment=TA_RIGHT)
     seller_name_style = thai_style("qt-seller", bold=True, fontSize=12, leading=17)
@@ -225,9 +241,9 @@ def render_quotation_pdf(quotation: Quotation, logo: bytes | None = None,
     rows = [[_p("#", bold), _p("รายการ / Description", bold), _p("จำนวน / Qty", right),
              _p("ราคาต่อหน่วย / Unit price", right), _p("จำนวนเงิน / Amount", right)]]
     for item in quotation.items:
-        rows.append([_p(item.line_no, body), _p(item.description, body), _p(_qty(item.quantity), right),
+        rows.append([_p(item.line_no, body), _p(item.description, body), quantity_cell(item, right, small_right),
                      _p(_money(item.unit_price), right), _p(_money(item.line_total), right)])
-    lines = Table(rows, colWidths=[10 * mm, 82 * mm, 24 * mm, 32 * mm, 32 * mm], repeatRows=1)
+    lines = Table(rows, colWidths=[10 * mm, 78 * mm, 28 * mm, 32 * mm, 32 * mm], repeatRows=1)
     lines.setStyle(TableStyle([
         ("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.black),
         ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.black),

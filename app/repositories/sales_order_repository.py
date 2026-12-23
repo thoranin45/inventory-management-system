@@ -1,8 +1,10 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.core.batch_eligibility import stored_day_bounds
 from app.models import (
     Customer,
     FulfillmentAttemptReceipt,
@@ -152,6 +154,9 @@ class SalesOrderRepository:
 
         return sales_order_item
 
+    def delete_order_items(self, sales_order_id: int) -> None:
+        self.db.query(SalesOrderItem).filter(SalesOrderItem.sales_order_id == sales_order_id).delete()
+
     def get_order_items(
         self,
         sales_order_id: int,
@@ -168,11 +173,12 @@ class SalesOrderRepository:
             .all()
         )
 
-    def get_order_item_by_product(
+    def get_order_items_of_product(
         self,
         sales_order_id: int,
         product_id: int,
-    ) -> SalesOrderItem | None:
+    ) -> list[SalesOrderItem]:
+        """The lines of one product: more than one when it was sold in two units."""
         return (
             self.db.query(SalesOrderItem)
             .filter(
@@ -181,7 +187,10 @@ class SalesOrderRepository:
                 SalesOrderItem.product_id
                 == product_id,
             )
-            .first()
+            .order_by(
+                SalesOrderItem.id.asc()
+            )
+            .all()
         )
 
     # =========================================================
@@ -352,8 +361,14 @@ class SalesOrderRepository:
                 .order_by(SalesOrderBatchAllocation.id).all())
 
     # ---------------- Phase 8 work-queue support (grouped, no N+1) --------- #
-    def list_query(self, *, search: str | None = None, status: str | None = None, channel: str | None = None):
+    def list_query(self, *, search: str | None = None, status: str | None = None, channel: str | None = None,
+                   date_from: date | None = None, date_to: date | None = None):
+        """``date_from`` and ``date_to`` are business days, both included."""
         query = self.db.query(SalesOrder)
+        if date_from:
+            query = query.filter(SalesOrder.created_at >= stored_day_bounds(date_from)[0])
+        if date_to:
+            query = query.filter(SalesOrder.created_at < stored_day_bounds(date_to)[1])
         if channel:
             wanted = [c.strip().upper() for c in channel.split(",") if c.strip()]
             query = query.filter(SalesOrder.sales_channel.in_(wanted))
@@ -367,6 +382,8 @@ class SalesOrderRepository:
             ).filter(
                 or_(
                     SalesOrder.so_number.ilike(like),
+                    SalesOrder.customer_reference.ilike(like),
+                    SalesOrder.tracking_number.ilike(like),
                     Customer.customer_name.ilike(like),
                 )
             )

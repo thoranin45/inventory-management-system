@@ -1,0 +1,135 @@
+"""What a customer has paid for a sales order.
+
+A shop is often paid before it ships, while the invoice and its receipt can only
+be made after shipping. Until then an Admin marks the order as paid: how much,
+when, how, with the slip kept on the order. The mark is a reminder of our own.
+It posts nothing to the ledger, settles no invoice and is not a receipt; the
+receipt is still recorded on the invoice, which is what the accounts go by.
+"""
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Any
+
+from fastapi import status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import batch_eligibility
+from app.core.exceptions import AppException
+from app.core.money import Line, document_totals
+from app.core.unit_of_work import UnitOfWork
+from app.models import (AuditLog, Invoice, PaymentReceipt, PaymentReceiptAllocation, SalesOrder, SalesOrderItem, User)
+from app.schemas.sales_order_schema import SalesOrderPaid
+from app.services import invoice_service, quotation_service
+
+PAID_FIELDS = ("paid_amount", "paid_on", "paid_method", "paid_marked_at", "paid_marked_by_user_id")
+
+
+def _money(value: Decimal) -> str:
+    return format(value, ".2f")
+
+
+def _error(message: str, code: int = status.HTTP_409_CONFLICT):
+    raise AppException(message=message, status_code=code)
+
+
+def paid_mark(order: SalesOrder) -> dict | None:
+    if order.paid_amount is None:
+        return None
+    return {"amount": _money(order.paid_amount), "paid_on": order.paid_on, "method": order.paid_method}
+
+
+def _settled(db: Session, order_ids: list[int]) -> set[int]:
+    """Orders whose issued invoice has nothing left to pay."""
+    if not order_ids:
+        return set()
+    return set(db.scalars(select(Invoice.sales_order_id).where(
+        Invoice.sales_order_id.in_(order_ids), Invoice.status == "ISSUED",
+        invoice_service.balance_expression() <= 0)))
+
+
+def amounts_due(db: Session, order_ids: list[int]) -> dict[int, Decimal]:
+    """What each customer owes: the issued invoice, or what one made now would come to, VAT included."""
+    if not order_ids:
+        return {}
+    due = {row.sales_order_id: row.grand_total for row in db.execute(
+        select(Invoice.sales_order_id, Invoice.grand_total).where(
+            Invoice.sales_order_id.in_(order_ids), Invoice.status == "ISSUED"))}
+    lines: dict[int, list[Line]] = {order_id: [] for order_id in order_ids if order_id not in due}
+    if lines:
+        for item in db.execute(select(SalesOrderItem.sales_order_id, SalesOrderItem.quantity, SalesOrderItem.unit_price,
+                                      SalesOrderItem.unit_factor).where(SalesOrderItem.sales_order_id.in_(lines))):
+            lines[item.sales_order_id].append(Line(item.quantity, item.unit_price, Decimal("0"), item.unit_factor))
+        vat = quotation_service._vat_settings(db)
+        due.update((order_id, document_totals(own, **vat).grand_total) for order_id, own in lines.items())
+    return due
+
+
+def payment_states(db: Session, orders: list[SalesOrder]) -> dict[int, str | None]:
+    """RECORDED: the invoice is settled, so the money is in the books. Else what the mark
+    says: MARKED for all that is due, PART for less."""
+    settled = _settled(db, [o.id for o in orders])
+    marked = [o for o in orders if o.paid_amount is not None and o.id not in settled]
+    due = amounts_due(db, [o.id for o in marked])
+    states: dict[int, str | None] = {o.id: "RECORDED" if o.id in settled else None for o in orders}
+    states.update((o.id, "PART" if o.paid_amount < due[o.id] else "MARKED") for o in marked)
+    return states
+
+
+def payment_view(db: Session, order: SalesOrder) -> dict:
+    mark = paid_mark(order)
+    if mark is not None:
+        mark["marked_at"] = order.paid_marked_at
+        mark["marked_by"] = db.scalar(select(User.username).where(User.id == order.paid_marked_by_user_id))
+    receipts = db.execute(
+        select(PaymentReceipt.id, PaymentReceipt.receipt_number)
+        .join(PaymentReceiptAllocation, PaymentReceiptAllocation.payment_receipt_id == PaymentReceipt.id)
+        .join(Invoice, Invoice.id == PaymentReceiptAllocation.invoice_id)
+        .where(Invoice.sales_order_id == order.id, PaymentReceipt.status == "ISSUED").order_by(PaymentReceipt.id)
+    ).all()
+    return {"state": payment_states(db, [order])[order.id], "amount_due": _money(amounts_due(db, [order.id])[order.id]),
+            "paid": mark, "receipts": [{"id": r.id, "receipt_number": r.receipt_number} for r in receipts]}
+
+
+def _locked(db: Session, order_id: int) -> SalesOrder:
+    order = db.execute(select(SalesOrder).where(SalesOrder.id == order_id).with_for_update()).scalar_one_or_none()
+    if order is None:
+        _error("Sales Order not found", status.HTTP_404_NOT_FOUND)
+    return order
+
+
+def _audit(db: Session, order: SalesOrder, user: Any, action: str, detail: str) -> None:
+    db.add(AuditLog(username=user.username, action=action, table_name="sales_orders", record_id=order.id,
+                    description=f"{order.so_number}: {order.status} -> {order.status}. {detail}"))
+
+
+def _said(order: SalesOrder) -> str:
+    return f"{_money(order.paid_amount)} on {order.paid_on}, {order.paid_method}"
+
+
+def mark_paid_service(db: Session, order_id: int, data: SalesOrderPaid, user: Any) -> None:
+    """Set the mark, or correct it."""
+    if data.paid_on > batch_eligibility.business_today():
+        _error("The payment date can't be in the future", status.HTTP_422_UNPROCESSABLE_CONTENT)
+    with UnitOfWork(db):
+        order = _locked(db, order_id)
+        if order.status == "CANCELLED":
+            _error("The order is cancelled")
+        before = _said(order) if order.paid_amount is not None else "none"
+        order.paid_amount, order.paid_on, order.paid_method = data.amount, data.paid_on, data.method
+        if _said(order) == before:
+            return
+        order.paid_marked_at, order.paid_marked_by_user_id = datetime.now(timezone.utc), user.id
+        _audit(db, order, user, "MARK_ORDER_PAID", f"Paid: {before} -> {_said(order)}")
+
+
+def clear_paid_service(db: Session, order_id: int, user: Any) -> None:
+    """Take the mark off, also from a cancelled order whose money went back. The files stay."""
+    with UnitOfWork(db):
+        order = _locked(db, order_id)
+        if order.paid_amount is None:
+            return
+        before = _said(order)
+        for name in PAID_FIELDS:
+            setattr(order, name, None)
+        _audit(db, order, user, "CLEAR_ORDER_PAID", f"Paid: {before} -> none")

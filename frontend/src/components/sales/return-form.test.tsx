@@ -141,6 +141,16 @@ describe("ReturnDrawer", () => {
     expect(screen.getAllByText(/Remaining returnable/).length).toBe(2);
   });
 
+  it("a product sold in two units is one line: what comes back is one count", async () => {
+    const [tea, sugar] = shippedDetail.items;
+    orderQ.data = { ...shippedDetail, items: [{ ...tea, unit_id: 8, unit_factor: "2" }, { ...sugar }, { ...tea, id: 100, quantity: "3" }] };
+    open();
+    expect(screen.getAllByText("Green Tea 200g")).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText(/Return quantity for Green Tea 200g/i), "7");
+    await userEvent.click(screen.getByRole("button", { name: /record return/i }));
+    expect(retMut.mutate.mock.calls[0]![0].input).toEqual({ items: [{ product_id: 6, quantity: "7" }] });
+  });
+
   it("blocks a return above the ordered quantity client-side (no request)", async () => {
     open();
     await userEvent.type(screen.getByLabelText(/Return quantity for Green Tea 200g/i), "9");

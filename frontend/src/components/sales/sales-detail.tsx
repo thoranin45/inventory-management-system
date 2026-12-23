@@ -2,22 +2,28 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BookOpen, MapPin, TriangleAlert } from "lucide-react";
+import { BookOpen, MapPin, Pencil, Repeat2, TriangleAlert } from "lucide-react";
 
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { attentionMessage } from "@/lib/order-copy";
 import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
-import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { SHIP_TO_EDITABLE_STATUSES, type SalesMutationResult, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { sumDecimals } from "@/lib/decimal";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Row, Section } from "./detail-parts";
+import { DeliveryButton, DetailsButton, OrderNotes, PromisedDate } from "./order-details";
+import { PaymentSection } from "./order-payment";
+import type { OrderSource } from "./sales-order-form";
 import { channelLabelKey, ShipToDialog, ShipToSummary } from "./ship-to-fields";
 import { SalesLifecycle } from "./sales-lifecycle";
 import { SalesActions } from "./sales-actions";
@@ -25,24 +31,6 @@ import { SalesDocuments } from "./sales-documents";
 import { DocPreview, previewLabel, previewVersion, type PreviewDoc } from "@/components/documents/doc-preview";
 import { useInvoices } from "@/lib/query/invoices";
 import { useQuotations } from "@/lib/query/quotations";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border)] py-[7px] text-[13px] last:border-b-0">
-      <span className="flex-none text-[var(--muted)]">{label}</span>
-      <span className="min-w-0 text-right">{children}</span>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="wc-section-label mb-2">{title}</h3>
-      <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3">{children}</div>
-    </section>
-  );
-}
 
 /** A backend timestamp: Bangkok business time when it carries a zone, the stored wall-clock otherwise. */
 function When({ iso }: { iso: string | null | undefined }) {
@@ -80,7 +68,7 @@ function Lines({ detail, name }: { detail: SalesOrderDetail; name: (productId: n
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--muted)]">
               <span>
-                {t("sales.qtyShort")} <QuantityDisplay value={it.quantity} className="font-medium text-[var(--foreground)]" />
+                {t("sales.qtyShort")} <UnitQuantity value={it.quantity} unit={it} className="font-medium text-[var(--foreground)]" />
               </span>
               <span>
                 @ <MoneyDisplay value={it.unit_price} className="font-medium text-[var(--foreground)]" />
@@ -163,14 +151,24 @@ function ShipToSection({ detail, role }: { detail: SalesOrderDetail; role: Role 
   );
 }
 
-function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role; onDone: () => void }) {
+function SalesDetailBody({
+  row,
+  role,
+  onDone,
+  onWrite,
+}: {
+  row: SalesOrderRow;
+  role: Role;
+  onDone: () => void;
+  onWrite?: (source: OrderSource) => void;
+}) {
   const t = useT();
   const q = useSalesOrder(row.id);
   const detail = q.data;
   const status = detail?.status ?? row.status;
   const upper = status.toUpperCase();
   const soNumber = detail?.so_number ?? row.so_number;
-  const customerName = row.customer_name ?? (row.customer_id != null ? t("sales.customerRef", { id: row.customer_id }) : "—");
+  const customerName = detail?.customer_name ?? row.customer_name ?? (row.customer_id != null ? t("sales.customerRef", { id: row.customer_id }) : "—");
 
   const productIds = React.useMemo(() => detail?.items.map((i) => i.product_id) ?? [], [detail]);
   const lookup = useProductLookup(productIds).data ?? {};
@@ -191,6 +189,7 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
       </div>
 
       {row.attention_reason ? <AttentionBanner reason={row.attention_reason} /> : null}
+      {detail?.notes ? <OrderNotes notes={detail.notes} /> : null}
 
       <Section title={t("sales.lifecycle")}>
         <div className="py-3">
@@ -201,6 +200,16 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
       <Section title={t("sales.summary")}>
         <Row label={t("sales.customer")}>{customerName}</Row>
         <Row label={t("sales.channel")}>{t(channelLabelKey(detail?.sales_channel ?? row.sales_channel))}</Row>
+        {detail?.customer_reference ? (
+          <Row label={t("sales.customerReference")}>
+            <span className="mono">{detail.customer_reference}</span>
+          </Row>
+        ) : null}
+        {detail?.promised_date ? (
+          <Row label={t("sales.promisedDate")}>
+            <PromisedDate iso={detail.promised_date} status={upper} />
+          </Row>
+        ) : null}
         <Row label={t("sales.created")}>
           <span className="mono">
             <LocalDate iso={detail?.created_at ?? row.created_at} isoInEnglish />
@@ -211,13 +220,18 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
             <LocalDate iso={row.last_activity_at} isoInEnglish />
           </span>
         </Row>
-        <Row label={t("sales.items")}>{row.item_count}</Row>
+        <Row label={t("sales.items")}>{detail?.items.length ?? row.item_count}</Row>
         <Row label={t("sales.totalQuantity")}>
-          <QuantityDisplay value={row.total_quantity} />
+          <QuantityDisplay value={detail ? sumDecimals(detail.items.map((i) => i.quantity)) : row.total_quantity} />
         </Row>
         <Row label={t("sales.totalAmount")}>
-          <MoneyDisplay value={row.total_amount} />
+          <MoneyDisplay value={detail?.total_amount ?? row.total_amount} />
         </Row>
+        {detail ? (
+          <div className="flex justify-end empty:hidden">
+            <DetailsButton order={detail} role={role} />
+          </div>
+        ) : null}
       </Section>
 
       {q.isLoading ? (
@@ -232,6 +246,8 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
           </Section>
 
           <ShipToSection detail={detail} role={role} />
+
+          <PaymentSection order={detail} role={role} />
 
           {/* D-R5-7: supported timestamps only — the backend gives user ids, not names */}
           <Section title={t("sales.fulfillment")}>
@@ -250,6 +266,15 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
             <Row label={t("sales.shipmentNumber")}>
               <span className="mono">{detail.shipment_number ?? "—"}</span>
             </Row>
+            {detail.carrier ? <Row label={t("sales.carrier")}>{detail.carrier}</Row> : null}
+            {detail.tracking_number ? (
+              <Row label={t("sales.trackingNumber")}>
+                <span className="mono select-all">{detail.tracking_number}</span>
+              </Row>
+            ) : null}
+            <div className="flex justify-end empty:hidden">
+              <DeliveryButton order={detail} />
+            </div>
           </Section>
 
           {/* D-R5-6: shipment and return movements carry reference_number = SO number (verified) */}
@@ -274,11 +299,45 @@ function SalesDetailBody({ row, role, onDone }: { row: SalesOrderRow; role: Role
       ) : null}
 
       <div className="mt-1 flex flex-col gap-2 min-[768px]:flex-row min-[768px]:flex-wrap min-[768px]:items-center border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)] pt-3">
-        <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} onDone={onDone} />
+        <SalesActions id={row.id} status={status} soNumber={soNumber} role={role} paid={detail?.payment?.paid?.amount} onDone={onDone} />
+        {isAdmin(role) && detail && onWrite ? (
+          <>
+            {upper === "DRAFT" ? (
+              <Button variant="secondary" onClick={() => onWrite({ mode: "edit", order: detail, productOf: name })}>
+                <Pencil aria-hidden className="h-4 w-4" />
+                {t("sales.editDraft")}
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={() => onWrite({ mode: "repeat", order: detail, productOf: name })}>
+              <Repeat2 aria-hidden className="h-4 w-4" />
+              {t("sales.repeat")}
+            </Button>
+          </>
+        ) : null}
         {isAdmin(role) ? <LinkedDocumentsPreview orderId={row.id} /> : null}
       </div>
     </div>
   );
+}
+
+/** A row for an order that is in no list yet, so its drawer opens at once; the drawer reads the rest itself. */
+export function rowToOpen(order: Pick<SalesMutationResult, "sales_order_id" | "so_number" | "status" | "total_amount">): SalesOrderRow {
+  return {
+    id: order.sales_order_id,
+    so_number: order.so_number,
+    customer_id: null,
+    customer_name: null,
+    status: order.status,
+    sales_channel: "DIRECT",
+    item_count: 0,
+    total_quantity: "0",
+    total_amount: order.total_amount ?? "0",
+    created_at: new Date().toISOString(),
+    last_activity_at: null,
+    picked_pct: 0,
+    packed_pct: 0,
+    attention_reason: null,
+  };
 }
 
 export function SalesDetailDrawer({
@@ -286,17 +345,20 @@ export function SalesDetailDrawer({
   open,
   onOpenChange,
   role,
+  onWrite,
 }: {
   row: SalesOrderRow | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   role: Role;
+  /** open the order form for this draft, or for the same order once more */
+  onWrite?: (source: OrderSource) => void;
 }) {
   const t = useT();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={row ? (row.so_number ?? t("sales.soRef", { id: row.id })) : t("sales.salesOrder")}>
-        {row ? <SalesDetailBody row={row} role={role} onDone={() => onOpenChange(false)} /> : <EmptyState message={t("sales.noneSelected")} />}
+        {row ? <SalesDetailBody row={row} role={role} onDone={() => onOpenChange(false)} onWrite={onWrite} /> : <EmptyState message={t("sales.noneSelected")} />}
       </DrawerContent>
     </Drawer>
   );

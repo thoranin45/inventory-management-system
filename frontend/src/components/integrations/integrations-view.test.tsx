@@ -106,6 +106,7 @@ vi.mock("@/lib/query/integrations", () => ({
   useRetryOutboxMessage: () => retryMut,
   useSendTestEmail: () => sendTestMut,
 }));
+vi.mock("./api-keys-panel", () => ({ ApiKeysPanel: () => null }));
 
 import { IntegrationsView } from "./integrations-view";
 

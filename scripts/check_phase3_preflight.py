@@ -67,7 +67,9 @@ def inspect_phase3_data(connection) -> list[dict]:
     }.items():
         if table not in tables:
             continue
-        keys = ", ".join(columns)
+        # since x01a00000001 a product may be on two lines of an order in two units
+        per_unit = table == "sales_order_items" and "unit_factor" in {c["name"] for c in inspector.get_columns(table)}
+        keys = ", ".join((*columns, "unit_factor") if per_unit else columns)
         nonnull = " AND ".join(f"{c} IS NOT NULL" for c in columns)
         groups = connection.execute(text(
             f'SELECT array_agg(id ORDER BY id) AS ids FROM "{table}" '

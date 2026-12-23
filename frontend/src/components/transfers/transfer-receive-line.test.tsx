@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TransferReceiveLine, validateTransferReceiveLine } from "./transfer-receive-line";
@@ -37,6 +37,26 @@ describe("TransferReceiveLine", () => {
     expect(screen.getByText("5.000")).toBeInTheDocument(); // dispatched
     await user.type(screen.getByLabelText("Receive now"), "1");
     expect(onChange).toHaveBeenCalledWith("1");
+  });
+
+  it("counts in cartons for a product that has them", () => {
+    const onChange = vi.fn();
+    const units = [{ unit_id: 5, unit_name: "Carton", factor: "12.000", unit_price: null, barcode: null }];
+    render(
+      <TransferReceiveLine
+        anchorId="trl-c"
+        product={{ ...coffee, unit_name: "Bag", units }}
+        productId={1}
+        batchId={1}
+        dispatched="36.000"
+        received="0.000"
+        outstanding="36.000"
+        quantity=""
+        onChange={onChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Or count in"), { target: { value: "2" } });
+    expect(onChange).toHaveBeenCalledWith("24");
   });
 
   it("a fully-received line shows the done state and no input", () => {

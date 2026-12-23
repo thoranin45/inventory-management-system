@@ -41,6 +41,7 @@ import {
   type StockInSaveBody,
 } from "@/lib/api/schemas/stock-in";
 import { useScanCountSession, type ScanFeedback } from "./use-scan-count-session";
+import { ProductUnitEntry } from "./big-unit-entry";
 import {
   AbandonAttemptDialog,
   EntryModeSelector,
@@ -166,6 +167,8 @@ export function StockInConsole() {
         return t("task.matchedIn", { n: feedback.count });
       case "wrong":
         return t("task.wrongProduct", { name: feedback.productName });
+      case "fraction":
+        return t("lineUnit.typeInstead");
       case "unknown":
         return t("task.unknownBarcode", { code: feedback.code });
       case "error":
@@ -581,6 +584,13 @@ export function StockInConsole() {
                     readOnly={locked || saveMut.isPending}
                     inputRef={typedRef}
                   />
+                  <ProductUnitEntry
+                    id="stock-in-qty"
+                    productId={line.productId}
+                    value={line.typedQty ?? ""}
+                    onChange={(v) => patch({ typedQty: v })}
+                    disabled={locked || saveMut.isPending}
+                  />
                   {line.count > 0 ? (
                     <p className="text-[12px] text-[var(--muted)]">{t("qtyEntry.scanKept", { n: line.count })}</p>
                   ) : null}
@@ -588,13 +598,13 @@ export function StockInConsole() {
               ) : (
               <>
               {/* scan surface */}
-              <div className="flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 focus-within:border-[var(--accent)] focus-within:outline-2 focus-within:outline-[var(--focus)]">
+              <div className="wc-field flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3">
                 <ScanLine aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
                 <input
                   {...scanner.inputProps}
                   placeholder={resolving ? t("task.reading") : t("task.scanPlaceholder")}
                   aria-label={t("task.scanInput")}
-                  className="min-h-11 w-full min-w-0 bg-transparent text-[16px] tabular-nums outline-none"
+                  className="wc-bare-input min-h-11 w-full min-w-0 bg-transparent text-[16px] tabular-nums outline-none"
                 />
                 <Button type="button" variant="secondary" size="sm" onClick={scanner.submit} disabled={resolving || saveMut.isPending || locked}>
                   {t("task.enter")}

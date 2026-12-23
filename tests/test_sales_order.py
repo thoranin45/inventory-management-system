@@ -470,7 +470,7 @@ def test_create_sales_order_insufficient_stock(
     assert body["success"] is False
 
     assert body["message"] == (
-        "Insufficient available stock"
+        f"Not enough stock: {product['sku']} {product['product_name']} (needs 10, has 3)"
     )
 
 

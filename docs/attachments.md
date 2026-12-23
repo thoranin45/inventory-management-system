@@ -7,6 +7,7 @@ transfer slip, a photo of damaged goods, a count sheet.
 |---|---|---|
 | Supplier bill | Admin | it is void (a draft takes files too) |
 | Payment voucher, receipt | Admin | it is void |
+| Sales order: the slip of a customer who paid before shipping | Admin | always |
 | Stock adjustment request | Admin and whoever asked for it | it is decided or cancelled |
 | Journal entry made by hand, opening balances | Admin | always |
 
@@ -47,15 +48,16 @@ The entry of a document takes no files of its own: attach them to the document.
 ## Transfer slips
 
 Thai bank slips carry a small QR with the sending bank and the bank's reference
-of the transfer. It is read from **photos** on receipts, payment vouchers and
-hand-made entries (`app/services/slip_qr.py`).
+of the transfer. It is read from **photos** on receipts, payment vouchers,
+hand-made entries and sales orders (`app/services/slip_qr.py`).
 
 - The receipt and voucher forms take the slip before saving: the reference is
   filled in unless one was typed, and the slip is attached to the new document.
 - **Same slip twice.** Two photos of one slip are different files but the same
   transfer. Receipts, vouchers and hand-made entries warn each other when they
   hold the same slip, or when the same reference was typed on one of them. Void
-  and reversed documents don't count. It is a warning and never blocks. Supplier
+  and reversed documents don't count. A slip on a sales order is compared with
+  the other orders too; the order's own receipts are not a second use of it. It is a warning and never blocks. Supplier
   bills are left out: a bill and its voucher may well hold the same slip.
 - **A slip is not proof that money arrived.** The QR holds no amount, name or
   date, and its checksum finds a misread code, not a forged one. The bank

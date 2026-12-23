@@ -4,6 +4,9 @@ Rules (one place, so every document rounds the same way):
 - Decimal only. A float is refused, never converted: ``0.1 + 0.2`` is not 0.3.
 - Quantities have at most 3 decimal places, prices and amounts at most 2.
 - Each line is rounded to 0.01 with ROUND_HALF_UP, then lines are summed.
+- A price can be for a unit that holds several base units (a carton of 12). The
+  quantity is always in base units, so the line is quantity x price / factor,
+  rounded once, at the end.
 - VAT is computed once on the document total, never per line.
 - When the business is not VAT-registered, there is no VAT: the grand total
   is the sum of the lines.
@@ -51,14 +54,20 @@ class Line:
     quantity: Decimal
     unit_price: Decimal
     discount: Decimal = Decimal("0")
+    factor: Decimal = Decimal("1")
 
 
-def line_amount(quantity, unit_price, discount=Decimal("0")) -> Decimal:
-    """Quantity x unit price, rounded to 0.01 half up, minus the line discount."""
-    qty = _decimal(quantity, "quantity", _QTY_STEP)
-    price = money(unit_price)
+def _gross(quantity, unit_price, factor) -> Decimal:
+    size = _decimal(factor, "factor", _QTY_STEP)
+    if size == 0:
+        raise ValueError("factor must be more than 0")
+    return round_money(_decimal(quantity, "quantity", _QTY_STEP) * money(unit_price) / size)
+
+
+def line_amount(quantity, unit_price, discount=Decimal("0"), factor=Decimal("1")) -> Decimal:
+    """Quantity x unit price / factor, rounded to 0.01 half up, minus the line discount."""
     off = money(discount)
-    gross = round_money(qty * price)
+    gross = _gross(quantity, unit_price, factor)
     if off > gross:
         raise ValueError("line discount is larger than the line amount")
     return gross - off
@@ -86,7 +95,7 @@ def document_totals(
     subtotal = Decimal("0.00")
     line_discounts = Decimal("0.00")
     for line in lines:
-        gross = round_money(_decimal(line.quantity, "quantity", _QTY_STEP) * money(line.unit_price))
+        gross = _gross(line.quantity, line.unit_price, line.factor)
         off = money(line.discount)
         if off > gross:
             raise ValueError("line discount is larger than the line amount")

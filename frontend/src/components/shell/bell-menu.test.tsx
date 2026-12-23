@@ -92,7 +92,7 @@ describe("BellMenu", () => {
 
   it("knows every code the server sends", () => {
     expect(Object.keys(BELL_LINES).sort()).toEqual([
-      "APPROVALS", "BANK_OPEN", "BILLS_OVERDUE", "EXPIRED", "INVOICES_OVERDUE", "LEDGER_WAITING", "LOW_STOCK",
+      "APPROVALS", "BANK_OPEN", "BILLS_OVERDUE", "CHAT_ORDERS", "EXPIRED", "INVOICES_OVERDUE", "LEDGER_WAITING", "LOW_STOCK",
       "NEAR_EXPIRY", "ORDERS_BLOCKED", "SENDS_FAILED", "TO_PACK", "TO_PICK", "TO_SHIP", "TRANSFERS",
     ]);
   });

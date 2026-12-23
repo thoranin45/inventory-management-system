@@ -15,7 +15,7 @@ helpers only classify individual batches.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
@@ -36,6 +36,13 @@ def business_day_bounds(day: date | None = None) -> tuple[datetime, datetime]:
     day = day or business_today()
     start = datetime.combine(day, time.min, tzinfo=tz)
     return start, start + timedelta(days=1)
+
+
+def stored_day_bounds(day: date) -> tuple[datetime, datetime]:
+    """The same day for a column that holds the database's ``now()`` without its
+    zone, such as ``sales_orders.created_at``. Our database servers run in UTC."""
+    start, end = (instant.astimezone(timezone.utc).replace(tzinfo=None) for instant in business_day_bounds(day))
+    return start, end
 
 
 def _expiry_of(batch) -> date | None:

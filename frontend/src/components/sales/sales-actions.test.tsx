@@ -71,7 +71,7 @@ describe("SalesActions — confirm flow", () => {
     expect(confirmMutate.mock.calls[0][0]).toBe(7);
   });
 
-  it("surfaces a 409 state-conflict reason and its request id inside the dialog", async () => {
+  it("says in plain words that the order has moved on, with the request id", async () => {
     const user = userEvent.setup();
     confirmState = {
       mutate: confirmMutate,
@@ -86,12 +86,29 @@ describe("SalesActions — confirm flow", () => {
     render(<SalesActions id={7} status="DRAFT" soNumber="SO-000007" role="admin" />);
     await user.click(screen.getByRole("button", { name: /confirm order/i }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(/state conflict: CONFIRMED; requires DRAFT/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/this order is confirmed .* needs it to be draft/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/req-abc-123/)).toBeInTheDocument();
+  });
+
+  it("names every product that is short", async () => {
+    const message = "Not enough stock: WAT-600 Water (600 ml) (needs 27, has 25 bottle); SALT-1 Salt (needs 2.5, has 0 bag)";
+    confirmState = { mutate: confirmMutate, isPending: false, isError: true, error: new ApiError({ status: 409, message }) };
+    render(<SalesActions id={7} status="DRAFT" soNumber="SO-000007" role="admin" />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /confirm order/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/not enough stock left to sell:/i)).toHaveTextContent(
+      "WAT-600 Water (600 ml): needs 27, has 25 bottle SALT-1 Salt: needs 2.5, has 0 bag",
+    );
   });
 });
 
 describe("SalesActions — cancel flow", () => {
+  it("reminds that the customer has paid", async () => {
+    render(<SalesActions id={5} status="CONFIRMED" soNumber="SO-000005" role="admin" paid="700.00" />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /cancel order/i }));
+    expect(within(screen.getByRole("dialog")).getByText(/already paid ฿700.00/)).toBeInTheDocument();
+  });
+
   it("calls the cancel mutation from its confirmation dialog", async () => {
     const user = userEvent.setup();
     render(<SalesActions id={5} status="CONFIRMED" soNumber="SO-000005" role="warehouse" />);

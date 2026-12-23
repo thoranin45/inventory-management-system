@@ -42,6 +42,7 @@ from app.models import (
     InventoryMovement,
     Product,
     ProductBatch,
+    ProductUnitConversion,
     StockBalance,
     StockOperationReceipt,
     StockTransaction,
@@ -57,8 +58,9 @@ from app.repositories.stock_repository import StockRepository
 from app.schemas.customer_schema import CustomerCreate
 from app.schemas.product_schema import ProductCreate
 from app.schemas.supplier_schema import SupplierCreate
-from app.services import cost_service, gl_document_posting, unit_brand_service
+from app.services import cost_service, gl_document_posting, product_unit_service, unit_brand_service
 from app.services.import_sheets import (
+    BIGGER_UNITS,
     LAYOUTS,
     Problem,
     SheetError,
@@ -171,19 +173,49 @@ def _existing_codes(db: Session, column, keys: list[str]) -> set[str]:
     return found
 
 
-# The three names a product row can give: how to list the existing ones and make a new one.
+# The three kinds of name a product row can give: how to list the existing ones and make a new one.
 _PRODUCT_NAMES = {
     "category": (Category, "category_name", lambda name: Category(category_name=name)),
     "unit": (Unit, "name", lambda name: unit_brand_service.new_record(unit_brand_service.UNITS, name)),
     "brand": (Brand, "brand_name", lambda name: unit_brand_service.new_record(unit_brand_service.BRANDS, name)),
 }
+# Column -> kind of name: a row can name three units.
+_NAME_COLUMNS = {**{kind: kind for kind in _PRODUCT_NAMES}, **{column: "unit" for column in BIGGER_UNITS}}
+
+
+def _check_bigger_units(row: CheckedRow) -> None:
+    v = row.values
+    bad = {p.column for p in row.problems}
+    names = [fold(v["unit"])] if v.get("unit") else []
+    for unit in BIGGER_UNITS:
+        details = [f"{unit}_{part}" for part in ("factor", "price", "barcode")]
+        if not v.get(unit):
+            if unit not in bad and any(v.get(column) is not None for column in details):
+                row.problems.append(Problem("required", unit))
+            continue
+        if not v.get("unit") and "unit" not in bad:
+            row.problems.append(Problem("base_unit_required", "unit"))
+            bad.add("unit")
+        if fold(v[unit]) in names:
+            row.problems.append(Problem("unit_twice", unit))
+        names.append(fold(v[unit]))
+        factor = f"{unit}_factor"
+        if v.get(factor) is None:
+            if factor not in bad:
+                row.problems.append(Problem("required", factor))
+        elif v[factor] == 1:
+            row.problems.append(Problem("factor_one", factor))
+        elif v[factor] >= 1_000_000:
+            row.problems.append(Problem("too_big", factor))
 
 
 def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
     skus = [_code_key(r.values["sku"]) for r in rows if r.values.get("sku")]
-    barcodes = [_code_key(r.values["barcode"]) for r in rows if r.values.get("barcode")]
+    barcode_columns = ("barcode", *(f"{unit}_barcode" for unit in BIGGER_UNITS))
+    barcodes = [_code_key(r.values[column]) for r in rows for column in barcode_columns if r.values.get(column)]
     taken_skus = _existing_codes(db, Product.sku, skus)
-    taken_barcodes = _existing_codes(db, Product.barcode, barcodes)
+    taken_barcodes = _existing_codes(db, Product.barcode, barcodes) | _existing_codes(
+        db, ProductUnitConversion.barcode, barcodes)
     known = {key: {fold(getattr(record, attr)): record for record in db.query(model).order_by(model.id.desc())}
              for key, (model, attr, _) in _PRODUCT_NAMES.items()}
     new_names: dict[str, OrderedDict[str, str]] = {key: OrderedDict() for key in _PRODUCT_NAMES}
@@ -198,17 +230,19 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
             key = _code_key(v["sku"])
             if not _mark_duplicate(seen_sku, key, row, "sku") and key in taken_skus:
                 row.problems.append(Problem("exists", "sku"))
-        if v.get("barcode"):
-            key = _code_key(v["barcode"])
-            if not _mark_duplicate(seen_barcode, key, row, "barcode") and key in taken_barcodes:
-                row.problems.append(Problem("exists", "barcode"))
-        for column in _PRODUCT_NAMES:
+        for column in barcode_columns:
+            if v.get(column):
+                key = _code_key(v[column])
+                if not _mark_duplicate(seen_barcode, key, row, column) and key in taken_barcodes:
+                    row.problems.append(Problem("exists", column))
+        _check_bigger_units(row)
+        for column, kind in _NAME_COLUMNS.items():
             if v.get(column):
                 key = fold(v[column])
-                if key in known[column]:
-                    row.refs[column] = known[column][key]
+                if key in known[kind]:
+                    row.refs[column] = known[kind][key]
                 else:
-                    new_names[column].setdefault(key, re.sub(r"\s+", " ", v[column].strip()))
+                    new_names[kind].setdefault(key, re.sub(r"\s+", " ", v[column].strip()))
                     row.refs[f"new_{column}"] = key
         if not row.problems:
             # Safety net: the API's own create rules (price digits, tracking).
@@ -224,6 +258,7 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
         "new_brands": list(new_names["brand"].values()),
         "lot_tracked": sum(1 for r in rows if r.values.get("track_batch")),
         "expiry_tracked": sum(1 for r in rows if r.values.get("track_expiry")),
+        "with_bigger_units": sum(1 for r in rows if any(r.values.get(unit) for unit in BIGGER_UNITS)),
     }
     return Checked("products", rows, summary, new_names)
 
@@ -496,14 +531,14 @@ def _new_reference() -> str:
 
 
 def _write_products(db: Session, checked: Checked, user: Any, ref: str) -> int:
-    created = {column: {key: make(name) for key, name in checked.new_names[column].items()}
-               for column, (_, _, make) in _PRODUCT_NAMES.items()}
+    created = {kind: {key: make(name) for key, name in checked.new_names[kind].items()}
+               for kind, (_, _, make) in _PRODUCT_NAMES.items()}
     for records in created.values():
         db.add_all(records.values())
     db.flush()
 
     def named(row: CheckedRow, column: str) -> int | None:
-        record = row.refs.get(column) or created[column].get(row.refs.get(f"new_{column}"))
+        record = row.refs.get(column) or created[_NAME_COLUMNS[column]].get(row.refs.get(f"new_{column}"))
         return record.id if record else None
 
     products = []
@@ -515,6 +550,12 @@ def _write_products(db: Session, checked: Checked, user: Any, ref: str) -> int:
                           brand_id=named(row, "brand"),
                           track_batch=bool(v.get("track_batch")), track_expiry=bool(v.get("track_expiry")),
                           is_active=True)
+        for unit in BIGGER_UNITS:
+            if v.get(unit):
+                product.unit_conversions.append(ProductUnitConversion(
+                    from_unit_id=named(row, unit), to_unit_id=product.base_unit_id,
+                    conversion_factor=v[f"{unit}_factor"], sale_price=v.get(f"{unit}_price"),
+                    barcode=v.get(f"{unit}_barcode")))
         db.add(product)
         products.append(product)
     db.flush()
@@ -522,6 +563,7 @@ def _write_products(db: Session, checked: Checked, user: Any, ref: str) -> int:
         db.add(AuditLog(username=user.username, action="CREATE_PRODUCT", table_name="products",
                         record_id=product.id,
                         description=f"Create Product: {product.sku} - {product.product_name} ({ref})"[:500]))
+        product_unit_service.write_history(db, product, product_unit_service.NO_UNITS, user)
     for column, (model, attr, _) in _PRODUCT_NAMES.items():
         for record in created[column].values():
             db.add(AuditLog(username=user.username, action=f"CREATE_{column.upper()}", table_name=model.__tablename__,
@@ -616,6 +658,8 @@ def commit(db: Session, kind: str, content: bytes, max_bytes: int, user: Any,
                 raise AppException(english_message(exc.problem.code, exc.problem.params), 422) from None
             if kind == "opening_stock":
                 StockBalanceRepository(db).lock_inventory(opening_stock_product_ids(db, rows))
+            elif kind == "products":
+                product_unit_service.lock_barcodes(db)
             checked = check_rows(db, kind, rows)
             if checked.error_rows:
                 raise AppException(

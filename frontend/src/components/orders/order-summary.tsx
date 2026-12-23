@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { baseQuantity, type UnitLine } from "@/lib/api/schemas/units";
 import { isDecimalString, sumDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 
@@ -22,13 +23,13 @@ export function OrderSummary({
 }: {
   partyLabel: string;
   partyName: string | null;
-  lines: { product_id?: number; quantity?: string }[];
+  lines: ({ product_id?: number } & Partial<UnitLine>)[];
   grandTotal: string;
   note: string;
 }) {
   const t = useT();
   const entered = lines.filter((l) => (l.product_id ?? 0) > 0 || (l.quantity ?? "").trim() !== "");
-  const quantities = entered.map((l) => (l.quantity ?? "").trim());
+  const quantities = entered.map((l) => baseQuantity(l).trim());
   const allValid = quantities.length > 0 && quantities.every((q) => isDecimalString(q) && (q.split(".")[1]?.length ?? 0) <= 3);
   const totalQty = allValid ? sumDecimals(quantities, 3) : null;
 

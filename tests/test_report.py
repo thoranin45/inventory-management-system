@@ -1,6 +1,6 @@
 import pytest
 import io
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from sqlalchemy.orm import Session
 
-from app.models import ProductBatch
+from app.models import ProductBatch, StockTransaction
+from tests.test_invoices import customer, make_order  # noqa: F401 - fixtures
 
 
 def _create_product(
@@ -179,6 +180,43 @@ def test_stock_balance_report(
     assert float(item["stock_value"]) == 100.00
 
 
+def test_the_sales_report_counts_sales_only_in_the_days_asked_for(
+    warehouse_client, make_order, customer, db_session,  # noqa: F811 - fixtures
+) -> None:
+    """Drafts and cancelled orders are listed but are not sales; days are Bangkok days."""
+    orders = {status: make_order(status) for status in ("DRAFT", "CANCELLED", "CONFIRMED", "COMPLETED", "SHIPPED")}
+    # stored in UTC: 17:00 is midnight in Bangkok, so two sales on the 4th (00:00 and 23:00) and one on the 5th
+    times = {"DRAFT": (4, 3), "CANCELLED": (4, 3), "CONFIRMED": (3, 17), "COMPLETED": (4, 16), "SHIPPED": (4, 17)}
+    for status, (day, hour) in times.items():
+        orders[status].created_at = datetime(2001, 5, day, hour)
+    db_session.commit()
+    amount = orders["DRAFT"].total_amount
+
+    def get(path, **params):
+        return warehouse_client.get(f"/api/v1/reports/{path}", params=params)
+
+    may4 = {"date_from": "2001-05-04", "date_to": "2001-05-04"}
+    assert get("sales-summary", **may4).json() == {"total_orders": 2, "total_sales_amount": float(2 * amount)}
+    both = {"date_from": "2001-05-04", "date_to": "2001-05-05"}
+    assert get("sales-summary", **both).json() == {"total_orders": 3, "total_sales_amount": float(3 * amount)}
+    assert get("chart/sales", **both).json() == [
+        {"date": "2001-05-04", "orders": 2, "sales": float(2 * amount)}, {"date": "2001-05-05", "orders": 1, "sales": float(amount)}]
+    # the list and the workbook have every status, and follow the same filters
+    listed = get("sales", **both, page_size=100).json()["data"]["items"]
+    assert {r["id"] for r in listed} == {o.id for o in orders.values()}
+    one = orders["SHIPPED"]
+    assert get("sales-summary", **both, search=one.so_number).json()["total_orders"] == 1
+    assert get("sales-summary", **both, status="CANCELLED").json()["total_orders"] == 0
+    sheet = load_workbook(io.BytesIO(get("export/sales", **both, status="SHIPPED,DRAFT").content))["Sales Report"]
+    assert [c.value for c in sheet[1]][1] == "Customer"
+    rows = {r[0]: r for r in sheet.iter_rows(min_row=2, values_only=True)}
+    assert set(rows) == {one.so_number, orders["DRAFT"].so_number}
+    assert rows[one.so_number][1:] == (customer.customer_name, "SHIPPED", float(amount), datetime(2001, 5, 5, 0, 0))
+
+    for path in ("sales-summary", "chart/sales", "sales", "export/sales"):
+        assert get(path, date_from="2001-05-05", date_to="2001-05-04").status_code == 422
+
+
 def test_sales_summary_report(
     warehouse_client: TestClient,
     admin_headers: dict[str, str],
@@ -209,12 +247,15 @@ def test_sales_summary_report(
         expiry_days=90,
     )
 
-    _create_sales_order(
+    order = _create_sales_order(
         warehouse_client,
         admin_headers,
         customer["id"],
         product["id"],
     )
+    confirmed = warehouse_client.post(
+        f"/api/v1/sales-orders/{order['sales_order_id']}/confirm", headers=admin_headers)
+    assert confirmed.status_code == 200, confirmed.text
 
     after = warehouse_client.get(
         "/api/v1/reports/sales-summary"
@@ -231,6 +272,25 @@ def test_sales_summary_report(
     # `total_sales_amount` is a running float total across every order in the
     # suite; compare the delta with tolerance, not an exact float ==.
     assert round(after_data["total_sales_amount"] - before_data["total_sales_amount"], 2) == 300
+
+
+def test_the_last_day_of_the_movement_report_is_in_it(warehouse_client, make_order, db_session):  # noqa: F811
+    product = make_order("DRAFT").products[0]
+    # stored in UTC: 00:00 and 23:59 of 4 May in Bangkok, then the first minute of the 5th
+    moves = [StockTransaction(product_id=product.id, transaction_type="OUT", quantity=Decimal("1"), created_at=at)
+             for at in (datetime(2001, 5, 3, 17), datetime(2001, 5, 4, 16, 59), datetime(2001, 5, 4, 17))]
+    db_session.add_all(moves)
+    db_session.commit()
+
+    def ids(**params):
+        rows = warehouse_client.get("/api/v1/reports/stock-movement", params=params).json()["data"]["items"]
+        return [r["id"] for r in reversed(rows)]
+
+    first, second, third = (m.id for m in moves)
+    assert ids(date_from="2001-05-04", date_to="2001-05-04") == [first, second]
+    assert ids(date_from="2001-05-04", date_to="2001-05-05") == [first, second, third]
+    # an instant still means that instant
+    assert ids(date_from="2001-05-04T00:00:01", date_to="2001-05-04T17:00:00") == [second, third]
 
 
 def test_stock_movement_report(
@@ -403,12 +463,15 @@ def test_sales_chart(
         expiry_days=90,
     )
 
-    _create_sales_order(
+    order = _create_sales_order(
         warehouse_client,
         admin_headers,
         customer["id"],
         product["id"],
     )
+    confirmed = warehouse_client.post(
+        f"/api/v1/sales-orders/{order['sales_order_id']}/confirm", headers=admin_headers)
+    assert confirmed.status_code == 200, confirmed.text
 
     response = warehouse_client.get(
         "/api/v1/reports/chart/sales"

@@ -70,6 +70,8 @@ Body (keys sorted, no spaces, UTF-8):
 
 Money is a string with fixed decimals (never a float); times are UTC with `Z`.
 `sales_order_id` is `null` for an invoice made without a sales order (services only).
+`sales_order.shipped` also carries `carrier` and `tracking_number`, each `null` until someone
+fills it in. Nothing is sent when they are filled in later.
 
 ## Headers and signature
 
@@ -297,8 +299,81 @@ the amount in field 54, CRC-16/CCITT-FALSE. The QR carries the full balance:
 customers who withhold tax pay less, so they transfer the net amount as before
 (whether a banking app lets the payer change a filled-in amount varies by app).
 
+## Orders from a chat (LINE, Facebook)
+
+Another program, such as n8n, can hand in what a customer wrote in a chat. It lands on
+**Chat orders** (`/chat-orders`, admin only), where a person checks it. The person presses
+**Create draft order**, and a DRAFT sales order is made. Nothing becomes an order by itself,
+and nothing is reserved until the draft is confirmed as usual.
+
+### The key
+
+An admin makes a key on **Settings → Integrations → API keys**. It is shown once. IMS keeps
+only an HMAC of it, made with this server's `SECRET_KEY`: a key made on production does not
+work on a test system that holds a copy of the database, and changing that secret ends every
+key. A key can hand in chat orders and nothing else. Deleting it stops it at once.
+
+### Handing one in
+
+`POST https://<the address of IMS>/api/public/chat-orders`, with the header
+`Authorization: Bearer ims_...` and a JSON body:
+
+```json
+{
+  "channel": "LINE",
+  "message_id": "538216409876",
+  "sender_id": "U4af4980629...",
+  "sender_name": "Khun Mae",
+  "phone": "0811111111",
+  "address": "1 Rama IV, Bangkok",
+  "message": "ขอสั่งน้ำดื่ม 600 มล. 2 ลังครับ",
+  "lines": [{ "text": "น้ำดื่ม 600 มล.", "quantity": 2, "unit": "ลัง", "code": "WAT-600" }]
+}
+```
+
+- `channel` is `LINE`, `FACEBOOK` or `OTHER`. `channel` and `message_id` are always needed,
+  and so is `message`, `lines` or both. Any other field is refused.
+- `message_id` is the chat app's own id of the message. The same one again changes nothing, so
+  a program may safely send again after a failure.
+- `lines` is for a sender that has already split the message (a form, or an AI). Without it
+  IMS reads `message` itself: one product, a number and a unit on each line. In a line only
+  `text` is needed.
+- `sender_id` is the LINE user id. A customer already linked to that LINE account is found by it.
+
+| Answer | Meaning |
+|---|---|
+| 201 | Taken in |
+| 200 | It was here already (`"repeated": true`) |
+| 401 | The key is missing, wrong or deleted |
+| 413 | Longer than 64 KB |
+| 422 | A field is wrong; the answer names it |
+| 429 | More than 30 calls a minute from one address; wait as long as `Retry-After` says |
+| 502 | IMS is not running; send again later |
+
+In n8n this is one **HTTP Request** node: method POST, the address above, a *Header Auth*
+credential (name `Authorization`, value `Bearer ims_...`) and the JSON body. Turn on *Retry On
+Fail*.
+
+### What IMS fills in, and what it leaves empty
+
+- **Customer:** the one linked to that LINE account; else the one an earlier order from the same
+  sender was made for; else the only one with that phone number.
+- **Product:** the one with that SKU or bar code; else the only active product whose name fits.
+- **Unit:** the product's own unit, or one of its packs. A unit the product doesn't have leaves
+  the quantity empty.
+- **Price:** today's list price of that unit.
+
+Where more than one answer fits, the field stays empty for the person. The customer's own words
+stand beside every line.
+
+A person can also set a message aside ("Not an order") and open it again. A chat order that
+became a sales order names it; `from chat order N` is in that order's history.
+
+Migration `za1a00000001` adds the tables `api_keys` and `chat_orders`. Its downgrade stops while
+a chat order is kept.
+
 ## Not yet
 
-API keys for other systems to call IMS arrive with I5 (accounting export),
-together with the first endpoints that use them. Facebook Messenger is a later
-step (I7).
+IMS does not read LINE or Facebook messages by itself: a program such as n8n has to hand them in,
+and it needs a way to reach this address. Sending documents by Facebook Messenger is a later step
+(I7).

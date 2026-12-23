@@ -12,6 +12,7 @@ from app.models import (
     ProductBatch,
     PurchaseOrder,
     Product,
+    ProductUnitConversion,
     SalesOrder,
     Supplier,
 )
@@ -28,6 +29,7 @@ def _products(db, q, limit):
     like_prefix, like_sub = f"{q}%", f"%{q}%"
     rank = _rank(
         (Product.barcode == q, 0),
+        (Product.unit_conversions.any(ProductUnitConversion.barcode == q), 0),
         (Product.sku == q, 1),
         (Product.sku.ilike(like_prefix), 5),
         (Product.barcode.ilike(like_prefix), 6),
@@ -41,6 +43,7 @@ def _products(db, q, limit):
             Product.is_active.is_(True),
             or_(
                 Product.barcode == q,
+                Product.unit_conversions.any(ProductUnitConversion.barcode == q),
                 Product.sku.ilike(like_sub),  # UAT U5: "RICE" finds TH-RICE-5KG
                 Product.barcode.ilike(like_prefix),
                 Product.product_name.ilike(like_sub),

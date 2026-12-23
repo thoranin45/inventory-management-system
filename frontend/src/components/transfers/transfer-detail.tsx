@@ -216,9 +216,7 @@ function TransferDetailBody({ row, onDone }: { row: TransferRow; onDone: () => v
                 <span className="mono">{detail.dispatched_at ? formatIsoDate(detail.dispatched_at, locale) : "—"}</span>
               </Row>
               <Row label={t("transfers.dispatchedBy")}>
-                <span className="mono">
-                  {detail.dispatched_by_user_id != null ? t("transfers.userNo", { id: detail.dispatched_by_user_id }) : "—"}
-                </span>
+                {detail.dispatched_by_username ?? "—"}
               </Row>
             </Section>
 

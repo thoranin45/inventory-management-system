@@ -10,10 +10,9 @@ mechanism (StockOperationReceipt, IdempotencyKeyConflictException,
 create_operation_receipt's SAVEPOINT) is reused verbatim from Phase 13; these
 tests exercise it for Stock Out specifically.
 
-FIFO/FEFO only ever consume from BATCH balances (get_fifo/fefo_batches_for_update),
-never the unbatched balance /stock/in writes to — so every seed here goes
-through _create_batch (which flips the product to track_batch=True), exactly
-like the pre-existing Stock-Out regression tests in test_stock.py.
+Every seed here goes through _create_batch (which flips the product to
+track_batch=True), exactly like the pre-existing Stock-Out regression tests in
+test_stock.py. Products without lots: tests/test_stock_out_without_lots.py.
 """
 from uuid import uuid4
 
@@ -28,8 +27,7 @@ def _key() -> str:
 
 
 def _seeded_product(client, admin_headers, quantity: int = 10) -> dict:
-    """A track_batch product with one eligible (far-from-expiry) lot, the only
-    kind of stock FIFO/FEFO can ever deduct from."""
+    """A track_batch product with one eligible (far-from-expiry) lot."""
     product = _create_product(client=client, admin_headers=admin_headers)
     _create_batch(client=client, admin_headers=admin_headers, product_id=product["id"],
                    quantity=quantity, expiry_days=180)

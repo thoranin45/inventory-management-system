@@ -80,6 +80,9 @@ _MESSAGES = {
     "invalid_postal_code": "Must be 5 digits",
     "became_date": "Excel turned this into a date; format the cell as Text and type it again",
     "address_twice": "Use this one cell or the separate address columns, not both",
+    "base_unit_required": "Fill in the unit the stock is counted in first",
+    "factor_one": "Must not be exactly 1",
+    "unit_twice": "This unit is already used on this row",
     # cross-row / database
     "duplicate_in_file": "Same as row {row}",
     "exists": "Already in the system",
@@ -185,6 +188,29 @@ def _address_columns(text_attr: str, *, billing: bool = False) -> tuple[Column, 
     return tuple(out)
 
 
+BIGGER_UNITS = ("unit1", "unit2")  # what one row can give; the product page takes up to ten
+
+
+def _bigger_unit_columns() -> tuple[Column, ...]:
+    """A pack and a carton: the name, what one holds, its price and its bar code."""
+    out: list[Column] = []
+    for n, key, th, en, holds, price, barcode in (
+            (1, "unit1", "แพ็ก", "pack", 6, 70, ""), (2, "unit2", "ลัง", "carton", 12, 135, "18850000000014")):
+        out += [
+            Column(key, f"หน่วยใหญ่ {n}", f"Bigger unit {n}", "text", False, 100,
+                   "ไม่บังคับ เช่น แพ็ก หรือ ลัง ถ้ายังไม่มีระบบจะสร้างให้",
+                   "Optional, such as pack or carton; created if new", th),
+            Column(f"{key}_factor", f"หน่วยใหญ่ {n} มีกี่หน่วยนับ", f"Bigger unit {n} holds", "qty", False, None,
+                   f"เช่น 1 {th} มี {holds} ขวด ให้ใส่ {holds}", f"For a {en} of {holds} bottles, enter {holds}", holds),
+            Column(f"{key}_price", f"ราคาขายหน่วยใหญ่ {n}", f"Bigger unit {n} price", "money", False, None,
+                   "ไม่บังคับ เว้นว่าง = ราคาขาย × จำนวนที่บรรจุ",
+                   "Optional; blank = selling price times what it holds", price),
+            Column(f"{key}_barcode", f"บาร์โค้ดหน่วยใหญ่ {n}", f"Bigger unit {n} barcode", "text", False, 100,
+                   "ไม่บังคับ ห้ามซ้ำกับบาร์โค้ดอื่น", "Optional, must be unique", barcode),
+        ]
+    return tuple(out)
+
+
 ONE_CELL_HINT_TH = "ใช้เมื่อมีที่อยู่เป็นข้อความเดียว ถ้ากรอกแยกช่องด้านขวา ให้เว้นว่าง"
 ONE_CELL_HINT_EN = "For an address kept as one text; leave blank when you fill in the separate columns"
 
@@ -207,6 +233,7 @@ LAYOUTS: dict[str, tuple[Column, ...]] = {
                YES_NO_HINT_TH, YES_NO_HINT_EN, "ใช่"),
         Column("track_expiry", "ติดตามวันหมดอายุ", "Track expiry", "bool", False, None,
                "ใช่ หรือ ไม่ใช่ ถ้าใช่ ต้องติดตามล็อตด้วย", "Yes or No; Yes needs Track lots = Yes", "ใช่"),
+        *_bigger_unit_columns(),
     ),
     "customers": (
         Column("customer_name", "ชื่อลูกค้า", "Customer name", "text", True, 255,

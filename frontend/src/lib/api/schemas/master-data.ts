@@ -25,9 +25,16 @@ export const MASTER_DATA_ERROR_COPY: Record<string, string> = {
   "Unit not found": "That unit no longer exists — reload and pick another.",
   "Unit already exists": "A unit with that name already exists.",
   "Products use this unit": "Products use this unit, so it can’t be deleted. Choose another unit on those products first.",
+  "Choose the unit the stock is counted in first": "Choose the unit the stock is counted in first.",
+  "The product has bigger units that count this one. Change those first":
+    "This product has packs or cartons that count this unit. Remove them first.",
   "Brand not found": "That brand no longer exists — reload and pick another.",
   "Brand already exists": "A brand with that name already exists.",
   "Products use this brand": "Products use this brand, so it can’t be deleted. Choose another brand on those products first.",
+  "This code is already used": "That code is already used. Choose another.",
+  "There is still stock here. Transfer it first": "There is still stock here, so it can’t be switched off. Transfer the stock out first.",
+  "An open transfer or a waiting adjustment uses this place":
+    "A transfer that isn’t finished or an adjustment that waits for approval uses this place. Finish or cancel it first.",
   "Customer already exists": "A customer with that name already exists.",
   "Supplier already exists": "A supplier with that name already exists.",
   "Database constraint error":

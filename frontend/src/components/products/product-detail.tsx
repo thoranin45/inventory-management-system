@@ -28,6 +28,7 @@ import { ProductEditForm } from "./edit-product";
 import { ProductImagePanel } from "./product-image";
 import { ProductCodes } from "./product-codes";
 import { ProductBalances } from "./product-balances";
+import { ProductUnits } from "./product-units";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -226,6 +227,12 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
         <Row label={t("product.productId")}><span className="mono">{product.id}</span></Row>
         <Row label={t("product.active")}>{yesNo(product.is_active)}</Row>
         <Row label={t("product.unitPrice")}>{product.price ? <MoneyDisplay value={product.price} /> : "—"}</Row>
+      </Section>
+
+      <Section title={t("lineUnit.title")}>
+        <div className="py-3">
+          <ProductUnits product={detailQ.data ?? product} canEdit={canWrite} />
+        </div>
       </Section>
 
       <Section title={t("product.inventory")}>

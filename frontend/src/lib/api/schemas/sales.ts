@@ -4,6 +4,8 @@ import { apiEnvelope, decimalString, paginated } from "./common";
 import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 import { nullableText } from "./finance-fields";
 import { addressPartsRowSchema } from "./master-data";
+import { PAYMENT_METHODS } from "./payments";
+import { fitsBaseUnit, lineUnitFields, lineUnitInput, productUnitSchema, oneLinePerUnit, SAME_UNIT_TWICE } from "./units";
 
 /**
  * Sales Order contracts — verified against real FastAPI responses (Phase 3
@@ -71,6 +73,8 @@ export const shipToSchema = z.object({
   note: z.string().nullish(),
   /** "order" = the order's own snapshot; "customer" = an order made before C1, the customer's current details */
   source: z.string().nullish(),
+  /** the snapshot says just what the customer's own details say today */
+  matches_customer: z.boolean().nullish(),
 });
 export type ShipTo = z.infer<typeof shipToSchema>;
 
@@ -85,6 +89,24 @@ export const shipToInput = z.preprocess(
   }),
 );
 export type ShipToInput = z.infer<typeof shipToInput>;
+
+/* ---------------- what an order says besides its goods ---------------- */
+/** As typed; a blank one is empty on the order. */
+export const orderDetailsInput = z.object({
+  customer_reference: z.string().trim().max(100),
+  promised_date: z.string(),
+  notes: z.string().trim().max(1000),
+});
+export type OrderDetails = z.infer<typeof orderDetailsInput>;
+export const deliveryInput = z.object({
+  carrier: z.string().trim().max(100),
+  tracking_number: z.string().trim().max(100),
+});
+export type DeliveryInput = z.infer<typeof deliveryInput>;
+/** Statuses in which the courier and the tracking number can change (mirrors DELIVERY_EDITABLE). */
+export const DELIVERY_EDITABLE_STATUSES = ["CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP", "SHIPPED", "COMPLETED"] as const;
+/** Couriers offered as a shortcut; any other name can be typed. */
+export const CARRIERS = ["ไปรษณีย์ไทย", "Flash Express", "J&T Express", "KEX Express", "SPX Express", "Lalamove"];
 
 /** attention_reason values seen from the backend (nullable). */
 export const SO_ATTENTION_LABEL: Record<string, string> = {
@@ -101,6 +123,30 @@ export const fulfillmentHolderSchema = z.object({
 export type FulfillmentHolder = z.infer<typeof fulfillmentHolderSchema>;
 
 /* ---------------- GET /sales-orders/  (list) ---------------- */
+/** RECORDED: the invoice is settled, so the money is in the books. MARKED: only our mark says so. */
+export const PAYMENT_STATES = ["MARKED", "PART", "RECORDED"] as const;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+
+const orderPaidMark = { amount: decimalString, paid_on: z.string(), method: z.string() };
+/** The mark on its own, as an invoice of the order carries it. */
+export const orderPaidSchema = z.object(orderPaidMark);
+export const orderPaymentSchema = z.object({
+  state: z.enum(PAYMENT_STATES).nullable(),
+  /** the issued invoice, or what one made now would come to, VAT included */
+  amount_due: decimalString,
+  paid: z.object({ ...orderPaidMark, marked_by: z.string().nullish(), marked_at: z.string().nullish() }).nullable(),
+  receipts: z.array(z.object({ id: z.number(), receipt_number: z.string() })),
+});
+export type OrderPayment = z.infer<typeof orderPaymentSchema>;
+
+/** PUT /sales-orders/{id}/paid (admin) */
+export const orderPaidInput = z.object({
+  amount: z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/).refine((v) => Number(v) > 0),
+  paid_on: z.string().min(1),
+  method: z.enum(PAYMENT_METHODS),
+});
+export type OrderPaidInput = z.infer<typeof orderPaidInput>;
+
 export const salesOrderRowSchema = z.object({
   id: z.number(),
   so_number: z.string().nullable(),
@@ -112,6 +158,9 @@ export const salesOrderRowSchema = z.object({
   total_quantity: decimalString,
   total_amount: decimalString,
   created_at: z.string().nullish(),
+  promised_date: z.string().nullish(),
+  tracking_number: z.string().nullish(),
+  payment_state: z.enum(PAYMENT_STATES).nullish(),
   last_activity_at: z.string().nullish(),
   picked_pct: z.number(),
   packed_pct: z.number(),
@@ -123,7 +172,7 @@ export const salesOrderListEnvelope = apiEnvelope(paginated(salesOrderRowSchema)
 export type SalesOrderListEnvelope = z.infer<typeof salesOrderListEnvelope>;
 
 /** Sort fields the backend accepts for /sales-orders/ */
-export const SO_SORT_FIELDS = ["id", "created_at", "status", "so_number", "total_amount"] as const;
+export const SO_SORT_FIELDS = ["id", "created_at", "status", "so_number", "total_amount", "promised_date"] as const;
 export type SoSortField = (typeof SO_SORT_FIELDS)[number];
 
 /**
@@ -160,6 +209,7 @@ export const salesOrderItemSchema = z.object({
   quantity: numeric,
   unit_price: numeric,
   total_price: numeric,
+  ...lineUnitFields,
   batch_allocations: z
     .array(z.object({ id: z.number(), batch_id: z.number().nullable(), quantity: numeric }))
     .default([]),
@@ -171,6 +221,7 @@ export const salesOrderDetailSchema = z.object({
   id: z.number(),
   so_number: z.string().nullable(),
   customer_id: z.number().nullable(),
+  customer_name: z.string().nullish(),
   status: z.string(),
   total_amount: numeric,
   created_at: z.string().nullish(),
@@ -184,6 +235,12 @@ export const salesOrderDetailSchema = z.object({
   shipment_number: z.string().nullable(),
   sales_channel: channelField,
   ship_to: shipToSchema.nullish(),
+  customer_reference: z.string().nullish(),
+  promised_date: z.string().nullish(),
+  notes: z.string().nullish(),
+  carrier: z.string().nullish(),
+  tracking_number: z.string().nullish(),
+  payment: orderPaymentSchema.nullish(),
   fulfillment_holder: fulfillmentHolderSchema.nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;
@@ -211,11 +268,13 @@ const decimalInput = (dp: number, label: string) =>
     .refine((v) => Number(v) > 0, `${label} must be greater than 0`)
     .refine((v) => (v.split(".")[1]?.length ?? 0) <= dp, `${label} allows at most ${dp} decimal places`);
 
-export const salesOrderLineInput = z.object({
+export const salesOrderLineFields = z.object({
   product_id: z.number().int().positive("Choose a product"),
   quantity: decimalInput(3, "Quantity"),
   unit_price: decimalInput(2, "Unit price"),
+  ...lineUnitInput,
 });
+export const salesOrderLineInput = salesOrderLineFields.superRefine(fitsBaseUnit);
 export type SalesOrderLineInput = z.infer<typeof salesOrderLineInput>;
 
 export const createSalesOrderInput = z.object({
@@ -223,15 +282,18 @@ export const createSalesOrderInput = z.object({
   // C1: omitted -> DIRECT; no ship_to -> the API copies the customer's details
   sales_channel: z.enum(SALES_CHANNELS).optional(),
   ship_to: shipToInput.optional(),
+  // left out = empty, also when a draft is written again
+  ...orderDetailsInput.partial().shape,
   items: z
     .array(salesOrderLineInput)
     .min(1, "Add at least one product line")
-    .refine(
-      (items) => new Set(items.map((i) => i.product_id)).size === items.length,
-      "The same product appears on more than one line",
-    ),
+    .refine(oneLinePerUnit, SAME_UNIT_TWICE),
 });
 export type CreateSalesOrderInput = z.infer<typeof createSalesOrderInput>;
+
+/* ---------------- GET /sales-orders/availability ---------------- */
+/** What confirming an order could reserve now, in the unit the stock is counted in. */
+export const sellableStockEnvelope = apiEnvelope(z.array(z.object({ product_id: z.number(), available: numeric })));
 
 /* ---------------- customers (selector) ---------------- */
 export const customerRowSchema = z.object({
@@ -343,7 +405,11 @@ export const scanResolveSchema = z.object({
     // In stock / Low stock / Out of stock without a second round trip.
     minimum_stock: numeric.nullish(),
     safety_stock: numeric.nullish(),
+    unit_name: z.string().nullish(),
+    units: z.array(productUnitSchema).optional(),
   }),
+  /** the bigger unit this bar code is on (a carton); null for the product's own */
+  unit_id: z.number().nullish(),
   batches: z.array(scanResolveBatchSchema).default([]),
   as_of_date: z.string().nullish(),
 });
@@ -375,6 +441,7 @@ export const packingSlipDataSchema = z.object({
     z.object({
       product_id: z.number(),
       quantity: numeric,
+      ...lineUnitFields,
       batch_allocations: z
         .array(z.object({ id: z.number(), batch_id: z.number().nullable(), quantity: numeric }))
         .default([]),
@@ -425,6 +492,8 @@ export const shippingLabelDataEnvelope = apiEnvelope(shippingLabelDataSchema);
 export const SO_STATE_CONFLICT_RE = /^Sales Order state conflict: (\w+); requires (\w+)$/;
 
 export const SHIP_STARTABLE_STATUS = "READY_TO_SHIP";
+/** `ship-in-one-step` starts here (admin only): nobody has begun to pick yet. */
+export const ONE_STEP_SHIP_STATUSES = ["DRAFT", "CONFIRMED"] as const;
 export const COMPLETE_STARTABLE_STATUS = "SHIPPED";
 export const RETURNABLE_STATUSES = ["SHIPPED", "COMPLETED"] as const;
 

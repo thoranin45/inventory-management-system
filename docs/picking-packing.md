@@ -1,7 +1,18 @@
 # Picking and packing
 
-Counts are made by scanning. Completing a step only moves the order on; it never
-fills in quantities. Scans and undos never move stock.
+Counts are made by scanning, or by typing how many. Completing a step only moves
+the order on; it never fills in quantities. Scans, typed counts and undos never
+move stock.
+
+## Typing a quantity
+
+"Enter quantity" on a line (ใส่จำนวน) counts several units at once, for one lot. It
+uses the same endpoints as a scan with `allocation_id` and `quantity` and no
+`barcode`, and follows the same rules: never more than what is left, only the
+worker who has the order, one effect per key. No barcode was checked, so the
+history says `COUNT_PICK` / `COUNT_PACK` instead of `SCAN_PICK` / `SCAN_PACK`.
+
+A product without a barcode can only be counted this way.
 
 ## One effect per scan
 
@@ -71,6 +82,17 @@ never switched on. Its code was removed in December 2026; the last version with
 it is `v1.1.0-rc.17`. The table `fulfillment_reconciliations` and the column
 `sales_orders.fulfillment_claim_token_hash` stay in the database, unused, so
 that no history is lost.
+
+## Shipping a small order in one step
+
+`POST /sales-orders/{id}/ship-in-one-step` (admin) confirms a draft if needed,
+takes every line as picked and packed, and ships it, in one transaction. If stock
+is short or a lot has expired, nothing changes and the order stays as it was.
+
+It starts only from `DRAFT` or `CONFIRMED`: an order that someone is picking is
+finished the usual way. Nothing is scanned, so the history has a line
+`SKIP_PICK_AND_PACK` between the confirmation and the shipment. A second request
+gets 409, so stock never leaves twice.
 
 ## Papers for the box
 

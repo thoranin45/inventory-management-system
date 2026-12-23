@@ -278,6 +278,8 @@ function SummaryLines({ data }: { data: ImportPreview }) {
     }
     const lots = summaryNumber(data.summary, "lot_tracked");
     if (lots) lines.push(t("imports.lotTracked", { count: formatCount(lots) }));
+    const bigger = summaryNumber(data.summary, "with_bigger_units");
+    if (bigger) lines.push(t("imports.withBiggerUnits", { count: formatCount(bigger) }));
   } else if (data.kind === "customers") {
     lines.push(t("imports.customerTypes", {
       companies: formatCount(summaryNumber(data.summary, "companies")),

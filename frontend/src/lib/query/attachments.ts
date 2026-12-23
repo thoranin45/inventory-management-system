@@ -41,6 +41,7 @@ const LIST_KEY: Record<AttachmentDocument, readonly string[]> = {
   // the request's own history names its files too
   STOCK_ADJUSTMENT: queryKeys.stockAdjustmentRequests.all,
   JOURNAL_ENTRY: [...queryKeys.gl.all, "journal"],
+  SALES_ORDER: [...queryKeys.sales.all, "list"],
 };
 
 function filesChanged(qc: QueryClient, type: AttachmentDocument) {
@@ -101,14 +102,17 @@ export function useAttachFiles() {
   });
 }
 
-/** What the QR of a slip says, before there is a document to attach it to. Keeps nothing (Admin only). */
-export async function readSlip(file: File): Promise<SlipRead> {
+/**
+ * What the QR of a slip says, before there is a document to attach it to. Keeps nothing (Admin only).
+ * For a sales order, other orders with the same slip are named too.
+ */
+export async function readSlip(file: File, salesOrderId?: number): Promise<SlipRead> {
   const none = { slip: null, also_on: [] };
   // a PDF is never read, and a file that will be refused says so when it is attached
   if (!file.type.startsWith("image/") || refusal(file)) return none;
   const form = new FormData();
   form.append("file", file, file.name);
-  return (await bffUpload("/api/bff/attachments/slip", form, slipReadEnvelope)).data;
+  return (await bffUpload(`/api/bff/attachments/slip${salesOrderId ? `?sales_order_id=${salesOrderId}` : ""}`, form, slipReadEnvelope)).data;
 }
 
 /** Admin only. */

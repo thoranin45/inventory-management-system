@@ -69,6 +69,12 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PUT", pattern: /^sales-orders\/\d+\/cancel$/ },
   // C1: change where an order ships, until it ships (admin; the API decides).
   { method: "PUT", pattern: /^sales-orders\/\d+\/ship-to$/ },
+  // a draft written again, PO number + promised date + notes (admin), courier + tracking (warehouse too)
+  { method: "PUT", pattern: /^sales-orders\/\d+(\/(details|delivery))?$/ },
+  { method: "GET", pattern: /^sales-orders\/availability$/ },
+  // the "paid" mark, nothing in the books (admin)
+  { method: "PUT", pattern: /^sales-orders\/\d+\/paid$/ },
+  { method: "DELETE", pattern: /^sales-orders\/\d+\/paid$/ },
   { method: "GET", pattern: /^customers$/ },
 
   // Phase 4 — Picking / Packing / Scanner (all warehouse+admin on the backend).
@@ -90,6 +96,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // Phase 9 — Shipping / Complete / Return / Invoice / Audit. Backend enforces
   // role (ship/return = warehouse+admin, complete = admin, audit = admin).
   { method: "POST", pattern: /^sales-orders\/\d+\/ship$/ },
+  // small orders: confirm, pick, pack and ship at once (admin; the API decides)
+  { method: "POST", pattern: /^sales-orders\/\d+\/ship-in-one-step$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/complete$/ },
   { method: "POST", pattern: /^sales-orders\/\d+\/return$/ },
   { method: "GET", pattern: /^audit-logs$/ },
@@ -123,6 +131,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PUT", pattern: /^products\/\d+$/ },
   { method: "DELETE", pattern: /^products\/\d+$/ },
   { method: "PUT", pattern: /^products\/\d+\/restore$/ },
+  { method: "PUT", pattern: /^products\/\d+\/units$/ },
   { method: "POST", pattern: /^products\/\d+\/upload-image$/ },
 
   { method: "GET", pattern: /^categories$/ },
@@ -130,6 +139,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^categories$/ },
   { method: "PUT", pattern: /^categories\/\d+$/ },
   { method: "DELETE", pattern: /^categories\/\d+$/ },
+  // Warehouses and their locations (the list is the read-only directory above)
+  { method: "POST", pattern: /^warehouses$/ },
+  { method: "PUT", pattern: /^warehouses\/\d+$/ },
+  { method: "POST", pattern: /^warehouses\/\d+\/locations$/ },
+  { method: "PUT", pattern: /^warehouses\/\d+\/locations\/\d+$/ },
   // Units and brands
   { method: "GET", pattern: /^(units|brands)$/ },
   { method: "POST", pattern: /^(units|brands)$/ },
@@ -315,6 +329,13 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^integrations\/webhooks\/\d+\/test$/ },
   { method: "GET", pattern: /^integrations\/outbox$/ },
   { method: "POST", pattern: /^integrations\/outbox\/\d+\/retry$/ },
+  // Keys for programs to hand in chat orders with, and the orders that came in. Handing one in
+  // is NOT here: it has its own route (/api/public/chat-orders), with a key instead of a session.
+  { method: "GET", pattern: /^integrations\/api-keys$/ },
+  { method: "POST", pattern: /^integrations\/api-keys$/ },
+  { method: "DELETE", pattern: /^integrations\/api-keys\/\d+$/ },
+  { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
+  { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen)$/ },
   // I1: email a document (PDF attached), its history, a test email
   { method: "GET", pattern: /^integrations\/email\/defaults$/ },
   { method: "GET", pattern: /^integrations\/email\/messages$/ },

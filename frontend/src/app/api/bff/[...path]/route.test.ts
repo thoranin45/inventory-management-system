@@ -78,6 +78,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "auth/change-password")).toBe(false);
   });
 
+  it("packs and cartons of a product: only the list as a whole is replaced", () => {
+    expect(isAllowed("PUT", "products/7/units")).toBe(true);
+    expect(isAllowed("POST", "products/7/units")).toBe(false);
+    expect(isAllowed("DELETE", "products/7/units/2")).toBe(false);
+    expect(isAllowed("PUT", "products/abc/units")).toBe(false);
+  });
+
   it("Excel import: allows template, preview and commit for the four kinds only", () => {
     for (const kind of ["products", "customers", "suppliers", "opening_stock"]) {
       expect(isAllowed("GET", `imports/${kind}/template`)).toBe(true);
@@ -282,7 +289,19 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);
-    expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
+  });
+
+  it("allows writing a draft again, its details and its courier, and asking what is left to sell", () => {
+    for (const path of ["sales-orders/7", "sales-orders/7/details", "sales-orders/7/delivery"]) {
+      expect(isAllowed("PUT", path), path).toBe(true);
+      expect(isAllowed("DELETE", path), path).toBe(false);
+    }
+    expect(isAllowed("GET", "sales-orders/availability")).toBe(true);
+    expect(isAllowed("PUT", "sales-orders/availability")).toBe(false);
+    for (const method of ["PUT", "DELETE"]) expect(isAllowed(method, "sales-orders/7/paid")).toBe(true);
+    expect(isAllowed("DELETE", "sales-orders/7")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/7/details/1")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders")).toBe(false);
   });
 
   it("allows units and brands and nothing below them", () => {
@@ -294,6 +313,28 @@ describe("BFF allow-list", () => {
       expect(isAllowed("GET", `${path}/3/products`)).toBe(false);
       expect(isAllowed("PUT", path)).toBe(false);
     }
+  });
+
+  it("allows warehouses and locations to be added and changed, never deleted", () => {
+    expect(isAllowed("GET", "warehouses")).toBe(true);
+    expect(isAllowed("POST", "warehouses")).toBe(true);
+    expect(isAllowed("PUT", "warehouses/3")).toBe(true);
+    expect(isAllowed("POST", "warehouses/3/locations")).toBe(true);
+    expect(isAllowed("PUT", "warehouses/3/locations/5")).toBe(true);
+    expect(isAllowed("DELETE", "warehouses/3")).toBe(false);
+    expect(isAllowed("DELETE", "warehouses/3/locations/5")).toBe(false);
+    expect(isAllowed("PUT", "warehouses")).toBe(false);
+  });
+
+  it("allows chat orders and their keys, but never handing one in", () => {
+    expect(isAllowed("GET", "chat-orders")).toBe(true);
+    expect(isAllowed("GET", "chat-orders/7")).toBe(true);
+    for (const step of ["sales-order", "dismiss", "reopen"]) expect(isAllowed("POST", `chat-orders/7/${step}`)).toBe(true);
+    for (const method of ["GET", "POST"]) expect(isAllowed(method, "integrations/api-keys")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/api-keys/3")).toBe(true);
+    expect(isAllowed("POST", "chat-orders")).toBe(false);
+    expect(isAllowed("DELETE", "chat-orders/7")).toBe(false);
+    expect(isAllowed("POST", "public/chat-orders")).toBe(false);
   });
 
   it("allows the F5 accounting pack reads only", () => {

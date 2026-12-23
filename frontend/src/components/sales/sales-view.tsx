@@ -18,9 +18,11 @@ import { useListParams } from "@/lib/list-params";
 import { filterTabKey } from "@/lib/order-copy";
 import { useSalesOrders } from "@/lib/query/sales";
 import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/lib/api/schemas/sales";
-import { SalesDetailDrawer } from "./sales-detail";
+import { rowToOpen, SalesDetailDrawer } from "./sales-detail";
 import { ChannelChip } from "./ship-to-fields";
-import { CreateSalesOrderDrawer } from "./create-sales-order";
+import { PromisedDate } from "./order-details";
+import { PaidChip } from "./order-payment";
+import { SalesOrderFormDrawer, type OrderSource } from "./sales-order-form";
 
 export function SalesView() {
   const t = useT();
@@ -66,34 +68,24 @@ export function SalesView() {
     [rows, selected],
   );
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [createOpen, setCreateOpen] = React.useState(false);
+  const [formOpen, setFormOpen] = React.useState(false);
+  /** the order the form starts from; null = a new one */
+  const [source, setSource] = React.useState<OrderSource | null>(null);
+  const openForm = (from: OrderSource | null) => {
+    setDrawerOpen(false);
+    setSource(from);
+    setFormOpen(true);
+  };
 
   const openRow = (r: SalesOrderRow) => {
     setSelected(r);
     setDrawerOpen(true);
   };
 
-  const onCreated = (r: SalesMutationResult) => {
-    setCreateOpen(false);
+  const onSaved = (r: SalesMutationResult) => {
+    setFormOpen(false);
     void refetch();
-    // Synthesise a minimal row so the detail drawer can open immediately;
-    // it merges with the live detail query on mount.
-    setSelected({
-      id: r.sales_order_id,
-      so_number: r.so_number,
-      customer_id: null,
-      customer_name: null,
-      status: r.status,
-      sales_channel: "DIRECT",
-      item_count: 0,
-      total_quantity: "0",
-      total_amount: r.total_amount ?? "0",
-      created_at: new Date().toISOString(),
-      last_activity_at: null,
-      picked_pct: 0,
-      packed_pct: 0,
-      attention_reason: null,
-    });
+    setSelected(rowToOpen(r));
     setDrawerOpen(true);
   };
 
@@ -123,7 +115,12 @@ export function SalesView() {
       key: "status",
       header: t("sales.colStatus"),
       sortField: "status",
-      cell: (r) => <StatusBadge status={r.status.toUpperCase()} />,
+      cell: (r) => (
+        <span className="flex items-center gap-2">
+          <StatusBadge status={r.status.toUpperCase()} />
+          <PaidChip state={r.payment_state} />
+        </span>
+      ),
     },
     {
       key: "items",
@@ -165,6 +162,13 @@ export function SalesView() {
       ),
     },
     {
+      key: "promised",
+      header: t("sales.colPromised"),
+      sortField: "promised_date",
+      secondary: true,
+      cell: (r) => (r.promised_date ? <PromisedDate iso={r.promised_date} status={r.status} /> : <span className="text-[var(--faint)]">—</span>),
+    },
+    {
       key: "attention",
       header: t("orders.tabAttention"),
       cell: (r) =>
@@ -187,7 +191,7 @@ export function SalesView() {
         }
         actions={
           admin ? (
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <Button variant="primary" onClick={() => openForm(null)}>
               {t("sales.newOrder")}
             </Button>
           ) : undefined
@@ -243,6 +247,7 @@ export function SalesView() {
           meta: (
             <>
               <span>{customer(r)}</span>
+              {r.payment_state ? <PaidChip state={r.payment_state} /> : null}
               <span>
                 <MoneyDisplay value={r.total_amount} className="font-medium" />
               </span>
@@ -250,14 +255,19 @@ export function SalesView() {
               <span>
                 {t("sales.colPickPack")} {progress(r)}
               </span>
+              {r.promised_date ? (
+                <span>
+                  {t("sales.colPromised")} <PromisedDate iso={r.promised_date} status={r.status} />
+                </span>
+              ) : null}
               {r.attention_reason ? <span className="text-[var(--warning)]">{t("sales.needsAttention")}</span> : null}
             </>
           ),
         })}
       />
 
-      <SalesDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} />
-      {admin ? <CreateSalesOrderDrawer open={createOpen} onOpenChange={setCreateOpen} onCreated={onCreated} /> : null}
+      <SalesDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} onWrite={openForm} />
+      {admin ? <SalesOrderFormDrawer open={formOpen} onOpenChange={setFormOpen} source={source} onSaved={onSaved} /> : null}
     </div>
   );
 }

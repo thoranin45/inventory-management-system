@@ -79,6 +79,13 @@ const R5_SCOPE = [
   "app/(app)/picking/page.tsx",
   "app/(app)/purchase-orders/page.tsx",
   "app/(app)/sales/page.tsx",
+  "app/(app)/chat-orders/page.tsx",
+  "components/chat-orders/chat-order-drawer.tsx",
+  "components/chat-orders/chat-orders-view.tsx",
+  "components/chat-orders/status-badge.tsx",
+  "components/integrations/api-keys-panel.tsx",
+  "components/integrations/dialogs.tsx",
+  "components/sales/new-person-dialog.tsx",
   "app/(app)/shipping/page.tsx",
   "components/orders/lifecycle-steps.tsx",
   "components/orders/order-dialog-parts.tsx",
@@ -89,7 +96,9 @@ const R5_SCOPE = [
   "components/purchase-orders/po-lifecycle.tsx",
   "components/purchase-orders/purchase-orders-view.tsx",
   "components/sales/complete-action.tsx",
-  "components/sales/create-sales-order.tsx",
+  "components/sales/order-details.tsx",
+  "components/sales/order-payment.tsx",
+  "components/sales/sales-order-form.tsx",
   "components/sales/return-form.tsx",
   "components/sales/sales-actions.tsx",
   "components/sales/sales-detail.tsx",
@@ -163,7 +172,8 @@ const R6_SCOPE = [
   "components/transfers/transfers-view.tsx",
 ];
 
-const JSX_TEXT = />\s*([A-Z][a-z]+(?:[ '’&,.:/-]+[A-Za-z]+)*[.…!?]?)\s*</g;
+// the arrow of a type such as `() => Promise<void>` does not end a tag
+const JSX_TEXT = /(?<!=)>\s*([A-Z][a-z]+(?:[ '’&,.:/-]+[A-Za-z]+)*[.…!?]?)\s*</g;
 const PROP_TEXT = /\b(?:aria-label|placeholder|title|label|heading|emptyText|ariaLabel)=["{]["`]?([A-Z][a-z]+[^"`}]*)["`]/g;
 const ALLOW = /^(?:AKKRATHARA|Ctrl K|Ctrl|Esc|EN|SKU|FEFO|FIFO|ID|OK)$/;
 
@@ -209,6 +219,7 @@ describe("untranslated string tracking (D4)", () => {
     expect(englishLiterals('<p>Something went wrong.</p><input placeholder="Search…" aria-label="Close" />'))
       .toEqual(["Something went wrong.", "Search…", "Close"]);
     expect(englishLiterals('<p>{t("x")}</p><kbd>Ctrl K</kbd>')).toEqual([]);
+    expect(englishLiterals("onSave: () => Promise<void>;")).toEqual([]);
   });
 
   it("R2-scope components contain no hard-coded English", () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/errors";
@@ -33,6 +33,9 @@ vi.mock("@/lib/query/warehouses", () => ({
   }),
 }));
 
+let unitProduct: unknown = undefined;
+vi.mock("@/lib/query/products", () => ({ useProduct: () => ({ data: unitProduct }) }));
+
 const createMutate = vi.fn();
 let createState = { isPending: false, isError: false, error: null as unknown };
 vi.mock("@/lib/query/stock-adjustment-requests", () => ({
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.sessionStorage.clear();
   createState = { isPending: false, isError: false, error: null };
+  unitProduct = undefined;
   push.mockReset();
 });
 
@@ -80,6 +84,17 @@ describe("StockAdjustmentRequestForm", () => {
       product_id: 5, observed_quantity: "10.000", requested_quantity: "12.000", reason_code: "DAMAGE",
     });
     expect(screen.queryByRole("button", { name: /Expiry write-off/ })).not.toBeInTheDocument();
+  });
+
+  it("turns a count in cartons into the counting unit", async () => {
+    unitProduct = { id: 5, unit_name: "bag", units: [{ unit_id: 3, unit_name: "carton", factor: "12.000", sale_price: null, barcode: null }] };
+    const user = userEvent.setup();
+    render(<StockAdjustmentRequestForm />);
+    await pickProduct(user);
+    fireEvent.change(screen.getByLabelText("Or count in"), { target: { value: "2" } });
+    expect(screen.getByLabelText("Requested (corrected) quantity")).toHaveValue("24");
+    await user.click(screen.getByRole("button", { name: /submit request/i }));
+    expect(createMutate.mock.calls[0][0].body).toMatchObject({ observed_quantity: "10.000", requested_quantity: "24" });
   });
 
   it("disables submit until requested quantity and reason are valid", async () => {

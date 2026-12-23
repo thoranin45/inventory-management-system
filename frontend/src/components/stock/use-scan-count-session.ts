@@ -16,6 +16,8 @@ export type ScanFeedback =
   | { kind: "wrong"; productName: string }
   /** a barcode no product is registered for (404) */
   | { kind: "unknown"; code: string }
+  /** a carton that holds no whole number of units: its quantity must be typed */
+  | { kind: "fraction" }
   /** the lookup failed; `userMessage` when the backend said why */
   | { kind: "error"; userMessage: string | null };
 
@@ -54,7 +56,7 @@ export function useScanCountSession<Line extends ScanCountLine>({
   const [resolving, setResolving] = React.useState(false);
 
   const bump = React.useCallback(
-    (delta: 1 | -1, text: string) => {
+    (delta: number, text: string) => {
       const cur = draft.lines[0] as Line | undefined;
       if (!cur) return;
       const patch = bumpPatch(cur, delta, (kind) => ({
@@ -75,10 +77,15 @@ export function useScanCountSession<Line extends ScanCountLine>({
       setResolving(true);
       try {
         const res = await resolveBarcode(code, purpose);
-        if (res.product.id === cur.productId) {
-          bump(1, hitTrailText(code));
+        // a carton's bar code counts what the carton holds
+        const n = res.unit_id == null ? 1 : Number(res.product.units?.find((u) => u.unit_id === res.unit_id)?.factor ?? 0);
+        if (res.product.id === cur.productId && !(Number.isInteger(n) && n > 0)) {
+          beepBad();
+          setFeedback({ kind: "fraction" });
+        } else if (res.product.id === cur.productId) {
+          bump(n, hitTrailText(code));
           beepOk();
-          setFeedback({ kind: "match", count: cur.count + 1 });
+          setFeedback({ kind: "match", count: cur.count + n });
         } else {
           beepBad();
           setFeedback({ kind: "wrong", productName: res.product.product_name });

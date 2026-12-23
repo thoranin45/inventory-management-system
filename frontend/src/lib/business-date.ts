@@ -23,6 +23,19 @@ export function businessToday(now: Date = new Date()): string {
   }).format(now);
 }
 
+/**
+ * The business day of a value from the API: a date stays as it is, a time is
+ * read on the Bangkok clock. A time without a zone is the server's `now()`, in
+ * UTC. Cutting the first ten characters instead shows the day before for
+ * whatever happened between midnight and 7:00.
+ */
+export function businessDayOf(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:/.test(iso)) return iso.slice(0, 10);
+  const text = iso.replace(" ", "T");
+  const at = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`);
+  return Number.isNaN(at.getTime()) ? iso.slice(0, 10) : businessToday(at);
+}
+
 /** Whole days from business-today to an ISO date (negative once past). */
 export function daysUntil(isoDate: string, now: Date = new Date()): number | null {
   if (!/^\d{4}-\d{2}-\d{2}/.test(isoDate)) return null;

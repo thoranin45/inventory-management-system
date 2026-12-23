@@ -23,7 +23,7 @@ interface FormFile {
  * transfer slip is read as soon as it is chosen, so the reference and a slip
  * that was used before are known while there is still time.
  */
-export function useFormFiles(onReference?: (reference: string) => void) {
+export function useFormFiles(onReference?: (reference: string) => void, salesOrderId?: number) {
   const t = useT();
   const attach = useAttachFiles();
   const [files, setFiles] = React.useState<FormFile[]>([]);
@@ -34,7 +34,7 @@ export function useFormFiles(onReference?: (reference: string) => void) {
     setFiles((list) => [...list, ...added]);
     for (const { key, file } of added) {
       // not being able to read it is no reason to stop: the file can be attached all the same
-      void readSlip(file).catch(() => ({ slip: null, also_on: [] })).then((read) => {
+      void readSlip(file, salesOrderId).catch(() => ({ slip: null, also_on: [] })).then((read) => {
         setFiles((list) => list.map((item) => (item.key === key ? { ...item, read } : item)));
         if (read.slip) onReference?.(read.slip.reference);
       });

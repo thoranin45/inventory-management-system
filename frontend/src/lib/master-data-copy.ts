@@ -30,9 +30,14 @@ export const MASTER_DATA_ERROR_KEY: Record<string, MessageKey> = {
   "Unit not found": "masterData.errUnitNotFound",
   "Unit already exists": "masterData.errUnitExists",
   "Products use this unit": "masterData.errUnitInUse",
+  "Choose the unit the stock is counted in first": "lineUnit.noBaseError",
+  "The product has bigger units that count this one. Change those first": "lineUnit.baseInUse",
   "Brand not found": "masterData.errBrandNotFound",
   "Brand already exists": "masterData.errBrandExists",
   "Products use this brand": "masterData.errBrandInUse",
+  "This code is already used": "warehouses.errCodeUsed",
+  "There is still stock here. Transfer it first": "warehouses.errHasStock",
+  "An open transfer or a waiting adjustment uses this place": "warehouses.errInUse",
   "Customer already exists": "masterData.errCustomerExists",
   "Supplier already exists": "masterData.errSupplierExists",
   "Database constraint error": "masterData.errReferenced",
@@ -63,8 +68,12 @@ export function masterDataErrorKey(message: string | undefined): MessageKey | un
  * backend 422 detail) are shown as sent.
  */
 const FORM_FIXED: Record<string, MessageKey> = {
+  "Choose a unit": "lineUnit.choose",
+  "Enter how many it holds": "lineUnit.errHolds",
+  "Price must be greater than 0": "lineUnit.errPrice",
   "Enter a valid email address": "masterData.errEmail",
   "Enter who receives the parcel": "sales.errShipToName", // C1 ship-to
+  "A code can’t contain spaces or start with __": "warehouses.errCodeChars",
   "Use letters, digits, dot, dash or underscore": "masterData.errSkuChars",
   "Use letters, digits or dashes only": "masterData.errBarcodeChars",
   "Price must be a number with up to 2 decimals": "masterData.errPriceFormat",
@@ -94,6 +103,10 @@ const FIELD: Record<string, MessageKey> = {
   "Category name": "masterData.categoryName",
   "Unit name": "masterData.unitName",
   "Brand name": "masterData.brandName",
+  "Warehouse code": "warehouses.code",
+  "Warehouse name": "warehouses.name",
+  "Location code": "warehouses.locationCode",
+  "Location name": "warehouses.locationName",
   "Customer name": "masterData.customerName",
   "Supplier name": "masterData.supplierName",
   "Contact name": "masterData.contactName",

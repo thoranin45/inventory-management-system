@@ -8,11 +8,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.product_schema import LineUnitInput
+
 MAX_LINES = 200
 MAX_BILLS = 100
 
 
-class BillLineInput(BaseModel):
+class BillLineInput(LineUnitInput):
     model_config = ConfigDict(extra="forbid")
 
     purchase_order_item_id: int | None = Field(default=None, gt=0)
@@ -30,6 +32,8 @@ class BillLineInput(BaseModel):
             raise ValueError("A line without a purchase order line needs a product or a description")
         if self.expense_account_id is not None and (self.purchase_order_item_id or self.product_id):
             raise ValueError("Only a line without a product can have an expense account")
+        if self.unit_id is not None and not (self.purchase_order_item_id or self.product_id):
+            raise ValueError("Only a product line can have a unit")
         return self
 
 

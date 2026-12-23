@@ -16,7 +16,7 @@ function keepScanFocus(e: React.MouseEvent) {
  *   ≥1024px : `1fr 360px` grid, the side column sticky — order lines always
  *             visible next to the scan panel.
  *   ≤1023px : the side column becomes a fixed bottom dock (`.wc-work-side`
- *             styling in globals.css caps it at 25dvh). This effect measures
+ *             styling in globals.css caps it at 25dvh, 184px at least). This effect measures
  *             the real dock height and pads the list so the last line and its
  *             controls are never covered, publishes that height as
  *             `--wc-dock-h` so toasts sit above the dock, and tracks the

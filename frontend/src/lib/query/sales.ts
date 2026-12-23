@@ -7,8 +7,11 @@ import {
   completeFulfillmentInput,
   createSalesOrderInput,
   customerListEnvelope,
+  deliveryInput,
   fulfillmentHolderEnvelope,
   fulfillmentScanEnvelope,
+  orderDetailsInput,
+  orderPaidInput,
   packingSlipDataEnvelope,
   salesMutationEnvelope,
   salesOrderDetailEnvelope,
@@ -16,13 +19,17 @@ import {
   salesReturnEnvelope,
   salesReturnInput,
   scanResolveEnvelope,
+  sellableStockEnvelope,
   shippingLabelDataEnvelope,
   shipToInput,
   type CompleteFulfillmentInput,
   type CreateSalesOrderInput,
   type CustomerRow,
+  type DeliveryInput,
   type FulfillmentHolderResult,
   type FulfillmentScanResult,
+  type OrderDetails,
+  type OrderPaidInput,
   type PackingSlipData,
   type SalesMutationResult,
   type SalesOrderDetail,
@@ -35,6 +42,7 @@ import {
 } from "@/lib/api/schemas/sales";
 import { productListEnvelope } from "@/lib/api/schemas/products";
 import { fulfillmentFailureIsDefinitive, type FailureLike } from "@/lib/workflow/fulfillment-failure";
+import type { ProductUnit } from "@/lib/api/schemas/units";
 import { queryKeys } from "./keys";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -93,6 +101,25 @@ export function useCustomerSearch(search: string, enabled = true) {
   });
 }
 
+/** How much of each product an order could reserve now, by product id. A help while typing: confirming counts again. */
+export function useSellableStock(productIds: number[]) {
+  const ids = Array.from(new Set(productIds.filter((id) => id > 0))).sort((a, b) => a - b);
+  return useQuery<Record<number, string>>({
+    queryKey: queryKeys.stock.sellable(ids),
+    enabled: ids.length > 0,
+    queryFn: async ({ signal }) => {
+      const env = await bffJson("/api/bff/sales-orders/availability", sellableStockEnvelope, {
+        query: { product_ids: ids.slice(0, 100).join(",") },
+        signal,
+      });
+      return Object.fromEntries(env.data.map((row) => [row.product_id, row.available]));
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
 /* ---------------- mutations ---------------- */
 
 /** Refetch everything a sales-order state change (confirm…ship…complete…return) can move. */
@@ -111,16 +138,29 @@ function useSalesInvalidation() {
   };
 }
 
-export function useCreateSalesOrder() {
+/** A new draft (null), a draft written again from the start (its id), or a new draft for a chat order (admin). */
+export function useSaveSalesOrder(target: number | null | { chatOrder: number }) {
   const invalidate = useSalesInvalidation();
+  const qc = useQueryClient();
   return useMutation<SalesMutationResult, unknown, CreateSalesOrderInput>({
     mutationFn: async (input) => {
       const json = createSalesOrderInput.parse(input);
-      const env = await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json });
+      const env =
+        target === null
+          ? await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json })
+          : typeof target === "number"
+            ? await bffJson(`/api/bff/sales-orders/${target}`, salesMutationEnvelope, { method: "PUT", json })
+            : await bffJson(`/api/bff/chat-orders/${target.chatOrder}/sales-order`, salesMutationEnvelope, { method: "POST", json });
       return env.data;
     },
     retry: false,
-    onSuccess: (data) => invalidate(data.sales_order_id),
+    onSuccess: (data) => {
+      invalidate(data.sales_order_id);
+      if (target !== null && typeof target !== "number") {
+        void qc.invalidateQueries({ queryKey: queryKeys.chatOrders.all });
+        void qc.invalidateQueries({ queryKey: queryKeys.attentionBell });
+      }
+    },
   });
 }
 
@@ -133,6 +173,52 @@ export function useUpdateShipTo() {
       const env = await bffJson(`/api/bff/sales-orders/${id}/ship-to`, salesOrderDetailEnvelope, { method: "PUT", json });
       return env.data;
     },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** The customer's PO number, the promised date and our notes (admin). */
+export function useUpdateOrderDetails() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; details: OrderDetails }>({
+    mutationFn: async ({ id, details }) => {
+      const json = orderDetailsInput.parse(details);
+      return (await bffJson(`/api/bff/sales-orders/${id}/details`, salesOrderDetailEnvelope, { method: "PUT", json })).data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** The courier and the tracking number (warehouse too). */
+export function useUpdateDelivery() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; delivery: DeliveryInput }>({
+    mutationFn: async ({ id, delivery }) => {
+      const json = deliveryInput.parse(delivery);
+      return (await bffJson(`/api/bff/sales-orders/${id}/delivery`, salesOrderDetailEnvelope, { method: "PUT", json })).data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** "The customer has paid": a mark on the order, nothing is posted (admin). */
+export function useMarkOrderPaid() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; paid: OrderPaidInput }>({
+    mutationFn: async ({ id, paid }) =>
+      (await bffJson(`/api/bff/sales-orders/${id}/paid`, salesOrderDetailEnvelope, { method: "PUT", json: orderPaidInput.parse(paid) })).data,
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+export function useClearOrderPaid() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, number>({
+    mutationFn: async (id) => (await bffJson(`/api/bff/sales-orders/${id}/paid`, salesOrderDetailEnvelope, { method: "DELETE" })).data,
     retry: false,
     onSuccess: (data) => invalidate(data.id),
   });
@@ -169,12 +255,15 @@ export function useCancelSalesOrder() {
 
 /* ================= Phase 9 — Ship / Complete / Return ================= */
 
-/** POST /sales-orders/{id}/ship — READY_TO_SHIP → SHIPPED. No body. */
-export function useShipSalesOrder() {
+/**
+ * POST /sales-orders/{id}/ship — READY_TO_SHIP → SHIPPED. No body.
+ * POST /sales-orders/{id}/ship-in-one-step — DRAFT or CONFIRMED → SHIPPED (admin).
+ */
+export function useShipSalesOrder(action: "ship" | "ship-in-one-step" = "ship") {
   const invalidate = useSalesInvalidation();
   return useMutation<SalesMutationResult, unknown, number>({
     mutationFn: async (id) => {
-      const env = await bffJson(`/api/bff/sales-orders/${id}/ship`, salesMutationEnvelope, { method: "POST" });
+      const env = await bffJson(`/api/bff/sales-orders/${id}/${action}`, salesMutationEnvelope, { method: "POST" });
       return env.data;
     },
     retry: false,
@@ -272,7 +361,8 @@ export function useStartPicking() {
  * sent: the backend counts a key once and answers a repeat with the recorded
  * result. That makes it safe to send again when no answer arrived.
  */
-export type ScanArgs = { id: number; operationKey: string; barcode: string; quantity?: string; allocation_id?: number };
+/** One count: a scanned barcode, or a quantity typed for one allocation (no barcode). */
+export type ScanArgs = { id: number; operationKey: string; barcode?: string; quantity?: string; allocation_id?: number };
 export type UndoArgs = { id: number; operationKey: string; allocation_id: number; quantity?: string };
 
 /** An answer slower than this counts as no answer. */
@@ -294,7 +384,8 @@ function useFulfillmentScan(kind: "scan-pick" | "scan-pack") {
   const invalidate = useSalesInvalidation();
   return useMutation<FulfillmentScanResult, unknown, ScanArgs>({
     mutationFn: async ({ id, operationKey, barcode, quantity, allocation_id }) => {
-      const json: Record<string, unknown> = { barcode };
+      const json: Record<string, unknown> = {};
+      if (barcode !== undefined) json.barcode = barcode;
       if (quantity !== undefined) json.quantity = quantity;
       if (allocation_id !== undefined) json.allocation_id = allocation_id;
       const env = await bffJson(`/api/bff/sales-orders/${id}/${kind}`, fulfillmentScanEnvelope, {
@@ -418,11 +509,14 @@ export interface ProductLite {
   barcode: string | null;
   track_batch: boolean;
   track_expiry: boolean;
+  /** the unit its stock is counted in */
+  unit_name?: string | null;
+  units?: ProductUnit[];
 }
 
 /**
- * id → { sku, product_name, barcode } for the console lines. One page of the
- * products list (never a per-id fan-out); the console's line count is small.
+ * id → { sku, product_name, barcode } for the lines of an order or a report,
+ * switched-off products included. Asked for by id, a hundred at a time.
  */
 export function useProductLookup(productIds: number[]) {
   const ids = Array.from(new Set(productIds)).sort((a, b) => a - b);
@@ -430,12 +524,17 @@ export function useProductLookup(productIds: number[]) {
     queryKey: ["products", "lookup", ids],
     enabled: ids.length > 0,
     queryFn: async ({ signal }) => {
-      const env = await bffJson("/api/bff/products", productListEnvelope, {
-        query: { page: 1, page_size: 100 },
-        signal,
-      });
+      const hundreds = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
+      const pages = await Promise.all(
+        hundreds.map((some) =>
+          bffJson("/api/bff/products", productListEnvelope, {
+            query: { page: 1, page_size: 100, status: "all", ids: some.join(",") },
+            signal,
+          }),
+        ),
+      );
       const map: Record<number, ProductLite> = {};
-      for (const p of env.data.items) {
+      for (const p of pages.flatMap((env) => env.data.items)) {
         map[p.id] = {
           id: p.id,
           sku: p.sku,
@@ -443,6 +542,8 @@ export function useProductLookup(productIds: number[]) {
           barcode: p.barcode ?? null,
           track_batch: p.track_batch,
           track_expiry: p.track_expiry,
+          unit_name: p.unit_name,
+          units: p.units,
         };
       }
       return map;

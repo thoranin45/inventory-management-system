@@ -11,6 +11,7 @@ from app.models import (
     Warehouse,
     WarehouseLocation,
     InventoryMovement,
+    User,
 )
 
 
@@ -696,6 +697,7 @@ def test_transfer_lifecycle_moves_stock_source_to_destination(
     assert dispatch_body["status"] == "IN_TRANSIT"
     assert dispatch_body["dispatched_at"] is not None
     assert dispatch_body["dispatched_by_user_id"] is not None
+    assert dispatch_body["dispatched_by_username"] == db_session.get(User, dispatch_body["dispatched_by_user_id"]).username
 
     response = _receive(
         client,

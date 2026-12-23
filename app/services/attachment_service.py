@@ -2,7 +2,7 @@
 
 A supplier's bill, a transfer slip, a photo of damaged goods: a PDF or a
 photo, kept with the supplier bill, payment voucher, receipt, stock
-adjustment request or hand-made journal entry it belongs to.
+adjustment request, sales order or hand-made journal entry it belongs to.
 
 - Files live in the database (like the company logo), so the nightly database
   backup covers them. PDFs are kept as sent; a photo is stored as a smaller
@@ -20,7 +20,9 @@ adjustment request or hand-made journal entry it belongs to.
   not a block: one slip can pay for two things.
 - The QR of a transfer slip is read from a photo on a receipt, a voucher or a
   hand-made entry (slip_qr.py). Two photos of one slip are different files but
-  the same transfer, so the slip is compared across all three.
+  the same transfer, so the slip is compared across all three. On a sales order
+  it is also compared with the other orders: one slip shown for two orders. The
+  receipt that later records the same money for the order is no sign of that.
 """
 import hashlib
 import io
@@ -41,9 +43,12 @@ from app.models import (
     ATTACHMENT_OWNER_COLUMNS,
     AuditLog,
     DocumentAttachment,
+    Invoice,
     JournalEntry,
     PaymentReceipt,
+    PaymentReceiptAllocation,
     PaymentVoucher,
+    SalesOrder,
     StockAdjustmentRequest,
     SupplierBill,
     User,
@@ -54,10 +59,11 @@ from app.services.gl_posting_service import in_effect
 from app.services.slip_qr import Slip
 
 AttachmentDocument = Literal["SUPPLIER_BILL", "PAYMENT_VOUCHER", "PAYMENT_RECEIPT", "STOCK_ADJUSTMENT",
-                             "JOURNAL_ENTRY"]
+                             "JOURNAL_ENTRY", "SALES_ORDER"]
 
 # Where money is recorded. A slip kept with a supplier bill as well is no sign of a mistake.
 MONEY_DOCUMENTS = ("PAYMENT_RECEIPT", "PAYMENT_VOUCHER", "JOURNAL_ENTRY")
+SLIP_DOCUMENTS = (*MONEY_DOCUMENTS, "SALES_ORDER")
 
 MAX_FILES = 10
 MAX_MB = ATTACHMENT_MAX_BYTES // (1024 * 1024)
@@ -112,6 +118,11 @@ OWNERS: dict[str, Owner] = {
                            lambda doc: doc.entry_number,
                            lambda doc: None if doc.source_id is None else
                            "This entry comes from a document: attach the file to that document", in_effect),
+    "SALES_ORDER": Owner(SalesOrder, "sales_order_id", "Sales order",
+                         lambda doc: doc.so_number,
+                         lambda doc: "This sales order is cancelled, so files can't be added to it"
+                         if doc.status == "CANCELLED" else None,
+                         lambda: SalesOrder.status != "CANCELLED"),
 }
 
 
@@ -225,10 +236,18 @@ def _same_file(db: Session, owner: Owner, document_type: str, document_id: int,
     return found
 
 
-def _same_slip(db: Session, slip: Slip) -> list[dict]:
-    """The money documents that still count and record this transfer: they hold its slip, or name its reference."""
+def _receipts_of_order(order_id: int):
+    """SQL: the receipts that settle this order's invoices."""
+    return (select(PaymentReceiptAllocation.payment_receipt_id)
+            .join(Invoice, Invoice.id == PaymentReceiptAllocation.invoice_id)
+            .where(Invoice.sales_order_id == order_id))
+
+
+def _same_slip(db: Session, slip: Slip, seen_from: str | None = None, document_id: int | None = None) -> list[dict]:
+    """The documents that still count and record this transfer: they hold its slip, or name its reference."""
     found = []
-    for document_type in MONEY_DOCUMENTS:
+    of_order = seen_from == "SALES_ORDER"
+    for document_type in SLIP_DOCUMENTS if of_order else MONEY_DOCUMENTS:
         owner = OWNERS[document_type]
         column = getattr(DocumentAttachment, owner.column)
         mentions = owner.model.id.in_(select(column).where(
@@ -236,6 +255,8 @@ def _same_slip(db: Session, slip: Slip) -> list[dict]:
             DocumentAttachment.slip_reference == slip.reference))
         if hasattr(owner.model, "reference"):  # typed in without attaching the slip
             mentions |= func.upper(func.btrim(owner.model.reference)) == slip.reference.upper()
+        if of_order and document_type == "PAYMENT_RECEIPT" and document_id is not None:
+            mentions &= owner.model.id.not_in(_receipts_of_order(document_id))
         found += [{"document_type": document_type, "id": document.id, "number": owner.number(document)}
                   for document in db.execute(select(owner.model).where(owner.counts(), mentions)
                                              .order_by(owner.model.id)).scalars()]
@@ -255,7 +276,8 @@ def _views(db: Session, owner: Owner, document_type: str, document_id: int, *whe
 
     def also_on(attachment: DocumentAttachment) -> list[dict]:
         slip = _slip_of(attachment)
-        others = files.get(attachment.sha256, []) + (_same_slip(db, slip) if slip else [])
+        others = files.get(attachment.sha256, []) + (
+            _same_slip(db, slip, document_type, document_id) if slip else [])
         unique = {(o["document_type"], o["id"]): o for o in others}
         unique.pop((document_type, document_id), None)
         return list(unique.values())
@@ -285,14 +307,18 @@ def list_attachments_service(db: Session, document_type: AttachmentDocument, doc
     }
 
 
-def read_slip_service(db: Session, file: UploadFile) -> dict:
+def read_slip_service(db: Session, file: UploadFile, sales_order_id: int | None = None) -> dict:
     """What the QR of a slip says and which documents have it already. Keeps nothing.
 
     For a form that is not saved yet; ``slip`` is null when the photo shows no slip QR.
+    With a sales order, the other orders are looked at too.
     """
     _, picture = _read(file)
     slip = slip_qr.read(picture) if picture else None
-    return phase8_json({"slip": slip, "also_on": _same_slip(db, slip) if slip else []})
+    seen_from = "SALES_ORDER" if sales_order_id is not None else None
+    others = _same_slip(db, slip, seen_from, sales_order_id) if slip else []
+    return phase8_json({"slip": slip, "also_on": [
+        o for o in others if (o["document_type"], o["id"]) != ("SALES_ORDER", sales_order_id)]})
 
 
 def attachment_file_service(db: Session, attachment_id: int, viewer: User) -> tuple[bytes, str, str]:
@@ -321,7 +347,7 @@ def add_attachment_service(db: Session, document_type: AttachmentDocument, docum
         _error(reason)
     raw, picture = _read(file)
     content, content_type = (_jpeg(picture), JPEG) if picture else (raw, PDF)
-    slip = slip_qr.read(picture) if picture and document_type in MONEY_DOCUMENTS else None
+    slip = slip_qr.read(picture) if picture and document_type in SLIP_DOCUMENTS else None
     digest = hashlib.sha256(raw).hexdigest()
     column = getattr(DocumentAttachment, owner.column)
     with UnitOfWork(db):

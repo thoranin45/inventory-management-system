@@ -166,6 +166,8 @@ def emit_sales_order(db: Session, event_type: str, order) -> int:
     if event_type == "sales_order.shipped":
         data["shipment_number"] = order.shipment_number
         data["shipped_at"] = order.shipped_at
+        data["carrier"] = order.carrier
+        data["tracking_number"] = order.tracking_number
     return emit(db, event_type, data)
 
 

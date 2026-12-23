@@ -5,7 +5,13 @@ import userEvent from "@testing-library/user-event";
 import { ApiError } from "@/lib/api/errors";
 
 const shipMut = { mutate: vi.fn(), isPending: false, isError: false, error: undefined as unknown };
-vi.mock("@/lib/query/sales", () => ({ useShipSalesOrder: () => shipMut }));
+const shipHook = vi.fn();
+vi.mock("@/lib/query/sales", () => ({
+  useShipSalesOrder: (action?: string) => {
+    shipHook(action);
+    return shipMut;
+  },
+}));
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) } }));
@@ -52,5 +58,29 @@ describe("ShipAction", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/needs it to be.*Ready to ship/i)).toBeInTheDocument();
     expect(within(dialog).getByText("req-ship-409")).toBeInTheDocument();
+  });
+});
+
+describe("ShipAction — one step", () => {
+  it("is for an admin and an order nobody has begun to pick", () => {
+    const { rerender, container } = render(<ShipAction oneStep id={1} status="DRAFT" soNumber="SO-1" role="admin" />);
+    expect(screen.getByRole("button", { name: "Ship now" })).toBeInTheDocument();
+    rerender(<ShipAction oneStep id={1} status="CONFIRMED" soNumber="SO-1" role="admin" />);
+    expect(screen.getByRole("button", { name: "Ship now" })).toBeInTheDocument();
+    rerender(<ShipAction oneStep id={1} status="PICKING" soNumber="SO-1" role="admin" />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<ShipAction oneStep id={1} status="DRAFT" soNumber="SO-1" role="warehouse" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("asks first, says that nothing is scanned, and uses its own endpoint", async () => {
+    render(<ShipAction oneStep id={1} status="DRAFT" soNumber="SO-1" role="admin" />);
+    expect(shipHook).toHaveBeenLastCalledWith("ship-in-one-step");
+    await userEvent.click(screen.getByRole("button", { name: "Ship now" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/nothing is checked by scanning/i)).toBeInTheDocument();
+    expect(shipMut.mutate).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Ship now" }));
+    expect(shipMut.mutate).toHaveBeenCalledTimes(1);
   });
 });
