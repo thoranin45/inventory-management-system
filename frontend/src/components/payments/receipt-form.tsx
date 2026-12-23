@@ -236,6 +236,9 @@ function FormBody({ preset, bank, onCancel, onSaved }: {
     preset ? { id: preset.customerId, label: preset.customerName ?? `#${preset.customerId}` } : null,
   );
   const invoices = useOpenInvoices(customer?.id ?? null);
+  const focus = bank?.invoiceIds ?? (preset?.invoiceId ? [preset.invoiceId] : []);
+  // the invoice this was opened from comes first, however many older ones are open
+  const rows = [...(invoices.data?.items ?? [])].sort((a, b) => Number(focus.includes(b.id)) - Number(focus.includes(a.id)));
 
   return (
     <div className="flex flex-col gap-4">
@@ -257,8 +260,8 @@ function FormBody({ preset, bank, onCancel, onSaved }: {
         <LinesForm
           key={customer.id}
           customerId={customer.id}
-          invoices={invoices.data.items}
-          focusInvoiceIds={bank?.invoiceIds ?? (preset?.invoiceId ? [preset.invoiceId] : [])}
+          invoices={rows}
+          focusInvoiceIds={focus}
           bank={bank?.money ?? null}
           onCancel={onCancel}
           onSaved={onSaved}

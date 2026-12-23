@@ -177,7 +177,7 @@ describe("record payment", () => {
   });
 
   it("starts from what the order was marked with, and says so", async () => {
-    openInvoices = [{ ...invRow, order_paid: { amount: "650.00", paid_on: "2026-11-20", method: "CASH" } }, invRow2];
+    openInvoices = [invRow2, { ...invRow, order_paid: { amount: "650.00", paid_on: "2026-11-20", method: "CASH" } }]; // an older one is open too
     search = "open=5";
     wrap(<InvoicesView />);
     const detail = await screen.findByRole("dialog", { name: "Invoice" });
