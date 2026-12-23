@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 # Keep test logging out of the production logs directory.
 logging.getLogger("inventory_system").addHandler(logging.NullHandler())
 
+from app.core.login_guard import reset_login_guard
 from app.core.security import hash_password
 import app.database as app_database
 from app.database import get_db
@@ -152,6 +153,12 @@ def prepare_test_database():
 def isolated_generated_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Keep report, invoice, and image output inside each test's temp directory."""
     monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def fresh_login_guard():
+    """Failed sign-ins of one test must not hold back the next one."""
+    reset_login_guard()
 
 
 @pytest.fixture

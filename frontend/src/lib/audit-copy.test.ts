@@ -29,6 +29,7 @@ describe("audit-copy: English is unchanged, Thai is translated", () => {
       "CREATE_SUPPLIER_BILL", "UPDATE_SUPPLIER_BILL", "DELETE_SUPPLIER_BILL", "ISSUE_SUPPLIER_BILL", "VOID_SUPPLIER_BILL",
       "CREATE_RECEIPT", "VOID_RECEIPT", "CREATE_PAYMENT_VOUCHER", "VOID_PAYMENT_VOUCHER",
       "USER_CREATE", "USER_UPDATE", "USER_PASSWORD_RESET", "PASSWORD_CHANGE", "PASSWORD_SET_ON_SERVER",
+      "LOGIN_FAILED", "LOGIN_LIMIT_REACHED",
     ];
     for (const code of codes) expect(AUDIT_ACTION_KEY[code], code).toBeDefined();
     for (const table of ["billing_notes", "payment_receipts", "payment_vouchers", "supplier_bills"]) {
@@ -50,6 +51,7 @@ describe("auditKind (UI pack 3 timeline colours)", () => {
   it.each([
     ["USER_CREATE", "user"],
     ["PASSWORD_SET_ON_SERVER", "user"],
+    ["LOGIN_FAILED", "user"],
     ["VOID_INVOICE", "void"],
     ["DELETE_QUOTATION", "void"],
     ["REMOVE_BANK_STATEMENT", "void"],

@@ -4,12 +4,15 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     status,
 )
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from app.core import login_guard
 from app.core.dependencies import require_admin
+from app.core.logger import logger
 from app.core.security import (
     get_current_user_allow_password_change,
     validate_user_role,
@@ -18,7 +21,8 @@ from app.core.security import (
     verify_password,
 )
 from app.database import get_db
-from app.models import User
+from app.middleware.client_ip import resolve_client_ip
+from app.models import AuditLog, User
 from app.schemas.user_schema import (
     PasswordChange,
     UserLogin,
@@ -34,14 +38,57 @@ router = APIRouter(
 )
 
 
+def _sign_in_failed(
+    db: Session,
+    username: str,
+    db_user: User | None,
+    client_ip: str,
+    reason: str,
+) -> None:
+    """Count and record a refused sign-in.
+
+    Only a real account gets audit rows. For an unknown username the typed
+    text is not kept anywhere: people sometimes type their password there.
+    """
+    reached_limit = login_guard.record_failure(username)
+
+    if db_user is None:
+        logger.warning(f"LOGIN_FAILED | ip={client_ip} | reason=unknown_username")
+        return
+
+    logger.warning(f"LOGIN_FAILED | ip={client_ip} | user_id={db_user.id} | reason={reason}")
+    details = {"wrong_password": "wrong password", "inactive": "account is inactive"}
+    rows = [("LOGIN_FAILED", f"Sign-in refused from {client_ip}: {details[reason]}")]
+    if reached_limit:
+        rows.append(("LOGIN_LIMIT_REACHED", "Too many failed sign-ins: new addresses must wait"))
+    for action, description in rows:
+        db.add(AuditLog(
+            username=db_user.username,
+            action=action,
+            table_name="users",
+            record_id=db_user.id,
+            description=description[:500],
+        ))
+    db.commit()
+
+
 def authenticate_user(
     db: Session,
     username: str,
     password: str,
+    client_ip: str = "-",
 ) -> User:
     """
     Validate username and password.
     """
+
+    wait = login_guard.seconds_until_allowed(username, client_ip)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests",
+            headers={"Retry-After": str(wait)},
+        )
 
     db_user = (
         db.query(User)
@@ -51,19 +98,11 @@ def authenticate_user(
         .first()
     )
 
-    if db_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-            headers={
-                "WWW-Authenticate": "Bearer",
-            },
-        )
-
-    if not verify_password(
+    if db_user is None or not verify_password(
         password,
         db_user.password_hash,
     ):
+        _sign_in_failed(db, username, db_user, client_ip, "wrong_password")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
@@ -76,12 +115,14 @@ def authenticate_user(
         hasattr(db_user, "is_active")
         and db_user.is_active is False
     ):
+        _sign_in_failed(db, username, db_user, client_ip, "inactive")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Inactive user",
         )
 
     validate_user_role(db_user)
+    login_guard.record_success(username, client_ip)
     return db_user
 
 
@@ -174,6 +215,7 @@ def register_user(
 )
 def login_user(
     user: UserLogin,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """
@@ -186,6 +228,7 @@ def login_user(
         db=db,
         username=user.username,
         password=user.password,
+        client_ip=resolve_client_ip(request),
     )
 
     return generate_token(
@@ -257,6 +300,7 @@ def oauth2_login(
         OAuth2PasswordRequestForm,
         Depends(),
     ],
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """
@@ -267,6 +311,7 @@ def oauth2_login(
         db=db,
         username=form_data.username,
         password=form_data.password,
+        client_ip=resolve_client_ip(request),
     )
 
     return generate_token(
