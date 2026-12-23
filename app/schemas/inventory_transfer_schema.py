@@ -65,6 +65,7 @@ class InventoryTransferItemResponse(BaseModel):
 class InventoryTransferResponse(BaseModel):
     dispatched_at: datetime | None
     dispatched_by_user_id: int | None
+    dispatched_by_username: str | None = None
     legacy_completed: bool
 
     id: int

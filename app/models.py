@@ -1436,6 +1436,12 @@ class InventoryTransfer(Base):
         cascade="all, delete-orphan",
     )
 
+    dispatched_by = relationship("User", foreign_keys=[dispatched_by_user_id])
+
+    @property
+    def dispatched_by_username(self) -> str | None:
+        return self.dispatched_by.username if self.dispatched_by else None
+
     source_warehouse = relationship(
         "Warehouse",
         foreign_keys=[source_warehouse_id],

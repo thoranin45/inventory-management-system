@@ -35,6 +35,7 @@ vi.mock("@/lib/query/hooks", () => ({
           refetch,
         },
 }));
+vi.mock("@/lib/query/products", () => ({ useProduct: () => ({ data: undefined }) }));
 vi.mock("@/lib/query/warehouses", () => ({
   useWarehouses: () => ({
     data: [

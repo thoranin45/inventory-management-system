@@ -1260,7 +1260,6 @@ export const en = {
     lineDisp: "disp",
     lineRec: "rec",
     dispatchedBy: "Dispatched by",
-    userNo: "User #{id}",
     latestReceiptAt: "Latest receipt at",
     receiptsNote: "The API exposes a latest-receipt time only — individual historical transfer receipts are not retrievable. Receipts made in this session are listed in the receiving console.",
     openReceivingLink: "Open the receiving console",

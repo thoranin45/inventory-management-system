@@ -1262,7 +1262,6 @@ export const th: Dictionary = {
     lineDisp: "ส่งออก",
     lineRec: "รับแล้ว",
     dispatchedBy: "ส่งออกโดย",
-    userNo: "ผู้ใช้ #{id}",
     latestReceiptAt: "รับเข้าล่าสุดเมื่อ",
     receiptsNote: "ดูได้เฉพาะเวลารับเข้าล่าสุด ดูใบรับย้อนหลังแต่ละใบไม่ได้ ใบรับที่ทำในรอบนี้แสดงอยู่ในหน้ารับสินค้า",
     openReceivingLink: "เปิดหน้ารับสินค้า",

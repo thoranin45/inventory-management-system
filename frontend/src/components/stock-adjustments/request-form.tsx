@@ -38,6 +38,7 @@ import {
 } from "@/lib/api/schemas/stock-adjustment-requests";
 import type { StockBalanceRow } from "@/lib/api/schemas/stock";
 import type { Warehouse } from "@/lib/api/schemas/warehouses";
+import { ProductUnitEntry } from "@/components/stock/big-unit-entry";
 import { ExactBalancePicker, operationalBatchOptions, type BalanceOption } from "./exact-balance-picker";
 import {
   adjustmentChecks,
@@ -383,6 +384,15 @@ export function StockAdjustmentRequestForm() {
                             aria-invalid={requestedError ? true : undefined}
                           />
                         </label>
+                        {/* empty while the product has no packs or cartons */}
+                        <div className="empty:hidden min-[480px]:col-start-2">
+                          <ProductUnitEntry
+                            id="adjust-requested"
+                            productId={line.productId}
+                            value={line.requested}
+                            onChange={(requested) => patch({ requested })}
+                          />
+                        </div>
                       </div>
                       {observedError ? (
                         <p role="alert" className="text-[12px] text-[var(--danger)]">
