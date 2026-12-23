@@ -1522,7 +1522,8 @@ html[data-env-banner] .min-h-dvh {
     border-top: 1px solid var(--border-strong);
     box-shadow: 0 -10px 28px -14px rgba(16, 24, 40, 0.28);
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-    max-height: 25dvh;
+    /* a quarter of the screen, but on a short phone still enough for the Finish button */
+    max-height: max(25dvh, 184px);
     overflow-y: auto;
     overscroll-behavior: contain;
     transition: transform var(--dur-2) var(--ease);

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueries } from "@tanstack/react-query";
-import { ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
+import { ChevronRight, Printer, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -672,15 +672,30 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         targeting={targetName ? { label: t("fulfil.scanTarget", { name: targetName }), onClear: () => setTargetItemId(null) } : undefined}
         hint={t("fulfil.scanHint")}
       />
-      <Button
-        variant="primary"
-        className="h-11 w-full"
-        disabled={!allComplete || completeMut.isPending || locked || held}
-        title={allComplete ? undefined : t(mk("fulfil.enabledOnce"))}
-        onClick={runComplete}
-      >
-        {completeMut.isPending ? t("sales.completing") : t(mk("fulfil.complete"))}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          variant="primary"
+          className="h-11 min-w-0 flex-1"
+          disabled={!allComplete || completeMut.isPending || locked || held}
+          title={allComplete ? undefined : t(mk("fulfil.enabledOnce"))}
+          onClick={runComplete}
+        >
+          {completeMut.isPending ? t("sales.completing") : t(mk("fulfil.complete"))}
+        </Button>
+        {/* phone and iPad: the preview is behind a small button, so the dock keeps to one row of buttons */}
+        {mode === "pack" ? (
+          <Button
+            variant="secondary"
+            size="icon"
+            className="h-11 w-11 flex-none min-[1024px]:hidden"
+            aria-label={t("fulfil.slipAndLabel")}
+            title={t("fulfil.slipAndLabel")}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <Printer aria-hidden className="h-4 w-4" />
+          </Button>
+        ) : null}
+      </div>
       <p className="wc-console-hint text-[12px] text-[var(--muted)]">
         {allComplete ? t("fulfil.allDoneHint") : t(mk("fulfil.enabledOnly"))}
       </p>
@@ -689,15 +704,6 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         <div className="wc-preview-panel">
           <h2 className="wc-section-label mb-2">{t("fulfil.printData")}</h2>
           <PrintPreview orderId={orderId} productName={productNameOf} />
-        </div>
-      ) : null}
-
-      {/* iPhone: preview lives behind a secondary action, not in the scan dock */}
-      {mode === "pack" ? (
-        <div className="hidden max-[1023.98px]:block">
-          <Button variant="secondary" className="h-11 w-full" onClick={() => setPreviewOpen(true)}>
-            {t("fulfil.slipAndLabel")}
-          </Button>
         </div>
       ) : null}
     </>
