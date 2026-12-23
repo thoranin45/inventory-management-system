@@ -93,6 +93,10 @@ describe("soft motion", () => {
     expect(css).toMatch(new RegExp(`\\n${esc}\\s*\\{[^}]*scrollbar-gutter:\\s*stable`));
   });
 
+  it("the content area holds its own hidden texts, so the window never gets a second scrollbar", () => {
+    expect(css).toMatch(/\n\.wc-content\s*\{\s*position:\s*relative/);
+  });
+
   it("every menu and picker uses the one drop-down motion", () => {
     const files = readdirSync(resolve(process.cwd(), "src/components"), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"))
