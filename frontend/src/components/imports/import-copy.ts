@@ -34,13 +34,17 @@ export function columnLabel(columns: ImportColumn[], key: string | null, locale:
   return locale === "th" ? column.th : column.en;
 }
 
+const BIGGER_UNIT = /^unit\d/;
+
 /**
  * The columns the preview shows. Separate address columns stay out: the address column already
- * shows them put together, as documents will print it. One with a problem is shown.
+ * shows them put together, as documents will print it. The columns of packs and cartons stay out
+ * while no row uses them. One with a problem is shown.
  */
 export function shownColumns(columns: ImportColumn[], rows: ImportRow[]): ImportColumn[] {
   const bad = new Set(rows.flatMap((row) => row.problems.map((p) => p.column)));
-  return columns.filter((c) => !c.part_of || bad.has(c.key));
+  const used = (key: string) => rows.some((row) => (row.values[key] ?? "") !== "");
+  return columns.filter((c) => bad.has(c.key) || (!c.part_of && (!BIGGER_UNIT.test(c.key) || used(c.key))));
 }
 
 /** A problem in the UI language; codes this build doesn't know fall back to the server's English. */

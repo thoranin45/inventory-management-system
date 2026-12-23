@@ -124,6 +124,20 @@ describe("separate address columns", () => {
     expect(shownColumns(columns, [row([]), bad]).map((c) => c.key))
       .toEqual(["supplier_name", "address", "address_postal_code"]);
   });
+
+  it("shows the columns of packs and cartons once a row uses them", () => {
+    const units: ImportColumn[] = [
+      { key: "sku", th: "SKU", en: "SKU", kind: "text", required: true },
+      { key: "brand", th: "ยี่ห้อ", en: "Brand", kind: "text", required: false },
+      { key: "unit1", th: "หน่วยใหญ่ 1", en: "Bigger unit 1", kind: "text", required: false },
+      { key: "unit1_factor", th: "หน่วยใหญ่ 1 มีกี่หน่วยนับ", en: "Bigger unit 1 holds", kind: "qty", required: false },
+      { key: "unit1_price", th: "ราคาขายหน่วยใหญ่ 1", en: "Bigger unit 1 price", kind: "money", required: false },
+    ];
+    const none = { ...row([]), values: { sku: "A-1", brand: null, unit1: null, unit1_factor: null, unit1_price: null } };
+    expect(shownColumns(units, [none]).map((c) => c.key)).toEqual(["sku", "brand"]);
+    const carton = { ...none, values: { ...none.values, unit1: "ลัง", unit1_factor: "12.000" } };
+    expect(shownColumns(units, [none, carton]).map((c) => c.key)).toEqual(["sku", "brand", "unit1", "unit1_factor"]);
+  });
 });
 
 describe("import page", () => {

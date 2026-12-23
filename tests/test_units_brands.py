@@ -132,3 +132,66 @@ def test_the_product_file_creates_missing_units_and_brands_once(client, admin_he
     assert products[0].base_unit_id == known["id"]
     assert db_session.query(Unit).filter(Unit.name.like(f"%{uid}")).count() == 2
     assert db_session.query(Brand).filter(Brand.brand_name.like(f"%{uid}")).count() == 1
+
+
+UNIT_HEADERS = ["sku", "product_name", "price", "barcode", "unit", "unit1", "unit1_factor", "unit1_price", "unit1_barcode",
+                "unit2", "unit2_factor", "unit2_price", "unit2_barcode"]
+
+
+def test_the_product_file_sets_packs_and_cartons(client, admin_headers, db_session):
+    uid = uuid4().hex[:8]
+    bottle, pack, carton = f"ขวด {uid}", f"แพ็ก {uid}", f"ลัง {uid}"
+    known = _add(client, admin_headers, "units", carton)
+    content = _xlsx(UNIT_HEADERS, [
+        [f"PC-{uid}-1", "น้ำ", 12, f"B1{uid}", bottle, pack, 6, 70, f"P1{uid}", carton, 12, 135, f"C1{uid}"],
+        [f"PC-{uid}-2", "ข้าว", 20, None, bottle, None, None, None, None, f" {carton.upper()} ", "2.5", None, None],
+        [f"PC-{uid}-3", "เกลือ", 5, None, None, None, None, None, None, None, None, None, None],
+    ])
+    preview = _preview(client, admin_headers, "products", content).json()["data"]
+    assert preview["can_import"] is True, preview["rows"]
+    assert preview["summary"]["new_units"] == [bottle, pack] and preview["summary"]["with_bigger_units"] == 2
+    assert _commit(client, admin_headers, "products", content).status_code == 200
+    db_session.expire_all()
+    water, rice, salt = db_session.query(Product).filter(Product.sku.like(f"PC-{uid}-%")).order_by(Product.sku).all()
+    shown = [[(u["unit_name"], u["factor"], u["sale_price"], u["barcode"]) for u in p.units] for p in (water, rice, salt)]
+    assert shown == [
+        [(pack, Decimal("6.000"), Decimal("70.00"), f"P1{uid}"), (carton, Decimal("12.000"), Decimal("135.00"), f"C1{uid}")],
+        [(carton, Decimal("2.500"), None, None)], []]
+    assert water.units[1]["unit_id"] == known["id"]
+    history = db_session.query(AuditLog).filter_by(action="UPDATE_PRODUCT_UNITS", table_name="products")
+    assert history.filter_by(record_id=water.id).one().description == (
+        f"Units of PC-{uid}-1: none -> 1 {pack} = 6 {bottle} at 70.00 [P1{uid}], 1 {carton} = 12 {bottle} at 135.00 [C1{uid}]")
+    assert history.filter_by(record_id=salt.id).count() == 0
+
+
+def test_the_product_file_says_what_is_wrong_with_a_pack_or_carton(client, admin_headers):
+    uid = uuid4().hex[:8]
+    product = _product(client, admin_headers, barcode=f"USED{uid}")
+    head = [f"BAD-{uid}", "น้ำ", 12, None]
+
+    def problems(*cells, sku=""):
+        content = _xlsx(UNIT_HEADERS, [[head[0] + sku, *head[1:], *cells]])
+        row = _preview(client, admin_headers, "products", content).json()["data"]["rows"][0]
+        return [(p["code"], p["column"]) for p in row["problems"]]
+
+    assert product["id"]
+    assert problems("ขวด", "ลัง", None) == [("required", "unit1_factor")]
+    assert problems("ขวด", None, 12) == [("required", "unit1")]
+    assert problems(None, "ลัง", 12) == [("base_unit_required", "unit")]
+    assert problems("ขวด", "ลัง", 1) == [("factor_one", "unit1_factor")]
+    assert problems("ขวด", "ลัง", 0) == [("must_be_positive", "unit1_factor")]
+    assert problems("ขวด", "ลัง", 1_000_000) == [("too_big", "unit1_factor")]
+    assert problems("ขวด", " ขวด", 12) == [("unit_twice", "unit1")]
+    assert problems("ขวด", "ลัง", 12, None, None, "ลัง ", 24) == [("unit_twice", "unit2")]
+    assert problems("ขวด", "ลัง", 12, 100, f"used{uid}") == [("exists", "unit1_barcode")]
+    assert problems("ขวด", "แพ็ก", 6, 70, f"N{uid}", "ลัง", 12, 135, f"n{uid}") == [("duplicate_in_file", "unit2_barcode")]
+
+
+def test_a_carton_code_already_in_the_system_is_refused_for_a_product_and_a_carton(client, admin_headers):
+    uid = uuid4().hex[:8]
+    first = _xlsx(UNIT_HEADERS, [[f"T1-{uid}", "น้ำ", 12, None, "ขวด", "ลัง", 12, 135, f"BOX{uid}"]])
+    assert _commit(client, admin_headers, "products", first).status_code == 200
+    again = _xlsx(UNIT_HEADERS, [[f"T2-{uid}", "น้ำ", 12, f"BOX{uid}", "ขวด", "ลัง", 12, 135, f"box{uid}"]])
+    row = _preview(client, admin_headers, "products", again).json()["data"]["rows"][0]
+    assert [(p["code"], p["column"]) for p in row["problems"]] == [
+        ("exists", "barcode"), ("duplicate_in_file", "unit1_barcode")]

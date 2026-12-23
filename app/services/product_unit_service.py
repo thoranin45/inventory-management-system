@@ -22,6 +22,7 @@ from app.services import unit_brand_service
 BARCODE_LOCK_KEY = 0x4241_5243  # "BARC"
 LINE_UNIT = ("unit_id", "unit_name", "unit_factor", "base_unit_name")
 ONE = Decimal("1.000")
+NO_UNITS = "none"
 
 
 def lock_barcodes(db: Session) -> None:
@@ -54,7 +55,14 @@ def _describe(units: list[dict[str, Any]], base: str | None) -> str:
     return ", ".join(
         f"1 {u['unit_name']} = {u['factor'].normalize():f} {base or ''}".rstrip()
         + (f" at {u['sale_price']}" if u["sale_price"] else "")
-        + (f" [{u['barcode']}]" if u["barcode"] else "") for u in units) or "none"
+        + (f" [{u['barcode']}]" if u["barcode"] else "") for u in units) or NO_UNITS
+
+
+def write_history(db: Session, product: Product, before: str, user: User) -> None:
+    after = _describe(product.units, product.unit_name)
+    if after != before:
+        db.add(AuditLog(username=user.username, action="UPDATE_PRODUCT_UNITS", table_name="products",
+                        record_id=product.id, description=f"Units of {product.sku}: {before} -> {after}"[:500]))
 
 
 def set_units_service(db: Session, product_id: int, data: ProductUnitsInput, user: User) -> Product:
@@ -89,10 +97,7 @@ def set_units_service(db: Session, product_id: int, data: ProductUnitsInput, use
             row.barcode = unit.barcode
             db.flush()
         db.refresh(product, ["unit_conversions"])
-        after = _describe(product.units, product.unit_name)
-        if after != before:
-            db.add(AuditLog(username=user.username, action="UPDATE_PRODUCT_UNITS", table_name="products",
-                            record_id=product.id, description=f"Units of {product.sku}: {before} -> {after}"[:500]))
+        write_history(db, product, before, user)
     return product
 
 

@@ -318,10 +318,11 @@ def test_products_preview_then_commit_creates_everything(client, admin_headers, 
     assert data["can_import"] is True
     assert (data["total_rows"], data["ok_rows"], data["error_rows"]) == (3, 3, 0)
     assert data["summary"] == {"new_categories": [category], "new_units": [], "new_brands": [], "lot_tracked": 2,
-                               "expiry_tracked": 1}
+                               "expiry_tracked": 1, "with_bigger_units": 0}
     assert data["rows"][0]["values"]["price"] == "12.50"
-    # A file made before units and brands has no such columns and still works.
-    assert [c["key"] for c in data["columns"]] == [*PRODUCT_HEADERS[:5], "unit", "brand", *PRODUCT_HEADERS[5:]]
+    # A file made before units, brands, packs and cartons has no such columns and still works.
+    assert [c["key"] for c in data["columns"]] == [*PRODUCT_HEADERS[:5], "unit", "brand", *PRODUCT_HEADERS[5:], *(
+        f"{unit}{part}" for unit in ("unit1", "unit2") for part in ("", "_factor", "_price", "_barcode"))]
     assert db_session.query(Product).filter(Product.sku.like(f"P-{uid}-%")).count() == 0
 
     key = f"imp-{uuid4().hex}"

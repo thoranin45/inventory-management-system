@@ -79,6 +79,11 @@ works when that column is renamed to "รายละเอียดที่อ
 - **Products**: the same create rules as the Products form (price, tracking: expiry
   needs lots). A missing category, unit or brand is created once per file. New products
   start with no stock.
+- **Packs and cartons** (`unit1`, `unit2` and their `_factor`, `_price`, `_barcode`): up to
+  two per product. A row that names one needs the counting unit in `unit` and how many of
+  it one holds (up to 3 decimals, not exactly 1, below 1,000,000). A blank price means the
+  selling price times what it holds. A bar code must be new across products, packs and
+  cartons. More than two units are added on the product page.
 - **Customers / suppliers**: the same rules as their forms (email, tax ID, branch,
   credit term 0 to 365 days).
 - **Opening stock** is for products with no stock history at all: no ledger movement,

@@ -64,4 +64,5 @@ counts what the carton holds. **Or count in** beside a quantity turns a typed
 number of cartons into base units.
 
 Documents from before this change have no unit words and print as they always did.
-The Excel files for products and opening stock know the base unit only.
+The product file sets up to two bigger units per product ([data-import.md](data-import.md));
+opening stock is always counted in the base unit.
