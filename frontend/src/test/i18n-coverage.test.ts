@@ -163,7 +163,8 @@ const R6_SCOPE = [
   "components/transfers/transfers-view.tsx",
 ];
 
-const JSX_TEXT = />\s*([A-Z][a-z]+(?:[ '’&,.:/-]+[A-Za-z]+)*[.…!?]?)\s*</g;
+// the arrow of a type such as `() => Promise<void>` does not end a tag
+const JSX_TEXT = /(?<!=)>\s*([A-Z][a-z]+(?:[ '’&,.:/-]+[A-Za-z]+)*[.…!?]?)\s*</g;
 const PROP_TEXT = /\b(?:aria-label|placeholder|title|label|heading|emptyText|ariaLabel)=["{]["`]?([A-Z][a-z]+[^"`}]*)["`]/g;
 const ALLOW = /^(?:AKKRATHARA|Ctrl K|Ctrl|Esc|EN|SKU|FEFO|FIFO|ID|OK)$/;
 
@@ -209,6 +210,7 @@ describe("untranslated string tracking (D4)", () => {
     expect(englishLiterals('<p>Something went wrong.</p><input placeholder="Search…" aria-label="Close" />'))
       .toEqual(["Something went wrong.", "Search…", "Close"]);
     expect(englishLiterals('<p>{t("x")}</p><kbd>Ctrl K</kbd>')).toEqual([]);
+    expect(englishLiterals("onSave: () => Promise<void>;")).toEqual([]);
   });
 
   it("R2-scope components contain no hard-coded English", () => {
