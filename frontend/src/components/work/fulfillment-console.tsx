@@ -14,7 +14,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
-import { compareDecimals, sumDecimals } from "@/lib/decimal";
+import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
@@ -48,6 +48,7 @@ import { ScanPanel } from "./scan-panel";
 import { WorkLine } from "./work-line";
 import { ProgressRing } from "./progress-ring";
 import { AllocationPicker } from "./allocation-picker";
+import { CountDialog, type CountTarget } from "./count-dialog";
 import { FulfillmentHolderNote } from "./fulfillment-holder";
 import { PrintPreview } from "./print-preview";
 import {
@@ -186,6 +187,8 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const [scan, dispatch] = React.useReducer(scanReducer, initialScanContext);
   const [kbActive, setKbActive] = React.useState(false);
   const [ambig, setAmbig] = React.useState<{ code: string; productName: string; candidates: AmbiguityCandidate[] } | null>(null);
+  /** the line whose quantity is being typed */
+  const [countItemId, setCountItemId] = React.useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
 
@@ -293,11 +296,12 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     [productByBarcode, detail, local, cfg.doneField, mode, say],
   );
 
-  /** Send one physical scan. Sending the same `vars` again never counts it twice. */
+  /** Send one physical scan or one typed count. Sending the same `vars` again never counts it twice. */
   const sendScan = React.useCallback(
     (vars: ScanArgs) => {
       if (!detail) return;
-      const code = vars.barcode;
+      const counted = vars.allocation_id != null ? findItemByAllocation(detail, vars.allocation_id) : undefined;
+      const code = vars.barcode ?? productNameOf(counted?.product_id ?? -1);
       dispatch({ type: "SUBMIT", code });
       scanMut.mutate(vars, {
         onSuccess: (data) => {
@@ -337,7 +341,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           }
           const product = productByBarcode(code);
           const item = detail.items.find((i) => i.product_id === product?.id);
-          const firstAlloc = item?.fulfillment_allocations[0]?.id;
+          const firstAlloc = vars.barcode === undefined ? vars.allocation_id : item?.fulfillment_allocations[0]?.id;
           if (firstAlloc != null) flashLine(firstAlloc, "miss");
           beepBad();
           const rid = isApiError(err) ? err.requestId : undefined;
@@ -356,18 +360,22 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         onSettled: () => refocusRef.current(),
       });
     },
-    [detail, local, lookup, cfg, mk, say, flashLine, beepOk, beepBad, openAmbiguity, productByBarcode, scanMut, recordResult, settle, markUnanswered, refreshCounts],
+    [detail, local, lookup, cfg, mk, say, flashLine, beepOk, beepBad, openAmbiguity, productByBarcode, productNameOf, scanMut, recordResult, settle, markUnanswered, refreshCounts],
   );
 
-  const runScan = React.useCallback(
-    (code: string, allocationId?: number) => {
+  const runCount = React.useCallback(
+    (count: Omit<ScanArgs, "id" | "operationKey">) => {
       if (scanning || held || unansweredRef.current.length > 0) {
         beepBad(); // blocked: one scan at a time, none while an earlier outcome is unknown or on someone else's order
         return;
       }
-      sendScan({ id: orderId, operationKey: newId(), barcode: code, allocation_id: allocationId });
+      sendScan({ id: orderId, operationKey: newId(), ...count });
     },
     [orderId, scanning, held, beepBad, sendScan],
+  );
+  const runScan = React.useCallback(
+    (code: string, allocationId?: number) => runCount({ barcode: code, allocation_id: allocationId }),
+    [runCount],
   );
 
   const sendUndo = React.useCallback(
@@ -597,10 +605,16 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         required={it.quantity}
         verb={verb}
         targeted={targetItemId === it.id}
-        onTargetScan={() => {
-          setTargetItemId((cur) => (cur === it.id ? null : it.id));
-          refocusRef.current();
-        }}
+        onEnterQuantity={() => setCountItemId(it.id)}
+        // without a barcode there is nothing to scan: the quantity is typed
+        onTargetScan={
+          p && !p.barcode
+            ? undefined
+            : () => {
+                setTargetItemId((cur) => (cur === it.id ? null : it.id));
+                refocusRef.current();
+              }
+        }
         onUndo={undoAlloc != null ? () => runUndo(undoAlloc, it.id) : undefined}
         undoDisabledReason={undoMut.isPending ? t("fulfil.undoInProgress") : lockReason}
         targetDisabledReason={lockReason}
@@ -610,6 +624,16 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
       />
     );
   });
+
+  const countItem = countItemId != null ? detail.items.find((it) => it.id === countItemId) : undefined;
+  const countTargets: CountTarget[] = allocations
+    .filter((a) => countItem?.fulfillment_allocations.some((x) => x.id === a.id))
+    .map((a) => ({
+      allocationId: a.id,
+      label: a.lot_no ?? (a.batch_id != null ? t("receive.batchFallback", { id: a.batch_id }) : t("task.trackNone")),
+      remaining: subtractDecimals(a[cfg.limitField], a[cfg.doneField], 3),
+    }))
+    .filter((a) => compareDecimals(a.remaining, "0") > 0);
 
   const unansweredBanner = resending ? (
     <Banner tone="info" title={t("fulfil.resendingTitle")}>
@@ -732,6 +756,23 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           onCancel={() => {
             setAmbig(null);
             dispatch({ type: "AMBIGUITY_CANCELLED" });
+          }}
+        />
+      ) : null}
+
+      {countItem && countTargets.length > 0 && !lockReason ? (
+        <CountDialog
+          key={countItem.id}
+          title={t(mk("fulfil.countTitle"))}
+          name={productNameOf(countItem.product_id)}
+          targets={countTargets}
+          onCount={(allocationId, quantity) => {
+            setCountItemId(null);
+            runCount({ allocation_id: allocationId, quantity });
+          }}
+          onClose={() => {
+            setCountItemId(null);
+            refocusRef.current();
           }}
         />
       ) : null}

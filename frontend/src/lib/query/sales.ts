@@ -272,7 +272,8 @@ export function useStartPicking() {
  * sent: the backend counts a key once and answers a repeat with the recorded
  * result. That makes it safe to send again when no answer arrived.
  */
-export type ScanArgs = { id: number; operationKey: string; barcode: string; quantity?: string; allocation_id?: number };
+/** One count: a scanned barcode, or a quantity typed for one allocation (no barcode). */
+export type ScanArgs = { id: number; operationKey: string; barcode?: string; quantity?: string; allocation_id?: number };
 export type UndoArgs = { id: number; operationKey: string; allocation_id: number; quantity?: string };
 
 /** An answer slower than this counts as no answer. */
@@ -294,7 +295,8 @@ function useFulfillmentScan(kind: "scan-pick" | "scan-pack") {
   const invalidate = useSalesInvalidation();
   return useMutation<FulfillmentScanResult, unknown, ScanArgs>({
     mutationFn: async ({ id, operationKey, barcode, quantity, allocation_id }) => {
-      const json: Record<string, unknown> = { barcode };
+      const json: Record<string, unknown> = {};
+      if (barcode !== undefined) json.barcode = barcode;
       if (quantity !== undefined) json.quantity = quantity;
       if (allocation_id !== undefined) json.allocation_id = allocation_id;
       const env = await bffJson(`/api/bff/sales-orders/${id}/${kind}`, fulfillmentScanEnvelope, {

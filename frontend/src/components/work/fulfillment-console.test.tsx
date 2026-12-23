@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, beforeEach, type MockInstance } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/errors";
@@ -384,6 +384,57 @@ describe("FulfillmentConsole — Phase 12C Scan +1 / Undo", () => {
 });
 
 /* ------------------- R3.0 characterization (pre-refactor) ------------------- */
+
+describe("FulfillmentConsole — typed quantity", () => {
+  const openCount = (user: ReturnType<typeof userEvent.setup>, name: RegExp) => user.click(screen.getByRole("button", { name }));
+
+  it("starts at what is left and sends one count for that allocation, without a barcode", async () => {
+    const user = userEvent.setup();
+    const order = makeDetail("PICKING");
+    const sugar = order.items[1]!.fulfillment_allocations[0]!;
+    order.items[1]!.quantity = "24.000";
+    Object.assign(sugar, { quantity: "24.000", picked_quantity: "2.000" });
+    detail = order;
+    render(<FulfillmentConsole orderId={7} mode="pick" />);
+
+    await openCount(user, /enter quantity refined sugar/i);
+    const field = screen.getByRole("textbox", { name: "Quantity" });
+    expect(field).toHaveValue("22");
+    // set at once: typing at test speed would be taken for a scanner in the wrong field
+    fireEvent.change(field, { target: { value: "23" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/more than what is left/i);
+    expect(screen.getByRole("button", { name: "Count this quantity" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "12.5" } });
+    await user.click(screen.getByRole("button", { name: "Count this quantity" }));
+
+    expect(scanMutate).toHaveBeenCalledTimes(1);
+    expect(scanMutate.mock.calls[0]![0]).toEqual({
+      id: 7,
+      operationKey: expect.any(String),
+      allocation_id: sugar.id,
+      quantity: "12.500",
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("a line with several lots asks which lot, and offers only the unfinished ones", async () => {
+    const user = userEvent.setup();
+    const [first, second] = makeDetail("PICKING").items[0]!.fulfillment_allocations;
+    render(<FulfillmentConsole orderId={7} mode="pick" />);
+
+    await openCount(user, /enter quantity arabica/i);
+    await user.click(screen.getByRole("combobox", { name: "Lot" }));
+    await user.click(screen.getAllByRole("option")[1]!);
+    await user.click(screen.getByRole("button", { name: "Count this quantity" }));
+    expect(scanMutate.mock.calls[0]![0]).toMatchObject({ allocation_id: second!.id, quantity: second!.quantity });
+
+    act(() => scanMutate.mock.calls[0]![1].onSuccess({ ...second, allocation_id: second!.id, picked_quantity: second!.quantity }));
+    await openCount(user, /enter quantity arabica/i);
+    expect(screen.queryByRole("combobox", { name: "Lot" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Count this quantity" }));
+    expect(scanMutate.mock.calls[1]![0]).toMatchObject({ allocation_id: first!.id });
+  });
+});
 
 describe("FulfillmentConsole — characterization (R3.0)", () => {
   const ok = (allocation_id: number, quantity: string, picked: string, packed = "0.000", status = "PICKING") => ({

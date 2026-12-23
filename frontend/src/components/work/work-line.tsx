@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ScanLine, Undo2 } from "lucide-react";
+import { Keyboard, ScanLine, Undo2 } from "lucide-react";
 
 import { ExpiryBadge } from "@/components/ui/expiry-badge";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
@@ -23,6 +23,10 @@ function barWidth(done: DecimalString, required: DecimalString): number {
   return Math.max(0, Math.min(100, (d / r) * 100));
 }
 
+const ACTION_CLS =
+  "inline-flex h-11 flex-none items-center gap-1 rounded-[var(--r-sm)] border px-3 text-[13px] font-medium disabled:opacity-40 disabled:hover:border-[var(--border-strong)] disabled:hover:bg-transparent min-[1024px]:h-8 min-[1024px]:px-2 min-[1024px]:text-[12px]";
+const IDLE_CLS = "border-[var(--border-strong)] hover:border-[var(--accent)] hover:bg-[var(--accent-subtle)]";
+
 /**
  * One order line in a picking / packing console. Quantities are decimal
  * strings; completeness is an exact BigInt comparison, never a float.
@@ -31,6 +35,7 @@ function barWidth(done: DecimalString, required: DecimalString): number {
  *   [Scan +1] does NOT mutate — it targets this line so the next physical scan
  *   (hardware wedge, camera or typed) is attributed to it. One scan is still
  *   one backend round-trip; the backend response is the authority.
+ *   [Enter quantity] opens the dialog that counts several units at once.
  *   [Undo] is a real backend `undo-pick` / `undo-pack` of one unit.
  */
 export const WorkLine = React.memo(function WorkLine({
@@ -45,6 +50,7 @@ export const WorkLine = React.memo(function WorkLine({
   onTargetScan,
   targetDisabledReason,
   targeted,
+  onEnterQuantity,
   onUndo,
   undoDisabledReason,
   lastActivity,
@@ -60,10 +66,12 @@ export const WorkLine = React.memo(function WorkLine({
   required: DecimalString;
   /** "Picked" | "Packed" (already in the UI language) — used in copy */
   verb: string;
-  /** target this line for the next scan (no mutation) */
+  /** target this line for the next scan (no mutation); absent: the product has no barcode to scan */
   onTargetScan?: () => void;
   targetDisabledReason?: string;
   targeted?: boolean;
+  /** type how many instead of scanning each one */
+  onEnterQuantity?: () => void;
   /** reverse one unit of confirmed progress on this line */
   onUndo?: () => void;
   undoDisabledReason?: string;
@@ -75,7 +83,7 @@ export const WorkLine = React.memo(function WorkLine({
   const t = useT();
   const full = compareDecimals(done, required) >= 0;
   const none = compareDecimals(done, "0") <= 0;
-  const targetDisabled = full || busy || !onTargetScan || !!targetDisabledReason;
+  const targetDisabled = full || busy || !!targetDisabledReason;
   const undoDisabled = none || busy || !onUndo || !!undoDisabledReason;
   const v = verb.toLowerCase();
 
@@ -114,7 +122,7 @@ export const WorkLine = React.memo(function WorkLine({
         {lastActivity ? <div className="mt-[5px] text-[12px] text-[var(--muted)]">{lastActivity}</div> : null}
       </div>
 
-      <div className={cn("flex items-center justify-end gap-1 tabular-nums max-[540px]:justify-start", full && "text-[var(--success)]")}>
+      <div className={cn("flex flex-wrap items-center justify-end gap-1 tabular-nums max-[540px]:justify-start", full && "text-[var(--success)]")}>
         <button
           type="button"
           aria-label={t("fulfil.undoOne", { name })}
@@ -132,23 +140,37 @@ export const WorkLine = React.memo(function WorkLine({
             <QuantityDisplay value={required} />
           </span>
         </span>
-        <button
-          type="button"
-          aria-label={t("fulfil.scanOne", { name })}
-          onClick={onTargetScan}
-          disabled={targetDisabled}
-          title={targetDisabledReason || (full ? t("fulfil.lineComplete") : t("fulfil.targetLine"))}
-          className={cn(
-            "inline-flex h-11 flex-none items-center gap-1 rounded-[var(--r-sm)] border px-3 text-[13px] font-medium min-[1024px]:h-8 min-[1024px]:px-2 min-[1024px]:text-[12px]",
-            targeted && !full
-              ? "border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]"
-              : "border-[var(--border-strong)] hover:border-[var(--accent)] hover:bg-[var(--accent-subtle)]",
-            "disabled:opacity-40 disabled:hover:border-[var(--border-strong)] disabled:hover:bg-transparent",
-          )}
-        >
-          <ScanLine aria-hidden className="h-[14px] w-[14px]" />
-          {t("fulfil.scanPlusOne")}
-        </button>
+        {onEnterQuantity ? (
+          <button
+            type="button"
+            aria-label={t("fulfil.enterQuantityFor", { name })}
+            onClick={onEnterQuantity}
+            disabled={targetDisabled}
+            title={targetDisabledReason || (full ? t("fulfil.lineComplete") : undefined)}
+            className={cn(ACTION_CLS, IDLE_CLS)}
+          >
+            <Keyboard aria-hidden className="h-[14px] w-[14px]" />
+            {t("fulfil.enterQuantity")}
+          </button>
+        ) : null}
+        {onTargetScan ? (
+          <button
+            type="button"
+            aria-label={t("fulfil.scanOne", { name })}
+            onClick={onTargetScan}
+            disabled={targetDisabled}
+            title={targetDisabledReason || (full ? t("fulfil.lineComplete") : t("fulfil.targetLine"))}
+            className={cn(
+              ACTION_CLS,
+              targeted && !full
+                ? "border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]"
+                : IDLE_CLS,
+            )}
+          >
+            <ScanLine aria-hidden className="h-[14px] w-[14px]" />
+            {t("fulfil.scanPlusOne")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

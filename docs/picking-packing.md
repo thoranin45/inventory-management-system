@@ -1,7 +1,18 @@
 # Picking and packing
 
-Counts are made by scanning. Completing a step only moves the order on; it never
-fills in quantities. Scans and undos never move stock.
+Counts are made by scanning, or by typing how many. Completing a step only moves
+the order on; it never fills in quantities. Scans, typed counts and undos never
+move stock.
+
+## Typing a quantity
+
+"Enter quantity" on a line (ใส่จำนวน) counts several units at once, for one lot. It
+uses the same endpoints as a scan with `allocation_id` and `quantity` and no
+`barcode`, and follows the same rules: never more than what is left, only the
+worker who has the order, one effect per key. No barcode was checked, so the
+history says `COUNT_PICK` / `COUNT_PACK` instead of `SCAN_PICK` / `SCAN_PACK`.
+
+A product without a barcode can only be counted this way.
 
 ## One effect per scan
 
