@@ -138,20 +138,29 @@ function useSalesInvalidation() {
   };
 }
 
-/** A new draft, or draft `id` written again from the start (admin). */
-export function useSaveSalesOrder(id: number | null) {
+/** A new draft (null), a draft written again from the start (its id), or a new draft for a chat order (admin). */
+export function useSaveSalesOrder(target: number | null | { chatOrder: number }) {
   const invalidate = useSalesInvalidation();
+  const qc = useQueryClient();
   return useMutation<SalesMutationResult, unknown, CreateSalesOrderInput>({
     mutationFn: async (input) => {
       const json = createSalesOrderInput.parse(input);
       const env =
-        id === null
+        target === null
           ? await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json })
-          : await bffJson(`/api/bff/sales-orders/${id}`, salesMutationEnvelope, { method: "PUT", json });
+          : typeof target === "number"
+            ? await bffJson(`/api/bff/sales-orders/${target}`, salesMutationEnvelope, { method: "PUT", json })
+            : await bffJson(`/api/bff/chat-orders/${target.chatOrder}/sales-order`, salesMutationEnvelope, { method: "POST", json });
       return env.data;
     },
     retry: false,
-    onSuccess: (data) => invalidate(data.sales_order_id),
+    onSuccess: (data) => {
+      invalidate(data.sales_order_id);
+      if (target !== null && typeof target !== "number") {
+        void qc.invalidateQueries({ queryKey: queryKeys.chatOrders.all });
+        void qc.invalidateQueries({ queryKey: queryKeys.attentionBell });
+      }
+    },
   });
 }
 

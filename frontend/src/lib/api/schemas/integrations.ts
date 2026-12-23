@@ -309,3 +309,19 @@ export const lineMessageEnvelope = apiEnvelope(lineMessageSchema);
 export const lineMessagesEnvelope = apiEnvelope(z.array(lineMessageSchema));
 export const documentLinkEnvelope = apiEnvelope(documentLinkSchema);
 export const documentLinksEnvelope = apiEnvelope(z.array(documentLinkSchema));
+
+/* ---------------------------------------------------- keys to hand in chat orders with */
+
+export const apiKeySchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  last_characters: z.string(),
+  created_at: z.string(),
+  created_by: z.string().nullish(),
+  last_used_at: z.string().nullish(),
+});
+export type ApiKey = z.infer<typeof apiKeySchema>;
+export const apiKeysEnvelope = apiEnvelope(z.array(apiKeySchema));
+/** The only answer that holds the key itself. */
+export const newApiKeyEnvelope = apiEnvelope(apiKeySchema.extend({ key: z.string() }));
+export const apiKeyInput = z.object({ name: z.string().trim().min(1).max(100) });

@@ -326,6 +326,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "warehouses")).toBe(false);
   });
 
+  it("allows chat orders and their keys, but never handing one in", () => {
+    expect(isAllowed("GET", "chat-orders")).toBe(true);
+    expect(isAllowed("GET", "chat-orders/7")).toBe(true);
+    for (const step of ["sales-order", "dismiss", "reopen"]) expect(isAllowed("POST", `chat-orders/7/${step}`)).toBe(true);
+    for (const method of ["GET", "POST"]) expect(isAllowed(method, "integrations/api-keys")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/api-keys/3")).toBe(true);
+    expect(isAllowed("POST", "chat-orders")).toBe(false);
+    expect(isAllowed("DELETE", "chat-orders/7")).toBe(false);
+    expect(isAllowed("POST", "public/chat-orders")).toBe(false);
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);

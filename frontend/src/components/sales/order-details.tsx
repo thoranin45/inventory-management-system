@@ -122,6 +122,7 @@ export function SaveDialog({
   const [failure, setFailure] = React.useState<{ message: string; requestId?: string } | null>(null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    e.stopPropagation(); // the page's own form may be around this one
     setFailure(null);
     try {
       if ((await onSave()) === false) return;

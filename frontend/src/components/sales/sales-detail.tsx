@@ -16,7 +16,8 @@ import { isAdmin, type Role } from "@/lib/auth/permissions";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { attentionMessage } from "@/lib/order-copy";
 import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
-import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { SHIP_TO_EDITABLE_STATUSES, type SalesMutationResult, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
+import { sumDecimals } from "@/lib/decimal";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Row, Section } from "./detail-parts";
@@ -167,7 +168,7 @@ function SalesDetailBody({
   const status = detail?.status ?? row.status;
   const upper = status.toUpperCase();
   const soNumber = detail?.so_number ?? row.so_number;
-  const customerName = row.customer_name ?? (row.customer_id != null ? t("sales.customerRef", { id: row.customer_id }) : "—");
+  const customerName = detail?.customer_name ?? row.customer_name ?? (row.customer_id != null ? t("sales.customerRef", { id: row.customer_id }) : "—");
 
   const productIds = React.useMemo(() => detail?.items.map((i) => i.product_id) ?? [], [detail]);
   const lookup = useProductLookup(productIds).data ?? {};
@@ -219,12 +220,12 @@ function SalesDetailBody({
             <LocalDate iso={row.last_activity_at} isoInEnglish />
           </span>
         </Row>
-        <Row label={t("sales.items")}>{row.item_count}</Row>
+        <Row label={t("sales.items")}>{detail?.items.length ?? row.item_count}</Row>
         <Row label={t("sales.totalQuantity")}>
-          <QuantityDisplay value={row.total_quantity} />
+          <QuantityDisplay value={detail ? sumDecimals(detail.items.map((i) => i.quantity)) : row.total_quantity} />
         </Row>
         <Row label={t("sales.totalAmount")}>
-          <MoneyDisplay value={row.total_amount} />
+          <MoneyDisplay value={detail?.total_amount ?? row.total_amount} />
         </Row>
         {detail ? (
           <div className="flex justify-end empty:hidden">
@@ -317,6 +318,26 @@ function SalesDetailBody({
       </div>
     </div>
   );
+}
+
+/** A row for an order that is in no list yet, so its drawer opens at once; the drawer reads the rest itself. */
+export function rowToOpen(order: Pick<SalesMutationResult, "sales_order_id" | "so_number" | "status" | "total_amount">): SalesOrderRow {
+  return {
+    id: order.sales_order_id,
+    so_number: order.so_number,
+    customer_id: null,
+    customer_name: null,
+    status: order.status,
+    sales_channel: "DIRECT",
+    item_count: 0,
+    total_quantity: "0",
+    total_amount: order.total_amount ?? "0",
+    created_at: new Date().toISOString(),
+    last_activity_at: null,
+    picked_pct: 0,
+    packed_pct: 0,
+    attention_reason: null,
+  };
 }
 
 export function SalesDetailDrawer({

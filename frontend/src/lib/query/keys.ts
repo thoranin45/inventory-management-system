@@ -172,11 +172,18 @@ export const queryKeys = {
     transactions: (query: Record<string, unknown>) => ["bank", "transactions", query] as const,
     transaction: (id: number) => ["bank", "transaction", id] as const,
   },
+  /** Orders customers wrote in a chat (Admin only). */
+  chatOrders: {
+    all: ["chat-orders"] as const,
+    list: (params: Record<string, unknown>) => ["chat-orders", "list", params] as const,
+    detail: (id: number) => ["chat-orders", "detail", id] as const,
+  },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {
     all: ["integrations"] as const,
     status: ["integrations", "status"] as const,
     webhooks: ["integrations", "webhooks"] as const,
+    apiKeys: ["integrations", "api-keys"] as const,
     outbox: (params: Record<string, unknown>) => ["integrations", "outbox", params] as const,
     emailDefaults: (kind: string, id: number) => ["integrations", "email", "defaults", kind, id] as const,
     documentEmails: (kind: string, id: number) => ["integrations", "email", "messages", kind, id] as const,

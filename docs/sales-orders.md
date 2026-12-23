@@ -33,6 +33,11 @@ status, and saves an ordinary new order. The old prices stay; where today's list
 different the form offers it. The customer's PO number and the promised date are not copied.
 An address that was only the customer's own is taken fresh from the customer.
 
+## From a chat
+
+An order a customer wrote on LINE or Facebook becomes a draft from the **Chat orders** page, after
+a person has checked it: see "Orders from a chat" in [integrations.md](integrations.md).
+
 ## Details
 
 | Field | Who | When | Where it is seen |

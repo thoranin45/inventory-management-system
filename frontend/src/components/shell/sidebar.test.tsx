@@ -26,11 +26,11 @@ describe("Concept B navigation model", () => {
   it("keeps every destination (grouping is presentation only); requests and approvals are one page since UI pack 3", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/warehouses", "/inventory/ledger", "/stock-in", "/stock-out",
-      "/stock-adjustments", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
+      "/stock-adjustments", "/chat-orders", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
       "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
+      "chat-orders", "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
     ]);
   });
 
@@ -45,7 +45,7 @@ describe("Concept B navigation model", () => {
       expect([...NAV_GROUP_ORDER[g.key]].sort(), g.key).toEqual(NAV_ITEMS.filter((n) => n.group === g.key).map((n) => n.key).sort());
     }
     expect(groupNavItems(NAV_ITEMS, "sales").map((n) => n.key)).toEqual([
-      "customers", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging",
+      "customers", "chat-orders", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging",
     ]);
   });
 });

@@ -10,11 +10,12 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
+import { Dialog } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { LineAmounts, lineTotalPreview } from "@/components/orders/line-amounts";
 import { ActionError } from "@/components/orders/order-dialog-parts";
@@ -29,11 +30,14 @@ import { useListPriceFill } from "@/lib/query/list-price";
 import { useCustomerSearch, useSaveSalesOrder, useSellableStock } from "@/lib/query/sales";
 import {
   createSalesOrderInput,
+  type OrderDetails,
   type SalesChannel,
   type SalesMutationResult,
   type SalesOrderDetail,
 } from "@/lib/api/schemas/sales";
+import type { ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 import { baseQuantity, toApiLine, toFormUnit } from "@/lib/api/schemas/units";
+import { NewPersonDialog, type PersonForm } from "./new-person-dialog";
 import { detailsOf, NO_DETAILS, OrderDetailsFields } from "./order-details";
 import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, shipToForm, type ShipToForm } from "./ship-to-fields";
 
@@ -47,20 +51,76 @@ export interface OrderSource {
   order: SalesOrderDetail;
   productOf: (id: number) => { name: string; sku: string };
 }
+/** An order a customer wrote in a chat. */
+interface ChatSource {
+  mode: "chat";
+  chat: ChatOrderDetail;
+}
+
+interface FormStart {
+  customer: ComboboxItem | null;
+  channel: SalesChannel;
+  details: OrderDetails;
+  /** null = ships to the customer's own address */
+  shipTo: ShipToForm | null;
+  lines: FormValues["items"];
+  /** beside each line: the product as the search box shows it, and the customer's own words */
+  picked: Picked[];
+  /** a new customer's details, as far as they are known */
+  person: PersonForm;
+}
+interface Picked {
+  product: ComboboxItem | null;
+  written?: string;
+}
+
+const NOTHING_PICKED: Picked = { product: null };
+const NOBODY: PersonForm = { name: "", phone: "", address: "" };
 
 /**
  * The PO number and the promised date belong to one order, so a repeat starts
  * without them. A ship-to that was only a copy of the customer's details is
  * copied again; one typed for the order is kept.
  */
-function startFrom(source: OrderSource | null) {
-  if (!source) return { lines: [{ ...EMPTY_LINE }], details: NO_DETAILS, elsewhere: false };
-  const { order, mode } = source;
+function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof useT>): FormStart {
+  const empty: FormStart = { customer: null, channel: "DIRECT", details: NO_DETAILS, shipTo: null, lines: [{ ...EMPTY_LINE }], picked: [], person: NOBODY };
+  if (!source) return empty;
+  if (source.mode === "chat") return { ...empty, ...startFromChat(source.chat) };
+  const { order, mode, productOf } = source;
   const details = detailsOf(order);
   return {
-    lines: order.items.map((i) => ({ product_id: i.product_id, ...toFormUnit(i), unit_price: roundHalfUp(i.unit_price, 2) })),
+    ...empty,
+    customer: order.customer_id != null ? { id: order.customer_id, label: order.customer_name ?? t("sales.customerRef", { id: order.customer_id }) } : null,
+    channel: order.sales_channel,
     details: mode === "edit" ? details : { ...NO_DETAILS, notes: details.notes },
-    elsewhere: !!order.ship_to && order.ship_to.matches_customer === false,
+    shipTo: order.ship_to && order.ship_to.matches_customer === false ? shipToForm(order.ship_to) : null,
+    lines: order.items.map((i) => ({ product_id: i.product_id, ...toFormUnit(i), unit_price: roundHalfUp(i.unit_price, 2) })),
+    picked: order.items.map((i) => {
+      const { name, sku } = productOf(i.product_id);
+      return { product: { id: i.product_id, label: name, sublabel: sku || undefined } };
+    }),
+  };
+}
+
+/** The guesses are only a start. An address written in the chat is where this order goes, whoever the customer is. */
+function startFromChat(chat: ChatOrderDetail): Partial<FormStart> {
+  const { sender_name: name, phone, address, customer, guesses } = chat;
+  return {
+    customer: customer ? { id: customer.id, label: customer.customer_name } : null,
+    channel: chat.channel,
+    shipTo: address ? shipToForm({ name: name ?? customer?.customer_name ?? "", phone, address }) : null,
+    person: { name: name ?? "", phone: phone ?? "", address: address ?? "" },
+    ...(guesses.length
+      ? {
+          lines: guesses.map((g) => ({
+            product_id: g.product_id ?? 0, quantity: g.quantity ?? "", unit_price: g.unit_price ?? "", unit_id: g.unit_id, unit_factor: g.unit_factor,
+          })),
+          picked: guesses.map((g) => ({
+            product: g.product_id ? { id: g.product_id, label: g.product_name ?? "", sublabel: g.sku ?? undefined } : null,
+            written: g.written,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -81,13 +141,19 @@ function Field({ label, error, children, htmlFor }: { label: string; error?: str
 function CustomerField({
   value,
   onPick,
+  person,
+  hint,
   error,
 }: {
   value: ComboboxItem | null;
   onPick: (item: ComboboxItem | null) => void;
+  /** what is known of a customer we don't have yet */
+  person: PersonForm;
+  hint?: string;
   error?: string;
 }) {
   const t = useT();
+  const [adding, setAdding] = React.useState(false);
   const [term, setTerm] = React.useState("");
   const debounced = useDebounced(term, 250);
   const { data, isFetching } = useCustomerSearch(debounced);
@@ -97,19 +163,31 @@ function CustomerField({
     sublabel: [c.phone, c.email].filter(Boolean).join(" · ") || undefined,
   }));
   return (
-    <Field label={t("sales.customer")} error={error} htmlFor="so-customer">
-      <Combobox
-        id="so-customer"
-        ariaLabel={t("sales.searchCustomers")}
-        value={value}
-        onChange={onPick}
-        onSearch={setTerm}
-        items={items}
-        loading={isFetching}
-        placeholder={t("sales.searchCustomersPlaceholder")}
-        emptyText={t("sales.noCustomers")}
-      />
-    </Field>
+    <div className="flex flex-col gap-1">
+      <Field label={t("sales.customer")} error={error} htmlFor="so-customer">
+        <Combobox
+          id="so-customer"
+          ariaLabel={t("sales.searchCustomers")}
+          value={value}
+          onChange={onPick}
+          onSearch={setTerm}
+          items={items}
+          loading={isFetching}
+          placeholder={t("sales.searchCustomersPlaceholder")}
+          emptyText={t("sales.noCustomers")}
+        />
+      </Field>
+      {hint ? <span className="text-[12px] text-[var(--muted)]">{hint}</span> : null}
+      {value ? null : (
+        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAdding(true)}>
+          <UserPlus aria-hidden className="h-4 w-4" />
+          {t("sales.addPerson")}
+        </Button>
+      )}
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <NewPersonDialog start={person} onClose={() => setAdding(false)} onSaved={(c) => onPick({ id: c.id, label: c.customer_name })} />
+      </Dialog>
+    </div>
   );
 }
 
@@ -123,7 +201,7 @@ function ProductLine({
   onRemove,
   canRemove,
   errors,
-  selectedLabel,
+  picked,
   stock,
   onListPrice,
 }: {
@@ -135,7 +213,7 @@ function ProductLine({
   onRemove: () => void;
   canRemove: boolean;
   errors: { product_id?: string; quantity?: string; unit_price?: string; unit_id?: string };
-  selectedLabel: ComboboxItem | null;
+  picked: Picked;
 } & Pick<React.ComponentProps<typeof LineAmounts>, "stock" | "onListPrice">) {
   const t = useT();
   const [term, setTerm] = React.useState("");
@@ -160,11 +238,12 @@ function ProductLine({
       </div>
 
       <div className="flex flex-col gap-3">
+        {picked.written ? <p className="text-[12.5px] text-[var(--muted)]">{t("chatOrders.written", { text: picked.written })}</p> : null}
         <Field label={t("orders.product")} error={errors.product_id} htmlFor={`so-line-${index}-product`}>
           <Combobox
             id={`so-line-${index}-product`}
             ariaLabel={t("orders.searchProductsForLine", { n })}
-            value={selectedLabel}
+            value={picked.product}
             onChange={(item) => onProduct(index, item)}
             onSearch={setTerm}
             items={items}
@@ -191,9 +270,11 @@ function ProductLine({
 }
 
 /* ---------------- form ---------------- */
-function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; onClose: () => void; onSaved: (r: SalesMutationResult) => void }) {
+const GUESSED_BY = { LINE: "chatOrders.guessLine", BEFORE: "chatOrders.guessBefore", PHONE: "chatOrders.guessPhone" } as const;
+
+export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | ChatSource | null; onClose: () => void; onSaved: (r: SalesMutationResult) => void }) {
   const t = useT();
-  const [start] = React.useState(() => startFrom(source));
+  const [start] = React.useState(() => startFrom(source, t));
   const editing = source?.mode === "edit";
   const copy = useOrderCopy();
   const {
@@ -205,31 +286,20 @@ function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; o
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(orderLinesInput),
-    defaultValues: { customer_id: source?.order.customer_id ?? 0, items: start.lines },
+    defaultValues: { customer_id: start.customer?.id ?? 0, items: start.lines },
     mode: "onBlur",
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
-  const save = useSaveSalesOrder(editing ? source.order.id : null);
+  const save = useSaveSalesOrder(source?.mode === "edit" ? source.order.id : source?.mode === "chat" ? { chatOrder: source.chat.id } : null);
   const listPrice = useListPriceFill();
 
-  const [customer, setCustomer] = React.useState<ComboboxItem | null>(() =>
-    source?.order.customer_id != null
-      ? { id: source.order.customer_id, label: source.order.customer_name ?? t("sales.customerRef", { id: source.order.customer_id }) }
-      : null,
-  );
-  const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>(() =>
-    Object.fromEntries(
-      (source?.order.items ?? []).map((i, index) => {
-        const { name, sku } = source!.productOf(i.product_id);
-        return [index, { id: i.product_id, label: name, sublabel: sku || undefined }];
-      }),
-    ),
-  );
+  const [customer, setCustomer] = React.useState(start.customer);
+  const [picked, setPicked] = React.useState(start.picked);
   const [details, setDetails] = React.useState(start.details);
   // C1
-  const [channel, setChannel] = React.useState<SalesChannel>(source?.order.sales_channel ?? "DIRECT");
-  const [shipElsewhere, setShipElsewhere] = React.useState(start.elsewhere);
-  const [shipForm, setShipForm] = React.useState<ShipToForm>(() => (start.elsewhere ? shipToForm(source!.order.ship_to) : emptyShipToForm()));
+  const [channel, setChannel] = React.useState<SalesChannel>(start.channel);
+  const [shipElsewhere, setShipElsewhere] = React.useState(!!start.shipTo);
+  const [shipForm, setShipForm] = React.useState<ShipToForm>(() => start.shipTo ?? emptyShipToForm());
   const [shipErrors, setShipErrors] = React.useState<Record<string, string>>({});
 
   const items = useWatch({ control, name: "items" });
@@ -250,12 +320,12 @@ function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; o
 
   const pickCustomer = (item: ComboboxItem | null) => {
     // the address an order started with was for its own customer
-    if (start.elsewhere && item && item.id !== customer?.id) setShipElsewhere(false);
+    if (source?.mode !== "chat" && start.shipTo && item && item.id !== customer?.id) setShipElsewhere(false);
     setCustomer(item);
     setValue("customer_id", item?.id ?? 0, { shouldValidate: true });
   };
   const pickProduct = (index: number, item: ComboboxItem | null) => {
-    setProductLabels((m) => ({ ...m, [index]: item }));
+    setPicked((all) => fields.map((_, n) => (n === index ? { ...all[n], product: item } : (all[n] ?? NOTHING_PICKED))));
     setValue(`items.${index}.product_id`, item?.id ?? 0, { shouldValidate: true });
     setValue(`items.${index}.unit_id`, null, { shouldValidate: true });
     setValue(`items.${index}.unit_factor`, "1");
@@ -306,7 +376,13 @@ function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; o
       {source?.mode === "repeat" ? (
         <p className="rounded-[var(--r-md)] bg-[var(--accent-subtle)] p-3 text-[13px]">{t("sales.repeatNote", { order: source.order.so_number ?? "" })}</p>
       ) : null}
-      <CustomerField value={customer} onPick={pickCustomer} error={errors.customer_id?.message} />
+      <CustomerField
+        value={customer}
+        onPick={pickCustomer}
+        person={start.person}
+        hint={source?.mode === "chat" && source.chat.customer && customer?.id === source.chat.customer.id ? t(GUESSED_BY[source.chat.customer.why]) : undefined}
+        error={errors.customer_id?.message}
+      />
       <ChannelSelect id="so-channel" value={channel} onChange={setChannel} />
 
       {/* C1: where this order ships (default: the customer's own details, copied when the order is created) */}
@@ -356,18 +432,10 @@ function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; o
             onUnit={pickUnit}
             onRemove={() => {
               remove(i);
-              setProductLabels((m) => {
-                const next: Record<number, ComboboxItem | null> = {};
-                Object.entries(m).forEach(([k, v]) => {
-                  const n = Number(k);
-                  if (n < i) next[n] = v;
-                  else if (n > i) next[n - 1] = v;
-                });
-                return next;
-              });
+              setPicked((all) => fields.map((_, n) => all[n] ?? NOTHING_PICKED).filter((_, n) => n !== i));
             }}
             canRemove={fields.length > 1}
-            selectedLabel={productLabels[i] ?? null}
+            picked={picked[i] ?? NOTHING_PICKED}
             stock={stockOf(items?.[i]?.product_id ?? 0)}
             onListPrice={(price) => setValue(`items.${i}.unit_price`, price, { shouldValidate: true })}
             errors={{

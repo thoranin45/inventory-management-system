@@ -18,7 +18,7 @@ import { useListParams } from "@/lib/list-params";
 import { filterTabKey } from "@/lib/order-copy";
 import { useSalesOrders } from "@/lib/query/sales";
 import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/lib/api/schemas/sales";
-import { SalesDetailDrawer } from "./sales-detail";
+import { rowToOpen, SalesDetailDrawer } from "./sales-detail";
 import { ChannelChip } from "./ship-to-fields";
 import { PromisedDate } from "./order-details";
 import { PaidChip } from "./order-payment";
@@ -85,24 +85,7 @@ export function SalesView() {
   const onSaved = (r: SalesMutationResult) => {
     setFormOpen(false);
     void refetch();
-    // Synthesise a minimal row so the detail drawer can open immediately;
-    // it merges with the live detail query on mount.
-    setSelected({
-      id: r.sales_order_id,
-      so_number: r.so_number,
-      customer_id: null,
-      customer_name: null,
-      status: r.status,
-      sales_channel: "DIRECT",
-      item_count: 0,
-      total_quantity: "0",
-      total_amount: r.total_amount ?? "0",
-      created_at: new Date().toISOString(),
-      last_activity_at: null,
-      picked_pct: 0,
-      packed_pct: 0,
-      attention_reason: null,
-    });
+    setSelected(rowToOpen(r));
     setDrawerOpen(true);
   };
 

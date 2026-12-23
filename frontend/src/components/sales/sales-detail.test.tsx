@@ -51,7 +51,7 @@ vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
     docs.length ? <ul data-testid="preview">{docs.map((d) => <li key={d.key} data-path={d.path}>{d.label}</li>)}</ul> : null,
 }));
 
-import { SalesDetailDrawer } from "./sales-detail";
+import { rowToOpen, SalesDetailDrawer } from "./sales-detail";
 
 const ROW = {
   id: 7,
@@ -112,6 +112,16 @@ const open = (row = ROW, role: "admin" | "warehouse" = "admin") =>
   render(<SalesDetailDrawer row={row} open onOpenChange={() => {}} role={role} />);
 
 describe("SalesDetailDrawer — characterization (R5.0)", () => {
+  it("an order just made shows its own customer, lines and total, though no list holds it yet", () => {
+    detail = { ...DETAIL, customer_name: "Mae Shop" };
+    render(<SalesDetailDrawer row={rowToOpen({ sales_order_id: 7, so_number: "SO-000007", status: "DRAFT" })} open onOpenChange={() => {}} role="ADMIN" onWrite={vi.fn()} />);
+    const value = (label: string) => screen.getAllByText(label).map((node) => node.parentElement!.textContent).join(" ");
+    expect(value("Customer")).toContain("Mae Shop");
+    expect(value("Items")).toContain("1");
+    expect(value("Total quantity")).toContain("2.5");
+    expect(value("Total amount")).toContain("1,250.00");
+  });
+
   it("shows the order identity, customer and money at two decimals", () => {
     open();
     expect(screen.getAllByText("SO-000007").length).toBeGreaterThan(0);

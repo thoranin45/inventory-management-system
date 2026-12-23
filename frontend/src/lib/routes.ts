@@ -58,6 +58,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/stock-out$/, "stock-out"],
   [/^\/stock-adjustments$/, "stock-adjustments"],
   [/^\/stock-adjustments\/new$/, "stock-adjustments", "routes.newRequest"],
+  [/^\/chat-orders$/, "chat-orders"],
   [/^\/sales$/, "sales"],
   [/^\/quotations$/, "quotations"],
   [/^\/invoices$/, "invoices"],

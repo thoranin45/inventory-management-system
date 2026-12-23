@@ -83,7 +83,7 @@ def create_api_key(data: ApiKeyCreate, db: DatabaseSession, user: User = Depends
 @router.delete("/api-keys/{key_id}")
 def delete_api_key(key_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
     api_key_service.delete_key_service(db, key_id, user)
-    return _ok("API key deleted", None)
+    return _ok("API key deleted", {"id": key_id, "deleted": True})
 
 
 # ---------------------------------------------------------------- I1: email

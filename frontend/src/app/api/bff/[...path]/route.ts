@@ -329,6 +329,13 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^integrations\/webhooks\/\d+\/test$/ },
   { method: "GET", pattern: /^integrations\/outbox$/ },
   { method: "POST", pattern: /^integrations\/outbox\/\d+\/retry$/ },
+  // Keys for programs to hand in chat orders with, and the orders that came in. Handing one in
+  // is NOT here: it has its own route (/api/public/chat-orders), with a key instead of a session.
+  { method: "GET", pattern: /^integrations\/api-keys$/ },
+  { method: "POST", pattern: /^integrations\/api-keys$/ },
+  { method: "DELETE", pattern: /^integrations\/api-keys\/\d+$/ },
+  { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
+  { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen)$/ },
   // I1: email a document (PDF attached), its history, a test email
   { method: "GET", pattern: /^integrations\/email\/defaults$/ },
   { method: "GET", pattern: /^integrations\/email\/messages$/ },
