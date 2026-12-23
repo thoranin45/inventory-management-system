@@ -2787,7 +2787,7 @@ export const en = {
     loadingList: "Loading sales orders…",
     newOrder: "New sales order",
     filterLabel: "Sales order status filter",
-    searchPlaceholder: "SO number, customer…",
+    searchPlaceholder: "SO number, customer, PO, tracking…",
     searchLabel: "Search sales orders",
     attentionNote: "“Attention” is computed in the browser from attention_reason over the first {n} orders — the backend list endpoint has no server-side attention filter.",
     empty: "No sales orders match the current filter.",

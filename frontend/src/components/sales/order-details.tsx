@@ -60,7 +60,7 @@ export function OrderDetailsFields({ idPrefix, value, onChange }: { idPrefix: st
           />
         </Labelled>
         <Labelled id={`${idPrefix}-promised`} label={t("sales.promisedDate")} hint={thaiDateHint(value.promised_date, locale)}>
-          <DateInput id={`${idPrefix}-promised`} className="h-11" value={value.promised_date} onChange={set("promised_date")} />
+          <DateInput id={`${idPrefix}-promised`} className="[&_.wc-field]:h-11" value={value.promised_date} onChange={set("promised_date")} />
         </Labelled>
       </div>
       <Labelled id={`${idPrefix}-notes`} label={t("sales.orderNotes")} hint={t("sales.orderNotesHint")}>

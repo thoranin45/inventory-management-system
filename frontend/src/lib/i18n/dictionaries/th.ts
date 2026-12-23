@@ -2789,7 +2789,7 @@ export const th: Dictionary = {
     loadingList: "กำลังโหลดใบสั่งขาย…",
     newOrder: "สร้างใบสั่งขาย",
     filterLabel: "ตัวกรองสถานะใบสั่งขาย",
-    searchPlaceholder: "เลขที่ใบสั่งขาย, ลูกค้า…",
+    searchPlaceholder: "เลขที่ใบสั่งขาย, ลูกค้า, PO, เลขพัสดุ…",
     searchLabel: "ค้นหาใบสั่งขาย",
     attentionNote: "“ต้องตรวจสอบ” คำนวณในเบราว์เซอร์จาก attention_reason ของ {n} ใบสั่งแรก — ระบบไม่มีตัวกรองนี้ฝั่งเซิร์ฟเวอร์",
     empty: "ไม่มีใบสั่งขายที่ตรงกับตัวกรอง",

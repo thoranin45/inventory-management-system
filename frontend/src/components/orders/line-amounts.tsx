@@ -8,7 +8,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
 import { GONE_UNIT, plainNumber, toBase, unitPrice, type ProductUnit, type UnitLine } from "@/lib/api/schemas/units";
 import { compareDecimals, divideDecimals, isDecimalString, multiplyDecimals, subtractDecimals } from "@/lib/decimal";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, formatQty } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { useProduct } from "@/lib/query/products";
 import { cn } from "@/lib/utils";
@@ -136,12 +136,13 @@ export function LineAmounts({
 function LeftToSell({ available, asked, unit, base }: { available: string; asked: string; unit: ProductUnit | null; base: string | null }) {
   const t = useT();
   const short = compareDecimals(asked, available) > 0;
-  const count = `${plainNumber(available)} ${base ?? ""}`.trim();
-  const inUnit = unit ? ` (${plainNumber(divideDecimals(available, unit.factor, 1))} ${unit.unit_name})` : "";
+  const said = (n: string) => formatQty(n).replace(/\.?0+$/, "");
+  const count = `${said(available)} ${base ?? ""}`.trim();
+  const inUnit = unit ? ` (${said(divideDecimals(available, unit.factor, 1))} ${unit.unit_name})` : "";
   return (
     <span className={short ? "font-medium text-[var(--warning)]" : "text-[var(--muted)]"}>
       {t("lineUnit.leftToSell", { count: count + inUnit })}
-      {short ? ` · ${t("lineUnit.shortBy", { count: `${plainNumber(subtractDecimals(asked, available))} ${base ?? ""}`.trim() })}` : null}
+      {short ? ` · ${t("lineUnit.shortBy", { count: `${said(subtractDecimals(asked, available))} ${base ?? ""}`.trim() })}` : null}
     </span>
   );
 }
