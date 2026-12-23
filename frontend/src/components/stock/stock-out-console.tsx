@@ -588,13 +588,13 @@ export function StockOutConsole() {
               ) : (
               <>
               {/* scan surface */}
-              <div className="flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 focus-within:border-[var(--accent)] focus-within:outline-2 focus-within:outline-[var(--focus)]">
+              <div className="wc-field flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3">
                 <ScanLine aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
                 <input
                   {...scanner.inputProps}
                   placeholder={resolving ? t("task.reading") : t("task.scanPlaceholder")}
                   aria-label={t("task.scanInput")}
-                  className="min-h-11 w-full min-w-0 bg-transparent text-[16px] tabular-nums outline-none"
+                  className="wc-bare-input min-h-11 w-full min-w-0 bg-transparent text-[16px] tabular-nums outline-none"
                 />
                 <Button type="button" variant="secondary" size="sm" onClick={scanner.submit} disabled={resolving || saveMut.isPending || locked}>
                   {t("task.enter")}
