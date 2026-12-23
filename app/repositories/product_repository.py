@@ -68,8 +68,10 @@ class ProductRepository(BaseRepository):
         ).all()
 
     def list_query(self, *, search: str | None = None, status: str | None = None,
-                   category_id: int | None = None):
+                   category_id: int | None = None, ids: list[int] | None = None):
         query = self._named()
+        if ids is not None:
+            query = query.filter(Product.id.in_(ids))
         if status == "inactive":
             query = query.filter(Product.is_active.is_(False))
         elif status != "all":

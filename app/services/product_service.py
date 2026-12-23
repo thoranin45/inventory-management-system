@@ -200,6 +200,7 @@ def get_products_service(
     balance_repo,
     params,
     category_id: int | None = None,
+    ids: list[int] | None = None,
 ) -> dict:
     from app.core.batch_eligibility import business_today
     from app.core.config import settings
@@ -207,7 +208,7 @@ def get_products_service(
 
     ordering = resolve_ordering(params, _PRODUCT_SORTS, "id", Product.id)
     items, total = paginate(
-        product_repo.list_query(search=params.search, status=params.status, category_id=category_id),
+        product_repo.list_query(search=params.search, status=params.status, category_id=category_id, ids=ids),
         params,
         ordering,
     )

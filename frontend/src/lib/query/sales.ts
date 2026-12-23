@@ -430,8 +430,8 @@ export interface ProductLite {
 }
 
 /**
- * id → { sku, product_name, barcode } for the console lines. One page of the
- * products list (never a per-id fan-out); the console's line count is small.
+ * id → { sku, product_name, barcode } for the lines of an order or a report,
+ * switched-off products included. Asked for by id, a hundred at a time.
  */
 export function useProductLookup(productIds: number[]) {
   const ids = Array.from(new Set(productIds)).sort((a, b) => a - b);
@@ -439,12 +439,17 @@ export function useProductLookup(productIds: number[]) {
     queryKey: ["products", "lookup", ids],
     enabled: ids.length > 0,
     queryFn: async ({ signal }) => {
-      const env = await bffJson("/api/bff/products", productListEnvelope, {
-        query: { page: 1, page_size: 100 },
-        signal,
-      });
+      const hundreds = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
+      const pages = await Promise.all(
+        hundreds.map((some) =>
+          bffJson("/api/bff/products", productListEnvelope, {
+            query: { page: 1, page_size: 100, status: "all", ids: some.join(",") },
+            signal,
+          }),
+        ),
+      );
       const map: Record<number, ProductLite> = {};
-      for (const p of env.data.items) {
+      for (const p of pages.flatMap((env) => env.data.items)) {
         map[p.id] = {
           id: p.id,
           sku: p.sku,

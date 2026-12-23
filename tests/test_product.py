@@ -155,6 +155,20 @@ def test_get_products(
     assert pagination["total_items"] >= 1
     assert pagination["total_pages"] >= 1
 
+def test_list_only_the_products_asked_for(client: TestClient, admin_headers: dict[str, str]) -> None:
+    made = [client.post("/api/v1/products", headers=admin_headers, json=_product_payload()).json()["data"]["id"] for _ in range(3)]
+    client.delete(f"/api/v1/products/{made[1]}", headers=admin_headers)
+
+    def listed(**params) -> list[int]:
+        body = client.get("/api/v1/products", headers=admin_headers, params=params).json()
+        return sorted(p["id"] for p in body["data"]["items"])
+
+    assert listed(ids=f"{made[0]},{made[1]}") == [made[0]]
+    assert listed(ids=f"{made[0]},{made[1]}", status="all") == made[:2]
+    for bad in ("", "1,", "1;2", "a", "1" * 10, ",".join(["1"] * 101)):
+        assert client.get("/api/v1/products", headers=admin_headers, params={"ids": bad}).status_code == 422
+
+
 def test_get_product_by_id(
     client: TestClient,
     admin_headers: dict[str, str],
