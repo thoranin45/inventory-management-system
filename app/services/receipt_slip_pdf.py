@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.core.pdf_fonts import thai_style
 from app.models import Invoice, PaymentReceipt
 from app.services.payment_pdf import METHOD_LABELS
-from app.services.quotation_pdf import _date, _money, _p, _qty, logo_flowable
+from app.services.quotation_pdf import _date, _money, _p, logo_flowable, quantity_texts
 
 PAPER_WIDTH = 80 * mm
 MARGIN = 4 * mm  # an 80 mm printer prints the middle 72 mm
@@ -100,7 +100,8 @@ def _goods(invoice: Invoice, s: dict) -> list:
     lines: list = []
     for item in invoice.items:
         lines.append(_p(item.description, s["body"]))
-        price = f"{_qty(item.quantity)} x {_money(item.unit_price)}"
+        pieces = quantity_texts(item.quantity, item.unit_name, item.unit_factor, item.base_unit_name)
+        price = f"{pieces[0]} x {_money(item.unit_price)}"
         if item.discount_amount:
             price += f"  ลด / Disc. {_money(item.discount_amount)}"
         lines.append(_row(price, _money(item.line_total), s, left="small"))

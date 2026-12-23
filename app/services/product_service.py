@@ -28,7 +28,7 @@ from app.schemas.product_schema import (
     ProductResponse,
     ProductUpdate,
 )
-from app.services import unit_brand_service
+from app.services import product_unit_service, unit_brand_service
 from app.schemas.response import (
     PaginatedData,
     PaginationMeta,
@@ -52,6 +52,10 @@ def create_product_service(
         raise DuplicateSKUException()
 
     if data.barcode is not None:
+        product_unit_service.lock_barcodes(db)
+        if product_repo.unit_with_barcode(data.barcode) is not None:
+            raise DuplicateBarcodeException()
+
         existing_barcode = product_repo.get_by_barcode(
             data.barcode
         )
@@ -170,6 +174,7 @@ def enrich_products(balance_repo, products, today, near_expiry_days: int) -> lis
             "category_id": p.category_id,
             "base_unit_id": p.base_unit_id,
             "unit_name": p.unit_name,
+            "units": p.units,
             "brand_id": p.brand_id,
             "brand_name": p.brand_name,
             "image_url": p.image_url,
@@ -240,6 +245,10 @@ def update_product_service(
             raise DuplicateSKUException()
 
     if data.barcode is not None:
+        product_unit_service.lock_barcodes(db)
+        if product_repo.unit_with_barcode(data.barcode) is not None:
+            raise DuplicateBarcodeException()
+
         existing_barcode = product_repo.get_by_barcode(
             data.barcode
         )
@@ -261,6 +270,9 @@ def update_product_service(
 
     unit_brand_service.require(db, unit_brand_service.UNITS, data.base_unit_id)
     unit_brand_service.require(db, unit_brand_service.BRANDS, data.brand_id)
+
+    if "base_unit_id" in data.model_fields_set and data.base_unit_id != product.base_unit_id:
+        product_unit_service.base_unit_changed(product, data.base_unit_id)
 
     old_description = (
         f"Old Data: "

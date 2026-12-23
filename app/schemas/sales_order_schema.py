@@ -10,6 +10,7 @@ from pydantic import (
 )
 
 from app.core.thai_address import AddressParts, checked_length
+from app.schemas.product_schema import LineUnitInput
 
 # C1: where an order came from. DIRECT is the default and every order made before C1.
 SalesChannel = Literal["DIRECT", "STORE", "PHONE", "LINE", "FACEBOOK", "OTHER"]
@@ -40,7 +41,7 @@ class ShipTo(BaseModel):
         return self
 
 
-class SalesOrderItemCreate(BaseModel):
+class SalesOrderItemCreate(LineUnitInput):
     product_id: int = Field(
         ...,
         gt=0,

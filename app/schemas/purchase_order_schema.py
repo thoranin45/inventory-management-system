@@ -8,8 +8,10 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.product_schema import LineUnitInput, LineUnitResponse
 
-class PurchaseOrderItemCreate(BaseModel):
+
+class PurchaseOrderItemCreate(LineUnitInput):
     product_id: int = Field(..., gt=0)
     quantity: Decimal = Field(
         ...,
@@ -93,7 +95,7 @@ class ReceivePO(BaseModel):
         return self
 
 
-class PurchaseOrderItemResponse(BaseModel):
+class PurchaseOrderItemResponse(LineUnitResponse):
     id: int
     po_id: int
     product_id: int

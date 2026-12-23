@@ -29,6 +29,7 @@ from app.schemas.sales_return_schema import (
     SalesReturnCreate,
 )
 from app.services.fulfillment_holder_service import release_fulfillment_service, take_over_fulfillment_service
+from app.services.product_unit_service import LINE_UNIT
 from app.services.sales_order_service import (
     cancel_sales_order_service,
     create_sales_order_service,
@@ -127,6 +128,7 @@ def packing_slip_data(
             {
                 "product_id": item["product_id"],
                 "quantity": item["quantity"],
+                **{key: item[key] for key in LINE_UNIT},
                 "batch_allocations": item["batch_allocations"],
                 "fulfillment_allocations": item["fulfillment_allocations"],
             }

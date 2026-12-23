@@ -5,13 +5,15 @@
 - One that a product uses can't be deleted. A deactivated product counts,
   because it can come back.
 - A unit is a word next to a quantity. It changes no quantity and no rule:
-  every quantity still has three decimals.
+  every quantity still has three decimals. How many bottles a carton holds is
+  up to each product (``product_unit_service``).
 """
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
@@ -76,8 +78,15 @@ def _row(kind: Kind, record, count: int) -> dict[str, Any]:
     return {"id": record.id, "name": getattr(record, kind.attr), "product_count": count}
 
 
+def _counts(db: Session, kind: Kind, ids: list[int]) -> Counter:
+    """How many products use each: a unit also as a bigger one, such as a carton (never both for one product)."""
+    used = [kind.used_by] + ([ProductUnitConversion.from_unit_id] if kind is UNITS else [])
+    return sum((Counter(dict(db.execute(select(column, func.count()).where(column.in_(ids)).group_by(column)).all()))
+                for column in used), Counter())
+
+
 def _count(db: Session, kind: Kind, record_id: int) -> int:
-    return db.execute(select(func.count()).select_from(Product).where(kind.used_by == record_id)).scalar_one()
+    return _counts(db, kind, [record_id])[record_id]
 
 
 def _audit(db: Session, kind: Kind, user: User, action: str, record_id: int, text: str) -> None:
@@ -93,9 +102,8 @@ def list_service(db: Session, kind: Kind, params: ListParams) -> dict[str, Any]:
     if params.search:
         query = query.filter(kind.column.ilike(f"%{params.search}%"))
     records, total = paginate(query, params, ordering)
-    counts = dict(db.execute(select(kind.used_by, func.count()).where(
-        kind.used_by.in_([r.id for r in records])).group_by(kind.used_by)).all())
-    return paginated_body([_row(kind, r, counts.get(r.id, 0)) for r in records], total, params,
+    counts = _counts(db, kind, [r.id for r in records])
+    return paginated_body([_row(kind, r, counts[r.id]) for r in records], total, params,
                           f"{kind.plural} retrieved successfully")
 
 
@@ -125,11 +133,7 @@ def rename_service(db: Session, kind: Kind, record_id: int, name: str, user: Use
 def delete_service(db: Session, kind: Kind, record_id: int, user: User) -> dict[str, Any]:
     with UnitOfWork(db):
         record = _get(db, kind, record_id)
-        used = _count(db, kind, record.id)
-        if kind is UNITS and not used:
-            used = db.execute(select(func.count()).select_from(ProductUnitConversion).where(or_(
-                ProductUnitConversion.from_unit_id == record.id, ProductUnitConversion.to_unit_id == record.id))).scalar_one()
-        if used:
+        if _count(db, kind, record.id):
             raise AppException(message=f"Products use this {kind.label.lower()}", status_code=409)
         row = _row(kind, record, 0)
         db.delete(record)

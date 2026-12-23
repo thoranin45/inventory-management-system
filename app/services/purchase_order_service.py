@@ -30,7 +30,7 @@ from app.models import (
     InventoryMovement,
 )
 from app.repositories.batch_repository import BatchRepository
-from app.services import cost_service, gl_document_posting
+from app.services import cost_service, gl_document_posting, product_unit_service
 from app.repositories.product_repository import ProductRepository
 from app.repositories.purchase_order_repository import (
     PurchaseOrderRepository,
@@ -63,10 +63,11 @@ PO_STATUS_CANCELLED = "CANCELLED"
 def _calculate_item_total(
     quantity: Decimal,
     unit_price: Decimal,
+    unit_factor: Decimal,
 ) -> Decimal:
     # UAT U6: quantity (3 dp) x price (2 dp) has 5 decimals; the API showed "5895.60000".
     # Round each line to 0.01 half up, then sum, like app.core.money and the PO list.
-    return round_money(quantity * unit_price)
+    return round_money(quantity * unit_price / unit_factor)
 
 
 def _build_po_response(
@@ -83,6 +84,7 @@ def _build_po_response(
         item_total = _calculate_item_total(
             quantity=item.quantity,
             unit_price=item.unit_price,
+            unit_factor=item.unit_factor,
         )
 
         total_amount += item_total
@@ -102,6 +104,7 @@ def _build_po_response(
                 ),
                 unit_price=item.unit_price,
                 total_price=item_total,
+                **product_unit_service.unit_of(item),
             )
         )
 
@@ -131,7 +134,7 @@ def create_purchase_order_service(
     if supplier is None:
         raise SupplierNotFoundException()
 
-    validated_products = {}
+    units = {}
 
     for request_item in data.items:
         product = product_repo.get_by_id(
@@ -141,9 +144,8 @@ def create_purchase_order_service(
         if product is None:
             raise ProductNotFoundException()
 
-        validated_products[
-            request_item.product_id
-        ] = product
+        units[request_item.product_id] = product_unit_service.line_unit(
+            product, request_item.unit_id, request_item.unit_factor)
 
     po = PurchaseOrder(
         po_number=None,
@@ -164,6 +166,7 @@ def create_purchase_order_service(
                 product_id=request_item.product_id,
                 quantity=request_item.quantity,
                 unit_price=request_item.unit_price,
+                **units[request_item.product_id],
             )
 
             po_repo.create_item(po_item)
@@ -394,7 +397,7 @@ def receive_purchase_order_service(
                 if batch is None:
                     raise DuplicateLotNumberException()
             # F4a: lot cost / moving average from the PO price, before stock is added.
-            cost_service.record_receipt_cost(product, batch, line.quantity, item.unit_price,
+            cost_service.record_receipt_cost(product, batch, line.quantity, item.unit_price / item.unit_factor,
                                              balance_repo.product_quantity(product.id))
             balance = balance_repo.get_or_create_balance(product_id=product.id, warehouse_id=warehouse.id,
                 location_id=location.id, batch_id=batch.id if batch else None)

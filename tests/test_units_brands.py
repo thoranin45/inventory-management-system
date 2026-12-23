@@ -96,12 +96,14 @@ def test_a_product_names_one_and_keeps_it_from_deletion(client, admin_headers, p
 
 def test_a_unit_in_a_conversion_stays(client, admin_headers, db_session):
     box, piece = (_add(client, admin_headers, "units", _name()) for _ in range(2))
-    product = _product(client, admin_headers)
+    product = _product(client, admin_headers, base_unit_id=piece["id"])
     db_session.add(ProductUnitConversion(product_id=product["id"], from_unit_id=box["id"], to_unit_id=piece["id"],
                                          conversion_factor=Decimal("12")))
     db_session.commit()
     for unit in (box, piece):
         assert client.delete(f"{API}/units/{unit['id']}", headers=admin_headers).status_code == 409
+        listed = client.get(f"{API}/units", params={"search": unit["name"]}, headers=admin_headers).json()["data"]["items"]
+        assert [row["product_count"] for row in listed] == [1]
 
 
 def test_a_very_long_product_name_can_still_be_edited(client, admin_headers):

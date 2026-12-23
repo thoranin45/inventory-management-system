@@ -75,7 +75,7 @@ from app.models import (
     User,
 )
 from app.schemas.invoice_schema import AdjustmentDraftInput, ChargeInput, InvoiceCreateInput, InvoiceDraftUpdate
-from app.services import cost_service, gl_document_posting, outbox_service, quotation_service
+from app.services import cost_service, gl_document_posting, outbox_service, product_unit_service, quotation_service
 
 INVOICE_DOC = "INV"
 ADJUSTMENT_DOC = "ADJ"
@@ -159,7 +159,7 @@ def _vat_from_snapshot(snapshot: dict | None) -> dict:
 
 def _apply_invoice_totals(db: Session, invoice: Invoice, vat: dict | None = None) -> None:
     totals = document_totals(
-        (Line(item.quantity, item.unit_price, item.discount_amount) for item in invoice.items),
+        (Line(item.quantity, item.unit_price, item.discount_amount, item.unit_factor) for item in invoice.items),
         **(vat or quotation_service._vat_settings(db)),
     )
     invoice.subtotal = totals.subtotal
@@ -348,6 +348,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
                 "unit_price": item.unit_price,
                 "discount_amount": item.discount_amount,
                 "line_total": item.line_total,
+                **product_unit_service.unit_of(item),
                 "adjusted_amount": amounts.get(item.id, ZERO),
                 **costing["lines"][item.id],
             }
@@ -476,7 +477,8 @@ def create_invoice_from_order_service(db: Session, sales_order_id: int, user: Us
                     quantity=line.quantity,
                     unit_price=line.unit_price,
                     discount_amount=ZERO,
-                    line_total=line_amount(line.quantity, line.unit_price),
+                    line_total=line_amount(line.quantity, line.unit_price, factor=line.unit_factor),
+                    **product_unit_service.unit_of(line),
                 ))
             _apply_invoice_totals(db, invoice)
             db.flush()
@@ -500,7 +502,7 @@ def _replace_charges(db: Session, invoice: Invoice, charges: list[ChargeInput]) 
         invoice.items.append(InvoiceItem(
             line_no=number, item_type=charge.item_type, product_id=None, description=charge.description,
             quantity=charge.quantity, unit_price=charge.unit_price, discount_amount=charge.discount_amount,
-            line_total=total,
+            unit_factor=product_unit_service.ONE, line_total=total,
         ))
     if not invoice.items:
         _invalid("An invoice needs at least one line")
@@ -539,7 +541,7 @@ def update_invoice_service(db: Session, invoice_id: int, data: InvoiceDraftUpdat
             edit = edits.get(number)
             discount = edit.discount_amount if edit else ZERO
             try:
-                item.line_total = line_amount(item.quantity, item.unit_price, discount)
+                item.line_total = line_amount(item.quantity, item.unit_price, discount, item.unit_factor)
             except ValueError:
                 _invalid(f"Line {number}: the discount is larger than the line amount")
             item.discount_amount = discount
@@ -710,14 +712,15 @@ def note_detail(db: Session, note: AdjustmentNote) -> dict:
         "voided_at": note.voided_at,
         "items": [
             {"id": i.id, "line_no": i.line_no, "invoice_item_id": i.invoice_item_id, "description": i.description,
-             "quantity": i.quantity, "unit_price": i.unit_price, "line_total": i.line_total}
+             "quantity": i.quantity, "unit_price": i.unit_price, "line_total": i.line_total,
+             **product_unit_service.unit_of(i)}
             for i in note.items
         ],
     })
 
 
 def _apply_note_totals(note: AdjustmentNote, invoice: Invoice) -> None:
-    totals = document_totals((Line(i.quantity, i.unit_price) for i in note.items),
+    totals = document_totals((Line(i.quantity, i.unit_price, factor=i.unit_factor) for i in note.items),
                              **_vat_from_snapshot(invoice.seller_snapshot))
     note.subtotal = totals.subtotal
     note.vat_base = totals.vat_base
@@ -770,7 +773,8 @@ def _replace_note_lines(db: Session, note: AdjustmentNote, invoice: Invoice, dat
         note.items.append(AdjustmentNoteItem(
             line_no=number, invoice_item_id=item.id, description=description[:300],
             quantity=line.quantity, unit_price=line.unit_price,
-            line_total=line_amount(line.quantity, line.unit_price),
+            line_total=line_amount(line.quantity, line.unit_price, factor=item.unit_factor),
+            **product_unit_service.unit_of(item),  # a reduction per carton, for goods sold by the carton
         ))
     _apply_note_totals(note, invoice)
     db.flush()

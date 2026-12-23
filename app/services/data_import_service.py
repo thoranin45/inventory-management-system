@@ -42,6 +42,7 @@ from app.models import (
     InventoryMovement,
     Product,
     ProductBatch,
+    ProductUnitConversion,
     StockBalance,
     StockOperationReceipt,
     StockTransaction,
@@ -57,7 +58,7 @@ from app.repositories.stock_repository import StockRepository
 from app.schemas.customer_schema import CustomerCreate
 from app.schemas.product_schema import ProductCreate
 from app.schemas.supplier_schema import SupplierCreate
-from app.services import cost_service, gl_document_posting, unit_brand_service
+from app.services import cost_service, gl_document_posting, product_unit_service, unit_brand_service
 from app.services.import_sheets import (
     LAYOUTS,
     Problem,
@@ -183,7 +184,8 @@ def _check_products(db: Session, rows: list[CheckedRow]) -> Checked:
     skus = [_code_key(r.values["sku"]) for r in rows if r.values.get("sku")]
     barcodes = [_code_key(r.values["barcode"]) for r in rows if r.values.get("barcode")]
     taken_skus = _existing_codes(db, Product.sku, skus)
-    taken_barcodes = _existing_codes(db, Product.barcode, barcodes)
+    taken_barcodes = _existing_codes(db, Product.barcode, barcodes) | _existing_codes(
+        db, ProductUnitConversion.barcode, barcodes)
     known = {key: {fold(getattr(record, attr)): record for record in db.query(model).order_by(model.id.desc())}
              for key, (model, attr, _) in _PRODUCT_NAMES.items()}
     new_names: dict[str, OrderedDict[str, str]] = {key: OrderedDict() for key in _PRODUCT_NAMES}
@@ -616,6 +618,8 @@ def commit(db: Session, kind: str, content: bytes, max_bytes: int, user: Any,
                 raise AppException(english_message(exc.problem.code, exc.problem.params), 422) from None
             if kind == "opening_stock":
                 StockBalanceRepository(db).lock_inventory(opening_stock_product_ids(db, rows))
+            elif kind == "products":
+                product_unit_service.lock_barcodes(db)
             checked = check_rows(db, kind, rows)
             if checked.error_rows:
                 raise AppException(

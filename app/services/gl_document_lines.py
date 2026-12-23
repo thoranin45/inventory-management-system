@@ -178,8 +178,8 @@ def _goods_receipt(db: Session, source_id: int) -> Built:
     order = db.get(PurchaseOrder, receipt.po_id)
     supplier = db.get(Supplier, order.supplier_id) if order.supplier_id else None
     built = Built(_day(receipt.received_at), order.po_number, supplier.supplier_name if supplier else None)
-    total = sum((round_money(quantity * price) for quantity, price in db.execute(
-        select(InventoryMovement.quantity, PurchaseOrderItem.unit_price)
+    total = sum((round_money(quantity * price / factor) for quantity, price, factor in db.execute(
+        select(InventoryMovement.quantity, PurchaseOrderItem.unit_price, PurchaseOrderItem.unit_factor)
         .join(PurchaseOrderItem, PurchaseOrderItem.id == InventoryMovement.purchase_order_item_id)
         .where(InventoryMovement.purchase_receipt_id == receipt.id))), Decimal("0.00"))
     built.lines.debit("INVENTORY", total)
@@ -193,11 +193,12 @@ def _supplier_bill(db: Session, source_id: int) -> Built:
     built = Built(bill.bill_date, bill.bill_number,
                   _name(bill.supplier_snapshot, db.get(Supplier, bill.supplier_id).supplier_name))
     lines, party = built.lines, {"supplier_id": bill.supplier_id}
-    prices = dict(db.execute(select(PurchaseOrderItem.id, PurchaseOrderItem.unit_price).where(
-        PurchaseOrderItem.id.in_([i.purchase_order_item_id for i in bill.items if i.purchase_order_item_id]))).all())
+    ordered = {i.id: i for i in db.execute(select(PurchaseOrderItem).where(PurchaseOrderItem.id.in_(
+        [i.purchase_order_item_id for i in bill.items if i.purchase_order_item_id]))).scalars()}
     for item in bill.items:
         if item.purchase_order_item_id:
-            received_at = round_money(item.quantity * prices[item.purchase_order_item_id])
+            line = ordered[item.purchase_order_item_id]
+            received_at = round_money(item.quantity * line.unit_price / line.unit_factor)
             lines.debit("GOODS_NOT_INVOICED", received_at, **party)
             lines.debit("PRICE_DIFFERENCE", item.line_total - received_at)
         elif item.product_id:

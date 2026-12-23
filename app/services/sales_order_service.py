@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core import batch_eligibility
 from app.core.exceptions import AppException, InsufficientAvailableStockException
+from app.core.money import line_amount
 from app.core.quantity import encode_quantities
 from app.core.unit_of_work import UnitOfWork
 from app.models import (AuditLog, InventoryMovement, SalesOrder, SalesOrderBatchAllocation, SalesOrderItem,
@@ -22,9 +23,11 @@ from app.repositories.product_repository import ProductRepository
 from app.core.thai_address import address_parts_of, compose_address
 from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
-from app.services import cost_service, fulfillment_holder_service, gl_document_posting, outbox_service
+from app.services import (cost_service, fulfillment_holder_service, gl_document_posting, outbox_service,
+                          product_unit_service)
 
 SO_STATUS_COMPLETED = "COMPLETED"
+QTY_STEP = Decimal("0.001")
 TX_SALE_RETURN = "SALE_RETURN"
 # C1: the ship-to can change until the order leaves the warehouse.
 SHIP_TO_EDITABLE = ("DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP")
@@ -144,11 +147,14 @@ def create_sales_order_service(db: Session, sales_order_repo: SalesOrderReposito
         sales_order_repo.create_sales_order(order)
         order.so_number = f"SO-{order.id:06d}"
         for line in data.items:
-            if sales_order_repo.get_active_product_by_id(line.product_id) is None:
+            product = sales_order_repo.get_active_product_by_id(line.product_id)
+            if product is None:
                 _raise_error(f"Product not found: {line.product_id}", 404)
-            amount = line.quantity * line.unit_price
+            unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
+            amount = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
             sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
-                product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount))
+                product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount,
+                **unit))
             order.total_amount += amount
         _audit(db, order, current_user, "CREATE_SALES_ORDER")
     return {**_result(order), "total_amount": float(order.total_amount)}
@@ -267,6 +273,7 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     """
     _require_state(order, "PACKING" if packing else "PICKING")
     typed = data.barcode is None
+    counted = data.quantity
     items = sales_order_repo.get_order_items(order.id)
     product = None
     if not typed:
@@ -275,6 +282,9 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
             _raise_error("BARCODE_NOT_FOUND", 404)
         if product.id not in {i.product_id for i in items}:
             _raise_error("PRODUCT_NOT_IN_ORDER")
+        carton = product.unit_with_barcode(data.barcode)
+        if carton is not None:  # one scan of a carton counts what is in it
+            counted = (data.quantity * carton.conversion_factor).quantize(QTY_STEP)
     balance_repo.lock_inventory([i.product_id for i in items])
     allocations = _allocations(sales_order_repo, order, items)
     if data.allocation_id is not None:
@@ -297,12 +307,12 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
     field = "packed_quantity" if packing else "picked_quantity"
     limit = a.picked_quantity if packing else a.quantity
     current = getattr(a, field)
-    if current is None or limit is None or current + data.quantity > limit:
+    if current is None or limit is None or current + counted > limit:
         _raise_error("ALLOCATION_SCAN_EXCEEDS_REMAINING")
-    setattr(a, field, current + data.quantity)
+    setattr(a, field, current + counted)
     # a typed count was not checked against a barcode: the history says so
     _audit(db, order, current_user, ("COUNT_" if typed else "SCAN_") + ("PACK" if packing else "PICK"),
-           detail=f"Allocation {a.id}; increment {data.quantity}; {field}={getattr(a, field)}")
+           detail=f"Allocation {a.id}; increment {counted}; {field}={getattr(a, field)}")
     return a
 
 
@@ -563,6 +573,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
         allocations = sales_order_repo.get_item_allocations(order.id, item.id)
         items.append({"id": item.id, "sales_order_id": order.id, "product_id": item.product_id,
                       "quantity": item.quantity, "unit_price": float(item.unit_price), "total_price": float(item.total_price),
+                      **product_unit_service.unit_of(item),
                       "batch_allocations": [{"id": a.id, "batch_id": a.batch_id, "quantity": a.quantity}
                                             for a in allocations if a.batch_id is not None],
                       "fulfillment_allocations": [{"id": a.id, "batch_id": a.batch_id, "lot_no": lots.get(a.batch_id),

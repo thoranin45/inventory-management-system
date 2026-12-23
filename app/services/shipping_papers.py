@@ -29,7 +29,7 @@ from app.core.exceptions import AppException
 from app.core.pdf_fonts import build_document, thai_style
 from app.models import Product, ProductBatch
 from app.services.company_profile_service import get_company_logo_png, sender_block
-from app.services.quotation_pdf import _date, _p, _qty, document_marks, logo_flowable
+from app.services.quotation_pdf import _date, _p, _qty, document_marks, logo_flowable, quantity_texts
 
 LABEL_SIZE = (100 * mm, 150 * mm)
 LABEL_MARGIN = 5 * mm
@@ -79,8 +79,9 @@ def _slip_rows(db: Session, order: dict[str, Any]) -> list[dict[str, Any]]:
         "sku": products[i["product_id"]].sku if i["product_id"] in products else "",
         "name": products[i["product_id"]].product_name if i["product_id"] in products else f"#{i['product_id']}",
         "lots": [(lots.get(a["batch_id"]) or f"#{a['batch_id']}", a["quantity"]) for a in i["batch_allocations"]],
-        "quantity": i["quantity"],
-        "unit": products[i["product_id"]].unit_name if i["product_id"] in products else None,
+        "quantity": quantity_texts(
+            i["quantity"], i["unit_name"], i["unit_factor"],
+            i["base_unit_name"] or (products[i["product_id"]].unit_name if i["product_id"] in products else None)),
     } for i in order["items"]]
 
 
@@ -126,7 +127,8 @@ def _slip_story(order: dict[str, Any], rows: list[dict[str, Any]], sender: dict,
     for number, row in enumerate(rows, start=1):
         item = [_p(row["name"], body)] + [_p(f"ล็อต / Lot {lot}  x {_qty(quantity)}", small)
                                           for lot, quantity in row["lots"]]
-        table.append([_p(number, body), _p(row["sku"], body), item, _p(" ".join(filter(None, (_qty(row["quantity"]), row["unit"]))), right), ""])
+        table.append([_p(number, body), _p(row["sku"], body), item,
+                      [_p(text, right) for text in row["quantity"]], ""])
     boxes = [("BOX", (4, i), (4, i), 0.6, colors.HexColor("#999999")) for i in range(1, len(table))]
     lines = Table(table, colWidths=[10 * mm, 34 * mm, 78 * mm, 28 * mm, 30 * mm], repeatRows=1)
     lines.setStyle(TableStyle([

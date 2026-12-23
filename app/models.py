@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy.orm import declarative_base, deferred, relationship
+from sqlalchemy.orm import declarative_base, declared_attr, deferred, relationship
 from sqlalchemy import (
     Column,
     Integer,
@@ -203,11 +203,24 @@ class Product(Base):
     unit_conversions = relationship(
         "ProductUnitConversion",
         back_populates="product",
+        cascade="all, delete-orphan",
     )
 
     @property
     def unit_name(self) -> str | None:
         return self.base_unit.name if self.base_unit is not None else None
+
+    def unit_with_barcode(self, barcode: str) -> "ProductUnitConversion | None":
+        """The bigger unit this bar code is on; None when it is the product's own."""
+        return next((c for c in self.unit_conversions if c.barcode == barcode), None)
+
+    @property
+    def units(self) -> list[dict]:
+        """The bigger units it is bought and sold in, smallest first."""
+        return [{"unit_id": c.from_unit_id, "unit_name": c.from_unit.name,
+                 "factor": Decimal(c.conversion_factor).quantize(Decimal("0.001")),
+                 "sale_price": c.sale_price, "barcode": c.barcode}
+                for c in sorted(self.unit_conversions, key=lambda c: (c.conversion_factor, c.id))]
 
     @property
     def brand_name(self) -> str | None:
@@ -288,6 +301,29 @@ class Brand(Base):
         "Product",
         back_populates="brand",
     )
+
+
+class LineUnitMixin:
+    """The unit a document line was written in, such as a carton.
+
+    ``quantity`` stays in the product's base unit, the one stock is counted in.
+    ``unit_price`` is the price of one ``unit_name``, which holds ``unit_factor``
+    base units, so a line is worth quantity x unit_price / unit_factor. 24 bottles
+    at 100.00 a carton of 12 are 200.00.
+
+    The names and the factor are what they were when the line was written; a later
+    change to the product changes no document. Lines from before units existed
+    have no names and a factor of 1.
+    """
+
+    @declared_attr
+    def unit_id(cls):  # NULL: the base unit
+        return Column(Integer, ForeignKey("units.id", name=f"fk_{cls.__tablename__}_unit", ondelete="SET NULL"),
+                      nullable=True)
+
+    unit_name = Column(String(100), nullable=True)
+    unit_factor = Column(Numeric(12, 3), nullable=False, default=Decimal("1"), server_default=text("1"))
+    base_unit_name = Column(String(100), nullable=True)
 
 
 class Unit(Base):
@@ -735,10 +771,11 @@ class PurchaseOrder(Base):
     supplier_snapshot = Column(JSONB, nullable=True)
 
 
-class PurchaseOrderItem(Base):
+class PurchaseOrderItem(LineUnitMixin, Base):
     __tablename__ = "purchase_order_items"
 
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_purchase_order_items_unit_factor_positive"),
         UniqueConstraint("po_id", "product_id", name="uq_purchase_order_items_po_product"),
         CheckConstraint(
             "quantity > 0",
@@ -963,10 +1000,11 @@ class SalesOrder(Base):
     fulfillment_claim_acquired_at = Column(DateTime(timezone=True))
 
 
-class SalesOrderItem(Base):
+class SalesOrderItem(LineUnitMixin, Base):
     __tablename__ = "sales_order_items"
 
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_sales_order_items_unit_factor_positive"),
         UniqueConstraint("sales_order_id", "product_id", name="uq_sales_order_items_order_product"),
         CheckConstraint(
             "quantity > 0",
@@ -1074,6 +1112,8 @@ class ProductUnitConversion(Base):
             "conversion_factor > 0",
             name="ck_conversion_factor_positive",
         ),
+        CheckConstraint("sale_price > 0", name="ck_conversion_sale_price_positive"),
+        UniqueConstraint("barcode", name="uq_product_unit_conversions_barcode"),
         CheckConstraint(
             "from_unit_id <> to_unit_id",
             name="ck_conversion_units_different",
@@ -1115,10 +1155,17 @@ class ProductUnitConversion(Base):
         nullable=False,
     )
 
+    # 1 from_unit = conversion_factor to_unit; to_unit is always the product's base unit
     conversion_factor = Column(
         Numeric(18, 6),
         nullable=False,
     )
+
+    # price of one from_unit; NULL: the product's price x conversion_factor
+    sale_price = Column(Numeric(10, 2), nullable=True)
+
+    # the bar code on the carton; no product or other unit may have the same one
+    barcode = Column(String(100), nullable=True)
 
     is_active = Column(
         Boolean,
@@ -2176,11 +2223,12 @@ class Quotation(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class QuotationItem(Base):
+class QuotationItem(LineUnitMixin, Base):
     """F1a: one product line of a quotation (no discounts in F1, Owner 26 Nov)."""
 
     __tablename__ = "quotation_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_quotation_items_unit_factor_positive"),
         UniqueConstraint("quotation_id", "product_id", name="uq_quotation_items_quotation_product"),
         UniqueConstraint("quotation_id", "line_no", name="uq_quotation_items_quotation_line"),
         CheckConstraint("line_no >= 1", name="ck_quotation_items_line_no_positive"),
@@ -2266,7 +2314,7 @@ class Invoice(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class InvoiceItem(Base):
+class InvoiceItem(LineUnitMixin, Base):
     """F2a: one invoice line, copied from a sales order line (qty and price locked).
 
     t01a00000001: or a delivery or service charge typed on the invoice.
@@ -2274,6 +2322,7 @@ class InvoiceItem(Base):
 
     __tablename__ = "invoice_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_invoice_items_unit_factor_positive"),
         UniqueConstraint("invoice_id", "product_id", name="uq_invoice_items_invoice_product"),
         UniqueConstraint("invoice_id", "line_no", name="uq_invoice_items_invoice_line"),
         CheckConstraint("line_no >= 1", name="ck_invoice_items_line_no_positive"),
@@ -2346,11 +2395,12 @@ class AdjustmentNote(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class AdjustmentNoteItem(Base):
+class AdjustmentNoteItem(LineUnitMixin, Base):
     """F2a: one adjustment line: a quantity of an invoice line at a reduction per unit."""
 
     __tablename__ = "adjustment_note_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_adjustment_note_items_unit_factor_positive"),
         UniqueConstraint("adjustment_note_id", "invoice_item_id", name="uq_adjustment_note_items_note_invoice_item"),
         UniqueConstraint("adjustment_note_id", "line_no", name="uq_adjustment_note_items_note_line"),
         CheckConstraint("line_no >= 1", name="ck_adjustment_note_items_line_no_positive"),
@@ -2564,11 +2614,12 @@ class SupplierBill(Base):
                          cascade="all, delete-orphan", passive_deletes=True)
 
 
-class SupplierBillItem(Base):
+class SupplierBillItem(LineUnitMixin, Base):
     """F4b: one line of a supplier bill; optionally tied to a received PO line."""
 
     __tablename__ = "supplier_bill_items"
     __table_args__ = (
+        CheckConstraint("unit_factor > 0", name="ck_supplier_bill_items_unit_factor_positive"),
         UniqueConstraint("supplier_bill_id", "line_no", name="uq_supplier_bill_items_bill_line"),
         CheckConstraint("line_no >= 1", name="ck_supplier_bill_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_supplier_bill_items_quantity_positive"),

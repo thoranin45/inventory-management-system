@@ -8,10 +8,12 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.product_schema import LineUnitInput
+
 MAX_LINES = 200
 
 
-class QuotationLineInput(BaseModel):
+class QuotationLineInput(LineUnitInput):
     model_config = ConfigDict(extra="forbid")
 
     product_id: int = Field(..., gt=0)

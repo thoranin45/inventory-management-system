@@ -14,7 +14,7 @@ from reportlab.platypus import Table
 from app.core.money import round_money
 from app.models import PurchaseOrder
 from app.services.invoice_pdf import _LINE_STYLE, _build, _styles
-from app.services.quotation_pdf import DRAFT_NUMBER, _date, _money, _p, _qty
+from app.services.quotation_pdf import DRAFT_NUMBER, _date, _money, _p, quantity_cell
 
 STATUS_LABELS = {
     "DRAFT": "ร่าง / Draft",
@@ -40,11 +40,10 @@ def render_purchase_order_pdf(po: PurchaseOrder, items: list, products: dict[int
         name = getattr(product, "product_name", None) or f"#{item.product_id}"
         sku = getattr(product, "sku", None)
         unit = getattr(getattr(product, "base_unit", None), "name", None)
-        amount = round_money(Decimal(item.quantity) * Decimal(item.unit_price))
+        amount = round_money(Decimal(item.quantity) * Decimal(item.unit_price) / item.unit_factor)
         total += amount
-        quantity = _qty(item.quantity) + (f" {unit}" if unit else "")
         rows.append([_p(index, s["body"]), _p(f"{sku}  {name}" if sku else name, s["body"]),
-                     _p(quantity, s["right"]), _p(_money(item.unit_price), s["right"]), _p(_money(amount), s["right"])])
+                     quantity_cell(item, s["right"], s["right_small"], unit), _p(_money(item.unit_price), s["right"]), _p(_money(amount), s["right"])])
     lines = Table(rows, colWidths=[10 * mm, 82 * mm, 28 * mm, 30 * mm, 30 * mm], repeatRows=1)
     lines.setStyle(_LINE_STYLE)
     totals = [[_p("รวมเป็นเงิน / Total (THB)", s["right_bold"]), _p(_money(total), s["right_bold"])]]
