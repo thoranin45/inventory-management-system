@@ -7,7 +7,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, Table
 
 from app.core.config import settings
-from app.models import CompanyProfile, Invoice, PaymentReceipt
+from app.models import CompanyProfile, Invoice, InvoiceItem, PaymentReceipt, Product
 from app.services import receipt_slip_pdf
 from tests.test_invoices import _issued, customer, make_order  # noqa: F401
 from tests.test_payments import RC, _paid
@@ -18,8 +18,10 @@ def _lines(db, receipt_id: int) -> list[str]:
     db.expire_all()
     receipt = db.get(PaymentReceipt, receipt_id)
     invoices = {a.invoice_id: db.get(Invoice, a.invoice_id) for a in receipt.allocations}
+    sold = {item.product_id for invoice in invoices.values() for item in invoice.items} - {None}
+    products = {product_id: db.get(Product, product_id) for product_id in sold}
     lines = []
-    for flowable in receipt_slip_pdf._story(receipt, invoices, receipt_slip_pdf._styles(), None):
+    for flowable in receipt_slip_pdf._story(receipt, invoices, products, receipt_slip_pdf._styles(), None):
         if isinstance(flowable, Paragraph):
             lines.append(flowable.getPlainText())
         elif isinstance(flowable, Table):
@@ -46,7 +48,7 @@ def test_slip_is_one_page_of_80_mm_and_as_tall_as_its_content(client, admin_head
     long_note = _paid(client, admin_headers, customer.id, [(_issued(client, admin_headers, make_order())["id"], "761.26")],
                       notes="บรรทัด\n" * 40)
     taller = client.get(f"{RC}/{long_note['id']}/pdf", params={"paper": "80mm"}, headers=admin_headers)
-    assert _page(taller.content)[1] > height + 40 * 11
+    assert _page(taller.content)[1] > height + 40 * 10
 
     a4 = client.get(url, headers=admin_headers)
     assert _page(a4.content)[0] == pytest.approx(210 * mm, abs=0.1)
@@ -58,15 +60,16 @@ def test_one_invoice_lists_its_goods(client, admin_headers, make_order, customer
     invoice = _issued(client, admin_headers, make_order())
     receipt = _paid(client, admin_headers, customer.id, [(invoice["id"], "761.26")], reference="KBank 1234", notes="ขอบคุณ")
     lines = _lines(db_session, receipt["id"])
-    assert f"เลขที่ / No. {receipt['receipt_number']}" in lines and "อ้างอิง / Ref. KBank 1234" in lines
-    at = lines.index(f"ใบแจ้งหนี้ / Invoice {invoice['invoice_number']}")
-    water, gloves = (item["description"] for item in invoice["items"])
-    assert gloves.endswith("ถุงมือ")
-    assert lines[at + 1:at + 7] == [
-        water, "1.125 x 10.01 | 11.26", gloves, "3.000 x 250.00 | 750.00",
-        "ยอดใบแจ้งหนี้ / Invoice total | 761.26", "รับเงิน / Received | 761.26"]
-    assert "ขอบคุณ" in lines and "ใบเสร็จรับเงินเท่านั้น ไม่ใช่ใบกำกับภาษี" in lines
-    assert not [line for line in lines if "VAT" in line or "ชำระครั้งนี้" in line or "TEST" in line or "VOID" in line]
+    assert f"เลขที่ | {receipt['receipt_number']}" in lines and "ชำระโดย | โอนเงิน" in lines
+    at = lines.index(f"ใบแจ้งหนี้ | {invoice['invoice_number']}")
+    water, gloves = (item["description"].split(" ", 1)[1] for item in invoice["items"])  # without the product code
+    assert gloves == "ถุงมือ"
+    # paid in full and no VAT: the total follows the goods
+    assert lines[at + 1:at + 6] == [f"{water} | 11.26", "1.125 × 10.01", f"{gloves} | 750.00", "3 × 250.00",
+                                    "รับเงินแล้ว | 761.26"]
+    assert "ขอบคุณ" in lines and lines[-1] == "ใบเสร็จรับเงินเท่านั้น ไม่ใช่ใบกำกับภาษี"
+    # what the A4 receipt has and the slip leaves out
+    assert not [line for line in lines if "KBank 1234" in line or " / " in line or "VAT" in line]
 
 
 def test_part_payment_with_withholding_tax(client, admin_headers, make_order, customer, db_session):  # noqa: F811
@@ -74,9 +77,30 @@ def test_part_payment_with_withholding_tax(client, admin_headers, make_order, cu
     receipt = _paid(client, admin_headers, customer.id,
                     [(invoice["id"], "390.00", {"wht_amount": "10.00", "wht_certificate_no": "WHT-2026-0118"})])
     lines = _lines(db_session, receipt["id"])
-    at = lines.index("ยอดใบแจ้งหนี้ / Invoice total | 761.26")
-    assert lines[at + 1:at + 5] == ["ชำระครั้งนี้ / This payment | 400.00", "หัก ณ ที่จ่าย / WHT | -10.00",
-                                    "หนังสือรับรอง / Certificate WHT-2026-0118", "รับเงิน / Received | 390.00"]
+    at = lines.index("ยอดใบแจ้งหนี้ | 761.26")
+    assert lines[at + 1:at + 4] == ["ชำระครั้งนี้ | 400.00", "หัก ณ ที่จ่าย | -10.00", "รับเงินครั้งนี้ | 390.00"]
+
+
+def test_a_part_payment_and_a_carton(client, admin_headers, make_order, customer, db_session):  # noqa: F811
+    invoice = _issued(client, admin_headers, make_order())
+    receipt = _paid(client, admin_headers, customer.id, [(invoice["id"], "300.00")])
+    line = db_session.query(InvoiceItem).filter_by(invoice_id=invoice["id"], line_no=2).one()
+    line.quantity, line.unit_name, line.unit_factor, line.base_unit_name = Decimal("24"), "ลัง", Decimal("12"), "คู่"
+    db_session.commit()
+    lines = _lines(db_session, receipt["id"])
+    assert "2 ลัง × 250.00" in lines
+    assert lines[lines.index("ยอดใบแจ้งหนี้ | 761.26") + 1] == "รับเงินครั้งนี้ | 300.00"
+
+
+def test_an_address_leaves_no_single_word_on_its_last_line():
+    s = receipt_slip_pdf._styles()
+    address = "28 หมู่ที่1 ตำบลนาอุดม อำเภอนิคมคำสร้อย จังหวัดมุกดาหาร 49130"
+    paragraph = receipt_slip_pdf._balanced(address, s["small_center"])
+    paragraph.wrap(receipt_slip_pdf.WIDTH, 0)
+    assert len(paragraph.blPara.lines) == 2
+    last = "".join(str(word) for word in paragraph.blPara.lines[-1][1]) if isinstance(paragraph.blPara.lines[-1], tuple) \
+        else "".join(fragment.text for fragment in paragraph.blPara.lines[-1].words)
+    assert "มุกดาหาร" in last and "49130" in last
 
 
 def test_several_invoices_are_listed_without_their_goods(client, admin_headers, make_order, customer,  # noqa: F811
@@ -85,7 +109,7 @@ def test_several_invoices_are_listed_without_their_goods(client, admin_headers, 
     receipt = _paid(client, admin_headers, customer.id, [(first["id"], "761.26"), (second["id"], "100.00")])
     lines = _lines(db_session, receipt["id"])
     assert [line.split(" | ")[1] for line in lines if line.startswith("INV-")] == ["761.26", "100.00"]
-    assert "ชำระหนี้รวม / Total settled | 861.26" in lines and "รับเงิน / Received | 861.26" in lines
+    assert "รับเงินแล้ว | 861.26" in lines
     assert not [line for line in lines if "ถุงมือ" in line]
 
 
@@ -97,14 +121,15 @@ def test_vat_void_and_test_marks(client, admin_headers, make_order, customer, db
     assert invoice["grand_total"] == "814.55"
     receipt = _paid(client, admin_headers, customer.id, [(invoice["id"], "814.55")])
     lines = _lines(db_session, receipt["id"])
-    assert "ก่อนภาษี / Before VAT | 761.26" in lines and "ภาษีมูลค่าเพิ่ม / VAT 7.00% | 53.29" in lines
-    assert "เลขประจำตัวผู้เสียภาษี / Tax ID 0105560000000" in lines and "สำนักงานใหญ่ / Head office" in lines
+    at = lines.index("ยอดก่อน VAT | 761.26")
+    assert lines[at + 1:at + 3] == ["VAT 7% | 53.29", "รับเงินแล้ว | 814.55"]
+    assert "เลขประจำตัวผู้เสียภาษี 0105560000000 (สำนักงานใหญ่)" in lines
     # a VAT company's slip must not pass for an abbreviated tax invoice either
     assert "ใบเสร็จรับเงินเท่านั้น ไม่ใช่ใบกำกับภาษี" in lines
 
     client.post(f"{RC}/{receipt['id']}/void", json={"reason": "ผิดใบ"}, headers=admin_headers)
     monkeypatch.setattr(settings, "pdf_test_watermark", True)
     lines = _lines(db_session, receipt["id"])
-    assert lines[0] == "ทดสอบ / TEST" and "ยกเลิกแล้ว / VOID" in lines
+    assert lines[0] == "ทดสอบ" and "ยกเลิกแล้ว" in lines
     response = client.get(f"{RC}/{receipt['id']}/pdf", params={"paper": "80mm"}, headers=admin_headers)
     assert response.status_code == 200

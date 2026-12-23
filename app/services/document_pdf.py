@@ -24,6 +24,7 @@ from app.models import (
     Invoice,
     PaymentReceipt,
     PaymentVoucher,
+    Product,
     PurchaseOrder,
     Quotation,
     SalesOrder,
@@ -101,7 +102,9 @@ def receipt_slip(db: Session, receipt: PaymentReceipt) -> bytes:
     """I4: the same receipt on an 80 mm roll."""
     ids = [a.invoice_id for a in receipt.allocations]
     invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
-    return render_receipt_slip(receipt, invoices, logo=get_company_logo_png(db))
+    sold = {item.product_id for invoice in invoices.values() for item in invoice.items} - {None}
+    products = {p.id: p for p in db.execute(select(Product).where(Product.id.in_(sold))).scalars()} if sold else {}
+    return render_receipt_slip(receipt, invoices, products, logo=get_company_logo_png(db))
 
 
 def billing_pdf(db: Session, note: BillingNote, parties: tuple[dict, dict] | None = None) -> bytes:
