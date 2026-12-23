@@ -3285,3 +3285,64 @@ class BankTransaction(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     resolved_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_bank_transactions_resolved_by"),
                                  nullable=True)
+
+
+class ApiKey(Base):
+    """za1a00000001: lets another program (n8n) hand in chat orders, and nothing else.
+
+    The key is shown once, when it is made. Only an HMAC of it is stored, so a copy of
+    the database opens nothing, and a copy on another server (UAT) does not take it.
+    """
+
+    __tablename__ = "api_keys"
+    __table_args__ = (UniqueConstraint("key_hash", name="uq_api_keys_key_hash"),)
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    key_hash = Column(String(64), nullable=False)
+    last_characters = Column(String(4), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_api_keys_created_by"), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ChatOrder(Base):
+    """za1a00000001: what a customer asked for in a chat, before anyone has looked at it.
+
+    Not a sales order: it holds no stock and no price. A person turns it into a draft
+    sales order, or sets it aside.
+    """
+
+    __tablename__ = "chat_orders"
+    __table_args__ = (
+        # the same message sent again is the same order
+        UniqueConstraint("channel", "message_id", name="uq_chat_orders_message"),
+        UniqueConstraint("sales_order_id", name="uq_chat_orders_sales_order"),
+        CheckConstraint("channel = 'LINE' OR channel = 'FACEBOOK' OR channel = 'OTHER'", name="ck_chat_orders_channel"),
+        CheckConstraint("jsonb_typeof(lines) = 'array'", name="ck_chat_orders_lines_array"),
+        CheckConstraint(
+            "(status = 'NEW' AND sales_order_id IS NULL AND handled_at IS NULL AND handled_by_user_id IS NULL) OR "
+            "(status = 'ORDERED' AND sales_order_id IS NOT NULL AND handled_at IS NOT NULL "
+            "AND handled_by_user_id IS NOT NULL) OR "
+            "(status = 'DISMISSED' AND sales_order_id IS NULL AND handled_at IS NOT NULL "
+            "AND handled_by_user_id IS NOT NULL)",
+            name="ck_chat_orders_status"),
+        Index("ix_chat_orders_status_id", "status", "id"),
+        Index("ix_chat_orders_sender", "channel", "sender_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    channel = Column(String(16), nullable=False)
+    message_id = Column(String(200), nullable=False)
+    source = Column(String(100), nullable=False)  # the name of the key it came in with
+    sender_id = Column(String(100), nullable=True)  # who wrote it, as the chat app knows them
+    sender_name = Column(String(255), nullable=True)
+    phone = Column(String(50), nullable=True)
+    address = Column(String(500), nullable=True)
+    message = Column(Text, nullable=True)
+    lines = Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"), default=list)
+    status = Column(String(16), nullable=False, server_default="NEW", default="NEW")
+    received_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_chat_orders_sales_order"), nullable=True)
+    handled_at = Column(DateTime(timezone=True), nullable=True)
+    handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_chat_orders_handled_by"), nullable=True)

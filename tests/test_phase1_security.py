@@ -30,9 +30,11 @@ from tests.test_stock import _create_product
 # Include every business route, including aliases, exports, labels, and invoices.
 # Expectations below are independent of the application's dependency declarations.
 # I2: the LINE webhook checks LINE's signature and a document link checks its
-# token instead of a sign-in (tests/test_line_oa.py covers both).
+# token instead of a sign-in (tests/test_line_oa.py covers both). Chat orders come
+# in with an API key (tests/test_chat_orders.py).
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
-                "/api/v1/line/webhook", "/api/v1/public/documents/{token}"}
+                "/api/v1/line/webhook", "/api/v1/public/documents/{token}",
+                "/api/v1/public/chat-orders"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
@@ -59,6 +61,7 @@ def _admin_only(method: str, path: str) -> bool:
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
         "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
+        "/api/v1/chat-orders",
     )) or path in {
         "/api/v1/auth/register",
         # I3: the PromptPay check QR is for the admin who sets the id up.

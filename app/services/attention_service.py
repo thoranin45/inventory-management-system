@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.pagination import paginate, paginated_body, resolve_ordering, phase8_json
 from app.models import (
     BankTransaction,
+    ChatOrder,
     GlPosting,
     Invoice,
     OutboxMessage,
@@ -109,6 +110,7 @@ def _money_attention(db) -> list[tuple[str, int]]:
         ("SENDS_FAILED", count(OutboxMessage, OutboxMessage.status == "DEAD")),
         ("LEDGER_WAITING", count(GlPosting, GlPosting.problem.is_not(None))),
         ("BANK_OPEN", count(BankTransaction, BankTransaction.status == "OPEN")),
+        ("CHAT_ORDERS", count(ChatOrder, ChatOrder.status == "NEW")),
     ]
 
 

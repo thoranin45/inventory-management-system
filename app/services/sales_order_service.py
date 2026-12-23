@@ -144,10 +144,17 @@ def _expiry(repo, allocation):
 def create_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
                                balance_repo: StockBalanceRepository, data: SalesOrderCreate, current_user: Any) -> dict:
     with UnitOfWork(db):
-        order = SalesOrder(so_number=None, status="DRAFT")
-        _write_draft(sales_order_repo, order, data)
-        _audit(db, order, current_user, "CREATE_SALES_ORDER")
+        order = add_draft(db, sales_order_repo, data, current_user)
     return {**_result(order), "total_amount": float(order.total_amount)}
+
+
+def add_draft(db: Session, sales_order_repo: SalesOrderRepository, data: SalesOrderCreate, current_user: Any,
+              detail: str = "") -> SalesOrder:
+    """A new draft order. The caller owns the transaction."""
+    order = SalesOrder(so_number=None, status="DRAFT")
+    _write_draft(sales_order_repo, order, data)
+    _audit(db, order, current_user, "CREATE_SALES_ORDER", detail=detail)
+    return order
 
 
 def update_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,

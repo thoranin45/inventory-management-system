@@ -1,4 +1,4 @@
-"""I0: /api/v1/integrations — webhooks and the outbound message log (Admin only).
+"""I0: /api/v1/integrations — webhooks, the outbound message log, and API keys (Admin only).
 I1: /api/v1/integrations/email — email a document (PDF attached), its history, a test email.
 I2: /api/v1/integrations/line — link customers to LINE, send documents (a link to the PDF), the links."""
 from fastapi import APIRouter, Depends, Query
@@ -6,10 +6,11 @@ from fastapi import APIRouter, Depends, Query
 from app.core.dependencies import DatabaseSession, require_admin
 from app.core.pagination import ListParams, list_params
 from app.models import User
+from app.schemas.chat_order_schema import ApiKeyCreate
 from app.schemas.outbox_schema import (
     DocumentEmailCreate, LineDocumentCreate, TestEmailCreate, WebhookCreate, WebhookUpdate,
 )
-from app.services import email_service, line_service
+from app.services import api_key_service, email_service, line_service
 from app.services import outbox_service as service
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/integrations", tags=["Integrations"])
@@ -64,6 +65,25 @@ def list_outbox(db: DatabaseSession, params: ListParams = Depends(list_params),
 @router.post("/outbox/{message_id}/retry")
 def retry_outbox_message(message_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("Message queued again", service.retry_message_service(db, message_id, user))
+
+
+# ------------------------------------- keys to hand in chat orders with (docs/integrations.md)
+
+
+@router.get("/api-keys")
+def list_api_keys(db: DatabaseSession):
+    return _ok("API keys retrieved", api_key_service.list_keys_service(db))
+
+
+@router.post("/api-keys", status_code=201)
+def create_api_key(data: ApiKeyCreate, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("API key created", api_key_service.create_key_service(db, data.name, user))
+
+
+@router.delete("/api-keys/{key_id}")
+def delete_api_key(key_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    api_key_service.delete_key_service(db, key_id, user)
+    return _ok("API key deleted", None)
 
 
 # ---------------------------------------------------------------- I1: email
