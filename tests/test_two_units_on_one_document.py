@@ -4,6 +4,7 @@ from decimal import Decimal
 from app.models import StockBalance
 from tests import test_costing as costing
 from tests import test_sales_order as sales
+from tests.test_general_ledger import empty_ledger  # noqa: F401 - runs by itself: the ledger starts empty
 from tests.test_gl_document_posting import _posted, ledger, posting  # noqa: F401
 from tests.test_product_units import API, _carton, _customer, _data, _line, _refused, _set, _unit, _water
 from tests.test_sales_order_fulfillment import action, advance, detail
