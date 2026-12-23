@@ -101,12 +101,15 @@ describe("previews", () => {
   it("line after discount, half up per line", () => {
     expect(discountedLinePreview("1.125", "10.01", "")).toBe("11.260");
     expect(discountedLinePreview("2", "100", "15.50")).toBe("184.500");
+    expect(discountedLinePreview("24.000", "100", "15.50", "12.000")).toBe("184.500");
     expect(discountedLinePreview("2", "100", "abc")).toBe("200.000");
   });
 
   it("net unit price rounds down so qty x price never exceeds the line", () => {
     expect(netUnitPrice({ quantity: "3.000", line_total: "100.00" })).toBe("33.33");
     expect(netUnitPrice({ quantity: "0", line_total: "100.00" })).toBe("");
+    // 24 bottles billed as 2 cartons of 12: per carton, like the line's own price
+    expect(netUnitPrice({ quantity: "24.000", line_total: "190.00", unit_factor: "12.000" })).toBe("95.00");
     expect(lineRemaining({ line_total: "100.00", adjusted_amount: "33.33" })).toBe("66.67");
   });
 

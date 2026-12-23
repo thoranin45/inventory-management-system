@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineQuantityPrice } from "@/components/orders/unit-quantity";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -70,7 +71,7 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
   const watched = useWatch({ control, name: "items" }) ?? [];
   const charges = useWatch({ control, name: "charges" }) ?? [];
   const total = sumDecimals([
-    ...products.map((item, i) => discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "")),
+    ...products.map((item, i) => discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "", item.unit_factor)),
     ...charges.map(chargePreview),
   ]);
   const errors = formState.errors;
@@ -97,7 +98,7 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
         return (
           <fieldset key={f.id} className="flex flex-col gap-2 rounded-[var(--r-md)] border border-[var(--border)] p-3">
             <legend className="px-1 text-[12px] font-semibold text-[var(--muted)]">
-              {item.line_no}. <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+              {item.line_no}. <LineQuantityPrice item={item} />
             </legend>
             <Field label={t("invoices.description")} hint={t("invoices.descriptionHint")} error={errors.items?.[i]?.description?.message} htmlFor={`inv-desc-${i}`}>
               <input id={`inv-desc-${i}`} className={inputCls} maxLength={300} {...register(`items.${i}.description`)} />
@@ -107,7 +108,7 @@ function DraftEditor({ invoice, onDone }: { invoice: InvoiceDetail; onDone: () =
                 <input id={`inv-disc-${i}`} inputMode="decimal" className={inputCls} placeholder="0.00" {...register(`items.${i}.discount_amount`)} />
               </Field>
               <div className="pb-2 text-right text-[13px]">
-                <MoneyDisplay value={discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "")} className="font-semibold" />
+                <MoneyDisplay value={discountedLinePreview(item.quantity, item.unit_price, watched[i]?.discount_amount ?? "", item.unit_factor)} className="font-semibold" />
               </div>
             </div>
           </fieldset>
@@ -330,7 +331,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                 <div className="flex items-baseline justify-between gap-3 text-[var(--muted)]">
                   <span>
                     {item.item_type !== "PRODUCT" && t(CHARGE_LABEL[item.item_type]) !== item.description ? <>{t(CHARGE_LABEL[item.item_type])} · </> : null}
-                    <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+                    <LineQuantityPrice item={item} />
                     {item.discount_amount !== "0.00" ? (
                       <> − <MoneyDisplay value={item.discount_amount} /></>
                     ) : null}

@@ -30,6 +30,8 @@ export const MASTER_DATA_ERROR_KEY: Record<string, MessageKey> = {
   "Unit not found": "masterData.errUnitNotFound",
   "Unit already exists": "masterData.errUnitExists",
   "Products use this unit": "masterData.errUnitInUse",
+  "Choose the unit the stock is counted in first": "lineUnit.noBaseError",
+  "The product has bigger units that count this one. Change those first": "lineUnit.baseInUse",
   "Brand not found": "masterData.errBrandNotFound",
   "Brand already exists": "masterData.errBrandExists",
   "Products use this brand": "masterData.errBrandInUse",
@@ -66,6 +68,9 @@ export function masterDataErrorKey(message: string | undefined): MessageKey | un
  * backend 422 detail) are shown as sent.
  */
 const FORM_FIXED: Record<string, MessageKey> = {
+  "Choose a unit": "lineUnit.choose",
+  "Enter how many it holds": "lineUnit.errHolds",
+  "Price must be greater than 0": "lineUnit.errPrice",
   "Enter a valid email address": "masterData.errEmail",
   "Enter who receives the parcel": "sales.errShipToName", // C1 ship-to
   "A code can’t contain spaces or start with __": "warehouses.errCodeChars",

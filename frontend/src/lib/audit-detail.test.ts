@@ -25,6 +25,7 @@ describe("auditDetailText", () => {
     ["ADJ-000002: PENDING -> APPROVED; stock_transaction_id=382", "ADJ-000002: PENDING → APPROVED"],
     ["Update Product: W-1 - น้ำ 1.5 ล. Old Data: sku=W-1, barcode=None, name=น้ำ, price=10.00", "แก้ไขสินค้า W-1 - น้ำ 1.5 ล เดิม SKU W-1, บาร์โค้ด ว่าง, ชื่อ น้ำ, ราคา 10.00"],
     ["Update warehouse SHOP: warehouse_name: Shop -> หน้าร้าน; is_active: True -> False", "แก้ไขคลัง SHOP: ชื่อคลัง Shop → หน้าร้าน, เปิดใช้งาน ใช่ → ไม่ใช่"],
+    ["Units of W-1: none -> 1 ลัง = 12 ขวด at 100.00 [8850001], 1 แพ็ก = 6 ขวด", "ลังและแพ็กของ W-1: ไม่มี → 1 ลัง = 12 ขวด ราคา 100.00 บาร์โค้ด 8850001, 1 แพ็ก = 6 ขวด"],
     ["Create location SHOP/A-01", "เพิ่มตำแหน่งเก็บ SHOP/A-01"],
     ["draft #8: attached TR610-001.pdf (13081 bytes, sha256 7018de558dc3)", "ฉบับร่าง #8: แนบไฟล์ TR610-001.pdf"],
     ["2026-12-19 +208.65: matched automatically with RC-2026-0080", "19 ธ.ค. 2569 +208.65: ระบบจับคู่กับ RC-2026-0080 ให้เอง"],

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { compareDecimals, isDecimalString, multiplyDecimals, roundHalfUp } from "@/lib/decimal";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { costSummarySchema } from "./costing";
+import { lineUnitFields } from "./units";
 
 /**
  * F2b: invoices and internal adjustment notes. Mirrors app/services/invoice_service.py
@@ -60,6 +61,7 @@ export const invoiceItemSchema = z.object({
   unit_price: decimalString,
   discount_amount: decimalString,
   line_total: decimalString,
+  ...lineUnitFields,
   adjusted_amount: decimalString,
   // F4a: frozen cost of what was shipped and not returned (Admin only).
   cost_total: decimalString.optional(),
@@ -181,6 +183,7 @@ export const adjustmentDetailSchema = adjustmentRowSchema.extend({
       quantity: decimalString,
       unit_price: decimalString,
       line_total: decimalString,
+      ...lineUnitFields,
     }),
   ),
 });

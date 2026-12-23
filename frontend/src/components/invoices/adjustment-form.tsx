@@ -12,7 +12,8 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
-import { lineTotalPreview } from "@/components/quotations/quotation-form";
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
+import { lineTotalPreview } from "@/components/orders/line-amounts";
 import { isApiError } from "@/lib/api/errors";
 import {
   adjustmentDraftInput,
@@ -22,6 +23,7 @@ import {
   type InvoiceDetail,
   type InvoiceItem,
 } from "@/lib/api/schemas/invoices";
+import { unitsOfLine } from "@/lib/api/schemas/units";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatDocDate, formatMoney, formatQty, shortReceiptRef } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -37,11 +39,14 @@ import { errorText, Field, inputCls } from "./doc-parts";
 
 type Line = AdjustmentDraftForm["items"][number];
 
-/** Per-unit amount after the line discount, rounded down to 2dp (a default only). */
-export function netUnitPrice(item: Pick<InvoiceItem, "quantity" | "line_total">): string {
+/**
+ * Amount per unit after the line discount, rounded down to 2dp (a default only).
+ * For a line billed in cartons it is per carton, like the line's own price.
+ */
+export function netUnitPrice(item: Pick<InvoiceItem, "quantity" | "line_total" | "unit_factor">): string {
   const qty = Number(item.quantity);
   if (!(qty > 0)) return "";
-  const cents = Math.floor((Number(item.line_total) / qty) * 100 + 1e-9);
+  const cents = Math.floor(((Number(item.line_total) * Number(item.unit_factor ?? 1)) / qty) * 100 + 1e-9);
   return cents > 0 ? (cents / 100).toFixed(2) : "";
 }
 
@@ -112,6 +117,8 @@ function AdjustmentForm({
   const itemsError = (errors.items as { message?: string; root?: { message?: string } } | undefined)?.root?.message
     ?? (errors.items as { message?: string } | undefined)?.message;
 
+  const withUnit = (label: string, unit: string | null | undefined) => (unit ? t("lineUnit.inUnit", { label, unit }) : label);
+
   const setMode = (mode: "return" | "manual") => {
     if (mode === "return" && firstReceipt !== null) {
       setValue("sales_return_receipt_id", firstReceipt);
@@ -131,7 +138,9 @@ function AdjustmentForm({
     if (item && getValues(`items.${index}.unit_price`) === "") setValue(`items.${index}.unit_price`, netUnitPrice(item));
   };
 
-  const total = sumDecimals(watched.map((l) => lineTotalPreview(l?.quantity, l?.unit_price)), 2);
+  const lineAmount = (l: Partial<Line> | undefined) =>
+    lineTotalPreview(l?.quantity, l?.unit_price, invoice.items.find((i) => i.id === l?.invoice_item_id)?.unit_factor);
+  const total = sumDecimals(watched.map(lineAmount), 2);
 
   const onSubmit = (values: AdjustmentDraftForm) =>
     save.mutate(
@@ -221,13 +230,20 @@ function AdjustmentForm({
                 ) : null}
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label={t("adjustments.quantity")} error={rowErr?.quantity?.message} htmlFor={`adj-qty-${i}`}>
+                <Field label={withUnit(t("adjustments.quantity"), item?.base_unit_name)} error={rowErr?.quantity?.message} htmlFor={`adj-qty-${i}`}>
                   <input id={`adj-qty-${i}`} inputMode="decimal" className={inputCls} {...register(`items.${i}.quantity`)} />
                 </Field>
-                <Field label={t("adjustments.reduction")} error={rowErr?.unit_price?.message} htmlFor={`adj-price-${i}`}>
+                <Field label={withUnit(t("adjustments.reduction"), item?.unit_name)} error={rowErr?.unit_price?.message} htmlFor={`adj-price-${i}`}>
                   <input id={`adj-price-${i}`} inputMode="decimal" className={inputCls} {...register(`items.${i}.unit_price`)} />
                 </Field>
               </div>
+              <BigUnitEntry
+                id={`adj-qty-${i}`}
+                units={unitsOfLine(item)}
+                base={item?.base_unit_name}
+                value={watched[i]?.quantity ?? ""}
+                onChange={(v) => setValue(`items.${i}.quantity`, v, { shouldValidate: formState.isSubmitted, shouldDirty: true })}
+              />
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px] text-[var(--muted)]">
                 <span className="flex flex-col">
                   {item ? <span>{t("adjustments.leftOnLine", { amount: formatMoney(lineRemaining(item)) })}</span> : null}
@@ -240,7 +256,7 @@ function AdjustmentForm({
                   ) : null}
                 </span>
                 <MoneyDisplay
-                  value={lineTotalPreview(watched[i]?.quantity, watched[i]?.unit_price)}
+                  value={lineAmount(watched[i])}
                   className="text-[13px] font-semibold text-[var(--foreground)]"
                 />
               </div>

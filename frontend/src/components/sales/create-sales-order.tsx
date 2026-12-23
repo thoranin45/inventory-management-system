@@ -16,14 +16,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineAmounts, lineTotalPreview } from "@/components/orders/line-amounts";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { OrderSummary } from "@/components/orders/order-summary";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
-import { multiplyDecimals, sumDecimals } from "@/lib/decimal";
+import { sumDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
-import { formMessage } from "@/lib/order-copy";
+import { formMessage, saveErrorMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
 import { useListPriceFill } from "@/lib/query/list-price";
 import { useCreateSalesOrder, useCustomerSearch } from "@/lib/query/sales";
@@ -32,13 +32,14 @@ import {
   type SalesChannel,
   type SalesMutationResult,
 } from "@/lib/api/schemas/sales";
+import { toApiLine } from "@/lib/api/schemas/units";
 import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, type ShipToForm } from "./ship-to-fields";
 
 // C1: channel and ship-to live beside the react-hook-form values and join them on submit.
 const orderLinesInput = createSalesOrderInput.omit({ sales_channel: true, ship_to: true });
 type FormValues = z.infer<typeof orderLinesInput>;
 
-const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "" };
+const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "", unit_id: null, unit_factor: "1" };
 
 function Field({ label, error, children, htmlFor }: { label: string; error?: string; children: React.ReactNode; htmlFor?: string }) {
   const copy = useOrderCopy();
@@ -50,9 +51,6 @@ function Field({ label, error, children, htmlFor }: { label: string; error?: str
     </label>
   );
 }
-
-const inputCls =
-  "min-h-11 rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[16px] tabular-nums outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] min-[768px]:text-[13px]";
 
 /* ---------------- customer selector ---------------- */
 function CustomerField({
@@ -96,6 +94,7 @@ function ProductLine({
   control,
   register,
   onProduct,
+  onUnit,
   onRemove,
   canRemove,
   errors,
@@ -105,9 +104,10 @@ function ProductLine({
   control: Control<FormValues>;
   register: UseFormRegister<FormValues>;
   onProduct: (index: number, item: ComboboxItem | null) => void;
+  onUnit: (index: number, ...choice: Parameters<React.ComponentProps<typeof LineAmounts>["onUnit"]>) => void;
   onRemove: () => void;
   canRemove: boolean;
-  errors: { product_id?: string; quantity?: string; unit_price?: string };
+  errors: { product_id?: string; quantity?: string; unit_price?: string; unit_id?: string };
   selectedLabel: ComboboxItem | null;
 }) {
   const t = useT();
@@ -119,7 +119,6 @@ function ProductLine({
     .map((r) => ({ id: Number(r.id), label: r.label, sublabel: r.sublabel ?? undefined }));
 
   const line = useWatch({ control, name: `items.${index}` });
-  const lineTotal = multiplyDecimals(String(line?.quantity || "0"), String(line?.unit_price || "0"));
   const n = index + 1;
 
   return (
@@ -148,33 +147,15 @@ function ProductLine({
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t("orders.fieldQuantity")} error={errors.quantity} htmlFor={`so-line-${index}-qty`}>
-            <input
-              id={`so-line-${index}-qty`}
-              inputMode="decimal"
-              autoComplete="off"
-              className={inputCls}
-              placeholder="0.000"
-              {...register(`items.${index}.quantity`)}
-            />
-          </Field>
-          <Field label={t("orders.fieldUnitPrice")} error={errors.unit_price} htmlFor={`so-line-${index}-price`}>
-            <input
-              id={`so-line-${index}-price`}
-              inputMode="decimal"
-              autoComplete="off"
-              className={inputCls}
-              placeholder="0.00"
-              {...register(`items.${index}.unit_price`)}
-            />
-          </Field>
-        </div>
-
-        <div className="flex items-baseline justify-between text-[12px]">
-          <span className="text-[var(--muted)]">{t("orders.lineTotal")}</span>
-          <MoneyDisplay value={lineTotal} className="font-semibold" />
-        </div>
+        <LineAmounts
+          idPrefix={`so-line-${index}`}
+          productId={line?.product_id ?? 0}
+          line={line}
+          quantityField={register(`items.${index}.quantity`)}
+          priceField={register(`items.${index}.unit_price`)}
+          errors={errors}
+          onUnit={(...choice) => onUnit(index, ...choice)}
+        />
       </div>
     </div>
   );
@@ -199,7 +180,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const create = useCreateSalesOrder();
-  const fillListPrice = useListPriceFill();
+  const listPrice = useListPriceFill();
 
   const [customer, setCustomer] = React.useState<ComboboxItem | null>(null);
   const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>({});
@@ -211,7 +192,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
 
   const items = useWatch({ control, name: "items" });
   const grandTotal = sumDecimals(
-    (items ?? []).map((it) => multiplyDecimals(String(it?.quantity || "0"), String(it?.unit_price || "0"))),
+    (items ?? []).map((it) => lineTotalPreview(it?.quantity, it?.unit_price)),
     2,
   );
 
@@ -222,11 +203,19 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
   const pickProduct = (index: number, item: ComboboxItem | null) => {
     setProductLabels((m) => ({ ...m, [index]: item }));
     setValue(`items.${index}.product_id`, item?.id ?? 0, { shouldValidate: true });
+    setValue(`items.${index}.unit_id`, null, { shouldValidate: true });
+    setValue(`items.${index}.unit_factor`, "1");
     if (!item) return;
-    void fillListPrice(index, item.id, {
-      read: () => getValues(`items.${index}`),
-      write: (price) => setValue(`items.${index}.unit_price`, price, { shouldValidate: price !== "" }),
-    });
+    void listPrice.forProduct(index, item.id, priceLine(index));
+  };
+  const priceLine = (index: number) => ({
+    read: () => getValues(`items.${index}`),
+    write: (price: string) => setValue(`items.${index}.unit_price`, price, { shouldValidate: price !== "" }),
+  });
+  const pickUnit: React.ComponentProps<typeof ProductLine>["onUnit"] = (index, choice, unit, price) => {
+    setValue(`items.${index}.unit_id`, choice.unit_id, { shouldValidate: true });
+    setValue(`items.${index}.unit_factor`, choice.unit_factor);
+    listPrice.forUnit(index, unit, price, priceLine(index));
   };
 
   const rootError = errors.items?.root?.message ?? errors.items?.message;
@@ -241,7 +230,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
       shipTo = parsed.data;
     }
     // DIRECT and "the customer's details" are the API defaults: the request then stays as it always was.
-    create.mutate({ ...values, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
+    create.mutate({ ...values, items: values.items.map(toApiLine), ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
       onSuccess: (data) => {
         toast.success(t("sales.createdToast", { order: data.so_number ?? t("sales.draft") }), { description: t("sales.createdHint") });
         reset({ customer_id: 0, items: [{ ...EMPTY_LINE }] });
@@ -254,7 +243,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
         onCreated(data);
       },
       onError: (error) => {
-        const msg = isApiError(error) ? error.userMessage : t("sales.createFailedFallback");
+        const msg = isApiError(error) ? copy(saveErrorMessage(error.userMessage)) : t("sales.createFailedFallback");
         const rid = isApiError(error) ? error.requestId : undefined;
         toast.error(t("orders.createFailed"), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
       },
@@ -310,6 +299,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
             control={control}
             register={register}
             onProduct={pickProduct}
+            onUnit={pickUnit}
             onRemove={() => {
               remove(i);
               setProductLabels((m) => {
@@ -328,6 +318,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
               product_id: errors.items?.[i]?.product_id?.message,
               quantity: errors.items?.[i]?.quantity?.message,
               unit_price: errors.items?.[i]?.unit_price?.message,
+              unit_id: errors.items?.[i]?.unit_id?.message,
             }}
           />
         ))}
@@ -343,7 +334,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
       {rootError ? <ActionError message={copy(formMessage(rootError))} /> : null}
       {apiErr ? (
         <ActionError
-          message={[apiErr.userMessage, ...apiErr.details.map((d) => `${d.field ? `${d.field}: ` : ""}${d.message}`)].join("\n")}
+          message={[copy(saveErrorMessage(apiErr.userMessage)), ...apiErr.details.map((d) => `${d.field ? `${d.field}: ` : ""}${d.message}`)].join("\n")}
           requestId={apiErr.requestId}
           className="whitespace-pre-line"
         />

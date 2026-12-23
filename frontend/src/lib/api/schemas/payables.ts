@@ -1,9 +1,10 @@
 import { z } from "zod";
 
-import { compareDecimals } from "@/lib/decimal";
+import { compareDecimals, divideDecimals, multiplyDecimals } from "@/lib/decimal";
 import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { addMoney, AGING_BUCKETS, PAYMENT_METHODS } from "./payments";
+import { lineUnitFields, type LineUnit } from "./units";
 
 /**
  * F4b: supplier bills (BL), payment vouchers (PV) and AP aging. Mirrors
@@ -82,6 +83,7 @@ export const billDetailSchema = billRowSchema.extend({
       quantity: decimalString,
       unit_price: decimalString,
       line_total: decimalString,
+      ...lineUnitFields,
     }),
   ),
   payments: z.array(
@@ -117,6 +119,7 @@ export const poLinesSchema = z.object({
       billed_quantity: decimalString,
       billable_quantity: decimalString,
       unit_price: decimalString,
+      ...lineUnitFields,
     }),
   ),
 });
@@ -227,6 +230,8 @@ export const billLineInput = z
     unit_price: z.string().trim().refine((v) => MONEY_RE.test(v), "Enter a price like 100.50"),
     /** Received and not yet billed (PO lines only); used to warn before the server does. */
     max_quantity: z.string().nullable(),
+    /** The unit of the order line: `unit_price` is for one of it, `quantity` stays in base units. */
+    unit: z.custom<LineUnit | null>().optional(),
   })
   .refine((l) => l.purchase_order_item_id !== null || l.product_id !== null || l.description !== "", {
     message: "Enter a description",
@@ -250,21 +255,15 @@ export const billFormInput = z.object({
 });
 export type BillForm = z.infer<typeof billFormInput>;
 
-/** Exact 2-dp line total (quantity has up to 3 dp), half up like the server. */
-export function lineTotal(quantity: string, unitPrice: string): string {
+/** Exact 2-dp line total (quantity in base units, price for `unitFactor` of them), half up like the server. */
+export function lineTotal(quantity: string, unitPrice: string, unitFactor = "1"): string {
   if (!QTY_RE.test(quantity.trim()) || !MONEY_RE.test(unitPrice.trim())) return "0.00";
-  const scaled = (v: string, dp: number) => {
-    const [i, f = ""] = v.trim().split(".");
-    return BigInt(i || "0") * 10n ** BigInt(dp) + BigInt((f + "000").slice(0, dp) || "0");
-  };
-  const product = scaled(quantity, 3) * scaled(unitPrice, 2); // 5 dp
-  const cents = (product + 500n) / 1000n;
-  return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
+  return divideDecimals(multiplyDecimals(quantity, unitPrice), unitFactor, 2);
 }
 
 /** Preview of the bill total the server will compute. */
 export function billPreview(form: Pick<BillForm, "items" | "discount_amount" | "vat_amount">) {
-  const subtotal = form.items.reduce((sum, l) => addMoney(sum, lineTotal(l.quantity ?? "", l.unit_price ?? "")), "0.00");
+  const subtotal = form.items.reduce((sum, l) => addMoney(sum, lineTotal(l.quantity ?? "", l.unit_price ?? "", l.unit?.unit_factor ?? undefined)), "0.00");
   const withVat = addMoney(subtotal, money(form.vat_amount));
   const discount = money(form.discount_amount);
   const total = validMoney(form.discount_amount) ? subtractMoney(withVat, discount) : withVat;
@@ -299,6 +298,10 @@ export function toBillPayload(form: BillForm) {
       description: l.description || null,
       quantity: l.quantity,
       unit_price: l.unit_price,
+      // the server takes the unit of an order line from the order
+      ...(l.product_id !== null && l.purchase_order_item_id === null && l.unit?.unit_id
+        ? { unit_id: l.unit.unit_id, unit_factor: l.unit.unit_factor }
+        : {}),
     })),
   };
 }

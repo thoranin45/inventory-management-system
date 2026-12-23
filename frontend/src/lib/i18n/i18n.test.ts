@@ -23,6 +23,8 @@ const SAME_IN_BOTH = new Set([
   "integrations.lineSection", "integrations.lineLinkedChip", "integrations.linePanelTitle", "integrations.lineOa",
   // GL3: the tax name used on every document
   "glReports.vat",
+  // "Quantity (carton)", "2 carton = 24 bottle": only punctuation around texts that are translated or typed
+  "lineUnit.inUnit", "lineUnit.equals",
 ]);
 
 describe("i18n dictionaries", () => {

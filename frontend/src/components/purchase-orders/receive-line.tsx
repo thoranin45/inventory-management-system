@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check } from "lucide-react";
 
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ExpiryBadge } from "@/components/ui/expiry-badge";
 import { DateField } from "@/components/ui/date-field";
@@ -76,6 +77,7 @@ export function ReceiveLine({
   line,
   onChange,
   highlight,
+  unitId,
 }: {
   anchorId: string;
   product: ProductLite | undefined;
@@ -86,6 +88,8 @@ export function ReceiveLine({
   line: ReceiptDraftLine;
   onChange: (patch: ReceiptDraftLine) => void;
   highlight?: boolean;
+  /** the bigger unit the line was ordered in */
+  unitId?: number | null;
 }) {
   const t = useT();
   const complete = compareDecimals(remaining, "0") <= 0;
@@ -145,7 +149,9 @@ export function ReceiveLine({
         <div className="mt-3 flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1" htmlFor={`${anchorId}-qty`}>
-              <span className="text-[12px] font-semibold text-[var(--muted)]">{t("receive.receiveNow")}</span>
+              <span className="text-[12px] font-semibold text-[var(--muted)]">
+                {product?.unit_name ? t("lineUnit.inUnit", { label: t("receive.receiveNow"), unit: product.unit_name }) : t("receive.receiveNow")}
+              </span>
               <input
                 id={`${anchorId}-qty`}
                 inputMode="decimal"
@@ -172,6 +178,15 @@ export function ReceiveLine({
               </label>
             ) : null}
           </div>
+
+          <BigUnitEntry
+            id={`${anchorId}-qty`}
+            units={product?.units ?? []}
+            base={product?.unit_name}
+            preferred={unitId}
+            value={line.quantity ?? ""}
+            onChange={(quantity) => onChange({ quantity })}
+          />
 
           {product?.track_batch && product?.track_expiry ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

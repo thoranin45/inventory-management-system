@@ -20,6 +20,13 @@ describe("bumpPatch", () => {
     });
   });
 
+  it("a carton counts what it holds, and each undo takes back the scan it undoes", () => {
+    let line = { count: 0, trail: [] as TrailEntry[] };
+    for (const [i, n] of [1, 12, -1, -1].entries()) line = bumpPatch(line, n, entry(i))!;
+    expect(line.count).toBe(0);
+    expect(line.trail.map((e) => [e.kind, e.n])).toEqual([["undo", undefined], ["undo", undefined], ["hit", 12], ["hit", undefined]]);
+  });
+
   it("an undo at zero is a no-op and creates no entry", () => {
     let made = 0;
     const result = bumpPatch({ count: 0, trail: [] }, -1, (kind) => {

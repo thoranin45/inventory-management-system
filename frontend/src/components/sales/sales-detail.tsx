@@ -9,6 +9,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { formatBusinessDateTime, formatStoredWallClock } from "@/lib/format";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
@@ -80,7 +81,7 @@ function Lines({ detail, name }: { detail: SalesOrderDetail; name: (productId: n
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--muted)]">
               <span>
-                {t("sales.qtyShort")} <QuantityDisplay value={it.quantity} className="font-medium text-[var(--foreground)]" />
+                {t("sales.qtyShort")} <UnitQuantity value={it.quantity} unit={it} className="font-medium text-[var(--foreground)]" />
               </span>
               <span>
                 @ <MoneyDisplay value={it.unit_price} className="font-medium text-[var(--foreground)]" />

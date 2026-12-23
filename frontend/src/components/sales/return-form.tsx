@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
@@ -676,6 +677,19 @@ function ReturnBody({
                     }}
                   />
                 </label>
+              </div>
+              <div className="mt-2 empty:hidden">
+                <BigUnitEntry
+                  id={`ret-${it.product_id}`}
+                  units={lookup.data?.[it.product_id]?.units ?? []}
+                  base={lookup.data?.[it.product_id]?.unit_name}
+                  preferred={it.unit_id}
+                  value={quantity}
+                  onChange={(v) => {
+                    if (!locked) setLine(it.product_id, { quantity: v });
+                  }}
+                  disabled={locked}
+                />
               </div>
               {l.error && !locked ? <p className="mt-1 text-[11px] text-[var(--danger)]">{l.error}</p> : null}
             </div>

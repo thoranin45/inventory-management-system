@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
-import { lineTotalPreview } from "@/components/quotations/quotation-form";
+import { lineTotalPreview } from "@/components/orders/line-amounts";
 import { MAX_CHARGES, type ChargeLineForm, type ChargeType } from "@/lib/api/schemas/invoices";
 import { subtractDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
@@ -25,8 +25,8 @@ export const CHARGE_LABEL: Record<ChargeType, MessageKey> = {
 };
 
 /** Preview of one line after its discount (server is authoritative). */
-export function discountedLinePreview(quantity: string, unitPrice: string, discount: string): string {
-  const gross = lineTotalPreview(quantity, unitPrice);
+export function discountedLinePreview(quantity: string, unitPrice: string, discount: string, unitFactor?: string | null): string {
+  const gross = lineTotalPreview(quantity, unitPrice, unitFactor);
   const off = /^\d+(\.\d{1,2})?$/.test(discount.trim()) ? discount.trim() : "0";
   return subtractDecimals(gross, off);
 }

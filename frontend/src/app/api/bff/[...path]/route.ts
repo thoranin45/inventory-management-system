@@ -125,6 +125,7 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PUT", pattern: /^products\/\d+$/ },
   { method: "DELETE", pattern: /^products\/\d+$/ },
   { method: "PUT", pattern: /^products\/\d+\/restore$/ },
+  { method: "PUT", pattern: /^products\/\d+\/units$/ },
   { method: "POST", pattern: /^products\/\d+\/upload-image$/ },
 
   { method: "GET", pattern: /^categories$/ },

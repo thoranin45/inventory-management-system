@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { useSession } from "@/components/session-provider";
 import { isApiError } from "@/lib/api/errors";
+import { plainNumber, scannableBarcode, unitsPerScan } from "@/lib/api/schemas/units";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -137,7 +138,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
       Array.from(
         new Set(
           Object.values(lookup)
-            .map((p) => p.barcode)
+            .map(scannableBarcode)
             .filter((b): b is string => !!b),
         ),
       ),
@@ -189,6 +190,8 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const [ambig, setAmbig] = React.useState<{ code: string; productName: string; candidates: AmbiguityCandidate[] } | null>(null);
   /** the line whose quantity is being typed */
   const [countItemId, setCountItemId] = React.useState<number | null>(null);
+  /** how much the last scan or typed quantity counted, per allocation */
+  const [lastCount, setLastCount] = React.useState<Record<number, string>>({});
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
 
@@ -274,7 +277,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const allComplete = allocations.length > 0 && everyAllocationDone(allocations, cfg.doneField);
 
   const productByBarcode = React.useCallback(
-    (code: string) => Object.values(lookup).find((p) => p.barcode === code) ?? null,
+    (code: string) => Object.values(lookup).find((p) => unitsPerScan(p, code) !== null) ?? null,
     [lookup],
   );
 
@@ -311,6 +314,9 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           flashLine(data.allocation_id, "hit");
           beepOk();
           setTargetItemId(null);
+          const scanned = productByBarcode(code);
+          const counted = vars.quantity ?? (scanned && unitsPerScan(scanned, code)) ?? "1";
+          setLastCount((m) => ({ ...m, [data.allocation_id]: counted }));
           const item = findItemByAllocation(detail, data.allocation_id);
           const done = formatQty(data[cfg.doneField]);
           const of = formatQty(data.quantity);
@@ -386,6 +392,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           // answered late: the figures are from when it counted, and the order may have moved on since
           if (settle(vars.operationKey)) void refreshCounts();
           beepOk();
+          setLastCount((m) => ({ ...m, [data.allocation_id]: "1" }));
           const done = formatQty(data[cfg.doneField]);
           const of = formatQty(data.quantity);
           setLineActivity((m) => ({ ...m, [itemId]: { key: mk("fulfil.lineUndone"), vars: { done, of } } }));
@@ -419,9 +426,15 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     [undoMut, cfg.doneField, mk, t, say, beepOk, beepBad, recordResult, settle, markUnanswered, refreshCounts],
   );
 
+  /** What an undo takes back: all of the last count (a carton, a typed quantity), then one piece at a time. */
+  const undoQuantityOf = (allocationId: number): string => {
+    const last = lastCount[allocationId] ?? "1";
+    const done = allocations.find((a) => a.id === allocationId)?.[cfg.doneField] ?? "0";
+    return compareDecimals(last, done) <= 0 ? last : "1";
+  };
   const runUndo = (allocationId: number, itemId: number) => {
     if (!detail || held || undoMut.isPending || unansweredRef.current.length > 0) return;
-    sendUndo({ id: orderId, operationKey: newId(), allocation_id: allocationId, quantity: "1" }, itemId);
+    sendUndo({ id: orderId, operationKey: newId(), allocation_id: allocationId, quantity: undoQuantityOf(allocationId) }, itemId);
   };
 
   /** Send every unanswered scan / undo once more, each with its own key. */
@@ -603,12 +616,14 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
         }
         done={done}
         required={it.quantity}
+        unit={it}
+        undoQuantity={undoAlloc != null && compareDecimals(undoQuantityOf(undoAlloc), "1") !== 0 ? plainNumber(undoQuantityOf(undoAlloc)) : undefined}
         verb={verb}
         targeted={targetItemId === it.id}
         onEnterQuantity={() => setCountItemId(it.id)}
         // without a barcode there is nothing to scan: the quantity is typed
         onTargetScan={
-          p && !p.barcode
+          p && !scannableBarcode(p)
             ? undefined
             : () => {
                 setTargetItemId((cur) => (cur === it.id ? null : it.id));
@@ -772,6 +787,9 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
           title={t(mk("fulfil.countTitle"))}
           name={productNameOf(countItem.product_id)}
           targets={countTargets}
+          units={lookup[countItem.product_id]?.units}
+          base={lookup[countItem.product_id]?.unit_name}
+          unitId={countItem.unit_id}
           onCount={(allocationId, quantity) => {
             setCountItemId(null);
             runCount({ allocation_id: allocationId, quantity });

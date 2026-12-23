@@ -92,6 +92,12 @@ export function shipErrorMessage(message: string | undefined): KeyedMessage | Ve
   return undefined;
 }
 
+/** A refused save of a quotation or an order: the one message with a translation, or the backend's text. */
+export function saveErrorMessage(userMessage: string): KeyedMessage | VerbatimMessage {
+  const m = /^The units of (.+) have changed\. Choose the unit again$/.exec(userMessage);
+  return m ? { key: "lineUnit.errChanged", vars: { name: m[1] } } : { verbatim: userMessage };
+}
+
 /* ------------------------------------------------------- form validation */
 
 /**
@@ -103,6 +109,7 @@ const FORM_FIXED: Record<string, MessageKey> = {
   "Choose a customer": "orders.errChooseCustomer",
   "Choose a supplier": "orders.errChooseSupplier",
   "Choose a product": "orders.errChooseProduct",
+  "Choose the unit again": "lineUnit.errChooseAgain",
   "Add at least one product line": "orders.errAddLine",
   "The same product appears on more than one line": "orders.errDuplicateProduct",
   "Unit price must be a number": "orders.errUnitPriceNumber",

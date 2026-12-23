@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { billActions, billPreview, billTabQuery, lineTotal, toVoucherPayload, voucherFormInput } from "./payables";
+import { billActions, billPreview, billTabQuery, lineTotal, toBillPayload, toVoucherPayload, voucherFormInput } from "./payables";
 
 describe("payables helpers", () => {
   it("lineTotal rounds half up to 2 dp like the server", () => {
@@ -8,6 +8,21 @@ describe("payables helpers", () => {
     expect(lineTotal("3", "33.33")).toBe("99.99");
     expect(lineTotal("0.125", "0.10")).toBe("0.01");
     expect(lineTotal("abc", "1")).toBe("0.00");
+  });
+
+  it("a line in cartons: the price is for one carton, and an order line takes its unit from the order", () => {
+    expect(lineTotal("24", "90.00", "12.000")).toBe("180.00");
+    expect(lineTotal("5", "100", "12")).toBe("41.67");
+    const unit = { unit_id: 4, unit_name: "carton", unit_factor: "12.000", base_unit_name: "bottle" };
+    const line = { product_id: 3, expense_account_id: null, description: "Water", quantity: "24", unit_price: "90", max_quantity: null, unit };
+    const form = {
+      supplier_id: 2, purchase_order_id: 9, supplier_invoice_no: "", supplier_invoice_date: "", credit_days: "", discount_amount: "", vat_amount: "", notes: "",
+      items: [{ ...line, purchase_order_item_id: 11 }, { ...line, purchase_order_item_id: null }],
+    };
+    expect(billPreview(form).subtotal).toBe("360.00");
+    const [ordered, free] = toBillPayload(form).items;
+    expect(ordered).not.toHaveProperty("unit_id");
+    expect(free).toMatchObject({ quantity: "24", unit_id: 4, unit_factor: "12.000" });
   });
 
   it("billPreview: subtotal - discount + VAT", () => {

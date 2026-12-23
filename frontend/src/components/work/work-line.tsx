@@ -3,8 +3,10 @@
 import * as React from "react";
 import { Keyboard, ScanLine, Undo2 } from "lucide-react";
 
+import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { ExpiryBadge } from "@/components/ui/expiry-badge";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
+import { inBiggerUnit, type LineUnit } from "@/lib/api/schemas/units";
 import { compareDecimals, type DecimalString } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -36,7 +38,8 @@ const IDLE_CLS = "border-[var(--border-strong)] hover:border-[var(--accent)] hov
  *   (hardware wedge, camera or typed) is attributed to it. One scan is still
  *   one backend round-trip; the backend response is the authority.
  *   [Enter quantity] opens the dialog that counts several units at once.
- *   [Undo] is a real backend `undo-pick` / `undo-pack` of one unit.
+ *   [Undo] is a real backend `undo-pick` / `undo-pack`: of the last count when
+ *   that was several units (a carton, a typed quantity), else of one unit.
  */
 export const WorkLine = React.memo(function WorkLine({
   anchorId,
@@ -46,7 +49,9 @@ export const WorkLine = React.memo(function WorkLine({
   expiry,
   done,
   required,
+  unit,
   verb,
+  undoQuantity,
   onTargetScan,
   targetDisabledReason,
   targeted,
@@ -64,6 +69,10 @@ export const WorkLine = React.memo(function WorkLine({
   expiry?: WorkLineExpiry | null;
   done: DecimalString;
   required: DecimalString;
+  /** the unit the line was ordered in: "2 cartons" is said next to the pieces */
+  unit?: LineUnit | null;
+  /** what the next undo takes back; one piece when absent */
+  undoQuantity?: DecimalString;
   /** "Picked" | "Packed" (already in the UI language) — used in copy */
   verb: string;
   /** target this line for the next scan (no mutation); absent: the product has no barcode to scan */
@@ -72,7 +81,7 @@ export const WorkLine = React.memo(function WorkLine({
   targeted?: boolean;
   /** type how many instead of scanning each one */
   onEnterQuantity?: () => void;
-  /** reverse one unit of confirmed progress on this line */
+  /** reverse the last count of several, or one unit, of confirmed progress on this line */
   onUndo?: () => void;
   undoDisabledReason?: string;
   /** short local activity note, e.g. "↶ Picked undone · now 1.000 / 2.000" */
@@ -112,6 +121,11 @@ export const WorkLine = React.memo(function WorkLine({
           )}
           {expiry && (expiry.iso || expiry.days != null) ? <ExpiryBadge days={expiry.days} isoDate={expiry.iso} /> : null}
         </div>
+        {inBiggerUnit(unit) ? (
+          <div className="mt-[3px] text-[12px] font-medium">
+            <UnitQuantity value={required} unit={unit} />
+          </div>
+        ) : null}
         <div aria-hidden className="mt-2 h-1 overflow-hidden rounded-[var(--r-full)] bg-[var(--surface-sunken)]">
           <div
             className={cn("h-full rounded-[var(--r-full)]", full ? "bg-[var(--success)]" : "bg-[var(--accent)]")}
@@ -125,10 +139,10 @@ export const WorkLine = React.memo(function WorkLine({
       <div className={cn("flex flex-wrap items-center justify-end gap-1 tabular-nums max-[540px]:justify-start", full && "text-[var(--success)]")}>
         <button
           type="button"
-          aria-label={t("fulfil.undoOne", { name })}
+          aria-label={undoQuantity ? `${t("fulfil.undoUnits", { n: undoQuantity })}: ${name}` : t("fulfil.undoOne", { name })}
           onClick={onUndo}
           disabled={undoDisabled}
-          title={undoDisabledReason || (none ? t("fulfil.nothingToUndo", { verb: v }) : t("fulfil.undoOneUnit", { verb: v }))}
+          title={undoDisabledReason || (none ? t("fulfil.nothingToUndo", { verb: v }) : undoQuantity ? t("fulfil.undoUnits", { n: undoQuantity }) : t("fulfil.undoOneUnit", { verb: v }))}
           className="grid h-11 w-11 flex-none place-items-center rounded-[var(--r-sm)] border border-[var(--border-strong)] hover:border-[var(--danger)] hover:bg-[var(--danger-subtle)] disabled:opacity-40 disabled:hover:border-[var(--border-strong)] disabled:hover:bg-transparent min-[1024px]:h-8 min-[1024px]:w-8"
         >
           <Undo2 aria-hidden className="h-[14px] w-[14px]" />

@@ -8,7 +8,8 @@ import { LedgerSection } from "@/components/gl/ledger-section";
 import { accountName } from "@/components/gl/parts";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineQuantityPrice } from "@/components/orders/unit-quantity";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmAction, errorText, FinanceStatusBadge, Row, Section } from "@/components/invoices/doc-parts";
 import { methodLabel, PaymentStatusBadge } from "@/components/payments/payment-parts";
@@ -132,7 +133,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
               <MoneyDisplay value={item.line_total} className="font-semibold" />
             </div>
             <div className="text-[12px] text-[var(--muted)]">
-              <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+              <LineQuantityPrice item={item} />
               {item.expense_account ? <> · {t("payables.expense")}: {accountName(item.expense_account, locale)}</> : null}
             </div>
           </div>

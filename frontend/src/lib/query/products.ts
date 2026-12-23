@@ -8,6 +8,7 @@ import {
   productDetailEnvelope,
   type ProductCreateInput,
   type ProductDetail,
+  type ProductUnitsInput,
   type ProductUpdateInput,
 } from "@/lib/api/schemas/products";
 import { queryKeys } from "./keys";
@@ -75,6 +76,19 @@ export function useUpdateProduct() {
     mutationFn: async ({ id, patch }) => {
       const env = await bffJson(`/api/bff/products/${id}`, productDetailEnvelope, { method: "PUT", json: patch });
       return env.data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** Replace the packs and cartons of a product; one that is left out is removed. */
+export function useSaveProductUnits() {
+  const invalidate = useProductInvalidation();
+  return useMutation<ProductDetail, unknown, { id: number } & ProductUnitsInput>({
+    mutationFn: async ({ id, units }) => {
+      const json = { units: units.map((u) => ({ ...u, sale_price: u.sale_price || null, barcode: u.barcode || null })) };
+      return (await bffJson(`/api/bff/products/${id}/units`, productDetailEnvelope, { method: "PUT", json })).data;
     },
     retry: false,
     onSuccess: (data) => invalidate(data.id),

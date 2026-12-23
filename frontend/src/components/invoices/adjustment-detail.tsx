@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineQuantityPrice } from "@/components/orders/unit-quantity";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
 import { formatDocDate, shortReceiptRef } from "@/lib/format";
@@ -141,7 +142,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
             <div className="font-medium">{item.description}</div>
             <div className="flex items-baseline justify-between gap-3 text-[var(--muted)]">
               <span>
-                <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+                <LineQuantityPrice item={item} />
               </span>
               <MoneyDisplay value={item.line_total} className="font-semibold text-[var(--foreground)]" />
             </div>

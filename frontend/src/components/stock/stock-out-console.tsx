@@ -37,6 +37,7 @@ import {
   type StockOutStrategy,
 } from "@/lib/api/schemas/stock-out";
 import { useScanCountSession, type ScanFeedback } from "./use-scan-count-session";
+import { ProductUnitEntry } from "./big-unit-entry";
 import {
   AbandonAttemptDialog,
   EntryModeSelector,
@@ -162,6 +163,8 @@ export function StockOutConsole() {
         return t("task.matchedOut", { n: feedback.count });
       case "wrong":
         return t("task.wrongProduct", { name: feedback.productName });
+      case "fraction":
+        return t("lineUnit.typeInstead");
       case "unknown":
         return t("task.unknownBarcode", { code: feedback.code });
       case "error":
@@ -570,6 +573,13 @@ export function StockOutConsole() {
                     }}
                     readOnly={locked || saveMut.isPending}
                     inputRef={typedRef}
+                  />
+                  <ProductUnitEntry
+                    id="stock-out-qty"
+                    productId={line.productId}
+                    value={line.typedQty ?? ""}
+                    onChange={(v) => patch({ typedQty: v })}
+                    disabled={locked || saveMut.isPending}
                   />
                   {line.count > 0 ? (
                     <p className="text-[12px] text-[var(--muted)]">{t("qtyEntry.scanKept", { n: line.count })}</p>

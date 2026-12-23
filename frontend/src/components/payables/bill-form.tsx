@@ -16,6 +16,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { Select } from "@/components/ui/select";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { isApiError } from "@/lib/api/errors";
 import {
   billFormInput,
@@ -27,6 +28,7 @@ import {
   type ExpenseAccounts,
   type PoLines,
 } from "@/lib/api/schemas/payables";
+import { unitsOfLine, type LineUnit } from "@/lib/api/schemas/units";
 import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -34,6 +36,9 @@ import { useBillablePos, useExpenseAccounts, usePoLines, useSaveBillDraft } from
 import { SupplierPicker } from "./payables-parts";
 
 type Line = BillForm["items"][number];
+
+/** The unit a stored line was written in; the price is for one of it, the quantity stays in the base unit. */
+const unitOf = ({ unit_id, unit_name, unit_factor, base_unit_name }: LineUnit): LineUnit => ({ unit_id, unit_name, unit_factor, base_unit_name });
 
 const freeLine = (expenseAccountId: number | null): Line => ({
   purchase_order_item_id: null,
@@ -56,6 +61,7 @@ function startingLines(draft: BillDetail | null, poId: number | null, po: PoLine
       description: i.description,
       quantity: i.quantity,
       unit_price: i.unit_price,
+      unit: unitOf(i),
       max_quantity: i.purchase_order_item_id ? (billable.get(i.purchase_order_item_id)?.billable_quantity ?? null) : null,
     }));
   }
@@ -69,6 +75,7 @@ function startingLines(draft: BillDetail | null, poId: number | null, po: PoLine
         description: l.description,
         quantity: l.billable_quantity,
         unit_price: l.unit_price,
+        unit: unitOf(l),
         max_quantity: l.billable_quantity,
       }));
   }
@@ -125,7 +132,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
 }) {
   const { t, locale } = useI18n();
   const save = useSaveBillDraft();
-  const { control, register, handleSubmit, formState } = useForm<BillForm>({
+  const { control, register, handleSubmit, formState, setValue } = useForm<BillForm>({
     resolver: zodResolver(billFormInput),
     defaultValues: {
       supplier_id: supplierId,
@@ -148,6 +155,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
     vat_amount: watched.vat_amount ?? "",
   });
   const errors = formState.errors;
+  const withUnit = (label: string, unit: string | null | undefined) => (unit ? t("lineUnit.inUnit", { label, unit }) : label);
 
   const onSubmit = (values: BillForm) =>
     save.mutate(
@@ -196,7 +204,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
                   <span className="font-medium">{line?.description}</span>
                   {line?.max_quantity != null ? (
-                    <span className="text-[12px] text-[var(--muted)]">{t("payables.leftToBill", { qty: line.max_quantity })}</span>
+                    <span className="text-[12px] text-[var(--muted)]">{t("payables.leftToBill", { qty: [line.max_quantity, line.unit?.base_unit_name].filter(Boolean).join(" ") })}</span>
                   ) : null}
                 </div>
               ) : (
@@ -214,16 +222,23 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
                 />
               ) : null}
               <div className="grid grid-cols-2 gap-3">
-                <Field label={t("payables.quantity")} error={lineErr?.quantity?.message} htmlFor={`bl-qty-${i}`}>
+                <Field label={withUnit(t("payables.quantity"), line?.unit?.base_unit_name)} error={lineErr?.quantity?.message} htmlFor={`bl-qty-${i}`}>
                   <input id={`bl-qty-${i}`} inputMode="decimal" className={inputCls} {...register(`items.${i}.quantity`)} />
                 </Field>
-                <Field label={t("payables.unitPrice")} error={lineErr?.unit_price?.message} htmlFor={`bl-price-${i}`}>
+                <Field label={withUnit(t("payables.unitPrice"), line?.unit?.unit_name)} error={lineErr?.unit_price?.message} htmlFor={`bl-price-${i}`}>
                   <input id={`bl-price-${i}`} inputMode="decimal" placeholder="0.00" className={inputCls} {...register(`items.${i}.unit_price`)} />
                 </Field>
               </div>
+              <BigUnitEntry
+                id={`bl-qty-${i}`}
+                units={unitsOfLine(line?.unit)}
+                base={line?.unit?.base_unit_name}
+                value={line?.quantity ?? ""}
+                onChange={(v) => setValue(`items.${i}.quantity`, v, { shouldValidate: formState.isSubmitted, shouldDirty: true })}
+              />
               <div className="flex items-center justify-between text-[12px] text-[var(--muted)]">
                 <span>
-                  {t("payables.lineTotal")} <MoneyDisplay value={lineTotal(line?.quantity ?? "", line?.unit_price ?? "")} className="font-semibold text-[var(--foreground)]" />
+                  {t("payables.lineTotal")} <MoneyDisplay value={lineTotal(line?.quantity ?? "", line?.unit_price ?? "", line?.unit?.unit_factor ?? undefined)} className="font-semibold text-[var(--foreground)]" />
                 </span>
                 {fields.length > 1 ? (
                   <Button variant="ghost" onClick={() => remove(i)} aria-label={t("payables.removeLine", { n: i + 1 })}>

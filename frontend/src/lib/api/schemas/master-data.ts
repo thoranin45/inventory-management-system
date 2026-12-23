@@ -25,6 +25,9 @@ export const MASTER_DATA_ERROR_COPY: Record<string, string> = {
   "Unit not found": "That unit no longer exists — reload and pick another.",
   "Unit already exists": "A unit with that name already exists.",
   "Products use this unit": "Products use this unit, so it can’t be deleted. Choose another unit on those products first.",
+  "Choose the unit the stock is counted in first": "Choose the unit the stock is counted in first.",
+  "The product has bigger units that count this one. Change those first":
+    "This product has packs or cartons that count this unit. Remove them first.",
   "Brand not found": "That brand no longer exists — reload and pick another.",
   "Brand already exists": "A brand with that name already exists.",
   "Products use this brand": "Products use this brand, so it can’t be deleted. Choose another brand on those products first.",

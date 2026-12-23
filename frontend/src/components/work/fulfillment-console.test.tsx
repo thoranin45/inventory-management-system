@@ -76,7 +76,8 @@ vi.mock("@/lib/query/sales", () => ({
   useProductLookup: () => ({
     data: {
       1: { id: 1, sku: "WH-COFFEE-1KG", product_name: "Arabica Whole Bean 1kg", barcode: "885000000001", track_batch: true },
-      3: { id: 3, sku: "WH-SUGAR-25KG", product_name: "Refined Sugar Sack 25kg", barcode: "885000000009", track_batch: false },
+      3: { id: 3, sku: "WH-SUGAR-25KG", product_name: "Refined Sugar Sack 25kg", barcode: "885000000009", track_batch: false,
+        unit_name: "bag", units: [{ unit_id: 4, unit_name: "pallet", factor: "2.000", barcode: "885000000099" }] },
     },
   }),
   resolveBarcode: vi.fn(async () => ({
@@ -381,6 +382,24 @@ describe("FulfillmentConsole — Phase 12C Scan +1 / Undo", () => {
     );
     expect(await screen.findByText(/Picked undone · now/i)).toBeInTheDocument();
   });
+
+  it("[Undo] after the scan of a pack takes the whole pack back, then one piece at a time", async () => {
+    const user = userEvent.setup();
+    const answer = (picked: string) => (_a: unknown, opts: { onSuccess: (d: unknown) => void }) =>
+      opts.onSuccess({
+        sales_order_id: 7, so_number: "SO-000007", status: "PICKING",
+        allocation_id: 8, quantity: "2.000", picked_quantity: picked, packed_quantity: "0.000",
+      });
+    scanMutate.mockImplementation(answer("2.000"));
+    undoMutate.mockImplementation(answer("0.000"));
+    render(<FulfillmentConsole orderId={7} mode="pick" />);
+    await scan(user, "885000000099");
+    expect(scanMutate).toHaveBeenCalledWith(expect.objectContaining({ barcode: "885000000099" }), expect.any(Object));
+
+    await user.click(screen.getByRole("button", { name: "Undo the last count of 2: Refined Sugar Sack 25kg" }));
+    expect(undoMutate).toHaveBeenCalledWith(expect.objectContaining({ allocation_id: 8, quantity: "2.000" }), expect.any(Object));
+    expect(screen.getByRole("button", { name: /undo one Refined Sugar/i })).toBeInTheDocument();
+  });
 });
 
 /* ------------------- R3.0 characterization (pre-refactor) ------------------- */
@@ -398,8 +417,9 @@ describe("FulfillmentConsole — typed quantity", () => {
     render(<FulfillmentConsole orderId={7} mode="pick" />);
 
     await openCount(user, /enter quantity refined sugar/i);
-    const field = screen.getByRole("textbox", { name: "Quantity" });
+    const field = screen.getByRole("textbox", { name: "Quantity (bag)" });
     expect(field).toHaveValue("22");
+    expect(screen.getByRole("textbox", { name: "Or count in" })).toHaveValue("11"); // pallets of two bags
     // set at once: typing at test speed would be taken for a scanner in the wrong field
     fireEvent.change(field, { target: { value: "23" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/more than what is left/i);

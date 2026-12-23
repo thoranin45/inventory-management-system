@@ -27,6 +27,8 @@ const pairs = (text: string) => text.replace(/(^|, )([a-z_]+)=([^,]*)/g, (_, sep
 /** "name: A -> B; is_active: True -> False" */
 const changes = (text: string) =>
   text.split("; ").map((c) => c.replace(/^([a-z_]+): (.*) -> (.*)$/, (_, k: string, a: string, b: string) => `${field(k)} ${value(a)} → ${value(b)}`)).join(", ");
+/** "1 ลัง = 12 ขวด at 100.00 [8850001]" → "1 ลัง = 12 ขวด ราคา 100.00 บาร์โค้ด 8850001" */
+const packs = (text: string) => value(text.replace(/ at (\d+\.\d\d)(?=,| \[|$)/g, " ราคา $1").replace(/ \[([^\]]+)\]/g, " บาร์โค้ด $1"));
 const label = (text: string) => text.replace(/^draft #/, "ฉบับร่าง #");
 /** SRR-84f3713555944f2b8866121b492708bc → SRR-84F37135, as on every other page */
 const receipt = (text: string) => text.replace(/\b([A-Z]{3})-([0-9a-f]{8})[0-9a-f]{24}\b/g, (_, p: string, h: string) => `${p}-${h.toUpperCase()}`);
@@ -47,6 +49,7 @@ const RULES: Rule[] = [
   [/^(Create|Update|Delete|Soft Delete|Restore) (Product|Category|Unit|Brand): (.*)$/s, (verb, noun, name) => `${VERB[verb]}${NOUN[noun]} ${verb === "Update" ? name.replace(" -> ", " → ") : name}`],
   [/^Create (warehouse|location) (.*)$/s, (noun, name) => `เพิ่ม${NOUN[noun]} ${name}`],
   [/^Update (warehouse|location) (\S+?): (.*)$/s, (noun, code, what) => `แก้ไข${NOUN[noun]} ${code}: ${changes(what)}`],
+  [/^Units of (\S+): (.*) -> (.*)$/s, (sku, before, after) => `ลังและแพ็กของ ${sku}: ${packs(before)} → ${packs(after)}`],
   [/^Upload image for (.*)$/s, (name) => `อัปโหลดรูปของ ${name}`],
   [/^(\S+): imported (\d+) ([a-z ]+) row\(s\) from Excel; file sha256 \w+$/, (ref, n, kind) => `${ref}: นำเข้า${NOUN[kind] ?? kind} ${n} แถวจากไฟล์ Excel`],
   // stock

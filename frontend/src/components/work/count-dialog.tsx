@@ -2,11 +2,13 @@
 
 import * as React from "react";
 
+import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { TypedQuantityField } from "@/components/stock/quantity-entry";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
+import { plainNumber, type ProductUnit } from "@/lib/api/schemas/units";
 import { compareDecimals, type DecimalString } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { parseTypedQuantity } from "@/lib/workflow/quantity-entry";
@@ -19,9 +21,6 @@ export interface CountTarget {
   remaining: DecimalString;
 }
 
-/** "24.000" → "24": what a person would type */
-const plain = (q: DecimalString) => (q.includes(".") ? q.replace(/\.?0+$/, "") : q);
-
 /**
  * Type how many units were picked or packed instead of scanning each one. It
  * starts at everything that is left. The count is sent like a scan (one request,
@@ -31,19 +30,27 @@ export function CountDialog({
   name,
   title,
   targets,
+  units,
+  base,
+  unitId,
   onCount,
   onClose,
 }: {
   name: string;
   title: string;
   targets: CountTarget[];
+  /** the product's packs and cartons, and the unit its stock is counted in */
+  units?: ProductUnit[];
+  base?: string | null;
+  /** the bigger unit the line was ordered in */
+  unitId?: number | null;
   onCount: (allocationId: number, quantity: DecimalString) => void;
   onClose: () => void;
 }) {
   const t = useT();
   const [targetId, setTargetId] = React.useState(targets[0].allocationId);
   const target = targets.find((x) => x.allocationId === targetId) ?? targets[0];
-  const [value, setValue] = React.useState(plain(target.remaining));
+  const [value, setValue] = React.useState(plainNumber(target.remaining));
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
   const typed = parseTypedQuantity(value);
@@ -70,13 +77,20 @@ export function CountDialog({
                 const next = targets.find((x) => String(x.allocationId) === v);
                 if (!next) return;
                 setTargetId(next.allocationId);
-                setValue(plain(next.remaining));
+                setValue(plainNumber(next.remaining));
               }}
               options={targets.map((x) => ({ value: String(x.allocationId), label: x.label }))}
             />
           </label>
         ) : null}
-        <TypedQuantityField id="count-quantity" label={t("fulfil.countQuantity")} value={value} onChange={setValue} inputRef={inputRef} />
+        <TypedQuantityField
+          id="count-quantity"
+          label={base ? t("lineUnit.inUnit", { label: t("fulfil.countQuantity"), unit: base }) : t("fulfil.countQuantity")}
+          value={value}
+          onChange={setValue}
+          inputRef={inputRef}
+        />
+        <BigUnitEntry id="count-quantity" units={units ?? []} base={base} preferred={unitId} value={value} onChange={setValue} />
         <p role={over ? "alert" : undefined} className={over ? "text-[12px] text-[var(--danger)]" : "text-[12px] text-[var(--muted)]"}>
           {t(over ? "fulfil.countOver" : "fulfil.countLeft")} <QuantityDisplay value={target.remaining} className="font-semibold" />
         </p>

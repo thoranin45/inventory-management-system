@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
-import { salesOrderLineInput } from "./sales";
+import { salesOrderLineFields } from "./sales";
+import { fitsBaseUnit, lineUnitFields, toApiLine } from "./units";
 
 /**
  * F1b: quotations (GET/POST/PUT/DELETE /quotations, POST /quotations/{id}/<action>,
@@ -43,6 +44,7 @@ export const quotationItemSchema = z.object({
   quantity: decimalString,
   unit_price: decimalString,
   line_total: decimalString,
+  ...lineUnitFields,
 });
 export type QuotationItem = z.infer<typeof quotationItemSchema>;
 
@@ -73,9 +75,9 @@ export const quotationDeletedEnvelope = apiEnvelope(z.object({ id: z.number(), d
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const quotationLineInput = salesOrderLineInput.extend({
-  description: z.string().trim().max(300, "Description must be 300 characters or fewer").optional(),
-});
+export const quotationLineInput = salesOrderLineFields
+  .extend({ description: z.string().trim().max(300, "Description must be 300 characters or fewer").optional() })
+  .superRefine(fitsBaseUnit);
 
 export const quotationDraftInput = z.object({
   customer_id: z.number().int().positive("Choose a customer"),
@@ -102,12 +104,7 @@ export function toDraftPayload(form: QuotationDraftForm) {
     customer_id: form.customer_id,
     valid_until: form.valid_until ? form.valid_until : null,
     notes: form.notes ? form.notes : null,
-    items: form.items.map((i) => ({
-      product_id: i.product_id,
-      quantity: i.quantity,
-      unit_price: i.unit_price,
-      description: i.description ? i.description : null,
-    })),
+    items: form.items.map((i) => ({ ...toApiLine(i), description: i.description ? i.description : null })),
   };
 }
 export type QuotationDraftPayload = ReturnType<typeof toDraftPayload>;

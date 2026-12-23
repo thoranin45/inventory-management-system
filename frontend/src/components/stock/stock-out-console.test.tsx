@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DEFAULT_SCANNER_TIMING } from "@/components/work/use-scanner";
@@ -47,6 +47,8 @@ vi.mock("@/lib/query/hooks", () => ({
   useAllProductStock: () => ({ data: { items: stockRows }, isLoading: false, isError: false }),
   useProducts: () => ({ data: { items: [PRODUCT, OTHER, PLAIN] }, isFetching: false }),
 }));
+let unitProduct: unknown = undefined;
+vi.mock("@/lib/query/products", () => ({ useProduct: () => ({ data: unitProduct }) }));
 
 const saveMutate = vi.fn();
 let saveState = { isPending: false, isError: false, error: null as unknown, reset: vi.fn() };
@@ -123,6 +125,7 @@ beforeEach(() => {
   // which response the NEXT test's resolveBarcode call receives.
   vi.resetAllMocks();
   stockRows = [MAIN_BALANCE];
+  unitProduct = undefined;
   clock = 1_700_000_000_000;
   nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
   try {
@@ -138,6 +141,50 @@ afterEach(() => {
 });
 
 /* ------------------------------- tests ------------------------------- */
+
+describe("StockOutConsole — cartons", () => {
+  const units = [{ unit_id: 4, unit_name: "carton", factor: "12.000", barcode: "8850001" }];
+  const carton = (factor = "12.000") => {
+    const res = lookupResult(PRODUCT, "50.000");
+    return { ...res, unit_id: 4, product: { ...res.product, unit_name: "bottle", units: [{ ...units[0], factor }] } };
+  };
+
+  it("one scan of a carton counts what it holds, and undo takes all of it back", async () => {
+    const user = userEvent.setup();
+    render(<StockOutConsole />);
+    await pick(user, /Coffee 1kg/);
+    await startScanning(user);
+    resolveBarcode.mockResolvedValueOnce(lookupResult(PRODUCT, "50.000"));
+    await scan(user, "880000000005");
+    resolveBarcode.mockResolvedValueOnce(carton());
+    await scan(user, "8850001");
+    expect(await screen.findByRole("button", { name: /review stock out \(13\)/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /undo last scan/i }));
+    expect(screen.getByRole("button", { name: /review stock out \(1\)/i })).toBeInTheDocument();
+  });
+
+  it("a unit that holds no whole number is not counted: the quantity must be typed", async () => {
+    const user = userEvent.setup();
+    render(<StockOutConsole />);
+    await pick(user, /Coffee 1kg/);
+    await startScanning(user);
+    resolveBarcode.mockResolvedValueOnce(carton("0.500"));
+    await scan(user, "8850001");
+    expect(await screen.findByText(/not a whole number of pieces/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /review stock out \(0\)/i })).toBeDisabled();
+  });
+
+  it("a typed count of cartons fills the quantity in bottles", async () => {
+    unitProduct = { ...PRODUCT, unit_name: "bottle", units };
+    const user = userEvent.setup();
+    render(<StockOutConsole />);
+    await pick(user, /Coffee 1kg/);
+    await startScanning(user);
+    await user.click(screen.getByRole("radio", { name: /enter quantity/i }));
+    fireEvent.change(screen.getByLabelText("Or count in"), { target: { value: "2" } });
+    expect(screen.getByRole("button", { name: /review stock out \(24/i })).toBeInTheDocument();
+  });
+});
 
 describe("StockOutConsole — UI pack 3 header and sound switch", () => {
   it("has the same page header as other pages, with a history shortcut into the ledger", () => {

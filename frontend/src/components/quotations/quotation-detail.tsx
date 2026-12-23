@@ -11,7 +11,8 @@ import { canEmail, canSendLine } from "@/lib/api/schemas/integrations";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
+import { MoneyDisplay } from "@/components/ui/quantity-display";
+import { LineQuantityPrice } from "@/components/orders/unit-quantity";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { isApiError } from "@/lib/api/errors";
@@ -254,7 +255,7 @@ function DetailBody({
             <div className="font-medium">{item.description}</div>
             <div className="flex items-baseline justify-between gap-3 text-[var(--muted)]">
               <span>
-                <QuantityDisplay value={item.quantity} /> × <MoneyDisplay value={item.unit_price} />
+                <LineQuantityPrice item={item} />
               </span>
               <MoneyDisplay value={item.line_total} className="font-semibold text-[var(--foreground)]" />
             </div>

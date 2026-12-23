@@ -78,6 +78,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "auth/change-password")).toBe(false);
   });
 
+  it("packs and cartons of a product: only the list as a whole is replaced", () => {
+    expect(isAllowed("PUT", "products/7/units")).toBe(true);
+    expect(isAllowed("POST", "products/7/units")).toBe(false);
+    expect(isAllowed("DELETE", "products/7/units/2")).toBe(false);
+    expect(isAllowed("PUT", "products/abc/units")).toBe(false);
+  });
+
   it("Excel import: allows template, preview and commit for the four kinds only", () => {
     for (const kind of ["products", "customers", "suppliers", "opening_stock"]) {
       expect(isAllowed("GET", `imports/${kind}/template`)).toBe(true);

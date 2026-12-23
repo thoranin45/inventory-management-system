@@ -4,6 +4,7 @@ import { apiEnvelope, decimalString, paginated } from "./common";
 import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 import { nullableText } from "./finance-fields";
 import { addressPartsRowSchema } from "./master-data";
+import { fitsBaseUnit, lineUnitFields, lineUnitInput, productUnitSchema } from "./units";
 
 /**
  * Sales Order contracts — verified against real FastAPI responses (Phase 3
@@ -160,6 +161,7 @@ export const salesOrderItemSchema = z.object({
   quantity: numeric,
   unit_price: numeric,
   total_price: numeric,
+  ...lineUnitFields,
   batch_allocations: z
     .array(z.object({ id: z.number(), batch_id: z.number().nullable(), quantity: numeric }))
     .default([]),
@@ -211,11 +213,13 @@ const decimalInput = (dp: number, label: string) =>
     .refine((v) => Number(v) > 0, `${label} must be greater than 0`)
     .refine((v) => (v.split(".")[1]?.length ?? 0) <= dp, `${label} allows at most ${dp} decimal places`);
 
-export const salesOrderLineInput = z.object({
+export const salesOrderLineFields = z.object({
   product_id: z.number().int().positive("Choose a product"),
   quantity: decimalInput(3, "Quantity"),
   unit_price: decimalInput(2, "Unit price"),
+  ...lineUnitInput,
 });
+export const salesOrderLineInput = salesOrderLineFields.superRefine(fitsBaseUnit);
 export type SalesOrderLineInput = z.infer<typeof salesOrderLineInput>;
 
 export const createSalesOrderInput = z.object({
@@ -343,7 +347,11 @@ export const scanResolveSchema = z.object({
     // In stock / Low stock / Out of stock without a second round trip.
     minimum_stock: numeric.nullish(),
     safety_stock: numeric.nullish(),
+    unit_name: z.string().nullish(),
+    units: z.array(productUnitSchema).optional(),
   }),
+  /** the bigger unit this bar code is on (a carton); null for the product's own */
+  unit_id: z.number().nullish(),
   batches: z.array(scanResolveBatchSchema).default([]),
   as_of_date: z.string().nullish(),
 });
@@ -375,6 +383,7 @@ export const packingSlipDataSchema = z.object({
     z.object({
       product_id: z.number(),
       quantity: numeric,
+      ...lineUnitFields,
       batch_allocations: z
         .array(z.object({ id: z.number(), batch_id: z.number().nullable(), quantity: numeric }))
         .default([]),

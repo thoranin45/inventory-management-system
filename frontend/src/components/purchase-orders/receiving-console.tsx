@@ -272,6 +272,7 @@ export function ReceivingConsole({ poId }: { poId: number }) {
               line={draft.lines[it.product_id] ?? {}}
               onChange={(patch) => draft.setLine(it.product_id, patch)}
               highlight={highlightPid === it.product_id}
+              unitId={it.unit_id}
             />
           ))}
         </div>

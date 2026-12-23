@@ -35,6 +35,7 @@ import {
 } from "@/lib/api/schemas/sales";
 import { productListEnvelope } from "@/lib/api/schemas/products";
 import { fulfillmentFailureIsDefinitive, type FailureLike } from "@/lib/workflow/fulfillment-failure";
+import type { ProductUnit } from "@/lib/api/schemas/units";
 import { queryKeys } from "./keys";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -423,6 +424,9 @@ export interface ProductLite {
   barcode: string | null;
   track_batch: boolean;
   track_expiry: boolean;
+  /** the unit its stock is counted in */
+  unit_name?: string | null;
+  units?: ProductUnit[];
 }
 
 /**
@@ -448,6 +452,8 @@ export function useProductLookup(productIds: number[]) {
           barcode: p.barcode ?? null,
           track_batch: p.track_batch,
           track_expiry: p.track_expiry,
+          unit_name: p.unit_name,
+          units: p.units,
         };
       }
       return map;
