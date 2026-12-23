@@ -15,20 +15,26 @@ import { formatIsoDate, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
 
-const CONTROLS = ["search", "status", "page", "page_size"] as const;
+const FILTERS = ["search", "status", "date_from", "date_to"] as const;
+const CONTROLS = [...FILTERS, "page", "page_size"] as const;
+/** Days in the chart: two weeks, or the whole month when a range asks for it. */
+const CHART_DAYS = 14;
+const CHART_DAYS_IN_RANGE = 31;
 
 export function SalesReport() {
   const { t, locale } = useI18n();
   const rp = useReportParams([...CONTROLS], { page_size: 25 });
-  const query = {
-    page: rp.page,
-    page_size: rp.pageSize,
+  // the list, the totals, the chart and the workbook all follow these
+  const filters = {
     search: rp.values.search || undefined,
     status: rp.values.status || undefined,
+    date_from: rp.values.date_from || undefined,
+    date_to: rp.values.date_to || undefined,
   };
-  const q = useSalesReport(query);
-  const summary = useSalesSummary({});
-  const chart = useSalesChart({});
+  const q = useSalesReport({ ...filters, page: rp.page, page_size: rp.pageSize });
+  const summary = useSalesSummary(filters);
+  const chart = useSalesChart(filters);
+  const days = chart.data?.slice(-(filters.date_from ? CHART_DAYS_IN_RANGE : CHART_DAYS)) ?? [];
 
   const rows = q.data?.data.items ?? [];
   const pg = q.data?.data.pagination;
@@ -50,9 +56,10 @@ export function SalesReport() {
       isEmpty={rows.length === 0}
       emptyMessage={t("reports.emptySales")}
       exportPath="/api/bff/reports/export/sales"
+      exportQuery={filters}
       filters={
         <ReportsFilterBar
-          controls={["search", "status"]}
+          controls={[...FILTERS]}
           searchPlaceholder={t("reports.phSales")}
           statusOptions={SO_STATUSES.map((s) => ({ value: s, label: statusText(t, s, SO_STATUS_LABEL) }))}
           values={rp.values}
@@ -63,21 +70,23 @@ export function SalesReport() {
     >
       <div className="flex flex-col gap-4">
         {summary.data ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-baseline gap-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--muted)]">
               <span className="tnum text-[15px] font-semibold text-[var(--foreground)]">{summary.data.total_orders}</span>
-              {t("reports.ordersAllTime")}
+              {t("reports.ordersSold")}
             </span>
             <span className="inline-flex items-baseline gap-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--muted)]">
               <span className="tnum text-[15px] font-semibold text-[var(--foreground)]">{formatMoney(summary.data.total_sales_amount)}</span>
-              {t("reports.totalAmount")}
+              {t("reports.salesAmount")}
             </span>
+            <span className="text-[12px] text-[var(--muted)]">{t("reports.salesCountedHint")}</span>
           </div>
         ) : null}
-        {chart.data && chart.data.length > 1 ? (
+        {days.length > 1 ? (
           <MiniBars
-            title={t("reports.orderAmountByDay")}
-            data={chart.data.slice(-14).map((d) => ({ label: d.date, value: d.sales, hint: t(d.orders === 1 ? "reports.ordersOne" : "reports.ordersMany", { n: d.orders }) }))}
+            twoColumns
+            title={t("reports.salesByDay", { n: days.length })}
+            data={days.map((d) => ({ label: formatIsoDate(d.date, locale), value: d.sales, hint: t(d.orders === 1 ? "reports.ordersOne" : "reports.ordersMany", { n: d.orders }) }))}
             format={(v) => formatMoney(v)}
           />
         ) : null}

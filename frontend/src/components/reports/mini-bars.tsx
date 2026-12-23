@@ -23,12 +23,15 @@ export function MiniBars({
   format,
   emptyLabel,
   className,
+  twoColumns = false,
 }: {
   title?: string;
   data: MiniBarDatum[];
   format: (v: DecimalString) => string;
   emptyLabel?: string;
   className?: string;
+  /** On a wide screen, so a month of days does not push the table away. */
+  twoColumns?: boolean;
 }) {
   const t = useT();
   const max = data.reduce<DecimalString>((m, d) => (compareDecimals(d.value, m) > 0 ? d.value : m), "0");
@@ -39,13 +42,14 @@ export function MiniBars({
       {data.length === 0 ? (
         <p className="text-[12px] text-[var(--muted)]">{emptyLabel ?? t("reports.noData")}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className={cn("flex flex-col gap-2", twoColumns && "lg:block lg:columns-2 lg:gap-x-10")}>
           {data.map((d, i) => {
             const pct = compareDecimals(max, "0") > 0 ? Math.round(ratio(d.value, max) * 100) : 0;
             return (
-              <li key={`${d.label}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+              <li key={`${d.label}-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1", twoColumns && "break-inside-avoid lg:pb-2")}>
                 <span className="truncate text-[12px]" title={d.label}>
                   {d.label}
+                  {d.hint ? <span className="ml-2 text-[11px] text-[var(--muted)]">{d.hint}</span> : null}
                 </span>
                 <span className="tnum text-[12px] font-semibold">{format(d.value)}</span>
                 <span className="col-span-2 h-[6px] overflow-hidden rounded-[var(--r-full)] bg-[var(--surface-sunken)]">
@@ -55,7 +59,6 @@ export function MiniBars({
                     aria-hidden
                   />
                 </span>
-                {d.hint ? <span className="col-span-2 text-[10.5px] text-[var(--faint)]">{d.hint}</span> : null}
               </li>
             );
           })}

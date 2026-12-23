@@ -24,6 +24,7 @@ import {
   type InvoiceItem,
 } from "@/lib/api/schemas/invoices";
 import { unitsOfLine } from "@/lib/api/schemas/units";
+import { businessDayOf } from "@/lib/business-date";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatDocDate, formatMoney, formatQty, shortReceiptRef } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -186,7 +187,7 @@ function AdjustmentForm({
             onChange={(v) => pickReceipt(Number(v))}
             options={invoice.return_receipts.map((r) => ({
               value: String(r.id),
-              label: `${shortReceiptRef(r.receipt_number)}${r.returned_at ? ` · ${formatDocDate(r.returned_at.slice(0, 10), locale)}` : ""}`,
+              label: `${shortReceiptRef(r.receipt_number)}${r.returned_at ? ` · ${formatDocDate(businessDayOf(r.returned_at), locale)}` : ""}`,
             }))}
           />
         </Field>

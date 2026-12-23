@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -580,7 +580,8 @@ def _payments():
     return order_payment_service
 
 
-def get_sales_orders_service(sales_order_repo, params, channel: str | None = None) -> dict:
+def get_sales_orders_service(sales_order_repo, params, channel: str | None = None,
+                             date_from: date | None = None, date_to: date | None = None) -> dict:
     from app.core.batch_eligibility import business_today
     from app.core.pagination import paginate, paginated_body, resolve_ordering
     from app.models import SalesOrder as _SO
@@ -595,7 +596,8 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
     }
     ordering = resolve_ordering(params, sorts, "created_at", _SO.id)
     items, total = paginate(
-        sales_order_repo.list_query(search=params.search, status=params.status, channel=channel),
+        sales_order_repo.list_query(search=params.search, status=params.status, channel=channel,
+                                    date_from=date_from, date_to=date_to),
         params,
         ordering,
     )

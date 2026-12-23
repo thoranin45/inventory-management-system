@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { businessToday, daysUntil, expiryState, formatDisplayDate, isIsoDate, normalizeBuddhistEraIso, periodEnds } from "./business-date";
+import { businessDayOf, businessToday, daysUntil, expiryState, formatDisplayDate, isIsoDate, normalizeBuddhistEraIso, periodEnds } from "./business-date";
 
 // A fixed instant: 2026-09-08 in Asia/Bangkok (UTC+7) — 2026-09-07T20:00Z is
 // already the 8th in Bangkok.
@@ -10,6 +10,18 @@ describe("businessToday (Asia/Bangkok)", () => {
   it("rolls to the next Bangkok day even when UTC is still the previous day", () => {
     expect(businessToday(NOW)).toBe("2026-09-08");
     expect(businessToday(new Date("2026-09-08T10:00:00Z"))).toBe("2026-09-08");
+  });
+});
+
+describe("businessDayOf", () => {
+  it("reads a time on the Bangkok clock, with or without its zone", () => {
+    // 01:30 on the 24th in Bangkok
+    for (const time of ["2026-12-23T18:30:00.385770", "2026-12-23 18:30:00", "2026-12-23T18:30:00Z", "2026-12-24T01:30:00+07:00"])
+      expect(businessDayOf(time)).toBe("2026-12-24");
+    expect(businessDayOf("2026-12-23T16:59:59")).toBe("2026-12-23");
+  });
+  it("leaves a date alone", () => {
+    expect(businessDayOf("2026-12-23")).toBe("2026-12-23");
   });
 });
 

@@ -1,4 +1,4 @@
-import { formatDisplayDate, isIsoDate } from "./business-date";
+import { businessDayOf, formatDisplayDate, isIsoDate } from "./business-date";
 import { isDecimalString, type DecimalString } from "./decimal";
 
 /** The real minus sign (U+2212) the frozen Concept B spec uses for quantities. */
@@ -112,11 +112,10 @@ export function formatDocDate(value: string | null | undefined, locale: DateLoca
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
-/** The date part of an ISO value: English "2026-09-07", Thai "7 ก.ย. 2569". */
+/** A date, or the business day of a time: English "2026-09-07", Thai "7 ก.ย. 2569". */
 export function formatIsoDate(iso: string | null | undefined, locale: DateLocale = "en"): string {
   if (!iso) return "—";
-  // "2026-09-07" or full ISO — show the date part only
-  const day = iso.slice(0, 10);
+  const day = businessDayOf(iso);
   return locale === "th" ? thaiDay(day) ?? day : day;
 }
 

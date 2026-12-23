@@ -3,14 +3,16 @@ from app.core.quantity import encode_quantities, quantity_text
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import Date, cast, func
 
-from app.core.batch_eligibility import business_today
+from app.core.batch_eligibility import business_timezone, business_today, stored_day_bounds
 from app.core.config import settings
 from app.core.pagination import ListParams, list_params, phase8_json
 from app.database import get_db
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from app.models import Product, SalesOrder, StockTransaction, ProductBatch, User
+from app.repositories.sales_order_repository import SalesOrderRepository
 
 from fastapi.responses import FileResponse
 from openpyxl import Workbook
@@ -65,8 +67,8 @@ _EXPORT_HEADERS = {
         "th": ["รหัสสินค้า (ID)", "SKU", "ชื่อสินค้า", "จำนวนคงเหลือ", "ราคาต่อหน่วย", "มูลค่าสต็อก"],
     },
     "sales": {
-        "en": ["SO Number", "Customer ID", "Status", "Total Amount", "Created At"],
-        "th": ["เลขที่ใบสั่งขาย", "รหัสลูกค้า (ID)", "สถานะ", "ยอดรวม", "สร้างเมื่อ"],
+        "en": ["SO Number", "Customer", "Status", "Total Amount", "Created At"],
+        "th": ["เลขที่ใบสั่งขาย", "ลูกค้า", "สถานะ", "ยอดรวม", "สร้างเมื่อ"],
     },
     "low-stock": {
         "en": ["Product ID", "SKU", "Product Name", "Stock Qty", "Threshold"],
@@ -101,7 +103,7 @@ def _format_columns(ws, formats: dict[int, str]) -> None:
     for row in ws.iter_rows(min_row=2):
         for col, fmt in formats.items():
             cell = row[col - 1]
-            if isinstance(cell.value, (int, float)):
+            if isinstance(cell.value, (int, float, datetime)):
                 cell.number_format = fmt
 
 
@@ -142,13 +144,40 @@ def stock_balance(db: Session = Depends(get_db)):
     ])
 
 
-@router.get("/sales-summary")
-def sales_summary(db: Session = Depends(get_db)):
-    total_orders = db.query(SalesOrder).count()
+@dataclass
+class SalesFilters:
+    """The same filters for the sales report's list, totals, chart and workbook."""
+    search: str | None
+    status: str | None
+    date_from: date | None
+    date_to: date | None
 
-    total_sales_amount = db.query(
-        func.coalesce(func.sum(SalesOrder.total_amount), 0)
-    ).scalar()
+
+def sales_filters(
+    search: str | None = Query(default=None, max_length=100),
+    status: str | None = Query(default=None, max_length=50),
+    date_from: date | None = Query(default=None, description="First business day of the order date"),
+    date_to: date | None = Query(default=None, description="Last business day of the order date"),
+) -> SalesFilters:
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_from must not be after date_to")
+    return SalesFilters((search or "").strip() or None, (status or "").strip() or None, date_from, date_to)
+
+
+# A draft may never be ordered, and a cancelled order was not a sale.
+_NOT_A_SALE = ("DRAFT", "CANCELLED")
+
+
+def _sales(db: Session, filters: SalesFilters):
+    return (SalesOrderRepository(db).list_query(**vars(filters))
+            .filter(SalesOrder.status.notin_(_NOT_A_SALE)))
+
+
+@router.get("/sales-summary")
+def sales_summary(db: Session = Depends(get_db), filters: SalesFilters = Depends(sales_filters)):
+    """How many orders were sold and for how much, without drafts and cancelled ones."""
+    total_orders, total_sales_amount = _sales(db, filters).with_entities(
+        func.count(SalesOrder.id), func.coalesce(func.sum(SalesOrder.total_amount), 0)).one()
 
     return {
         "total_orders": total_orders,
@@ -160,8 +189,8 @@ def sales_summary(db: Session = Depends(get_db)):
 def stock_movement(
     db: Session = Depends(get_db),
     transaction_type: str | None = Query(default=None),
-    date_from: datetime | None = Query(default=None),
-    date_to: datetime | None = Query(default=None),
+    date_from: date | datetime | None = Query(default=None, description="A business day (also when the time is 00:00:00), or an instant"),
+    date_to: date | datetime | None = Query(default=None, description="A business day, included (also when the time is 00:00:00), or an instant"),
     params: ListParams = Depends(list_params),
     current_user: User = Depends(require_warehouse),
 ):
@@ -174,10 +203,14 @@ def stock_movement(
     query = db.query(StockTransaction)
     if transaction_type:
         query = query.filter(StockTransaction.transaction_type == transaction_type)
-    if date_from is not None:
+    if isinstance(date_from, datetime):
         query = query.filter(StockTransaction.created_at >= date_from)
-    if date_to is not None:
+    elif date_from is not None:
+        query = query.filter(StockTransaction.created_at >= stored_day_bounds(date_from)[0])
+    if isinstance(date_to, datetime):
         query = query.filter(StockTransaction.created_at <= date_to)
+    elif date_to is not None:
+        query = query.filter(StockTransaction.created_at < stored_day_bounds(date_to)[1])
     total = query.count()
     rows = (
         query.order_by(StockTransaction.created_at.desc(), StockTransaction.id.desc())
@@ -369,16 +402,15 @@ def expiring_report(
     ])
 
 @router.get("/chart/sales")
-def sales_chart(db: Session = Depends(get_db)):
-    data = db.query(
-        func.date(SalesOrder.created_at).label("date"),
+def sales_chart(db: Session = Depends(get_db), filters: SalesFilters = Depends(sales_filters)):
+    """Sales per business day, counted as in the summary."""
+    # stored as UTC without its zone: name the zone, then read the business day
+    day = cast(func.timezone(settings.timezone, func.timezone("UTC", SalesOrder.created_at)), Date)
+    data = _sales(db, filters).with_entities(
+        day.label("date"),
         func.count(SalesOrder.id).label("orders"),
         func.coalesce(func.sum(SalesOrder.total_amount), 0).label("sales")
-    ).group_by(
-        func.date(SalesOrder.created_at)
-    ).order_by(
-        func.date(SalesOrder.created_at)
-    ).all()
+    ).group_by(day).order_by(day).all()
 
     return encode_quantities([
         {
@@ -451,11 +483,12 @@ def expiry_chart(
 def sales_report(
     db: Session = Depends(get_db),
     params: ListParams = Depends(list_params),
+    filters: SalesFilters = Depends(sales_filters),
 ):
-    from app.repositories.sales_order_repository import SalesOrderRepository
     from app.services.sales_order_service import get_sales_orders_service
 
-    return get_sales_orders_service(SalesOrderRepository(db), params)
+    return get_sales_orders_service(SalesOrderRepository(db), params,
+                                    date_from=filters.date_from, date_to=filters.date_to)
 
 
 @router.get("/purchase-orders")
@@ -519,11 +552,16 @@ def export_stock_report(
 @router.get("/export/sales")
 def export_sales_report(
     lang: str = Query("en", pattern="^(en|th)$"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    filters: SalesFilters = Depends(sales_filters),
 ):
-    base = db.query(SalesOrder)
+    """The orders the report lists with the same filters, every status."""
+    repo = SalesOrderRepository(db)
+    base = repo.list_query(**vars(filters))
     _export_guard(base.count())
-    orders = base.all()
+    orders = base.order_by(SalesOrder.created_at, SalesOrder.id).all()
+    names = repo.customer_names(list({so.customer_id for so in orders if so.customer_id}))
+    zone = business_timezone()
 
     file_path = _unique_export_path("sales_report")
     wb = Workbook()
@@ -533,12 +571,12 @@ def export_sales_report(
     for so in orders:
         ws.append([
             so.so_number,
-            so.customer_id,
+            names.get(so.customer_id),
             so.status,
             float(so.total_amount),
-            str(so.created_at),
+            so.created_at.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None),  # local time, as a real date
         ])
-    _format_columns(ws, {4: _MONEY_FORMAT})
+    _format_columns(ws, {4: _MONEY_FORMAT, 5: "yyyy-mm-dd hh:mm"})
     wb.save(file_path)
     return _xlsx_response(file_path, "sales_report.xlsx")
 

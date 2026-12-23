@@ -1,8 +1,10 @@
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.core.batch_eligibility import stored_day_bounds
 from app.models import (
     Customer,
     FulfillmentAttemptReceipt,
@@ -359,8 +361,14 @@ class SalesOrderRepository:
                 .order_by(SalesOrderBatchAllocation.id).all())
 
     # ---------------- Phase 8 work-queue support (grouped, no N+1) --------- #
-    def list_query(self, *, search: str | None = None, status: str | None = None, channel: str | None = None):
+    def list_query(self, *, search: str | None = None, status: str | None = None, channel: str | None = None,
+                   date_from: date | None = None, date_to: date | None = None):
+        """``date_from`` and ``date_to`` are business days, both included."""
         query = self.db.query(SalesOrder)
+        if date_from:
+            query = query.filter(SalesOrder.created_at >= stored_day_bounds(date_from)[0])
+        if date_to:
+            query = query.filter(SalesOrder.created_at < stored_day_bounds(date_to)[1])
         if channel:
             wanted = [c.strip().upper() for c in channel.split(",") if c.strip()]
             query = query.filter(SalesOrder.sales_channel.in_(wanted))
