@@ -53,7 +53,7 @@ export function VouchersView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useVouchers(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useVouchers(query, admin);
   const { openVoucher, openPay, drawers } = usePayablesDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openVoucher);
 
@@ -126,6 +126,7 @@ export function VouchersView() {
         onRowActivate={(r) => openVoucher(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("payables.vouchersEmpty")}

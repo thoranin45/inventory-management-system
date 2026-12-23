@@ -53,6 +53,7 @@ export function LowStockReport() {
         rows={rows}
         getRowKey={(r) => String(r.product_id)}
         isFetching={q.isFetching}
+        isSwitching={q.isPlaceholderData}
         renderCard={(r) => ({
           title: r.product_name,
           badge: <StatusBadge tone="warning" label={t("reports.belowThreshold")} />,

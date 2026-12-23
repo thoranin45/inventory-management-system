@@ -40,7 +40,7 @@ export function ShippingView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useSalesOrders(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useSalesOrders(query);
   const rows = data?.items ?? [];
   const pg = data?.pagination;
   const total = pg?.total_items ?? rows.length;
@@ -105,6 +105,7 @@ export function ShippingView() {
         }}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("ship.empty")}

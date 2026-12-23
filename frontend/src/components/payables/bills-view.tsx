@@ -57,7 +57,7 @@ export function BillsView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useBills(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useBills(query, admin);
   const { openBill, openBillForm, openPay, drawers } = usePayablesDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openBill);
 
@@ -141,6 +141,7 @@ export function BillsView() {
         onRowActivate={(r) => openBill(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("payables.billsEmpty")}

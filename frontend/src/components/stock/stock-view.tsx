@@ -23,6 +23,7 @@ import { useInTransitStock, useProducts } from "@/lib/query/hooks";
 import { useAllCategories } from "@/lib/query/master-data";
 import { useProductLookup } from "@/lib/query/sales";
 import { useListParams } from "@/lib/list-params";
+import { replaceQuery } from "@/lib/replace-query";
 import type { StockBalanceRow } from "@/lib/api/schemas/stock";
 import type { ProductRow } from "@/lib/api/schemas/products";
 import { matchesStockStatusFilter, stockStatus, STOCK_STATUS_FILTERS, type StockStatusKey } from "@/lib/stock-status";
@@ -47,7 +48,6 @@ function useStockStatusFilterKey() {
  *  existing `tab` param is already handled below) — kept separate from
  *  `useListParams` so it composes independently of search/sort/status. */
 function useCategoryParam() {
-  const router = useRouter();
   const sp = useSearchParams();
   const value = sp.get("category");
   const categoryId = value ? Number(value) : null;
@@ -56,7 +56,7 @@ function useCategoryParam() {
     if (id) next.set("category", String(id));
     else next.delete("category");
     next.delete("page");
-    router.replace(next.toString() ? `/stock?${next}` : "/stock", { scroll: false });
+    replaceQuery("/stock", next);
   };
   return { categoryId, setCategoryId };
 }
@@ -110,6 +110,7 @@ function InTransitTable() {
         getRowKey={(r) => String(r.id)}
         isLoading={q.isLoading}
         isFetching={q.isFetching}
+        isSwitching={q.isPlaceholderData}
         error={q.isError ? q.error : undefined}
         onRetry={() => void q.refetch()}
         emptyMessage={t("stock.transitEmpty")}
@@ -262,6 +263,7 @@ function StockBalancesTable() {
       onRowActivate={openProduct}
       isLoading={q.isLoading}
       isFetching={q.isFetching}
+      isSwitching={q.isPlaceholderData}
       error={q.isError ? q.error : undefined}
       onRetry={() => void q.refetch()}
       emptyMessage={t("stock.empty")}
@@ -373,7 +375,7 @@ export function StockView() {
     if (next === "all") params.delete("tab");
     else params.set("tab", next);
     params.delete("page");
-    router.replace(params.toString() ? `/stock?${params}` : "/stock", { scroll: false });
+    replaceQuery("/stock", params);
   };
 
   return (
@@ -391,7 +393,10 @@ export function StockView() {
 
       <FilterStrip ariaLabel={t("stock.viewLabel")} options={tabs} value={tab} onChange={setTab} />
 
-      {tab === "in-transit" ? <InTransitTable /> : <StockBalancesTable />}
+      {/* keyed: another tab's panel fades in */}
+      <div key={tab} className="wc-view-in flex flex-col gap-5">
+        {tab === "in-transit" ? <InTransitTable /> : <StockBalancesTable />}
+      </div>
     </div>
   );
 }

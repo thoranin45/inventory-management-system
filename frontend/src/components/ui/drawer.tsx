@@ -43,7 +43,7 @@ export function DrawerContent({
             <X className="h-4 w-4" aria-hidden />
           </DialogPrimitive.Close>
         </div>
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">{children}</div>
+        <div className="wc-drawer-body flex flex-1 flex-col gap-4 p-4">{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

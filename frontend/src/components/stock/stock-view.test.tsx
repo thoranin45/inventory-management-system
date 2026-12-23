@@ -145,8 +145,7 @@ describe("StockView — product-centric list (reuses GET /products, not raw bala
     await user.click(screen.getByRole("combobox", { name: /category/i }));
     await user.click(await screen.findByRole("option", { name: "Dairy" }));
     // the select drives a URL param → re-render with the new value
-    expect(replace).toHaveBeenCalled();
-    const url = replace.mock.calls.at(-1)?.[0] as string;
+    const url = window.location.href;
     expect(url).toContain("category=9");
   });
 

@@ -1,6 +1,6 @@
 /**
  * Soft motion guard (Owner 2026-12-11: details on the right and tab switches
- * should appear softly). Reads globals.css as text; no browser needed.
+ * should appear softly; 2026-12-23: every menu too). Reads globals.css as text; no browser needed.
  *  - every animation names keyframes that exist, and each name is defined once
  *    (a second `@keyframes wc-sheet-in` once silently turned the phone "More"
  *    sheet's slide-up into a fade)
@@ -8,7 +8,7 @@
  *    keeps a closing element mounted only when its animation name changes
  *  - all of it sits behind prefers-reduced-motion: no-preference
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -64,6 +64,7 @@ describe("soft motion", () => {
     [".wc-dialog", "wc-dialog-in", "wc-dialog-out"],
     [".wc-sidebar-drawer", "wc-sidebar-in", "wc-sidebar-out"],
     [".wc-more-sheet", "wc-sheet-in", "wc-sheet-out"],
+    [".wc-menu", "wc-menu-in", "wc-menu-out"],
   ])("%s animates in and out (distinct names) only without reduced motion", (selector, inName, outName) => {
     expect(animationName(motion, `${selector}[data-state="open"]`)).toBe(inName);
     expect(animationName(motion, `${selector}[data-state="closed"]`)).toBe(outName);
@@ -72,11 +73,39 @@ describe("soft motion", () => {
     expect(animationName(outside, `${selector}[data-state="open"]`)).toBeNull();
   });
 
-  it("fades new list rows, slides the detail pane and glides the tab highlight", () => {
-    expect(animationName(motion, ".wc-row-in")).toBe("wc-fade-in");
+  it("fades pages, panels and waiting rows, slides the detail pane and glides the tab highlight", () => {
+    expect(animationName(motion, ".wc-content > *")).toBe("wc-fade-in");
+    expect(animationName(motion, ".wc-drawer-body > *")).toBe("wc-fade-in");
+    expect(animationName(motion, ".wc-view-in")).toBe("wc-fade-in");
+    expect(animationName(motion, ".wc-skeleton-in")).toBe("wc-fade-in");
     expect(animationName(motion, ".wc-pane-in")).toBe("wc-pane-in");
     expect(motion).toMatch(/\.wc-tab-pill\[data-glide\]\s*\{\s*transition:[^}]*transform[^}]*width/);
+    // the old rows step back softly, and only then
+    expect(motion).toMatch(/\.wc-list-body\s*\{\s*transition:\s*opacity/);
     // the pill's own box (position, colour) applies with or without motion
     expect(css).toMatch(/\.wc-tab-pill\s*\{[^}]*position:\s*absolute[^}]*background:\s*var\(--surface\)/);
+  });
+
+  // Owner 2026-12-23: the whole page moved 7.5 px sideways when a tab made the list
+  // shorter than the window and the scrollbar went away.
+  it.each([".wc-content", ".wc-drawer-body"])("%s keeps the scrollbar's room at all times", (selector) => {
+    const esc = selector.replace(".", "\\.");
+    expect(css).toMatch(new RegExp(`\\n${esc}\\s*\\{[^}]*scrollbar-gutter:\\s*stable`));
+  });
+
+  it("every menu and picker uses the one drop-down motion", () => {
+    const files = readdirSync(resolve(process.cwd(), "src/components"), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"))
+      .map((f) => ({ f, text: readFileSync(resolve(process.cwd(), "src/components", f), "utf8") }));
+    const missing: string[] = [];
+    let found = 0;
+    for (const { f, text } of files) {
+      for (const m of text.matchAll(/<(?:DropdownMenu|Popover)\.Content\b[\s\S]*?className="([^"]*)"/g)) {
+        found++;
+        if (!/\bwc-menu\b|\bwc-nav-flyout\b/.test(m[1])) missing.push(f);
+      }
+    }
+    expect(found).toBeGreaterThan(9);
+    expect(missing).toEqual([]);
   });
 });

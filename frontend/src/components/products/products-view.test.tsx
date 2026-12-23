@@ -92,7 +92,7 @@ describe("ProductsView (Phase 7 management)", () => {
   it("routes the Inactive tab through the URL", async () => {
     render(<ProductsView />);
     await userEvent.click(screen.getByRole("tab", { name: /^inactive$/i }));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/filter=inactive/);
+    expect(window.location.href).toMatch(/filter=inactive/);
   });
 
   it("shows 'New product' only for admins", () => {

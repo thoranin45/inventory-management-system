@@ -70,7 +70,7 @@ describe("PurchaseOrdersView", () => {
     const user = userEvent.setup();
     render(<PurchaseOrdersView />);
     await user.click(screen.getByRole("button", { name: /^PO number/i }));
-    const url = replace.mock.calls.at(-1)![0] as string;
+    const url = window.location.href;
     expect(url).toMatch(/sort_by=po_number/);
     expect(url).toMatch(/sort_order=desc/);
   });

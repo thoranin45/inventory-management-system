@@ -60,7 +60,7 @@ export function InvoicesView() {
     }),
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useInvoices(query, admin);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useInvoices(query, admin);
   const { openInvoice, openServiceForm, openPayment, drawers } = useFinanceDrawers();
   useOpenFromUrl(admin ? sp.get("open") : null, openInvoice);
 
@@ -186,6 +186,7 @@ export function InvoicesView() {
         onRowActivate={(r) => openInvoice(r.id)}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("invoices.empty")}

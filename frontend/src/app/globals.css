@@ -591,6 +591,9 @@ html[data-env-banner] .min-h-dvh {
   grid-column: 2;
   grid-row: 2;
   overflow-y: auto;
+  /* room for the scrollbar at all times: without it the whole page moved sideways
+     each time a tab made the list longer or shorter than the window */
+  scrollbar-gutter: stable;
   scroll-behavior: smooth;
   background: var(--bg);
   padding: 20px 24px; /* B desktop page padding */
@@ -775,7 +778,14 @@ html[data-env-banner] .min-h-dvh {
   background: var(--overlay);
 }
 
-/* ---------- soft motion (Owner 2026-12-11: details on the right and tab switches should appear softly) ----------
+/* the scrolling part of a drawer: same reason as .wc-content */
+.wc-drawer-body {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* ---------- soft motion (Owner 2026-12-11: details on the right and tab switches should appear softly;
+   2026-12-23: every menu and tab the same, quiet and even) ----------
    Radix Presence keeps a closing dialog mounted only while a CSS *animation* runs
    (it ignores transitions), so every open/close here is a keyframe animation on
    data-state. Reduced motion: no animation, things simply appear and disappear. */
@@ -839,9 +849,30 @@ html[data-env-banner] .min-h-dvh {
   .wc-pane-in {
     animation: wc-pane-in 280ms var(--ease-out-soft);
   }
-  /* list rows that appear (a new tab, filter or page); rows that stay do not blink */
-  .wc-row-in {
-    animation: wc-fade-in 240ms ease-out;
+  /* everything that drops down (select, date picker, help, menus, search lists)
+     grows a little out of its button and goes back faster than it came */
+  .wc-menu[data-state="open"] {
+    animation: wc-menu-in 200ms var(--ease-out-soft);
+  }
+  .wc-menu[data-state="closed"] {
+    animation: wc-menu-out 140ms ease-out forwards;
+  }
+  /* a page, a drawer's content or a tab's panel when it first appears. Changes
+     inside a list are eased in lib/hooks/use-soft-swap.ts */
+  .wc-content > *,
+  .wc-drawer-body > *,
+  .wc-view-in {
+    animation: wc-fade-in 260ms ease-out;
+  }
+  /* waiting rows only show when the answer takes a moment */
+  .wc-skeleton-in {
+    animation: wc-fade-in 240ms ease-out 120ms backwards;
+  }
+  .wc-list-body {
+    transition: opacity 160ms ease-out;
+  }
+  .wc-tab-strip {
+    scroll-behavior: smooth;
   }
   /* the tab highlight glides to the chosen tab (only after its first placement) */
   .wc-tab-pill[data-glide] {
@@ -869,6 +900,18 @@ html[data-env-banner] .min-h-dvh {
 @keyframes wc-sidebar-out {
   to {
     transform: translateX(calc(-100% - var(--frame-pad) - 6px));
+  }
+}
+@keyframes wc-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--menu-from)) scale(0.97);
+  }
+}
+@keyframes wc-menu-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--menu-from)) scale(0.98);
   }
 }
 @keyframes wc-dialog-in {
@@ -921,6 +964,25 @@ html[data-env-banner] .min-h-dvh {
     opacity: 0;
     transform: translateX(12px);
   }
+}
+/* anything that drops down moves from the side its button is on; a closing one no
+   longer takes clicks meant for what is under it */
+.wc-menu {
+  --menu-from: -6px;
+  transform-origin: var(
+    --radix-popover-content-transform-origin,
+    var(--radix-dropdown-menu-content-transform-origin, top)
+  );
+}
+.wc-menu[data-side="top"] {
+  --menu-from: 6px;
+}
+.wc-menu[data-state="closed"] {
+  pointer-events: none;
+}
+/* the old rows step back while the new tab's rows are on their way */
+.wc-list-body[data-switching] {
+  opacity: 0.45;
 }
 /* the sliding highlight behind the active tab of a FilterStrip */
 .wc-tab-pill {

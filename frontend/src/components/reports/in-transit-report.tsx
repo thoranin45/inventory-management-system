@@ -52,6 +52,7 @@ export function InTransitReport() {
         rows={nonZero}
         getRowKey={(r) => String(r.id)}
         isFetching={q.isFetching}
+        isSwitching={q.isPlaceholderData}
         renderCard={(r) => ({
           title: name(r.product_id),
           meta: (

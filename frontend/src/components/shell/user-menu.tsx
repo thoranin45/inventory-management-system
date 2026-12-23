@@ -60,7 +60,7 @@ export function UserMenu() {
             align="end"
             sideOffset={6}
             collisionPadding={8}
-            className="z-[70] min-w-[220px] max-w-[calc(100vw-16px)] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+            className="wc-menu z-[70] min-w-[220px] max-w-[calc(100vw-16px)] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
           >
             <DropdownMenu.Label className="px-2 py-[6px]">
               <span className="block truncate text-[13px] font-semibold text-[var(--foreground)]">{name}</span>

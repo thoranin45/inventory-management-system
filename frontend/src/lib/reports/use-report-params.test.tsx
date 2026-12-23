@@ -46,7 +46,7 @@ describe("useReportParams", () => {
     window.history.replaceState(null, "", "/reports/movements?page=4");
     render(<Harness />);
     await userEvent.click(screen.getByText("set type"));
-    const url = String(replace.mock.calls.at(-1)?.[0]);
+    const url = window.location.href;
     expect(url).toMatch(/transaction_type=OUT_FEFO/);
     expect(url).not.toMatch(/page=/);
   });
@@ -54,23 +54,23 @@ describe("useReportParams", () => {
   it("page navigation keeps other params and omits page=1", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByText("go page 3"));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/page=3/);
+    expect(window.location.href).toMatch(/page=3/);
   });
 
   it("cycleSort runs DEFAULT → DESC → ASC → DEFAULT", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByText("cycle sort"));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/sort_by=created_at&sort_order=desc|sort_order=desc&sort_by=created_at/);
+    expect(window.location.href).toMatch(/sort_by=created_at&sort_order=desc|sort_order=desc&sort_by=created_at/);
 
     search = "sort_by=created_at&sort_order=desc";
     window.history.replaceState(null, "", "/reports/movements?sort_by=created_at&sort_order=desc");
     await userEvent.click(screen.getByText("cycle sort"));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/sort_order=asc/);
+    expect(window.location.href).toMatch(/sort_order=asc/);
 
     search = "sort_by=created_at&sort_order=asc";
     window.history.replaceState(null, "", "/reports/movements?sort_by=created_at&sort_order=asc");
     await userEvent.click(screen.getByText("cycle sort"));
-    expect(String(replace.mock.calls.at(-1)?.[0])).not.toMatch(/sort_by=/);
+    expect(window.location.href).not.toMatch(/sort_by=/);
   });
 
   it("clearFilters wipes filter params but not sort", async () => {
@@ -78,7 +78,7 @@ describe("useReportParams", () => {
     window.history.replaceState(null, "", "/reports/movements?" + search);
     render(<Harness />);
     await userEvent.click(screen.getByText("clear"));
-    const url = String(replace.mock.calls.at(-1)?.[0]);
+    const url = window.location.href;
     expect(url).not.toMatch(/search=/);
     expect(url).not.toMatch(/status=/);
     expect(url).not.toMatch(/page=/);

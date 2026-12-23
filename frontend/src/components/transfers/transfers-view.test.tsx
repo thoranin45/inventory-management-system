@@ -77,7 +77,7 @@ describe("TransfersView", () => {
     const user = userEvent.setup();
     render(<TransfersView />);
     await user.click(screen.getByRole("button", { name: /^Transfer #/i }));
-    const url = replace.mock.calls.at(-1)![0] as string;
+    const url = window.location.href;
     expect(url).toMatch(/sort_by=transfer_number/);
     expect(url).toMatch(/sort_order=desc/);
   });

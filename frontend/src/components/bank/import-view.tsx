@@ -327,7 +327,11 @@ function ImportSteps({ accounts }: { accounts: BankAccount[] }) {
               {t(editing ? "bank.columnsDone" : "bank.columnsEdit")}
             </Button>
           </div>
-          {editing ? <LayoutForm head={head} draft={draft} onChange={change} /> : null}
+          {editing ? (
+            <div className="wc-view-in">
+              <LayoutForm head={head} draft={draft} onChange={change} />
+            </div>
+          ) : null}
           {preview.isPending ? <LoadingState label={t("bank.reading")} /> : result ? <Result result={result} checked={checked} onChecked={setChecked} /> : null}
           <FormAlert error={save.isError ? bankError(t, save.error) : null} />
           <div className="flex flex-wrap items-center justify-end gap-3">

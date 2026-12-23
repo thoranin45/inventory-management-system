@@ -40,7 +40,7 @@ export function WorkQueue({ mode }: { mode: "pick" | "pack" }) {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, cfg.statuses],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useSalesOrders(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useSalesOrders(query);
   const rows = data?.items ?? [];
 
   const open = (r: SalesOrderRow) => router.push(cfg.href(r.id));
@@ -118,6 +118,7 @@ export function WorkQueue({ mode }: { mode: "pick" | "pack" }) {
         onRowActivate={open}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t(mk("fulfil.queueEmpty"))}

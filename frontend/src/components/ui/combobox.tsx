@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Presence } from "@radix-ui/react-presence";
 import { Check, ChevronsUpDown, Loader2, Search } from "lucide-react";
 
 import { useT } from "@/lib/i18n/client";
@@ -131,12 +132,13 @@ export function Combobox({
         </div>
       )}
 
-      {open ? (
+      <Presence present={open}>
         <ul
           id={listId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute z-[95] mt-1 max-h-64 w-full overflow-y-auto rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-1 shadow-[var(--shadow-lg)]"
+          data-state={open ? "open" : "closed"}
+          className="wc-menu absolute z-[95] mt-1 max-h-64 w-full overflow-y-auto rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface-raised)] py-1 shadow-[var(--shadow-lg)]"
         >
           {items.length === 0 ? (
             <li className="px-3 py-2 text-[12px] text-[var(--muted)]">{loading ? t("common.searching") : (emptyText ?? t("common.noMatches"))}</li>
@@ -164,7 +166,7 @@ export function Combobox({
             ))
           )}
         </ul>
-      ) : null}
+      </Presence>
     </div>
   );
 }

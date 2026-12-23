@@ -86,6 +86,7 @@ export function OperationalStockReport() {
           rows={rows}
           getRowKey={(p) => String(p.id)}
           isFetching={q.isFetching}
+          isSwitching={q.isPlaceholderData}
           sort={rp.sortBy ? { field: rp.sortBy, order: rp.sortOrder } : null}
           onSort={(f) => OPERATIONAL_STOCK_SORT_FIELDS.includes(f as never) && rp.cycleSort(f)}
           pagination={

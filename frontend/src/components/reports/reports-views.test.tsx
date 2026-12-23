@@ -115,7 +115,7 @@ describe("Movement history report", () => {
     // UI pack 2 select: open the list, then pick the option.
     await userEvent.click(screen.getByLabelText("Type"));
     await userEvent.click(await screen.findByRole("option", { name: "Pick (FEFO)" }));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/transaction_type=OUT_FEFO/);
+    expect(window.location.href).toMatch(/transaction_type=OUT_FEFO/);
   });
   it("shows an adjustment's reason as a label, not the raw code (UI-QA-1)", () => {
     render(<MovementHistoryReport />);
@@ -140,7 +140,7 @@ describe("Sales report", () => {
     render(<SalesReport />);
     await userEvent.click(screen.getByLabelText("Status"));
     await userEvent.click(await screen.findByRole("option", { name: /^Cancel/ }));
-    expect(String(replace.mock.calls.at(-1)?.[0])).toMatch(/status=CANCELLED/);
+    expect(window.location.href).toMatch(/status=CANCELLED/);
   });
 });
 

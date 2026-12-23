@@ -49,6 +49,7 @@ interface UseListResult<Row> {
   data?: { items: Row[]; pagination: { page: number; page_size: number; total_items: number; total_pages: number } };
   isLoading: boolean;
   isFetching: boolean;
+  isPlaceholderData?: boolean;
   isError: boolean;
   error: unknown;
   refetch: () => void;
@@ -349,7 +350,7 @@ function RowMenu({ name, onEdit, onDelete }: { name: string; onEdit: () => void;
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] min-w-[180px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] min-w-[180px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
           onClick={(e) => e.stopPropagation()}
         >
           <DropdownMenu.Item className={MENU_ITEM} onSelect={onEdit}>
@@ -383,7 +384,7 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = cfg.useList(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = cfg.useList(query);
   const del = cfg.useDelete();
 
   const [formOpen, setFormOpen] = React.useState(false);
@@ -449,6 +450,7 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
         onRowActivate={canWrite ? openEdit : undefined}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("masterData.empty", { items: cfg.items })}

@@ -99,7 +99,7 @@ export function BellMenu({ className }: { className?: string }) {
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="z-[70] max-h-[min(560px,var(--radix-dropdown-menu-content-available-height))] w-[340px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] max-h-[min(560px,var(--radix-dropdown-menu-content-available-height))] w-[340px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
           <DropdownMenu.Label className="px-2 py-[6px] text-[13px] font-semibold text-[var(--foreground)]">{t("bell.title")}</DropdownMenu.Label>
           <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />

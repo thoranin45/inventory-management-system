@@ -208,7 +208,7 @@ export function DateRangeInput({
             align="start"
             sideOffset={6}
             collisionPadding={8}
-            className="wc-popover z-[95] flex max-w-[calc(100vw-16px)] flex-col gap-2 p-3"
+            className="wc-popover wc-menu z-[95] flex max-w-[calc(100vw-16px)] flex-col gap-2 p-3"
             onOpenAutoFocus={(e) => e.preventDefault()}
           >
             <div className="flex gap-3 max-[767.98px]:flex-col">

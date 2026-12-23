@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -274,23 +274,59 @@ describe("DataTable — fitColumns (UI-QA-1)", () => {
   });
 });
 
-describe("DataTable — soft row entrance", () => {
-  it("new rows fade in; a row kept by key across new data is the same element (no blink)", () => {
-    const { rerender } = render(<DataTable columns={columns} rows={rows} getRowKey={(r) => String(r.id)} />);
+describe("DataTable — soft change of rows", () => {
+  const table = (data: typeof rows, props: { isLoading?: boolean; isSwitching?: boolean } = {}) => (
+    <DataTable columns={columns} rows={data} getRowKey={(r) => String(r.id)} {...props} />
+  );
+  const animate = vi.fn((..._args: unknown[]) => ({ cancel: vi.fn() }));
+  const moved = () => animate.mock.contexts as unknown as HTMLElement[];
+  beforeEach(() => {
+    animate.mockClear();
+    HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+  });
+
+  it("a new row fades in alone; a row kept by key is the same element and stays still", () => {
+    const { rerender } = render(table(rows));
+    expect(animate).not.toHaveBeenCalled(); // the page itself fades in
     const bodyRows = () => screen.getAllByRole("row").slice(1);
-    for (const tr of bodyRows()) expect(tr).toHaveClass("wc-row-in");
     const rowB = bodyRows()[0];
 
-    // the same row with new data, plus one new row
-    rerender(
-      <DataTable
-        columns={columns}
-        rows={[{ ...rows[0], qty: 31 }, { id: 4, sku: "D", qty: 5 }]}
-        getRowKey={(r) => String(r.id)}
-      />,
-    );
+    rerender(table([{ ...rows[0], qty: 31 }, ...rows.slice(1), { id: 4, sku: "D", qty: 5 }]));
     expect(bodyRows()[0]).toBe(rowB);
     expect(within(bodyRows()[0]).getByText("31")).toBeInTheDocument();
-    expect(bodyRows()[1]).toHaveClass("wc-row-in");
+    expect(moved()).toEqual([bodyRows().at(-1)]);
+  });
+
+  it("another tab's rows fade in as one block, not row by row", () => {
+    const { rerender, container } = render(table(rows));
+    rerender(table([{ id: 8, sku: "X", qty: 1 }, { id: 9, sku: "Y", qty: 2 }]));
+    expect(moved()).toEqual([container.querySelector(".wc-list-body")]);
+    expect(animate.mock.calls[0][0]).toEqual([{ opacity: 0.5 }, { opacity: 1 }]);
+  });
+
+  it("does not move when the user asked for reduced motion", () => {
+    const before = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...before?.(q), matches: q.includes("reduce"), addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia;
+    const { rerender } = render(table(rows));
+    rerender(table([{ id: 8, sku: "X", qty: 1 }]));
+    expect(screen.getByText("X")).toBeInTheDocument();
+    expect(animate).not.toHaveBeenCalled();
+    window.matchMedia = before;
+  });
+
+  it("dims the old rows only while another tab's rows are on their way", () => {
+    const { rerender, container } = render(table(rows, { isSwitching: true }));
+    expect(container.querySelector(".wc-list-body")).toHaveAttribute("data-switching");
+    rerender(table(rows));
+    expect(container.querySelector(".wc-list-body")).not.toHaveAttribute("data-switching");
+  });
+
+  it("shows grey rows, announced as loading, before the first page of rows", () => {
+    render(table([], { isLoading: true }));
+    expect(screen.getByRole("status")).toHaveTextContent(/loading/i);
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });

@@ -46,7 +46,7 @@ export function PurchaseOrdersView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, tab.status],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = usePurchaseOrders(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = usePurchaseOrders(query);
   const rows = React.useMemo(() => data?.items ?? [], [data]);
 
   const [selected, setSelected] = React.useState<PurchaseOrderRow | null>(null);
@@ -186,6 +186,7 @@ export function PurchaseOrdersView() {
         onRowActivate={openRow}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("po.empty")}

@@ -69,6 +69,7 @@ export function ExpiredStockReport() {
           rows={rows}
           getRowKey={(r) => String(r.batch_id)}
           isFetching={q.isFetching}
+          isSwitching={q.isPlaceholderData}
           renderCard={(r) => ({
             title: name(r.product_id),
             badge: <ExpiryBadge days={r.days_to_expiry} isoDate={r.expiry_date} />,

@@ -263,7 +263,7 @@ export function InventoryLedgerView() {
       />
 
       {!isMobile || filtersOpen ? (
-        <div id="ledger-filters" className="flex flex-wrap items-end gap-3">
+        <div id="ledger-filters" className="wc-view-in flex flex-wrap items-end gap-3">
           {filters}
         </div>
       ) : null}
@@ -281,6 +281,7 @@ export function InventoryLedgerView() {
         onRowActivate={setDetail}
         isLoading={q.isLoading}
         isFetching={q.isFetching}
+        isSwitching={q.isPlaceholderData}
         error={q.isError ? q.error : undefined}
         onRetry={() => void q.refetch()}
         emptyMessage={t("ledger.empty")}

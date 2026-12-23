@@ -388,7 +388,7 @@ function RowActions({ webhook, onPick }: { webhook: Webhook; onPick: (p: Pending
           align="end"
           sideOffset={4}
           collisionPadding={8}
-          className="z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
+          className="wc-menu z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
           <DropdownMenu.Item className={MENU_ITEM} disabled={!webhook.is_active} onSelect={() => void sendTest()}>
             <Send aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
@@ -426,7 +426,7 @@ function OutboxLog({ enabled }: { enabled: boolean }) {
   const { t, locale } = useI18n();
   const [filter, setFilter] = React.useState<(typeof LOG_FILTERS)[number]>("all");
   const [page, setPage] = React.useState(1);
-  const { data, isLoading, isFetching, error, refetch } = useOutbox(
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useOutbox(
     { page, status: filter === "all" ? undefined : filter },
     { enabled },
   );
@@ -506,6 +506,7 @@ function OutboxLog({ enabled }: { enabled: boolean }) {
           getRowKey={(m) => String(m.id)}
           isLoading={isLoading}
           isFetching={isFetching}
+          isSwitching={isPlaceholderData}
           error={error}
           onRetry={() => void refetch()}
           emptyMessage={t("integrations.logEmpty")}

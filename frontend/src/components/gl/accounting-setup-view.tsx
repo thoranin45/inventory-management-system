@@ -52,11 +52,14 @@ export function AccountingSetupView() {
           { key: "everyday", label: t("money.setupTab") },
         ]}
       />
-      {tab === "accounts" ? <ChartOfAccounts /> : null}
-      {tab === "years" ? <FiscalYears /> : null}
-      {tab === "posting" ? <PostingRules onGoToChart={() => setTab("accounts")} /> : null}
-      {tab === "opening" ? <OpeningBalances onGoToPosting={() => setTab("posting")} /> : null}
-      {tab === "everyday" ? <QuickEntries /> : null}
+      {/* keyed: another tab's panel fades in */}
+      <div key={tab} className="wc-view-in flex flex-col gap-5">
+        {tab === "accounts" ? <ChartOfAccounts /> : null}
+        {tab === "years" ? <FiscalYears /> : null}
+        {tab === "posting" ? <PostingRules onGoToChart={() => setTab("accounts")} /> : null}
+        {tab === "opening" ? <OpeningBalances onGoToPosting={() => setTab("posting")} /> : null}
+        {tab === "everyday" ? <QuickEntries /> : null}
+      </div>
     </div>
   );
 }

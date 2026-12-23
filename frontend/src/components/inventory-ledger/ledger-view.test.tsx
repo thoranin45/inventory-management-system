@@ -110,7 +110,7 @@ function setViewport(width: number) {
 }
 
 function lastReplaceQuery(): URLSearchParams {
-  const url = String(replace.mock.calls.at(-1)?.[0] ?? "");
+  const url = window.location.href;
   return new URLSearchParams(url.split("?")[1] ?? "");
 }
 

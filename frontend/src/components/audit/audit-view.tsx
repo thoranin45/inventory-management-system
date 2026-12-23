@@ -160,8 +160,9 @@ export function AuditView() {
       ) : (
         <>
           <div
+            key={kind}
             className={cn(
-              "flex flex-col rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] py-[6px] transition-opacity",
+              "wc-view-in flex flex-col rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] py-[6px] transition-opacity",
               q.isFetching && "opacity-70",
             )}
           >

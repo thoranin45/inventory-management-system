@@ -181,7 +181,7 @@ export function Select({
               placeholder ?? t("picker.choose")
             )}
           </span>
-          <ChevronDown aria-hidden className={cn("h-4 w-4 flex-none text-[var(--muted)] transition-transform duration-[var(--dur-1)]", open && "rotate-180")} />
+          <ChevronDown aria-hidden className={cn("h-4 w-4 flex-none text-[var(--muted)] transition-transform duration-[var(--dur-3)] ease-[var(--ease-out-soft)]", open && "rotate-180")} />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -189,7 +189,7 @@ export function Select({
           align="start"
           sideOffset={6}
           collisionPadding={8}
-          className="wc-popover z-[95] flex max-h-[min(360px,var(--radix-popover-content-available-height))] min-w-[var(--radix-popover-trigger-width)] flex-col p-[6px]"
+          className="wc-popover wc-menu z-[95] flex max-h-[min(360px,var(--radix-popover-content-available-height))] min-w-[var(--radix-popover-trigger-width)] flex-col p-[6px]"
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             (searchable ? listRef.current?.parentElement?.querySelector<HTMLElement>("input") : listRef.current)?.focus();
@@ -243,7 +243,7 @@ export function Select({
                     onPointerMove={() => !o.disabled && setActive(i)}
                     onClick={() => choose(o)}
                     className={cn(
-                      "flex min-h-[38px] cursor-pointer select-none items-center gap-[10px] rounded-[var(--r-sm)] px-[10px] text-[13px]",
+                      "flex min-h-[38px] cursor-pointer select-none items-center gap-[10px] rounded-[var(--r-sm)] px-[10px] text-[13px] transition-colors duration-[var(--dur-1)]",
                       isSel ? "bg-[var(--accent-subtle)] font-semibold text-[var(--accent)]" : i === active ? "bg-[var(--surface-sunken)]" : "",
                       isSel && i === active && "ring-1 ring-inset ring-[var(--accent)]/30",
                       o.disabled && "cursor-not-allowed opacity-50",

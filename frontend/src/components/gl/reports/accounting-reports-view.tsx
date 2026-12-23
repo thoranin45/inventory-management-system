@@ -110,7 +110,7 @@ export function AccountingReportsView() {
       {problem ? (
         <Banner tone="warning" title={t(problem === "years" ? "glReports.oneYear" : "accountingPack.rangeTooLong")} />
       ) : (
-        <>
+        <div key={tab} className="wc-view-in flex flex-col gap-5">
           {tab === "profit" ? <ProfitAndLossTab period={period} onOpenAccount={openAccount} /> : null}
           {tab === "balance" ? <BalanceSheetTab period={period} onOpenAccount={openAccount} /> : null}
           {tab === "trial" ? <TrialBalanceTab period={period} onOpenAccount={openAccount} /> : null}
@@ -126,7 +126,7 @@ export function AccountingReportsView() {
           ) : null}
           {tab === "vat" ? <VatTab period={period} /> : null}
           {tab === "wht" ? <WhtTab period={period} /> : null}
-        </>
+        </div>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("glReports.notChecked")}</p>
 

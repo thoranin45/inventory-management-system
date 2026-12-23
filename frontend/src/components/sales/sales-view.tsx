@@ -50,7 +50,7 @@ export function SalesView() {
     [clientOnly, state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, tab.status],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useSalesOrders(query);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useSalesOrders(query);
 
   const rows = React.useMemo(() => {
     const items = data?.items ?? [];
@@ -219,6 +219,7 @@ export function SalesView() {
         onRowActivate={openRow}
         isLoading={isLoading}
         isFetching={isFetching}
+        isSwitching={isPlaceholderData}
         error={isError ? error : undefined}
         onRetry={() => void refetch()}
         emptyMessage={t("sales.empty")}
