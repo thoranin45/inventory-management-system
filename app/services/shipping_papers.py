@@ -108,6 +108,12 @@ def _slip_story(order: dict[str, Any], rows: list[dict[str, Any]], sender: dict,
         head.append(_p(f"เลขที่จัดส่ง / Shipment {order['shipment_number']}", right))
     if order.get("shipped_at"):
         head.append(_p(f"วันที่ส่ง / Shipped {_day(order['shipped_at'])}", right))
+    elif order.get("promised_date"):
+        head.append(_p(f"นัดส่ง / Promised {_date(order['promised_date'])}", right))
+    if order.get("customer_reference"):
+        head.append(_p(f"PO ลูกค้า / Customer PO {order['customer_reference']}", right))
+    if order.get("carrier") or order.get("tracking_number"):
+        head.append(_p("ขนส่ง / Carrier " + " ".join(filter(None, (order.get("carrier"), order.get("tracking_number")))), right))
     header = Table([[left, head]], colWidths=[100 * mm, 80 * mm], style=TableStyle(_FLUSH))
 
     to = order.get("ship_to") or {}

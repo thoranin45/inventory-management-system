@@ -87,6 +87,8 @@ export type ReturnReceipt = z.infer<typeof returnReceiptSchema>;
 export const invoiceDetailSchema = invoiceRowSchema.extend({
   quotation_id: z.number().nullish(),
   quotation_number: z.string().nullish(),
+  /** the customer's own PO number, from the sales order */
+  customer_reference: z.string().nullish(),
   notes: z.string().nullish(),
   customer_snapshot: snapshotSchema.nullish(),
   seller_snapshot: snapshotSchema.nullish(),

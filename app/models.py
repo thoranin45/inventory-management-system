@@ -981,6 +981,12 @@ class SalesOrder(Base):
     # (copied from the customer at create; NULL on older orders = customer's current data).
     sales_channel = Column(String(16), nullable=False, default="DIRECT", server_default=text("'DIRECT'"))
     ship_to = Column(JSONB(none_as_null=True), nullable=True)  # None = SQL NULL, never JSON null
+    # y01a00000001: what the customer and the courier gave us. The notes are for our own staff.
+    customer_reference = Column(String(100))
+    promised_date = Column(Date)
+    notes = Column(Text)
+    carrier = Column(String(100))
+    tracking_number = Column(String(100))
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -2301,6 +2307,8 @@ class Invoice(Base):
     credit_days = Column(SmallInteger, nullable=False)
     due_date = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)
+    # y01a00000001: the customer's own PO number, copied from the order when the invoice is issued
+    customer_reference = Column(String(100), nullable=True)
     customer_snapshot = Column(JSONB, nullable=True)
     seller_snapshot = Column(JSONB, nullable=True)
     subtotal = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))

@@ -6,8 +6,9 @@ import type { UseFormRegisterReturn } from "react-hook-form";
 import { Field, inputCls } from "@/components/invoices/doc-parts";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
-import { GONE_UNIT, plainNumber, toBase, type ProductUnit, type UnitLine } from "@/lib/api/schemas/units";
-import { compareDecimals, divideDecimals, isDecimalString, multiplyDecimals } from "@/lib/decimal";
+import { GONE_UNIT, plainNumber, toBase, unitPrice, type ProductUnit, type UnitLine } from "@/lib/api/schemas/units";
+import { compareDecimals, divideDecimals, isDecimalString, multiplyDecimals, subtractDecimals } from "@/lib/decimal";
+import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { useProduct } from "@/lib/query/products";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,8 @@ export function LineAmounts({
   priceField,
   errors,
   onUnit,
+  stock,
+  onListPrice,
 }: {
   idPrefix: string;
   productId: number;
@@ -48,6 +51,10 @@ export function LineAmounts({
   errors: { quantity?: string; unit_price?: string; unit_id?: string };
   /** `unit` is null for the unit the stock is counted in */
   onUnit: (choice: UnitChoice, unit: ProductUnit | null, listPrice: string | null | undefined) => void;
+  /** what is left to sell, and what this order asks for on all its lines, both in the base unit */
+  stock?: { available: string; asked: string };
+  /** offer today's list price when the line holds another one (a sales order, never a purchase) */
+  onListPrice?: (price: string) => void;
 }) {
   const t = useT();
   const product = useProduct(productId > 0 ? productId : null).data;
@@ -64,6 +71,9 @@ export function LineAmounts({
   const label = (text: string) => (name ? t("lineUnit.inUnit", { label: text, unit: name }) : text);
   const typed = (line?.quantity ?? "").trim();
   const pieces = unit && isDecimalString(typed) ? toBase(typed, unit.factor) : null;
+  const today = onListPrice && product && !gone ? unitPrice(product.price, unit) : "";
+  const price = (line?.unit_price ?? "").trim();
+  const otherPrice = today !== "" && isDecimalString(price) && compareDecimals(price, today) !== 0;
 
   return (
     <>
@@ -108,6 +118,30 @@ export function LineAmounts({
         </span>
         <MoneyDisplay value={lineTotalPreview(line?.quantity, line?.unit_price)} className="font-semibold" />
       </div>
+      {stock || otherPrice ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[12px]">
+          {stock ? <LeftToSell {...stock} unit={unit} base={base} /> : <span />}
+          {otherPrice ? (
+            <button type="button" className="text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => onListPrice!(today)}>
+              {t("lineUnit.useListPrice", { price: formatMoney(today) })}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </>
+  );
+}
+
+/** "36 bottles left to sell (3 cartons)". Asking for more is allowed on a draft, but it cannot be confirmed. */
+function LeftToSell({ available, asked, unit, base }: { available: string; asked: string; unit: ProductUnit | null; base: string | null }) {
+  const t = useT();
+  const short = compareDecimals(asked, available) > 0;
+  const count = `${plainNumber(available)} ${base ?? ""}`.trim();
+  const inUnit = unit ? ` (${plainNumber(divideDecimals(available, unit.factor, 1))} ${unit.unit_name})` : "";
+  return (
+    <span className={short ? "font-medium text-[var(--warning)]" : "text-[var(--muted)]"}>
+      {t("lineUnit.leftToSell", { count: count + inUnit })}
+      {short ? ` · ${t("lineUnit.shortBy", { count: `${plainNumber(subtractDecimals(asked, available))} ${base ?? ""}`.trim() })}` : null}
+    </span>
   );
 }

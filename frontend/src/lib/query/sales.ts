@@ -7,8 +7,10 @@ import {
   completeFulfillmentInput,
   createSalesOrderInput,
   customerListEnvelope,
+  deliveryInput,
   fulfillmentHolderEnvelope,
   fulfillmentScanEnvelope,
+  orderDetailsInput,
   packingSlipDataEnvelope,
   salesMutationEnvelope,
   salesOrderDetailEnvelope,
@@ -16,13 +18,16 @@ import {
   salesReturnEnvelope,
   salesReturnInput,
   scanResolveEnvelope,
+  sellableStockEnvelope,
   shippingLabelDataEnvelope,
   shipToInput,
   type CompleteFulfillmentInput,
   type CreateSalesOrderInput,
   type CustomerRow,
+  type DeliveryInput,
   type FulfillmentHolderResult,
   type FulfillmentScanResult,
+  type OrderDetails,
   type PackingSlipData,
   type SalesMutationResult,
   type SalesOrderDetail,
@@ -94,6 +99,25 @@ export function useCustomerSearch(search: string, enabled = true) {
   });
 }
 
+/** How much of each product an order could reserve now, by product id. A help while typing: confirming counts again. */
+export function useSellableStock(productIds: number[]) {
+  const ids = Array.from(new Set(productIds.filter((id) => id > 0))).sort((a, b) => a - b);
+  return useQuery<Record<number, string>>({
+    queryKey: queryKeys.stock.sellable(ids),
+    enabled: ids.length > 0,
+    queryFn: async ({ signal }) => {
+      const env = await bffJson("/api/bff/sales-orders/availability", sellableStockEnvelope, {
+        query: { product_ids: ids.slice(0, 100).join(",") },
+        signal,
+      });
+      return Object.fromEntries(env.data.map((row) => [row.product_id, row.available]));
+    },
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+    retry: RETRY_ONCE_NOT_AUTH,
+  });
+}
+
 /* ---------------- mutations ---------------- */
 
 /** Refetch everything a sales-order state change (confirm…ship…complete…return) can move. */
@@ -112,12 +136,16 @@ function useSalesInvalidation() {
   };
 }
 
-export function useCreateSalesOrder() {
+/** A new draft, or draft `id` written again from the start (admin). */
+export function useSaveSalesOrder(id: number | null) {
   const invalidate = useSalesInvalidation();
   return useMutation<SalesMutationResult, unknown, CreateSalesOrderInput>({
     mutationFn: async (input) => {
       const json = createSalesOrderInput.parse(input);
-      const env = await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json });
+      const env =
+        id === null
+          ? await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json })
+          : await bffJson(`/api/bff/sales-orders/${id}`, salesMutationEnvelope, { method: "PUT", json });
       return env.data;
     },
     retry: false,
@@ -133,6 +161,32 @@ export function useUpdateShipTo() {
       const json = shipToInput.parse(shipTo);
       const env = await bffJson(`/api/bff/sales-orders/${id}/ship-to`, salesOrderDetailEnvelope, { method: "PUT", json });
       return env.data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** The customer's PO number, the promised date and our notes (admin). */
+export function useUpdateOrderDetails() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; details: OrderDetails }>({
+    mutationFn: async ({ id, details }) => {
+      const json = orderDetailsInput.parse(details);
+      return (await bffJson(`/api/bff/sales-orders/${id}/details`, salesOrderDetailEnvelope, { method: "PUT", json })).data;
+    },
+    retry: false,
+    onSuccess: (data) => invalidate(data.id),
+  });
+}
+
+/** The courier and the tracking number (warehouse too). */
+export function useUpdateDelivery() {
+  const invalidate = useSalesInvalidation();
+  return useMutation<SalesOrderDetail, unknown, { id: number; delivery: DeliveryInput }>({
+    mutationFn: async ({ id, delivery }) => {
+      const json = deliveryInput.parse(delivery);
+      return (await bffJson(`/api/bff/sales-orders/${id}/delivery`, salesOrderDetailEnvelope, { method: "PUT", json })).data;
     },
     retry: false,
     onSuccess: (data) => invalidate(data.id),

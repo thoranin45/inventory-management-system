@@ -23,6 +23,6 @@ export function useOrderCopy() {
     for (const name of ["current", "required"] as const) {
       if (typeof vars[name] === "string") vars[name] = statusLabel(vars[name] as string);
     }
-    return t(message.key, vars);
+    return [t(message.key, vars), ...(message.lines ?? []).map((line) => t(line.key, line.vars).trim())].join("\n");
   };
 }

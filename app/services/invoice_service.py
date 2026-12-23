@@ -302,6 +302,13 @@ def _adjusted_amounts(db: Session, invoice_id: int, exclude_note_id: int | None 
     return {item_id: Decimal(amount) for item_id, amount in db.execute(query).all()}
 
 
+def customer_reference(db: Session, invoice: Invoice) -> str | None:
+    """The customer's PO number: a draft shows the order's as it is now, an issued invoice keeps its own."""
+    if invoice.issued_at is not None or invoice.sales_order_id is None:
+        return invoice.customer_reference
+    return db.execute(select(SalesOrder.customer_reference).where(SalesOrder.id == invoice.sales_order_id)).scalar()
+
+
 def invoice_detail(db: Session, invoice: Invoice) -> dict:
     customer = db.get(Customer, invoice.customer_id)
     order = db.get(SalesOrder, invoice.sales_order_id) if invoice.sales_order_id else None
@@ -357,6 +364,7 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
                            order.so_number if order else None, adjusted, today, paid),
         "quotation_id": invoice.quotation_id,
         "quotation_number": quotation_number,
+        "customer_reference": customer_reference(db, invoice),
         "notes": invoice.notes,
         "customer_snapshot": invoice.customer_snapshot,
         "seller_snapshot": invoice.seller_snapshot,
@@ -612,6 +620,7 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
         invoice.due_date = today + timedelta(days=invoice.credit_days)
         invoice.seller_snapshot = quotation_service._seller_snapshot(db)
         invoice.customer_snapshot = quotation_service._customer_snapshot(db.get(Customer, invoice.customer_id))
+        invoice.customer_reference = customer_reference(db, invoice)
         invoice.issued_at = func.now()
         invoice.issued_by_user_id = user.id
         invoice.updated_at = func.now()

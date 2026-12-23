@@ -9,26 +9,26 @@ vi.mock("@/lib/query/sales", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/query/sales")>();
   return {
     ...actual,
-    useCreateSalesOrder: () => ({ mutate: createMutate, isPending: false, isError: false, error: undefined }),
+    useSaveSalesOrder: () => ({ mutate: createMutate, isPending: false, isError: false, error: undefined }),
     useCustomerSearch: () => ({ data: [], isFetching: false }),
   };
 });
 vi.mock("@/lib/query/hooks", () => ({ useGlobalSearch: () => ({ data: undefined, isFetching: false }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { CreateSalesOrderDrawer } from "./create-sales-order";
+import { SalesOrderFormDrawer } from "./sales-order-form";
 
 function open() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <CreateSalesOrderDrawer open onOpenChange={() => {}} onCreated={() => {}} />
+      <SalesOrderFormDrawer open onOpenChange={() => {}} onSaved={() => {}} />
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => createMutate.mockReset());
 
-describe("CreateSalesOrderDrawer — validation summary", () => {
+describe("SalesOrderFormDrawer — validation summary", () => {
   it("blocks submit and shows field errors when the form is empty", async () => {
     const user = userEvent.setup();
     open();
@@ -41,7 +41,7 @@ describe("CreateSalesOrderDrawer — validation summary", () => {
   });
 });
 
-describe("CreateSalesOrderDrawer — decimal-safe totals", () => {
+describe("SalesOrderFormDrawer — decimal-safe totals", () => {
   it("computes line + grand totals with BigInt math, not JS float", async () => {
     const user = userEvent.setup();
     open();

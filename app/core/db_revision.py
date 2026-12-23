@@ -37,7 +37,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # One worker per order: u01a00000001 (a fulfilment holder without a claim token)
 # Units of a product and of a document line: w01a00000001
 # One product on two lines of a sales document, in two units: x01a00000001
-EXPECTED_ALEMBIC_HEAD = "x01a00000001"
+# Customer's PO number, promised date, notes, carrier and tracking of a sales order: y01a00000001
+EXPECTED_ALEMBIC_HEAD = "y01a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

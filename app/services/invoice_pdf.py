@@ -138,7 +138,8 @@ def _vat_rows(document, seller: dict, s: dict) -> list:
 
 def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotation_number: str | None,
                        logo: bytes | None = None, parties: tuple[dict, dict] | None = None,
-                       payment: PromptPayRequest | None = None, today: date | None = None) -> bytes:
+                       payment: PromptPayRequest | None = None, today: date | None = None,
+                       customer_reference: str | None = None) -> bytes:
     s = _styles("inv")
     seller, customer = parties or (invoice.seller_snapshot or {}, invoice.customer_snapshot or {})
     head = [f"เลขที่ / No. {invoice.invoice_number or DRAFT_NUMBER}", f"วันที่ / Date {_date(invoice.issue_date)}",
@@ -148,6 +149,8 @@ def render_invoice_pdf(invoice: Invoice, sales_order_number: str | None, quotati
         head.append(f"ใบสั่งขาย / Sales order {sales_order_number}")
     if quotation_number:
         head.append(f"ใบเสนอราคา / Quotation {quotation_number}")
+    if customer_reference:
+        head.append(f"PO ลูกค้า / Customer PO {customer_reference}")
     if invoice.status == "VOID":
         head.append("ยกเลิกแล้ว / VOID")
 

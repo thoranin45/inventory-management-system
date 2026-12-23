@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
@@ -41,6 +42,32 @@ class ShipTo(BaseModel):
         return self
 
 
+def _trimmed(value):
+    """A blank text is no text."""
+    return (value.strip() or None) if isinstance(value, str) else value
+
+
+class SalesOrderDetails(BaseModel):
+    """What the customer told us about the order. The notes are for our own staff and are never printed."""
+
+    customer_reference: str | None = Field(default=None, max_length=100)
+    promised_date: date | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+    trim_texts = field_validator("customer_reference", "promised_date", "notes", mode="before")(_trimmed)
+
+
+class SalesOrderDelivery(BaseModel):
+    """Who carries the parcel, and the number to follow it by."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    carrier: str | None = Field(default=None, max_length=100)
+    tracking_number: str | None = Field(default=None, max_length=100)
+
+    trim_texts = field_validator("carrier", "tracking_number", mode="before")(_trimmed)
+
+
 class SalesOrderItemCreate(LineUnitInput):
     product_id: int = Field(
         ...,
@@ -61,7 +88,9 @@ class SalesOrderItemCreate(LineUnitInput):
     )
 
 
-class SalesOrderCreate(BaseModel):
+class SalesOrderCreate(SalesOrderDetails):
+    """A new order, or a draft written again from the start."""
+
     customer_id: int = Field(
         ...,
         gt=0,

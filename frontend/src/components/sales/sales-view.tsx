@@ -20,7 +20,8 @@ import { useSalesOrders } from "@/lib/query/sales";
 import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { SalesDetailDrawer } from "./sales-detail";
 import { ChannelChip } from "./ship-to-fields";
-import { CreateSalesOrderDrawer } from "./create-sales-order";
+import { PromisedDate } from "./order-details";
+import { SalesOrderFormDrawer, type OrderSource } from "./sales-order-form";
 
 export function SalesView() {
   const t = useT();
@@ -66,15 +67,22 @@ export function SalesView() {
     [rows, selected],
   );
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [createOpen, setCreateOpen] = React.useState(false);
+  const [formOpen, setFormOpen] = React.useState(false);
+  /** the order the form starts from; null = a new one */
+  const [source, setSource] = React.useState<OrderSource | null>(null);
+  const openForm = (from: OrderSource | null) => {
+    setDrawerOpen(false);
+    setSource(from);
+    setFormOpen(true);
+  };
 
   const openRow = (r: SalesOrderRow) => {
     setSelected(r);
     setDrawerOpen(true);
   };
 
-  const onCreated = (r: SalesMutationResult) => {
-    setCreateOpen(false);
+  const onSaved = (r: SalesMutationResult) => {
+    setFormOpen(false);
     void refetch();
     // Synthesise a minimal row so the detail drawer can open immediately;
     // it merges with the live detail query on mount.
@@ -165,6 +173,13 @@ export function SalesView() {
       ),
     },
     {
+      key: "promised",
+      header: t("sales.colPromised"),
+      sortField: "promised_date",
+      secondary: true,
+      cell: (r) => (r.promised_date ? <PromisedDate iso={r.promised_date} status={r.status} /> : <span className="text-[var(--faint)]">—</span>),
+    },
+    {
       key: "attention",
       header: t("orders.tabAttention"),
       cell: (r) =>
@@ -187,7 +202,7 @@ export function SalesView() {
         }
         actions={
           admin ? (
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <Button variant="primary" onClick={() => openForm(null)}>
               {t("sales.newOrder")}
             </Button>
           ) : undefined
@@ -250,14 +265,19 @@ export function SalesView() {
               <span>
                 {t("sales.colPickPack")} {progress(r)}
               </span>
+              {r.promised_date ? (
+                <span>
+                  {t("sales.colPromised")} <PromisedDate iso={r.promised_date} status={r.status} />
+                </span>
+              ) : null}
               {r.attention_reason ? <span className="text-[var(--warning)]">{t("sales.needsAttention")}</span> : null}
             </>
           ),
         })}
       />
 
-      <SalesDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} />
-      {admin ? <CreateSalesOrderDrawer open={createOpen} onOpenChange={setCreateOpen} onCreated={onCreated} /> : null}
+      <SalesDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} onWrite={openForm} />
+      {admin ? <SalesOrderFormDrawer open={formOpen} onOpenChange={setFormOpen} source={source} onSaved={onSaved} /> : null}
     </div>
   );
 }

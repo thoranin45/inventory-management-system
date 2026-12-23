@@ -32,6 +32,9 @@ describe("auditDetailText", () => {
     ["2026-01-01 to 2026-10-31, 10 periods. Reason: แก้ยอด", "1 ม.ค. 2569 ถึง 31 ต.ค. 2569 10 งวด เหตุผล: แก้ยอด"],
     ["PromptPay none -> ...9991; Changed: address_th, vat_rate", "พร้อมเพย์ ไม่มี → ...9991 · แก้ ที่อยู่ (ไทย), อัตรา VAT"],
     ["User somchai: role WAREHOUSE -> ADMIN, activated; sessions ended", "ผู้ใช้ somchai: เปลี่ยนสิทธิ์ WAREHOUSE → ADMIN, เปิดใช้งาน ออกจากระบบทุกเครื่องแล้ว"],
+    ["SO-000007: DRAFT -> DRAFT. Lines 2; total 230.00 -> 130.00", "SO-000007: DRAFT · 2 รายการ ยอดรวม 230.00 → 130.00"],
+    ["SO-000007: SHIPPED -> SHIPPED. Carrier: none -> Flash Express; Tracking: none -> TH0123", "SO-000007: SHIPPED · แก้ ขนส่ง ไม่มี → Flash Express, เลขพัสดุ ไม่มี → TH0123"],
+    ["SO-000007: DRAFT -> DRAFT. Customer PO: PO-9 -> none; Promised date: none -> 2026-12-25; Notes", "SO-000007: DRAFT · แก้ เลข PO ลูกค้า PO-9 → ไม่มี, วันนัดส่ง ไม่มี → 25 ธ.ค. 2569, หมายเหตุ"],
     ["Sign-in refused from 10.0.0.5: wrong password", "เข้าระบบไม่ผ่าน จาก 10.0.0.5: รหัสผ่านผิด"],
   ])("puts %j into Thai", (text, thai) => {
     expect(th(text)).toBe(thai);

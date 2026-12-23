@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import batch_eligibility
-from app.core.exceptions import AppException, InsufficientAvailableStockException
+from app.core.exceptions import AppException
 from app.core.money import line_amount
 from app.core.quantity import encode_quantities
 from app.core.unit_of_work import UnitOfWork
@@ -21,7 +21,7 @@ from app.repositories.stock_balance_repository import StockBalanceRepository
 from app.repositories.inventory_movement_repository import InventoryMovementRepository
 from app.repositories.product_repository import ProductRepository
 from app.core.thai_address import address_parts_of, compose_address
-from app.schemas.sales_order_schema import SalesOrderCreate, ShipTo
+from app.schemas.sales_order_schema import SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, ShipTo
 from app.schemas.sales_return_schema import SalesReturnCreate
 from app.services import (cost_service, fulfillment_holder_service, gl_document_posting, outbox_service,
                           product_unit_service)
@@ -31,6 +31,10 @@ QTY_STEP = Decimal("0.001")
 TX_SALE_RETURN = "SALE_RETURN"
 # C1: the ship-to can change until the order leaves the warehouse.
 SHIP_TO_EDITABLE = ("DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP")
+# A tracking number often comes after the parcel has left.
+DELIVERY_EDITABLE = ("CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP", "SHIPPED", "COMPLETED")
+DETAIL_LABELS = {"customer_reference": "Customer PO", "promised_date": "Promised date", "notes": "Notes",
+                 "carrier": "Carrier", "tracking_number": "Tracking"}
 
 
 def ship_to_snapshot(data: ShipTo) -> dict:
@@ -52,10 +56,12 @@ def effective_ship_to(order, customer) -> dict | None:
     """Where this order ships: its own snapshot, or (orders made before C1)
     the customer's current details. ``source`` says which."""
     if order.ship_to:
-        return {**order.ship_to, "source": "order"}
+        # a copy of the customer's details follows the customer when the order is written again
+        same = customer is not None and order.ship_to == ship_to_from_customer(customer)
+        return {**order.ship_to, "source": "order", "matches_customer": same}
     if customer is None:
         return None
-    return {**ship_to_from_customer(customer), "source": "customer"}
+    return {**ship_to_from_customer(customer), "source": "customer", "matches_customer": True}
 
 
 def _raise_error(message, status_code=409):
@@ -137,27 +143,57 @@ def _expiry(repo, allocation):
 
 def create_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
                                balance_repo: StockBalanceRepository, data: SalesOrderCreate, current_user: Any) -> dict:
+    with UnitOfWork(db):
+        order = SalesOrder(so_number=None, status="DRAFT")
+        _write_draft(sales_order_repo, order, data)
+        _audit(db, order, current_user, "CREATE_SALES_ORDER")
+    return {**_result(order), "total_amount": float(order.total_amount)}
+
+
+def update_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                               data: SalesOrderCreate, current_user: Any) -> dict:
+    """Write a draft again from the start. A confirmed order holds stock, so it is cancelled and ordered again."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, "DRAFT")
+        before = order.total_amount
+        sales_order_repo.delete_order_items(order.id)
+        _write_draft(sales_order_repo, order, data)
+        _audit(db, order, current_user, "UPDATE_SALES_ORDER",
+               detail=f"Lines {len(data.items)}; total {before} -> {order.total_amount}")
+    return {**_result(order), "total_amount": float(order.total_amount)}
+
+
+def _write_draft(sales_order_repo, order, data: SalesOrderCreate) -> None:
+    """The whole draft as asked: customer, ship-to, details and lines. The caller owns the transaction."""
     customer = sales_order_repo.get_customer_by_id(data.customer_id)
     if customer is None:
         _raise_error("Customer not found", 404)
-    ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
-    with UnitOfWork(db):
-        order = SalesOrder(so_number=None, customer_id=data.customer_id, status="DRAFT", total_amount=Decimal(0),
-                           sales_channel=data.sales_channel, ship_to=ship_to)
+    order.customer_id = customer.id
+    order.sales_channel = data.sales_channel
+    order.ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
+    for name in SalesOrderDetails.model_fields:
+        setattr(order, name, getattr(data, name))
+    order.total_amount = Decimal("0.00")
+    if order.id is None:
         sales_order_repo.create_sales_order(order)
         order.so_number = f"SO-{order.id:06d}"
-        for line in data.items:
-            product = sales_order_repo.get_active_product_by_id(line.product_id)
-            if product is None:
-                _raise_error(f"Product not found: {line.product_id}", 404)
-            unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
-            amount = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
-            sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
-                product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount,
-                **unit))
-            order.total_amount += amount
-        _audit(db, order, current_user, "CREATE_SALES_ORDER")
-    return {**_result(order), "total_amount": float(order.total_amount)}
+    for line in data.items:
+        product = sales_order_repo.get_active_product_by_id(line.product_id)
+        if product is None:
+            _raise_error(f"Product not found: {line.product_id}", 404)
+        unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
+        amount = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
+        sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
+            product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount,
+            **unit))
+        order.total_amount += amount
+
+
+def sellable_stock_service(balance_repo: StockBalanceRepository, product_ids: list[int]) -> list[dict]:
+    """What an order could reserve now. Only a help while typing: confirming counts again, under a lock."""
+    sellable = balance_repo.sellable_by_product(product_ids, batch_eligibility.business_today())
+    return [{"product_id": i, "available": sellable.get(i, Decimal(0)).quantize(QTY_STEP)} for i in product_ids]
 
 
 def confirm_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
@@ -175,6 +211,7 @@ def _confirm(db, sales_order_repo, balance_repo, order, current_user) -> None:
     if not items:
         _raise_error("Order has no items")
     balance_repo.lock_inventory([i.product_id for i in items])
+    _require_enough_stock(sales_order_repo, balance_repo, items)
     for item in items:
         product = sales_order_repo.get_active_product_by_id(item.product_id)
         if product is None:
@@ -202,10 +239,27 @@ def _confirm(db, sales_order_repo, balance_repo, order, current_user) -> None:
                 picked_quantity=Decimal(0), packed_quantity=Decimal(0)))
             remaining -= quantity
         if remaining:
-            raise InsufficientAvailableStockException()
+            _raise_error(f"Not enough stock of product {product.id}")
     order.status = "CONFIRMED"
     _audit(db, order, current_user, "CONFIRM_SALES_ORDER", "DRAFT")
     outbox_service.emit_sales_order(db, "sales_order.confirmed", order)
+
+
+def _require_enough_stock(sales_order_repo, balance_repo, items) -> None:
+    """Refuse the whole order at once, naming every product that is short and by how much."""
+    needed: dict[int, Decimal] = {}
+    for item in items:  # one product can be on two lines, in two units
+        needed[item.product_id] = needed.get(item.product_id, Decimal(0)) + item.quantity
+    sellable = balance_repo.sellable_by_product(list(needed), batch_eligibility.business_today())
+    short = []
+    for product_id, quantity in needed.items():
+        available = sellable.get(product_id, Decimal(0))
+        product = sales_order_repo.get_product_by_id(product_id)
+        if available < quantity and product is not None:
+            short.append(f"{product.sku} {product.product_name} "
+                         f"(needs {quantity.normalize():f}, has {available.normalize():f} {product.unit_name or ''}".rstrip() + ")")
+    if short:
+        _raise_error(f"Not enough stock: {'; '.join(short)}")
 
 
 COMPLETED_PHASE = {"complete-picking": "PICK", "complete-packing": "PACK"}
@@ -531,6 +585,7 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
         "status": _SO.status,
         "so_number": _SO.so_number,
         "total_amount": _SO.total_amount,
+        "promised_date": _SO.promised_date,
     }
     ordering = resolve_ordering(params, sorts, "created_at", _SO.id)
     items, total = paginate(
@@ -564,6 +619,8 @@ def get_sales_orders_service(sales_order_repo, params, channel: str | None = Non
             "customer_name": names.get(o.customer_id),
             "status": o.status,
             "sales_channel": o.sales_channel,
+            "promised_date": o.promised_date,
+            "tracking_number": o.tracking_number,
             "item_count": count,
             "total_quantity": total_qty,
             "total_amount": o.total_amount,
@@ -597,6 +654,8 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
             "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
+            "customer_name": customer.customer_name if customer is not None else None,
+            **{name: getattr(order, name) for name in DETAIL_LABELS},
             "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}
@@ -610,6 +669,39 @@ def update_ship_to_service(db: Session, sales_order_repo: SalesOrderRepository, 
         _require_state(order, *SHIP_TO_EDITABLE)
         order.ship_to = ship_to_snapshot(data)
         _audit(db, order, current_user, "UPDATE_SHIP_TO", detail="Ship-to changed.")
+    return get_sales_order_service(sales_order_repo, sales_order_id)
+
+
+def _set_details(db, order, data: SalesOrderDetails | SalesOrderDelivery, current_user, action: str) -> None:
+    """Write the fields of ``data`` on the order. The history says what changed, but not what a note says."""
+    changed = []
+    for name in type(data).model_fields:
+        before, after = getattr(order, name), getattr(data, name)
+        if before != after:
+            setattr(order, name, after)
+            changed.append(DETAIL_LABELS[name] + ("" if name == "notes" else f": {before or 'none'} -> {after or 'none'}"))
+    if changed:
+        _audit(db, order, current_user, action, detail="; ".join(changed))
+
+
+def update_details_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                           data: SalesOrderDetails, current_user: Any) -> dict:
+    """The customer's PO number, the promised date and our notes, at any time."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        if order.status == "CANCELLED":
+            _raise_error("The order is cancelled")
+        _set_details(db, order, data, current_user, "UPDATE_ORDER_DETAILS")
+    return get_sales_order_service(sales_order_repo, sales_order_id)
+
+
+def update_delivery_service(db: Session, sales_order_repo: SalesOrderRepository, sales_order_id: int,
+                            data: SalesOrderDelivery, current_user: Any) -> dict:
+    """The courier and the tracking number."""
+    with UnitOfWork(db):
+        order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
+        _require_state(order, *DELIVERY_EDITABLE)
+        _set_details(db, order, data, current_user, "UPDATE_DELIVERY")
     return get_sales_order_service(sales_order_repo, sales_order_id)
 
 

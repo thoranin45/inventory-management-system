@@ -38,6 +38,12 @@ const NOUN: Record<string, string> = {
   products: "สินค้า", customers: "ลูกค้า", suppliers: "ผู้ขาย", "opening stock": "ยอดยกมา",
 };
 const VERB: Record<string, string> = { Create: "สร้าง", Update: "แก้ไข", Delete: "ลบ", "Soft Delete": "ปิดใช้งาน", Restore: "เปิดใช้งาน", Confirm: "ยืนยัน", Cancel: "ยกเลิก" };
+const ORDER_DETAIL: Record<string, string> = {
+  "Customer PO": "เลข PO ลูกค้า", "Promised date": "วันนัดส่ง", Notes: "หมายเหตุ", Carrier: "ขนส่ง", Tracking: "เลขพัสดุ",
+};
+/** "Carrier: none -> Flash; Notes" */
+const orderDetails = (text: string) =>
+  text.split("; ").map((c) => c.replace(/^([A-Z][A-Za-z ]+?)(?:: (.*) -> (.*))?$/, (_, k: string, a?: string, b?: string) => `${ORDER_DETAIL[k] ?? k}${a && b ? ` ${value(a)} → ${value(b)}` : ""}`)).join(", ");
 const USER_CHANGE: Record<string, string> = { activated: "เปิดใช้งาน", deactivated: "ปิดใช้งาน" };
 
 type Rule = [pattern: RegExp, thai: (...groups: string[]) => string];
@@ -75,6 +81,8 @@ const RULES: Rule[] = [
   [/^Was held by (.+?)\.?$/, (who) => `เดิม ${who === "nobody" ? "ไม่มีคนถือ" : `${who} ถืออยู่`}`],
   [/^All quantities taken as picked and packed\.$/, () => "ถือว่าหยิบและแพ็กครบทุกรายการ"],
   [/^Ship-to changed\.$/, () => "เปลี่ยนที่อยู่จัดส่ง"],
+  [/^Lines (\d+); total (\S+) -> (\S+)$/, (n, before, after) => `${n} รายการ ยอดรวม ${before} → ${after}`],
+  [/^((?:Customer PO|Promised date|Notes|Carrier|Tracking)\b.*)$/s, (what) => `แก้ ${orderDetails(what)}`],
   // sales and purchase documents
   [/^Draft deleted$/, () => "ลบฉบับร่าง"],
   [/^Reason: (.*)$/s, (why) => `เหตุผล: ${why}`],

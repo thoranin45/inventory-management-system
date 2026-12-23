@@ -289,7 +289,17 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("GET", "sales-orders/7/ship-to")).toBe(false);
     expect(isAllowed("PUT", "sales-orders/abc/ship-to")).toBe(false);
-    expect(isAllowed("PUT", "sales-orders/7")).toBe(false);
+  });
+
+  it("allows writing a draft again, its details and its courier, and asking what is left to sell", () => {
+    for (const path of ["sales-orders/7", "sales-orders/7/details", "sales-orders/7/delivery"]) {
+      expect(isAllowed("PUT", path), path).toBe(true);
+      expect(isAllowed("DELETE", path), path).toBe(false);
+    }
+    expect(isAllowed("GET", "sales-orders/availability")).toBe(true);
+    expect(isAllowed("PUT", "sales-orders/availability")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders/7/details/1")).toBe(false);
+    expect(isAllowed("PUT", "sales-orders")).toBe(false);
   });
 
   it("allows units and brands and nothing below them", () => {

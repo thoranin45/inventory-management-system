@@ -21,23 +21,48 @@ import { ActionError } from "@/components/orders/order-dialog-parts";
 import { OrderSummary } from "@/components/orders/order-summary";
 import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
-import { sumDecimals } from "@/lib/decimal";
+import { isDecimalString, roundHalfUp, sumDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { formMessage, saveErrorMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
 import { useListPriceFill } from "@/lib/query/list-price";
-import { useCreateSalesOrder, useCustomerSearch } from "@/lib/query/sales";
+import { useCustomerSearch, useSaveSalesOrder, useSellableStock } from "@/lib/query/sales";
 import {
   createSalesOrderInput,
   type SalesChannel,
   type SalesMutationResult,
+  type SalesOrderDetail,
 } from "@/lib/api/schemas/sales";
-import { toApiLine } from "@/lib/api/schemas/units";
-import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, type ShipToForm } from "./ship-to-fields";
+import { baseQuantity, toApiLine, toFormUnit } from "@/lib/api/schemas/units";
+import { detailsOf, NO_DETAILS, OrderDetailsFields } from "./order-details";
+import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, shipToForm, type ShipToForm } from "./ship-to-fields";
 
-// C1: channel and ship-to live beside the react-hook-form values and join them on submit.
-const orderLinesInput = createSalesOrderInput.omit({ sales_channel: true, ship_to: true });
+// C1: channel, ship-to and details live beside the react-hook-form values and join them on submit.
+const orderLinesInput = createSalesOrderInput.pick({ customer_id: true, items: true });
 type FormValues = z.infer<typeof orderLinesInput>;
+
+/** The order a form starts from: a draft to write again, or any order to order the same once more. */
+export interface OrderSource {
+  mode: "edit" | "repeat";
+  order: SalesOrderDetail;
+  productOf: (id: number) => { name: string; sku: string };
+}
+
+/**
+ * The PO number and the promised date belong to one order, so a repeat starts
+ * without them. A ship-to that was only a copy of the customer's details is
+ * copied again; one typed for the order is kept.
+ */
+function startFrom(source: OrderSource | null) {
+  if (!source) return { lines: [{ ...EMPTY_LINE }], details: NO_DETAILS, elsewhere: false };
+  const { order, mode } = source;
+  const details = detailsOf(order);
+  return {
+    lines: order.items.map((i) => ({ product_id: i.product_id, ...toFormUnit(i), unit_price: roundHalfUp(i.unit_price, 2) })),
+    details: mode === "edit" ? details : { ...NO_DETAILS, notes: details.notes },
+    elsewhere: !!order.ship_to && order.ship_to.matches_customer === false,
+  };
+}
 
 const EMPTY_LINE = { product_id: 0, quantity: "", unit_price: "", unit_id: null, unit_factor: "1" };
 
@@ -99,6 +124,8 @@ function ProductLine({
   canRemove,
   errors,
   selectedLabel,
+  stock,
+  onListPrice,
 }: {
   index: number;
   control: Control<FormValues>;
@@ -109,7 +136,7 @@ function ProductLine({
   canRemove: boolean;
   errors: { product_id?: string; quantity?: string; unit_price?: string; unit_id?: string };
   selectedLabel: ComboboxItem | null;
-}) {
+} & Pick<React.ComponentProps<typeof LineAmounts>, "stock" | "onListPrice">) {
   const t = useT();
   const [term, setTerm] = React.useState("");
   const debounced = useDebounced(term, 250);
@@ -155,6 +182,8 @@ function ProductLine({
           priceField={register(`items.${index}.unit_price`)}
           errors={errors}
           onUnit={(...choice) => onUnit(index, ...choice)}
+          stock={stock}
+          onListPrice={onListPrice}
         />
       </div>
     </div>
@@ -162,8 +191,10 @@ function ProductLine({
 }
 
 /* ---------------- form ---------------- */
-function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r: SalesMutationResult) => void }) {
+function OrderForm({ source, onClose, onSaved }: { source: OrderSource | null; onClose: () => void; onSaved: (r: SalesMutationResult) => void }) {
   const t = useT();
+  const [start] = React.useState(() => startFrom(source));
+  const editing = source?.mode === "edit";
   const copy = useOrderCopy();
   const {
     control,
@@ -171,23 +202,34 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
     handleSubmit,
     setValue,
     getValues,
-    reset,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(orderLinesInput),
-    defaultValues: { customer_id: 0, items: [{ ...EMPTY_LINE }] },
+    defaultValues: { customer_id: source?.order.customer_id ?? 0, items: start.lines },
     mode: "onBlur",
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
-  const create = useCreateSalesOrder();
+  const save = useSaveSalesOrder(editing ? source.order.id : null);
   const listPrice = useListPriceFill();
 
-  const [customer, setCustomer] = React.useState<ComboboxItem | null>(null);
-  const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>({});
+  const [customer, setCustomer] = React.useState<ComboboxItem | null>(() =>
+    source?.order.customer_id != null
+      ? { id: source.order.customer_id, label: source.order.customer_name ?? t("sales.customerRef", { id: source.order.customer_id }) }
+      : null,
+  );
+  const [productLabels, setProductLabels] = React.useState<Record<number, ComboboxItem | null>>(() =>
+    Object.fromEntries(
+      (source?.order.items ?? []).map((i, index) => {
+        const { name, sku } = source!.productOf(i.product_id);
+        return [index, { id: i.product_id, label: name, sublabel: sku || undefined }];
+      }),
+    ),
+  );
+  const [details, setDetails] = React.useState(start.details);
   // C1
-  const [channel, setChannel] = React.useState<SalesChannel>("DIRECT");
-  const [shipElsewhere, setShipElsewhere] = React.useState(false);
-  const [shipForm, setShipForm] = React.useState<ShipToForm>(() => emptyShipToForm());
+  const [channel, setChannel] = React.useState<SalesChannel>(source?.order.sales_channel ?? "DIRECT");
+  const [shipElsewhere, setShipElsewhere] = React.useState(start.elsewhere);
+  const [shipForm, setShipForm] = React.useState<ShipToForm>(() => (start.elsewhere ? shipToForm(source!.order.ship_to) : emptyShipToForm()));
   const [shipErrors, setShipErrors] = React.useState<Record<string, string>>({});
 
   const items = useWatch({ control, name: "items" });
@@ -196,7 +238,19 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
     2,
   );
 
+  // confirming takes from one stock per product, however many lines it is on
+  const sellable = useSellableStock((items ?? []).map((it) => it?.product_id ?? 0)).data ?? {};
+  const stockOf = (productId: number) =>
+    productId > 0 && sellable[productId] !== undefined
+      ? {
+          available: sellable[productId],
+          asked: sumDecimals((items ?? []).filter((it) => it?.product_id === productId).map((it) => baseQuantity(it).trim()).filter(isDecimalString), 3),
+        }
+      : undefined;
+
   const pickCustomer = (item: ComboboxItem | null) => {
+    // the address an order started with was for its own customer
+    if (start.elsewhere && item && item.id !== customer?.id) setShipElsewhere(false);
     setCustomer(item);
     setValue("customer_id", item?.id ?? 0, { shouldValidate: true });
   };
@@ -220,7 +274,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
 
   const rootError = errors.items?.root?.message ?? errors.items?.message;
 
-  // the request is unchanged: one submit → one un-keyed POST /sales-orders, never retried
+  // one submit → one un-keyed request, never retried; what is left blank is left out
   const onSubmit = (values: FormValues) => {
     let shipTo;
     if (shipElsewhere) {
@@ -230,30 +284,28 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
       shipTo = parsed.data;
     }
     // DIRECT and "the customer's details" are the API defaults: the request then stays as it always was.
-    create.mutate({ ...values, items: values.items.map(toApiLine), ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
+    const told = Object.fromEntries(Object.entries(details).filter(([, v]) => v.trim() !== ""));
+    save.mutate({ ...values, items: values.items.map(toApiLine), ...told, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
       onSuccess: (data) => {
-        toast.success(t("sales.createdToast", { order: data.so_number ?? t("sales.draft") }), { description: t("sales.createdHint") });
-        reset({ customer_id: 0, items: [{ ...EMPTY_LINE }] });
-        setCustomer(null);
-        setProductLabels({});
-        setChannel("DIRECT");
-        setShipElsewhere(false);
-        setShipForm(emptyShipToForm());
-        setShipErrors({});
-        onCreated(data);
+        const order = data.so_number ?? t("sales.draft");
+        toast.success(t(editing ? "sales.updatedToast" : "sales.createdToast", { order }), { description: t("sales.createdHint") });
+        onSaved(data);
       },
       onError: (error) => {
         const msg = isApiError(error) ? copy(saveErrorMessage(error.userMessage)) : t("sales.createFailedFallback");
         const rid = isApiError(error) ? error.requestId : undefined;
-        toast.error(t("orders.createFailed"), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
+        toast.error(t(editing ? "sales.updateFailed" : "orders.createFailed"), { description: rid ? `${msg} · ${t("task.requestRef", { id: rid })}` : msg });
       },
     });
   };
 
-  const apiErr = create.isError && isApiError(create.error) ? create.error : null;
+  const apiErr = save.isError && isApiError(save.error) ? save.error : null;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4">
+      {source?.mode === "repeat" ? (
+        <p className="rounded-[var(--r-md)] bg-[var(--accent-subtle)] p-3 text-[13px]">{t("sales.repeatNote", { order: source.order.so_number ?? "" })}</p>
+      ) : null}
       <CustomerField value={customer} onPick={pickCustomer} error={errors.customer_id?.message} />
       <ChannelSelect id="so-channel" value={channel} onChange={setChannel} />
 
@@ -291,6 +343,8 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
         ) : null}
       </fieldset>
 
+      <OrderDetailsFields idPrefix="so" value={details} onChange={setDetails} />
+
       <div className="flex flex-col gap-3">
         {fields.map((f, i) => (
           <ProductLine
@@ -314,6 +368,8 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
             }}
             canRemove={fields.length > 1}
             selectedLabel={productLabels[i] ?? null}
+            stock={stockOf(items?.[i]?.product_id ?? 0)}
+            onListPrice={(price) => setValue(`items.${i}.unit_price`, price, { shouldValidate: true })}
             errors={{
               product_id: errors.items?.[i]?.product_id?.message,
               quantity: errors.items?.[i]?.quantity?.message,
@@ -344,28 +400,35 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (r
         <Button variant="ghost" onClick={onClose}>
           {t("orders.cancel")}
         </Button>
-        <Button type="submit" variant="primary" disabled={create.isPending}>
-          {create.isPending ? t("orders.creating") : t("sales.createDraft")}
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          {editing ? t(save.isPending ? "sales.saving" : "sales.saveDraft") : t(save.isPending ? "orders.creating" : "sales.createDraft")}
         </Button>
       </div>
     </form>
   );
 }
 
-export function CreateSalesOrderDrawer({
+export function SalesOrderFormDrawer({
   open,
   onOpenChange,
-  onCreated,
+  source = null,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onCreated: (r: SalesMutationResult) => void;
+  /** null = a new, empty order */
+  source?: OrderSource | null;
+  onSaved: (r: SalesMutationResult) => void;
 }) {
   const t = useT();
+  const title =
+    source?.mode === "edit"
+      ? t("sales.editTitle", { order: source.order.so_number ?? "" })
+      : t("sales.newOrderTitle");
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent title={t("sales.newOrderTitle")}>
-        <CreateForm onClose={() => onOpenChange(false)} onCreated={onCreated} />
+      <DrawerContent title={title}>
+        <OrderForm key={source ? `${source.mode}-${source.order.id}` : "new"} source={source} onClose={() => onOpenChange(false)} onSaved={onSaved} />
       </DrawerContent>
     </Drawer>
   );

@@ -480,16 +480,6 @@ class PurchaseOrderOverReceiveException(
             status_code=status.HTTP_409_CONFLICT,
         )
 
-class InsufficientAvailableStockException(
-    AppException
-):
-    def __init__(self):
-        super().__init__(
-            message="Insufficient available stock",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-
-
 class SalesOrderAlreadyCompletedException(
     AppException
 ):

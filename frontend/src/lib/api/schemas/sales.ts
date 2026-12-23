@@ -72,6 +72,8 @@ export const shipToSchema = z.object({
   note: z.string().nullish(),
   /** "order" = the order's own snapshot; "customer" = an order made before C1, the customer's current details */
   source: z.string().nullish(),
+  /** the snapshot says just what the customer's own details say today */
+  matches_customer: z.boolean().nullish(),
 });
 export type ShipTo = z.infer<typeof shipToSchema>;
 
@@ -86,6 +88,24 @@ export const shipToInput = z.preprocess(
   }),
 );
 export type ShipToInput = z.infer<typeof shipToInput>;
+
+/* ---------------- what an order says besides its goods ---------------- */
+/** As typed; a blank one is empty on the order. */
+export const orderDetailsInput = z.object({
+  customer_reference: z.string().trim().max(100),
+  promised_date: z.string(),
+  notes: z.string().trim().max(1000),
+});
+export type OrderDetails = z.infer<typeof orderDetailsInput>;
+export const deliveryInput = z.object({
+  carrier: z.string().trim().max(100),
+  tracking_number: z.string().trim().max(100),
+});
+export type DeliveryInput = z.infer<typeof deliveryInput>;
+/** Statuses in which the courier and the tracking number can change (mirrors DELIVERY_EDITABLE). */
+export const DELIVERY_EDITABLE_STATUSES = ["CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP", "SHIPPED", "COMPLETED"] as const;
+/** Couriers offered as a shortcut; any other name can be typed. */
+export const CARRIERS = ["ไปรษณีย์ไทย", "Flash Express", "J&T Express", "KEX Express", "SPX Express", "Lalamove"];
 
 /** attention_reason values seen from the backend (nullable). */
 export const SO_ATTENTION_LABEL: Record<string, string> = {
@@ -113,6 +133,8 @@ export const salesOrderRowSchema = z.object({
   total_quantity: decimalString,
   total_amount: decimalString,
   created_at: z.string().nullish(),
+  promised_date: z.string().nullish(),
+  tracking_number: z.string().nullish(),
   last_activity_at: z.string().nullish(),
   picked_pct: z.number(),
   packed_pct: z.number(),
@@ -124,7 +146,7 @@ export const salesOrderListEnvelope = apiEnvelope(paginated(salesOrderRowSchema)
 export type SalesOrderListEnvelope = z.infer<typeof salesOrderListEnvelope>;
 
 /** Sort fields the backend accepts for /sales-orders/ */
-export const SO_SORT_FIELDS = ["id", "created_at", "status", "so_number", "total_amount"] as const;
+export const SO_SORT_FIELDS = ["id", "created_at", "status", "so_number", "total_amount", "promised_date"] as const;
 export type SoSortField = (typeof SO_SORT_FIELDS)[number];
 
 /**
@@ -173,6 +195,7 @@ export const salesOrderDetailSchema = z.object({
   id: z.number(),
   so_number: z.string().nullable(),
   customer_id: z.number().nullable(),
+  customer_name: z.string().nullish(),
   status: z.string(),
   total_amount: numeric,
   created_at: z.string().nullish(),
@@ -186,6 +209,11 @@ export const salesOrderDetailSchema = z.object({
   shipment_number: z.string().nullable(),
   sales_channel: channelField,
   ship_to: shipToSchema.nullish(),
+  customer_reference: z.string().nullish(),
+  promised_date: z.string().nullish(),
+  notes: z.string().nullish(),
+  carrier: z.string().nullish(),
+  tracking_number: z.string().nullish(),
   fulfillment_holder: fulfillmentHolderSchema.nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;
@@ -227,12 +255,18 @@ export const createSalesOrderInput = z.object({
   // C1: omitted -> DIRECT; no ship_to -> the API copies the customer's details
   sales_channel: z.enum(SALES_CHANNELS).optional(),
   ship_to: shipToInput.optional(),
+  // left out = empty, also when a draft is written again
+  ...orderDetailsInput.partial().shape,
   items: z
     .array(salesOrderLineInput)
     .min(1, "Add at least one product line")
     .refine(oneLinePerUnit, SAME_UNIT_TWICE),
 });
 export type CreateSalesOrderInput = z.infer<typeof createSalesOrderInput>;
+
+/* ---------------- GET /sales-orders/availability ---------------- */
+/** What confirming an order could reserve now, in the unit the stock is counted in. */
+export const sellableStockEnvelope = apiEnvelope(z.array(z.object({ product_id: z.number(), available: numeric })));
 
 /* ---------------- customers (selector) ---------------- */
 export const customerRowSchema = z.object({

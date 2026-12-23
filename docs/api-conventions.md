@@ -126,7 +126,8 @@ different key is treated as a new receipt.
   SHIPPED` (`CANCELLED` from pre-ship states). Picking/packing can be driven by
   barcode via `POST .../scan-pick` and `.../scan-pack`. One worker at a time per
   order, and an optional `Idempotency-Key` per scan: see
-  [picking-packing.md](picking-packing.md).
+  [picking-packing.md](picking-packing.md). Editing a draft, stock left to sell and delivery
+  details: [sales-orders.md](sales-orders.md).
 - **Purchase order:** `DRAFT → CONFIRMED → (PARTIALLY_RECEIVED)* → RECEIVED`
   (`CANCELLED` before full receipt). Receipts are idempotent (see above).
 - **Inventory transfer:** `DRAFT → DISPATCHED → (PARTIALLY_RECEIVED)* →

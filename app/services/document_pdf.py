@@ -79,7 +79,8 @@ def invoice_pdf(db: Session, invoice: Invoice, parties: tuple[dict, dict] | None
     qt_number = db.execute(select(Quotation.quotation_number).where(Quotation.id == invoice.quotation_id)).scalar() \
         if invoice.quotation_id else None
     return render_invoice_pdf(invoice, so_number, qt_number, logo=get_company_logo_png(db), parties=parties,
-                              payment=invoice_payment(db, invoice), today=business_today())
+                              payment=invoice_payment(db, invoice), today=business_today(),
+                              customer_reference=invoice_service.customer_reference(db, invoice))
 
 
 def adjustment_pdf(db: Session, note: AdjustmentNote, parties: tuple[dict, dict] | None = None) -> bytes:

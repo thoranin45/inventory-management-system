@@ -51,6 +51,7 @@ import { ProgressRing } from "./progress-ring";
 import { AllocationPicker } from "./allocation-picker";
 import { CountDialog, type CountTarget } from "./count-dialog";
 import { FulfillmentHolderNote } from "./fulfillment-holder";
+import { OrderNotes } from "@/components/sales/order-details";
 import { PrintPreview } from "./print-preview";
 import {
   allocationsWithLocal,
@@ -754,6 +755,7 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
                 <span>{copy(attentionMessage(attentionReason))}</span>
               </div>
             ) : null}
+            {detail.notes ? <OrderNotes notes={detail.notes} /> : null}
             <FulfillmentHolderNote
               orderId={orderId}
               holder={detail.fulfillment_holder}

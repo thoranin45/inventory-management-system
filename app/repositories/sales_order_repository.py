@@ -152,6 +152,9 @@ class SalesOrderRepository:
 
         return sales_order_item
 
+    def delete_order_items(self, sales_order_id: int) -> None:
+        self.db.query(SalesOrderItem).filter(SalesOrderItem.sales_order_id == sales_order_id).delete()
+
     def get_order_items(
         self,
         sales_order_id: int,
@@ -371,6 +374,8 @@ class SalesOrderRepository:
             ).filter(
                 or_(
                     SalesOrder.so_number.ilike(like),
+                    SalesOrder.customer_reference.ilike(like),
+                    SalesOrder.tracking_number.ilike(like),
                     Customer.customer_name.ilike(like),
                 )
             )

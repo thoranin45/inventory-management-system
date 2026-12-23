@@ -27,7 +27,7 @@ vi.mock("@/lib/query/sales", () => ({
   useSalesOrder: () => ({ data: undefined, isLoading: true, isError: false }),
   useConfirmSalesOrder: () => ({ mutate: vi.fn() }),
   useCancelSalesOrder: () => ({ mutate: vi.fn() }),
-  useCreateSalesOrder: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useSaveSalesOrder: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCustomerSearch: () => ({ data: [], isFetching: false }),
 }));
 

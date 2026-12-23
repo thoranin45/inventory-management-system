@@ -78,7 +78,9 @@ def _admin_only(method: str, path: str) -> bool:
         return not path.endswith("/receive")
     if path.startswith("/api/v1/stock-adjustment-requests"):
         return path.endswith(("/approve", "/reject"))
-    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to", "/ship-in-one-step", "/fulfillment/takeover")))
+    return path in ("/api/v1/sales-orders/", "/api/v1/sales-orders/{sales_order_id}") or (
+        path.startswith("/api/v1/sales-orders/") and path.endswith((
+            "/confirm", "/complete", "/ship-to", "/details", "/ship-in-one-step", "/fulfillment/takeover")))
 
 
 def _missing_resource_url(path: str) -> str:

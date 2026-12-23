@@ -14,6 +14,8 @@ import { SO_STATE_CONFLICT_RE } from "@/lib/api/schemas/sales";
 export interface KeyedMessage {
   key: MessageKey;
   vars?: MessageVars;
+  /** shown under the message, one line each */
+  lines?: { key: MessageKey; vars: MessageVars }[];
 }
 /** A message the UI shows exactly as the backend sent it (it carries data, e.g. "Remaining: N"). */
 export interface VerbatimMessage {
@@ -79,6 +81,19 @@ const SHIP_ERROR: Record<string, MessageKey> = {
   "Idempotency-Key already used with a different payload": "sales.errReturnKeyConflict",
 };
 
+/** "Not enough stock: SKU name (needs 27, has 25 ขวด); …" — every product that is short, by name. */
+export function shortStockMessage(message: string): KeyedMessage | undefined {
+  const list = /^Not enough stock: (.*)$/s.exec(message)?.[1];
+  if (!list) return undefined;
+  return {
+    key: "sales.errShort",
+    lines: Array.from(list.matchAll(/(.+?) \(needs ([\d.]+), has ([\d.]+)(?: ([^)]*))?\)(?:; |$)/gs), ([, name, needs, has, unit]) => ({
+      key: "sales.errShortLine" as const,
+      vars: { name, needs, has, unit: unit ?? "" },
+    })),
+  };
+}
+
 /** Mirrors `shipErrorCopy` exactly, as a key (or the backend text where that copy shows it verbatim). */
 export function shipErrorMessage(message: string | undefined): KeyedMessage | VerbatimMessage | undefined {
   if (!message) return undefined;
@@ -89,13 +104,15 @@ export function shipErrorMessage(message: string | undefined): KeyedMessage | Ve
   if (/^Expired allocated batch/.test(message)) return { key: "sales.errExpiredAllocated", vars: { message } };
   if (/^Return quantity exceeds remaining returnable/.test(message)) return { verbatim: message };
   if (/not found in this sales order$/.test(message)) return { verbatim: message };
-  return undefined;
+  return shortStockMessage(message);
 }
 
-/** A refused save of a quotation or an order: the one message with a translation, or the backend's text. */
+/** A refused save of a quotation or an order: a message with a translation, or the backend's text. */
 export function saveErrorMessage(userMessage: string): KeyedMessage | VerbatimMessage {
   const m = /^The units of (.+) have changed\. Choose the unit again$/.exec(userMessage);
-  return m ? { key: "lineUnit.errChanged", vars: { name: m[1] } } : { verbatim: userMessage };
+  if (m) return { key: "lineUnit.errChanged", vars: { name: m[1] } };
+  if (/^Product not found: \d+$/.test(userMessage)) return { key: "orders.errProductGone" };
+  return shipErrorMessage(userMessage) ?? { verbatim: userMessage };
 }
 
 /* ------------------------------------------------------- form validation */

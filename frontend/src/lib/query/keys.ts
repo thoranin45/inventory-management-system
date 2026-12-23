@@ -19,6 +19,7 @@ export const queryKeys = {
     byProduct: (id: number | string, params: Record<string, unknown>) =>
       ["stock-balances", "product", String(id), params] as const,
     inTransit: (params: Record<string, unknown>) => ["stock-balances", "in-transit", params] as const,
+    sellable: (productIds: number[]) => ["stock-balances", "sellable", productIds] as const,
   },
   sales: {
     all: ["sales-orders"] as const,

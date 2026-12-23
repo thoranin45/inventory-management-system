@@ -597,6 +597,32 @@ class StockBalanceRepository:
         )
         return Decimal(str(row.available)) if row is not None else Decimal("0")
 
+    def sellable_by_product(self, product_ids: list[int], today: date) -> dict[int, Decimal]:
+        """What confirming a sales order can reserve now, per product.
+
+        Sales take from MAIN/DEFAULT only and never from an expired lot, so this
+        can be less than the operational availability above.
+        """
+        storage = self.get_default_storage()
+        if storage is None or not product_ids:
+            return {}
+        warehouse, location = storage
+        rows = (
+            self.db.query(StockBalance.product_id,
+                          func.sum(func.greatest(StockBalance.on_hand_qty - StockBalance.reserved_qty, 0)))
+            .join(Product, Product.id == StockBalance.product_id)
+            .outerjoin(ProductBatch, ProductBatch.id == StockBalance.batch_id)
+            .filter(
+                StockBalance.product_id.in_(product_ids),
+                StockBalance.warehouse_id == warehouse.id,
+                StockBalance.location_id == location.id,
+                func.coalesce(Product.track_batch, False) == StockBalance.batch_id.isnot(None),
+                or_(ProductBatch.expiry_date.is_(None), ProductBatch.expiry_date >= today),
+            )
+            .group_by(StockBalance.product_id)
+        )
+        return {product_id: Decimal(available) for product_id, available in rows}
+
     def operational_available_by_product(self, today: date) -> dict[int, Decimal]:
         return {
             row.product_id: Decimal(str(row.available))

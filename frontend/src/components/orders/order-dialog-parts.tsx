@@ -48,7 +48,7 @@ export function StockEffect({ kind, className }: { kind: StockEffectKind; classN
 export function ActionError({ message, requestId, className }: { message: string; requestId?: string; className?: string }) {
   const t = useT();
   return (
-    <p role="alert" className={cn("rounded-[var(--r-sm)] bg-[var(--danger-subtle)] p-2 text-[12px] text-[var(--danger)]", className)}>
+    <p role="alert" className={cn("whitespace-pre-line rounded-[var(--r-sm)] bg-[var(--danger-subtle)] p-2 text-[12px] text-[var(--danger)]", className)}>
       {message}
       {requestId ? (
         <span className="mt-1 block text-[12px] text-[var(--muted)]">

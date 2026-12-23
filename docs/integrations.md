@@ -70,6 +70,8 @@ Body (keys sorted, no spaces, UTF-8):
 
 Money is a string with fixed decimals (never a float); times are UTC with `Z`.
 `sales_order_id` is `null` for an invoice made without a sales order (services only).
+`sales_order.shipped` also carries `carrier` and `tracking_number`, each `null` until someone
+fills it in. Nothing is sent when they are filled in later.
 
 ## Headers and signature
 

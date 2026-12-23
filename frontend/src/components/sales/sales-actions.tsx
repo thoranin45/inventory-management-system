@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { ActionError, StockEffect } from "@/components/orders/order-dialog-parts";
 import { useStatusLabel } from "@/components/orders/lifecycle-steps";
+import { useOrderCopy } from "@/components/orders/use-order-copy";
 import { isApiError } from "@/lib/api/errors";
 import { isAdmin, isWarehouse, type Role } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
+import { shipErrorMessage } from "@/lib/order-copy";
 import { useCancelSalesOrder, useConfirmSalesOrder } from "@/lib/query/sales";
 import { ONE_STEP_SHIP_STATUSES, RETURNABLE_STATUSES } from "@/lib/api/schemas/sales";
 import { ShipAction } from "./ship-action";
@@ -18,11 +20,6 @@ import { ReturnDrawer } from "./return-form";
 
 const CANCELLABLE = new Set(["DRAFT", "CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP"]);
 const TERMINAL = new Set(["SHIPPED", "COMPLETED", "CANCELLED"]);
-
-function errLine(error: unknown, fallback: string): { message: string; requestId?: string } {
-  if (isApiError(error)) return { message: error.userMessage, requestId: error.requestId };
-  return { message: error instanceof Error ? error.message : fallback };
-}
 
 /**
  * Confirm / Cancel affordances for one Sales Order. Both go through the
@@ -46,6 +43,7 @@ export function SalesActions({
 }) {
   const t = useT();
   const statusLabel = useStatusLabel();
+  const copy = useOrderCopy();
   const upper = status.toUpperCase();
   const confirm = useConfirmSalesOrder();
   const cancel = useCancelSalesOrder();
@@ -65,7 +63,11 @@ export function SalesActions({
 
   if (!showConfirm && !showCancel && !canReturn && !showShip && !showShipNow && !showComplete) return null;
 
-  const fallback = t("sales.somethingWrong");
+  const errLine = (error: unknown): { message: string; requestId?: string } => {
+    if (!isApiError(error)) return { message: error instanceof Error ? error.message : t("sales.somethingWrong") };
+    const known = shipErrorMessage(error.message);
+    return { message: known ? copy(known) : error.userMessage, requestId: error.requestId };
+  };
   const order = (n: string | null | undefined) => n ?? soNumber ?? t("sales.order");
   const withRid = (e: { message: string; requestId?: string }) =>
     e.requestId ? `${e.message} · ${t("task.requestRef", { id: e.requestId })}` : e.message;
@@ -80,7 +82,7 @@ export function SalesActions({
         onDone?.();
       },
       onError: (error) => {
-        toast.error(t("sales.confirmFailed"), { description: withRid(errLine(error, fallback)) });
+        toast.error(t("sales.confirmFailed"), { description: withRid(errLine(error)) });
       },
     });
   };
@@ -93,13 +95,13 @@ export function SalesActions({
         onDone?.();
       },
       onError: (error) => {
-        toast.error(t("sales.cancelFailed"), { description: withRid(errLine(error, fallback)) });
+        toast.error(t("sales.cancelFailed"), { description: withRid(errLine(error)) });
       },
     });
   };
 
-  const confirmErr = confirm.isError ? errLine(confirm.error, fallback) : null;
-  const cancelErr = cancel.isError ? errLine(cancel.error, fallback) : null;
+  const confirmErr = confirm.isError ? errLine(confirm.error) : null;
+  const cancelErr = cancel.isError ? errLine(cancel.error) : null;
   const target = soNumber ?? t("sales.salesOrderLower");
 
   return (

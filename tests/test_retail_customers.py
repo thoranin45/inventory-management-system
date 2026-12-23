@@ -126,7 +126,8 @@ def test_an_order_copies_the_customer_as_its_ship_to(client, admin_headers, prod
     order = _detail(client, admin_headers, order_id)
     assert order["sales_channel"] == "DIRECT"
     assert order["ship_to"] == {"name": person["customer_name"], "phone": "0812223333", "address": person["address"],
-                                "address_parts": person["address_parts"], "note": None, "source": "order"}
+                                "address_parts": person["address_parts"], "note": None, "source": "order",
+                                "matches_customer": True}
     # moving the customer later does not move an order already taken
     client.put(f"{CUSTOMERS}/{person['id']}", headers=admin_headers,
                json={"address_parts": {**PERSON_ADDRESS, "house_no": "1"}})

@@ -32,7 +32,7 @@ describe("Sales list Zod contract (Phase 8 list body — decimals as strings)", 
   });
 
   it("exposes the backend sort allow-list and pipeline", () => {
-    expect(SO_SORT_FIELDS).toEqual(["id", "created_at", "status", "so_number", "total_amount"]);
+    expect(SO_SORT_FIELDS).toEqual(["id", "created_at", "status", "so_number", "total_amount", "promised_date"]);
     expect(SO_PIPELINE[0]).toBe("DRAFT");
     expect(SO_PIPELINE.at(-1)).toBe("COMPLETED");
     expect(SO_PIPELINE).not.toContain("CANCELLED");

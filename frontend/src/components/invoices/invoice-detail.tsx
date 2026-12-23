@@ -322,6 +322,11 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                 </Link>
               </Row>
             ) : null}
+            {inv.customer_reference ? (
+              <Row label={t("sales.customerReference")}>
+                <span className="mono">{inv.customer_reference}</span>
+              </Row>
+            ) : null}
           </Section>
 
           <Section title={t("invoices.lines")}>
