@@ -71,14 +71,14 @@ def _admin_only(method: str, path: str) -> bool:
         return False
     if any(path.startswith(f"/api/v1/{resource}") for resource in (
         "products", "categories", "customers", "suppliers", "stock-balances",
-        "company-profile", "units", "brands",
+        "company-profile", "units", "brands", "warehouses",
     )):
         return True
     if path.startswith("/api/v1/purchase-orders"):
         return not path.endswith("/receive")
     if path.startswith("/api/v1/stock-adjustment-requests"):
         return path.endswith(("/approve", "/reject"))
-    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to", "/fulfillment/takeover")))
+    return path == "/api/v1/sales-orders/" or (path.startswith("/api/v1/sales-orders/") and path.endswith(("/confirm", "/complete", "/ship-to", "/ship-in-one-step", "/fulfillment/takeover")))
 
 
 def _missing_resource_url(path: str) -> str:
