@@ -163,6 +163,13 @@ class LineUnitInput(BaseModel):
         return self
 
 
+def one_line_per_unit(lines) -> None:
+    """2 cartons and 3 bottles of one product are two lines; 2 cartons and 1 carton are one."""
+    keys = [(line.product_id, line.unit_factor or 1) for line in lines]
+    if len(keys) != len(set(keys)):
+        raise ValueError("The same product is on two lines in the same unit")
+
+
 class LineUnitResponse(BaseModel):
     unit_id: int | None = None
     unit_name: str | None = None

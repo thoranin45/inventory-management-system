@@ -263,6 +263,12 @@ def apply_fulfillment_transition(db, sales_order_repo, balance_repo, order, curr
     return _result(order)
 
 
+def _has_room(allocation, counted, packing) -> bool:
+    done, limit = ((allocation.packed_quantity, allocation.picked_quantity) if packing
+                   else (allocation.picked_quantity, allocation.quantity))
+    return done is not None and limit is not None and done + counted <= limit
+
+
 def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_user, data, packing=False):
     """Transaction-free scan business core (R5-SAFE.1B extraction, logic unchanged).
 
@@ -283,8 +289,9 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
         if product.id not in {i.product_id for i in items}:
             _raise_error("PRODUCT_NOT_IN_ORDER")
         carton = product.unit_with_barcode(data.barcode)
+        scanned_factor = carton.conversion_factor if carton is not None else Decimal(1)
         if carton is not None:  # one scan of a carton counts what is in it
-            counted = (data.quantity * carton.conversion_factor).quantize(QTY_STEP)
+            counted = (data.quantity * scanned_factor).quantize(QTY_STEP)
     balance_repo.lock_inventory([i.product_id for i in items])
     allocations = _allocations(sales_order_repo, order, items)
     if data.allocation_id is not None:
@@ -300,14 +307,19 @@ def apply_fulfillment_scan(db, sales_order_repo, balance_repo, order, current_us
         a = target
     else:
         matches = [a for a in allocations if a.product_id == product.id]
-        if len(matches) != 1:
+        if len({a.batch_id for a in matches}) != 1:
             _raise_error("ALLOCATION_IDENTIFICATION_REQUIRED")
+        # Sold in two units, the same goods are on two lines: count on the line in the scanned
+        # unit while it has room, then on the other.
+        factors = {i.id: i.unit_factor for i in items}
+        matches.sort(key=lambda m: (not _has_room(m, counted, packing),
+                                    factors[m.sales_order_item_id] != scanned_factor, m.id))
         a = matches[0]
     _source(db, a)
     field = "packed_quantity" if packing else "picked_quantity"
     limit = a.picked_quantity if packing else a.quantity
     current = getattr(a, field)
-    if current is None or limit is None or current + counted > limit:
+    if not _has_room(a, counted, packing):
         _raise_error("ALLOCATION_SCAN_EXCEEDS_REMAINING")
     setattr(a, field, current + counted)
     # a typed count was not checked against a barcode: the history says so
@@ -694,15 +706,15 @@ def return_sales_order_items_service(
             _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
 
         for return_item in data.items:
-            sold_item = (
+            sold_items = (
                 sales_order_repo
-                .get_order_item_by_product(
+                .get_order_items_of_product(
                     sales_order_id=sales_order.id,
                     product_id=return_item.product_id,
                 )
             )
 
-            if sold_item is None:
+            if not sold_items:
                 _raise_error(
                     message=(
                         f"Product "
@@ -720,7 +732,7 @@ def return_sales_order_items_service(
             )
 
             remaining_returnable = (
-                sold_item.quantity
+                sum(sold.quantity for sold in sold_items)
                 - previously_returned
             )
 
@@ -756,19 +768,24 @@ def return_sales_order_items_service(
             # Batch product
             # =================================================
             if product.track_batch:
-                allocations = (
-                    sales_order_repo
-                    .get_item_allocations(
-                        sales_order_id=sales_order.id,
+                allocations = []
+
+                for sold_item in sold_items:
+                    rows = (
+                        sales_order_repo
+                        .get_item_allocations(
+                            sales_order_id=sales_order.id,
+                            sales_order_item_id=sold_item.id,
+                        )
+                    )
+
+                    _validate_allocations(
+                        allocations=rows,
+                        expected_quantity=sold_item.quantity,
                         sales_order_item_id=sold_item.id,
                     )
-                )
 
-                _validate_allocations(
-                    allocations=allocations,
-                    expected_quantity=sold_item.quantity,
-                    sales_order_item_id=sold_item.id,
-                )
+                    allocations += [(sold_item, a) for a in rows]
 
                 remaining_previous = (
                     previously_returned
@@ -778,7 +795,7 @@ def return_sales_order_items_service(
                     return_item.quantity
                 )
 
-                for allocation in allocations:
+                for sold_item, allocation in allocations:
                     allocation_quantity = (
                         allocation.quantity
                     )
@@ -918,7 +935,12 @@ def return_sales_order_items_service(
             # Non-batch product
             # =================================================
             else:
-                balance = _return_source(db, balance_repo, sales_order_repo, sales_order, sold_item)
+                sources = [_return_source(db, balance_repo, sales_order_repo, sales_order, sold)
+                           for sold in sold_items]
+                balance = sources[0]  # goods without lots are kept in one place
+
+                if any(source is not balance for source in sources):
+                    _raise_error("Ambiguous non-batch return source")
 
                 if balance is None:
                     _raise_error(

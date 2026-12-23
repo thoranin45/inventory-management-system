@@ -96,4 +96,4 @@ def test_downgrade_guard(migration_engine,history):
             command.downgrade(migration_config(c),PHASE4)
     with migration_engine.connect() as c:
         # Refused Phase 4 downgrade leaves the database at the current head revision.
-        assert c.scalar(text("SELECT version_num FROM alembic_version"))=="w01a00000001"
+        assert c.scalar(text("SELECT version_num FROM alembic_version"))=="x01a00000001"

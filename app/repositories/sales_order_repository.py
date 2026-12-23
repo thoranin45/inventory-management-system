@@ -168,11 +168,12 @@ class SalesOrderRepository:
             .all()
         )
 
-    def get_order_item_by_product(
+    def get_order_items_of_product(
         self,
         sales_order_id: int,
         product_id: int,
-    ) -> SalesOrderItem | None:
+    ) -> list[SalesOrderItem]:
+        """The lines of one product: more than one when it was sold in two units."""
         return (
             self.db.query(SalesOrderItem)
             .filter(
@@ -181,7 +182,10 @@ class SalesOrderRepository:
                 SalesOrderItem.product_id
                 == product_id,
             )
-            .first()
+            .order_by(
+                SalesOrderItem.id.asc()
+            )
+            .all()
         )
 
     # =========================================================

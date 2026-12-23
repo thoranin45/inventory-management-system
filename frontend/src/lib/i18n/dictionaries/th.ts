@@ -2605,6 +2605,7 @@ export const th: Dictionary = {
     errChooseProduct: "เลือกสินค้า",
     errAddLine: "เพิ่มรายการสินค้าอย่างน้อยหนึ่งรายการ",
     errDuplicateProduct: "มีสินค้าเดียวกันซ้ำมากกว่าหนึ่งรายการ",
+    errSameUnitTwice: "สินค้าเดียวกันอยู่สองรายการในหน่วยเดียวกัน ให้รวมเป็นรายการเดียว หรือเลือกหน่วยอื่น",
     errUnitPriceNumber: "ราคาต่อหน่วยต้องเป็นตัวเลข",
     errUnitPriceNegative: "ราคาต่อหน่วยติดลบไม่ได้",
     errMoneyScale: "ทศนิยมได้ไม่เกิน 2 ตำแหน่ง",

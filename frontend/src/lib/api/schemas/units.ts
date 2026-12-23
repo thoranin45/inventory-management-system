@@ -93,6 +93,12 @@ export function fitsBaseUnit(line: UnitLine, ctx: z.RefinementCtx) {
     ctx.addIssue({ code: "custom", path: ["quantity"], message: "Quantity allows at most 3 decimal places" });
 }
 
+/** 2 cartons and 3 bottles of one product are two lines; 2 cartons and 1 carton are one. */
+export function oneLinePerUnit(lines: ({ product_id: number } & Pick<UnitLine, "unit_factor">)[]): boolean {
+  return new Set(lines.map((l) => `${l.product_id} ${plainNumber(l.unit_factor ?? "1")}`)).size === lines.length;
+}
+export const SAME_UNIT_TWICE = "The same product is on two lines in the same unit";
+
 /** The typed quantity in the base unit (unchanged while it is not a number yet). */
 export function baseQuantity(line: Partial<UnitLine>): string {
   const typed = line.quantity ?? "";

@@ -2603,6 +2603,7 @@ export const en = {
     errChooseProduct: "Choose a product",
     errAddLine: "Add at least one product line",
     errDuplicateProduct: "The same product appears on more than one line",
+    errSameUnitTwice: "The same product is on two lines in the same unit. Put them on one line, or choose another unit.",
     errUnitPriceNumber: "Unit price must be a number",
     errUnitPriceNegative: "Unit price cannot be negative",
     errMoneyScale: "At most 2 decimal places",

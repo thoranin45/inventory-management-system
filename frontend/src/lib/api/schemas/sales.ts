@@ -4,7 +4,7 @@ import { apiEnvelope, decimalString, paginated } from "./common";
 import { addressPartsField, foldAddressKeys } from "@/lib/thai-address";
 import { nullableText } from "./finance-fields";
 import { addressPartsRowSchema } from "./master-data";
-import { fitsBaseUnit, lineUnitFields, lineUnitInput, productUnitSchema } from "./units";
+import { fitsBaseUnit, lineUnitFields, lineUnitInput, productUnitSchema, oneLinePerUnit, SAME_UNIT_TWICE } from "./units";
 
 /**
  * Sales Order contracts — verified against real FastAPI responses (Phase 3
@@ -230,10 +230,7 @@ export const createSalesOrderInput = z.object({
   items: z
     .array(salesOrderLineInput)
     .min(1, "Add at least one product line")
-    .refine(
-      (items) => new Set(items.map((i) => i.product_id)).size === items.length,
-      "The same product appears on more than one line",
-    ),
+    .refine(oneLinePerUnit, SAME_UNIT_TWICE),
 });
 export type CreateSalesOrderInput = z.infer<typeof createSalesOrderInput>;
 

@@ -49,8 +49,15 @@ written in:
 - Documents made from another document copy its units: quotation, order, invoice,
   credit note; purchase order, supplier bill.
 - Cost, stock, reservations, picking and the ledger only see base units.
-- A product is on one document once, so 2 cartons and 3 loose bottles of the same
-  product are one line of 27 bottles.
+- A product can be on two lines of a quotation, sales order or invoice when the
+  lines are in different units (migration `x01a00000001`): 2 cartons at 100 and 3
+  bottles at 10. Two lines in the same unit are refused. On a purchase order a
+  product is still on one line.
+  - Picking counts a scan on the line in the scanned unit first, then on the other.
+    With more than one lot the person chooses, as before.
+  - Goods come back per product, in base units. The credit note offers whole
+    cartons on the carton line and the rest on the bottle line; both lines together
+    can't be credited for more than came back.
 
 One scan of a carton's bar code while picking, packing, taking in or taking out
 counts what the carton holds. **Or count in** beside a quantity turns a typed

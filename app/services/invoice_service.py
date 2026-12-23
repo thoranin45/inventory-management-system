@@ -257,6 +257,25 @@ def _returned_by_product(receipt: SalesReturnReceipt) -> dict[int, Decimal]:
     return totals
 
 
+def _share_among_lines(quantity: Decimal, room: list[tuple[InvoiceItem, Decimal]]) -> dict[int, Decimal]:
+    """Which invoice lines a returned quantity of one product belongs to.
+
+    Goods sold as 2 cartons and 3 bottles come back as one count of bottles.
+    Whole cartons go to the carton line and the rest to the bottle line, each as
+    far as the line has room; what is over then goes wherever there is room.
+    """
+    shares = {item.id: Decimal("0") for item, _ in room}
+    by_size = sorted(room, key=lambda pair: (-pair[0].unit_factor, pair[0].id))
+    for whole_units, lines in ((True, by_size), (False, by_size[::-1])):
+        for item, free in lines:
+            part = min(quantity, max(free - shares[item.id], Decimal("0")))
+            if whole_units:
+                part -= part % item.unit_factor
+            shares[item.id] += part
+            quantity -= part
+    return shares
+
+
 def _adjusted_quantities(db: Session, receipt_id: int, exclude_note_id: int | None = None) -> dict[int, Decimal]:
     """Quantity per invoice line already adjusted (ISSUED notes) from one return receipt."""
     query = (
@@ -295,7 +314,11 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         select(AdjustmentNote).where(AdjustmentNote.invoice_id == invoice.id).order_by(AdjustmentNote.id)
     ).scalars().all()
     adjusted = sum((n.grand_total for n in notes if n.status == "ISSUED"), ZERO)
-    item_by_product = {item.product_id: item for item in invoice.items if item.product_id is not None}
+    items_by_product: dict[int, list[InvoiceItem]] = {}
+    for item in invoice.items:
+        if item.product_id is not None:
+            items_by_product.setdefault(item.product_id, []).append(item)
+    room = {item.id: item.quantity for item in invoice.items}  # not returned by an earlier receipt
     receipts = db.execute(
         select(SalesReturnReceipt).where(SalesReturnReceipt.sales_order_id == invoice.sales_order_id)
         .order_by(SalesReturnReceipt.id)
@@ -305,12 +328,18 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         done = _adjusted_quantities(db, receipt.id)
         lines = []
         for product_id, quantity in sorted(_returned_by_product(receipt).items()):
-            item = item_by_product.get(product_id)
-            if item is None:
-                continue
-            lines.append({"invoice_item_id": item.id, "product_id": product_id,
-                          "returned_quantity": quantity.quantize(Decimal("0.001")),
-                          "adjusted_quantity": done.get(item.id, Decimal("0")).quantize(Decimal("0.001"))})
+            items = items_by_product.get(product_id, [])
+            credited = {item.id: done.get(item.id, Decimal("0")) for item in items}
+            for item in items:
+                room[item.id] -= credited[item.id]
+            shares = _share_among_lines(quantity - sum(credited.values()), [(item, room[item.id]) for item in items])
+            for item in items:
+                room[item.id] -= shares[item.id]
+                returned = credited[item.id] + shares[item.id]
+                if returned:
+                    lines.append({"invoice_item_id": item.id, "product_id": product_id,
+                                  "returned_quantity": returned.quantize(Decimal("0.001")),
+                                  "adjusted_quantity": credited[item.id].quantize(Decimal("0.001"))})
         receipt_rows.append({"id": receipt.id, "receipt_number": receipt.receipt_number,
                              "returned_at": receipt.returned_at, "items": lines})
     amounts = _adjusted_amounts(db, invoice.id)
@@ -733,13 +762,16 @@ def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
     exclude = note.id
     items = {item.id: item for item in invoice.items}
     taken = _adjusted_amounts(db, invoice.id, exclude)
-    returned = done = None
+    returned = None
     if note.sales_return_receipt_id:
         receipt = db.get(SalesReturnReceipt, note.sales_return_receipt_id)
         if receipt is None or receipt.sales_order_id != invoice.sales_order_id:
             _invalid("The return receipt does not belong to this invoice's sales order")
         returned = _returned_by_product(receipt)
         done = _adjusted_quantities(db, receipt.id, exclude)
+        for item in invoice.items:  # a product may be on two lines: what came back is one count for both
+            if item.id in done:
+                returned[item.product_id] = returned.get(item.product_id, Decimal("0")) - done[item.id]
     for line in note.items:
         item = items.get(line.invoice_item_id)
         if item is None:
@@ -747,9 +779,10 @@ def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
         if line.quantity > item.quantity:
             _invalid(f"Line {line.line_no}: quantity is more than the invoiced quantity ({item.quantity})")
         if returned is not None:
-            left = returned.get(item.product_id, Decimal("0")) - done.get(item.id, Decimal("0"))
+            left = returned.get(item.product_id, Decimal("0"))
             if line.quantity > left:
                 _invalid(f"Line {line.line_no}: only {left.quantize(Decimal('0.001'))} returned and not yet adjusted")
+            returned[item.product_id] = left - line.quantity
         if line.line_total > item.line_total - taken.get(item.id, ZERO):
             _invalid(f"Line {line.line_no}: the adjustment is larger than what is left of the invoice line")
     if note.grand_total > invoice.grand_total - _issued_adjusted_total(db, invoice.id, exclude):

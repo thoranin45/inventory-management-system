@@ -284,8 +284,8 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
   const openAmbiguity = React.useCallback(
     async (code: string) => {
       const product = productByBarcode(code);
-      const item = detail?.items.find((i) => i.product_id === product?.id);
-      const allocs = item?.fulfillment_allocations ?? [];
+      // sold in two units, a product is on two lines
+      const allocs = (detail?.items ?? []).filter((i) => i.product_id === product?.id).flatMap((i) => i.fulfillment_allocations);
       let resolved: Awaited<ReturnType<typeof resolveBarcode>> | null = null;
       try {
         resolved = await resolveBarcode(code, mode === "pick" ? "pick" : "pack");

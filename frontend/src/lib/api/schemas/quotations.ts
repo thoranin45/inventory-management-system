@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiEnvelope, decimalString, paginated } from "./common";
 import { salesOrderLineFields } from "./sales";
-import { fitsBaseUnit, lineUnitFields, toApiLine } from "./units";
+import { fitsBaseUnit, lineUnitFields, toApiLine, oneLinePerUnit, SAME_UNIT_TWICE } from "./units";
 
 /**
  * F1b: quotations (GET/POST/PUT/DELETE /quotations, POST /quotations/{id}/<action>,
@@ -91,10 +91,7 @@ export const quotationDraftInput = z.object({
     .array(quotationLineInput)
     .min(1, "Add at least one product line")
     .max(200, "A quotation can have at most 200 lines")
-    .refine(
-      (items) => new Set(items.map((i) => i.product_id)).size === items.length,
-      "The same product appears on more than one line",
-    ),
+    .refine(oneLinePerUnit, SAME_UNIT_TWICE),
 });
 export type QuotationDraftForm = z.infer<typeof quotationDraftInput>;
 

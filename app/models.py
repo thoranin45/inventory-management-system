@@ -1005,7 +1005,8 @@ class SalesOrderItem(LineUnitMixin, Base):
 
     __table_args__ = (
         CheckConstraint("unit_factor > 0", name="ck_sales_order_items_unit_factor_positive"),
-        UniqueConstraint("sales_order_id", "product_id", name="uq_sales_order_items_order_product"),
+        # one product may be on two lines when their units differ: 2 cartons and 3 bottles
+        UniqueConstraint("sales_order_id", "product_id", "unit_factor", name="uq_sales_order_items_order_product_unit"),
         CheckConstraint(
             "quantity > 0",
             name="ck_sales_order_items_quantity_positive",
@@ -2229,7 +2230,7 @@ class QuotationItem(LineUnitMixin, Base):
     __tablename__ = "quotation_items"
     __table_args__ = (
         CheckConstraint("unit_factor > 0", name="ck_quotation_items_unit_factor_positive"),
-        UniqueConstraint("quotation_id", "product_id", name="uq_quotation_items_quotation_product"),
+        UniqueConstraint("quotation_id", "product_id", "unit_factor", name="uq_quotation_items_quotation_product_unit"),
         UniqueConstraint("quotation_id", "line_no", name="uq_quotation_items_quotation_line"),
         CheckConstraint("line_no >= 1", name="ck_quotation_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_quotation_items_quantity_positive"),
@@ -2323,7 +2324,7 @@ class InvoiceItem(LineUnitMixin, Base):
     __tablename__ = "invoice_items"
     __table_args__ = (
         CheckConstraint("unit_factor > 0", name="ck_invoice_items_unit_factor_positive"),
-        UniqueConstraint("invoice_id", "product_id", name="uq_invoice_items_invoice_product"),
+        UniqueConstraint("invoice_id", "product_id", "unit_factor", name="uq_invoice_items_invoice_product_unit"),
         UniqueConstraint("invoice_id", "line_no", name="uq_invoice_items_invoice_line"),
         CheckConstraint("line_no >= 1", name="ck_invoice_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_invoice_items_quantity_positive"),

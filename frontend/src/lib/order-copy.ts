@@ -112,6 +112,7 @@ const FORM_FIXED: Record<string, MessageKey> = {
   "Choose the unit again": "lineUnit.errChooseAgain",
   "Add at least one product line": "orders.errAddLine",
   "The same product appears on more than one line": "orders.errDuplicateProduct",
+  "The same product is on two lines in the same unit": "orders.errSameUnitTwice",
   "Unit price must be a number": "orders.errUnitPriceNumber",
   "Unit price cannot be negative": "orders.errUnitPriceNegative",
   "At most 2 decimal places": "orders.errMoneyScale",

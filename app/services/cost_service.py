@@ -155,7 +155,7 @@ def line_costs(db: Session, invoices: list[Invoice]) -> dict[int, LineCost]:
         return {}
     so_numbers = dict(db.execute(select(SalesOrder.id, SalesOrder.so_number)
                                  .where(SalesOrder.id.in_(order_ids))).all())
-    so_items = {(row.sales_order_id, row.product_id): row for row in db.execute(
+    so_items = {(row.sales_order_id, row.product_id, row.unit_factor): row for row in db.execute(
         select(SalesOrderItem).where(SalesOrderItem.sales_order_id.in_(order_ids))).scalars()}
     allocations: dict[int, list[SalesOrderBatchAllocation]] = defaultdict(list)
     for allocation in db.execute(
@@ -168,16 +168,19 @@ def line_costs(db: Session, invoices: list[Invoice]) -> dict[int, LineCost]:
 
     out: dict[int, LineCost] = {}
     for invoice in invoices:
+        left: dict[int, Decimal] = {}  # returned and not taken off a line yet: a product may be on two lines
         for item in invoice.items:
             if item.product_id is None:
                 continue
             cost = LineCost()
-            so_item = so_items.get((invoice.sales_order_id, item.product_id))
-            back = returned.get((invoice.sales_order_id, item.product_id), Decimal("0"))
+            so_item = so_items.get((invoice.sales_order_id, item.product_id, item.unit_factor))
+            back = left.get(item.product_id, returned.get((invoice.sales_order_id, item.product_id), Decimal("0")))
             rows = allocations.get(so_item.id, []) if so_item is not None else []
             if not rows:
                 # Legacy order shipped without allocation evidence: cost unknown.
-                sold = max(Decimal(item.quantity) - back, Decimal("0"))
+                taken = min(back, Decimal(item.quantity))
+                back -= taken
+                sold = Decimal(item.quantity) - taken
                 cost.sold_quantity = sold
                 cost.missing_quantity = sold
                 if sold:
@@ -196,6 +199,7 @@ def line_costs(db: Session, invoices: list[Invoice]) -> dict[int, LineCost]:
                     cost.missing_quantity += sold
                 else:
                     cost.cogs += sold * Decimal(allocation.unit_cost)
+            left[item.product_id] = back
             cost.cogs = round_money(cost.cogs)
             out[item.id] = cost
     return out

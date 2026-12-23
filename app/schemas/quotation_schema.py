@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.product_schema import LineUnitInput
+from app.schemas.product_schema import LineUnitInput, one_line_per_unit
 
 MAX_LINES = 200
 
@@ -35,9 +35,7 @@ class QuotationDraftInput(BaseModel):
 
     @model_validator(mode="after")
     def _unique_products(self):
-        ids = [line.product_id for line in self.items]
-        if len(ids) != len(set(ids)):
-            raise ValueError("Each product can appear only once in a quotation")
+        one_line_per_unit(self.items)
         return self
 
 
