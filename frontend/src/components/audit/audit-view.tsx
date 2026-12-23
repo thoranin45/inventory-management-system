@@ -77,7 +77,7 @@ export function AuditView() {
   const { t, locale } = useI18n();
   const admin = isAdmin(user.role);
   // Server-written descriptions are English and keep raw codes: statuses (UAT U12) and adjustment reasons (UI-QA-1).
-  const describe = (text: string) => localizeReasonCodes(localizeStatusCodes(auditDetailText(text, locale), t), locale);
+  const describe = (text: string) => localizeStatusCodes(auditDetailText(localizeReasonCodes(text, locale), locale), t);
   const q = useAuditLogs(admin);
   const [search, setSearch] = React.useState("");
   const [kind, setKind] = React.useState<"all" | AuditKind>("all");
