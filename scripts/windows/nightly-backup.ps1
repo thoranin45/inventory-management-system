@@ -23,7 +23,7 @@
 param(
     [string]$Container = 'inventory-prod-postgres',
     [string]$FilesContainer = 'inventory-prod-api',
-    [string]$BackupDir = (Split-Path -Parent $PSScriptRoot),
+    [string]$BackupDir = '',
     [string]$OffsiteDir = '',
     [ValidateRange(1, 365)][int]$KeepLocal = 14,
     [ValidateRange(1, 365)][int]$KeepOffsite = 30,
@@ -33,6 +33,10 @@ param(
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+
+# Not a default in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty
+# there when the script is started with -File, as Task Scheduler does.
+if (-not $BackupDir) { $BackupDir = Split-Path -Parent $PSScriptRoot }
 
 $LogFile = Join-Path $BackupDir 'backup-log.txt'
 $StatusName = 'LAST-BACKUP-STATUS.txt'

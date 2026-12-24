@@ -474,7 +474,8 @@ function PdfPage({
       role="img"
       aria-label={t("preview.page", { label, n, total: doc.numPages })}
       className="wc-doc-page"
-      style={size ? { width: size.w, height: size.h } : undefined}
+      // no size until it is known: a canvas is 300 px wide by itself, which stretches a narrow box and then the page in it
+      style={{ width: size?.w ?? 0, height: size?.h ?? 0 }}
     />
   );
 }

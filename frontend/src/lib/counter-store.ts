@@ -1,18 +1,21 @@
 import * as React from "react";
 import { z } from "zod";
 
+import { counterSaleSchema, type CounterSale } from "@/lib/api/schemas/counter-sales";
 import { billSchema, newBill, type Bill } from "@/lib/counter-bill";
 import { sessionStore } from "@/lib/idempotent-draft";
 
 /**
  * The bill being made and the ones put aside, kept for this tab and this person.
  * Loading the page again must lose neither the goods nor the bill's id: a bill
- * that was sent without an answer has to be sent again under the same one.
+ * that was sent without an answer has to be sent again under the same one. The sale
+ * just made stays as well, with the change to give, until the next customer is called.
  */
-const stateSchema = z.object({ bill: billSchema, parked: z.array(billSchema) });
+const stateSchema = z.object({ bill: billSchema, parked: z.array(billSchema), done: counterSaleSchema.nullish() });
 export interface CounterState {
   bill: Bill;
   parked: Bill[];
+  done?: CounterSale | null;
 }
 
 const EMPTY: CounterState = { bill: newBill("not-ready"), parked: [] };

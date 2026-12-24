@@ -3391,3 +3391,16 @@ class CounterSale(Base):
     cash_change = Column(Numeric(14, 2), nullable=True)
     sold_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     sold_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_sales_sold_by"), nullable=False)
+
+
+class CounterQuickProduct(Base):
+    """zd1a00000001: a product the shop put on a button of the counter page, and its place there.
+
+    No rows: the page shows what sold in the most orders lately.
+    """
+
+    __tablename__ = "counter_quick_products"
+
+    product_id = Column(Integer, ForeignKey("products.id", name="fk_counter_quick_products_product"), primary_key=True,
+                        autoincrement=False)
+    position = Column(Integer, nullable=False)

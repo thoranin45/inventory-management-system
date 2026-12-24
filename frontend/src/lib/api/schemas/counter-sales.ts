@@ -22,13 +22,17 @@ export const counterProductSchema = z.object({
 });
 export type CounterProduct = z.infer<typeof counterProductSchema>;
 
+/** The product buttons: the ones an admin chose, or what sells most. */
+const quickSchema = z.object({ quick: z.array(counterProductSchema), quick_chosen: z.boolean() });
+export const counterQuickEnvelope = apiEnvelope(quickSchema);
+export const MAX_QUICK = 24;
+
 export const counterStartEnvelope = apiEnvelope(
-  z.object({
+  quickSchema.extend({
     /** null: the company is not registered for VAT */
     vat_rate: decimalString.nullable(),
     promptpay: z.boolean(),
     walk_in_name: z.string(),
-    quick: z.array(counterProductSchema),
   }),
 );
 
@@ -69,3 +73,10 @@ export const counterSaleSchema = z.object({
 });
 export type CounterSale = z.infer<typeof counterSaleSchema>;
 export const counterSaleEnvelope = apiEnvelope(counterSaleSchema);
+
+/** A sale made before, enough to print its receipt again. */
+export const counterRecentSchema = counterSaleSchema
+  .pick({ id: true, receipt_number: true, payment_method: true, amount_due: true, cash_change: true })
+  .extend({ sold_at: z.string(), sold_by: z.string(), voided: z.boolean() });
+export type CounterRecent = z.infer<typeof counterRecentSchema>;
+export const counterRecentEnvelope = apiEnvelope(z.array(counterRecentSchema));

@@ -1,15 +1,16 @@
-"""/api/v1/counter-sales: everything a cashier can reach, and nothing else (admins sell here too).
+"""/api/v1/counter-sales: everything a cashier can reach (admins sell here too). Only an admin chooses the buttons.
 
 What it answers holds no cost, no profit and no books. Every other route refuses a cashier
 (``get_current_user``).
 """
 from decimal import Decimal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.core.dependencies import CounterUser, DatabaseSession
+from app.core.dependencies import CounterUser, DatabaseSession, require_admin
 from app.core.pagination import phase8_json
-from app.schemas.counter_sale_schema import CounterSaleInput
+from app.models import User
+from app.schemas.counter_sale_schema import CounterSaleInput, QuickProductsInput
 from app.services import counter_sale_service as service
 
 router = APIRouter(prefix="/counter-sales", tags=["Counter sales"])
@@ -22,6 +23,11 @@ def _ok(message: str, data) -> dict:
 @router.get("/start")
 def start(db: DatabaseSession, user: CounterUser):
     return _ok("Ready to sell", service.start_service(db))
+
+
+@router.put("/quick")
+def choose_quick_products(data: QuickProductsInput, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Product buttons saved", service.choose_quick_products_service(db, data.product_ids, user))
 
 
 @router.get("/products")
@@ -53,6 +59,12 @@ def sell(data: CounterSaleInput, response: Response, db: DatabaseSession, user: 
     if sale["repeated"]:
         response.status_code = status.HTTP_200_OK
     return _ok("Already sold" if sale["repeated"] else "Sold", sale)
+
+
+@router.get("/recent")
+def recent_sales(db: DatabaseSession, user: CounterUser):
+    """The last sales, to print a receipt again. A cashier gets their own."""
+    return _ok("Sales retrieved", service.recent_sales_service(db, user))
 
 
 @router.get("/{sale_id}/receipt")

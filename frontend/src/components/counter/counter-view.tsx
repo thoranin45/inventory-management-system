@@ -3,13 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, CirclePause, ScanBarcode, Store, Trash2 } from "lucide-react";
+import { ChevronLeft, CirclePause, ReceiptText, ScanBarcode, Store, Trash2 } from "lucide-react";
 import { flushSync } from "react-dom";
 
 import { UserMenu } from "@/components/shell/user-menu";
 import { useSession } from "@/components/session-provider";
 import { ErrorState } from "@/components/ui/states";
-import type { CounterProduct, CounterSale } from "@/lib/api/schemas/counter-sales";
+import type { CounterProduct } from "@/lib/api/schemas/counter-sales";
 import { isAdmin } from "@/lib/auth/permissions";
 import {
   addProduct,
@@ -27,16 +27,20 @@ import {
 import { useCounterState } from "@/lib/counter-store";
 import { compareDecimals } from "@/lib/decimal";
 import { businessDayAndTime } from "@/lib/format";
+import { useLeaveGuard } from "@/lib/hooks/use-leave-guard";
 import { useT } from "@/lib/i18n/client";
 import { usePrintPdf } from "@/lib/pdf/print";
 import { counterBasket, counterReceipt, findCounterProducts, useCounterStart, useSell } from "@/lib/query/counter-sales";
 import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
+import { AskDialog } from "./ask-dialog";
 import { BillTable } from "./bill-table";
 import { CustomerDialog } from "./customer-dialog";
-import { baht, CARD, isUnsure, PRESS, refusal } from "./parts";
+import { CARD, isUnsure, PRESS, refusal } from "./parts";
 import { PayPanel, type PayButton } from "./pay-panel";
-import { ProductThumb } from "./product-thumb";
+import { QuickEditor } from "./quick-editor";
+import { QuickProducts } from "./quick-products";
+import { RecentSales } from "./recent-sales";
 import { SaleDone, type Printing } from "./sale-done";
 import { ScanField } from "./scan-field";
 
@@ -55,7 +59,8 @@ export function CounterView() {
   const t = useT();
   const qc = useQueryClient();
   const { user } = useSession();
-  const [{ bill, parked }, update] = useCounterState(user.id);
+  const admin = isAdmin(user.role);
+  const [{ bill, parked, done }, update] = useCounterState(user.id);
   const setBill = (next: (bill: Bill) => Bill) => update((s) => ({ ...s, bill: next(s.bill) }));
 
   const start = useCounterStart();
@@ -74,17 +79,21 @@ export function CounterView() {
   /** lookups on their way: the bill is not complete before they are in */
   const [looking, setLooking] = React.useState(0);
   const [problem, setProblem] = React.useState<string[]>([]);
-  const [choosing, setChoosing] = React.useState(false);
-  const [done, setDone] = React.useState<{ sale: CounterSale; printing: Printing } | null>(null);
+  /** what is open over the page */
+  const [open, setOpen] = React.useState<"customer" | "buttons" | "recent" | "clear" | null>(null);
+  /** on its way to the server; the bill is kept as one without an answer until there is one */
+  const [selling, setSelling] = React.useState(false);
+  const [printed, setPrinted] = React.useState<{ id: number; printing: Printing } | null>(null);
 
   const total = billTotal(bill);
   const back = total ? change(bill, total) : null;
   const enough = bill.method === "TRANSFER" || (back !== null && compareDecimals(back, "0") >= 0);
-  const locked = sell.isPending || bill.unsure;
+  const locked = selling || bill.unsure;
+  const leaving = useLeaveGuard(selling ? "hold" : done || bill.lines.length ? "ask" : null, selling || Boolean(done || bill.lines.length || parked.length));
   const walkIn = start.data?.walk_in_name ?? t("counter.walkIn");
   const promptpay = start.data?.promptpay ?? false;
 
-  const button: PayButton = sell.isPending
+  const button: PayButton = selling
     ? { label: t("counter.selling"), ready: false }
     : bill.unsure
       ? { label: t("counter.sendAgain"), ready: true }
@@ -99,6 +108,7 @@ export function CounterView() {
               : { label: bill.method === "CASH" ? t("counter.takeCash") : t("counter.transferIn"), ready: true };
 
   const toScan = () => scanRef.current?.focus();
+  const shut = () => setOpen(null);
 
   const add = (product: CounterProduct, unitId: number | null) => {
     setBill((b) => addProduct(b, product, unitId));
@@ -138,11 +148,13 @@ export function CounterView() {
     }
   };
 
-  const printReceipt = async (sale: CounterSale) => {
-    const say = (printing: Printing) => setDone((d) => (d?.sale.id === sale.id ? { ...d, printing } : d));
+  const paper = async (id: number) =>
+    print(await qc.fetchQuery({ queryKey: queryKeys.counter.receipt(id), queryFn: () => counterReceipt(id), staleTime: Infinity }));
+  const printReceipt = async (id: number) => {
+    const say = (printing: Printing) => setPrinted((p) => (printing === "getting" || p?.id === id ? { id, printing } : p));
     say("getting");
     try {
-      print(await qc.fetchQuery({ queryKey: queryKeys.counter.receipt(sale.id), queryFn: () => counterReceipt(sale.id), staleTime: Infinity }));
+      await paper(id);
       say("sent");
     } catch {
       say("failed");
@@ -152,29 +164,30 @@ export function CounterView() {
   const pay = async () => {
     if (!button.ready || !total || sending.current) return;
     sending.current = true;
+    setSelling(true);
     setProblem([]);
+    // before it leaves: should the page go away now, it comes back as a bill to send again, not as one to change
+    setBill((b) => ({ ...b, unsure: true }));
     try {
       const sale = await sell.mutateAsync(toSale(bill, total));
-      update((s) => ({ ...s, bill: newBill() }));
+      update((s) => ({ ...s, bill: newBill(), done: sale }));
       doneAt.current = performance.now();
-      setDone({ sale, printing: "getting" });
-      void printReceipt(sale);
+      void printReceipt(sale.id);
     } catch (error) {
-      if (isUnsure(error)) {
-        setBill((b) => ({ ...b, unsure: true }));
-        return setProblem([t("counter.errUnsure")]);
-      }
+      if (isUnsure(error)) return setProblem([t("counter.errUnsure")]);
       // refused: nothing was sold, so the bill can be changed again
       setBill((b) => ({ ...b, unsure: false }));
+      setSelling(false);
       setProblem(refusal(t, error));
       await refresh(bill);
     } finally {
       sending.current = false;
+      setSelling(false);
     }
   };
 
   const leaveDone = () => {
-    setDone(null);
+    update((s) => ({ ...s, done: null }));
     setProblem([]);
     setNotice("");
   };
@@ -184,7 +197,7 @@ export function CounterView() {
   };
 
   const park = () => {
-    update((s) => ({ bill: newBill(), parked: [...s.parked, { ...s.bill, parked_at: businessDayAndTime(new Date().toISOString())?.time }] }));
+    update((s) => ({ ...s, bill: newBill(), parked: [...s.parked, { ...s.bill, parked_at: businessDayAndTime(new Date().toISOString())?.time }] }));
     setProblem([]);
     toScan();
   };
@@ -193,7 +206,7 @@ export function CounterView() {
     update((s) => {
       const rest = s.parked.filter((b) => b.id !== waiting.id);
       const busy = s.bill.lines.length > 0;
-      return { bill: taken, parked: busy ? [...rest, { ...s.bill, parked_at: businessDayAndTime(new Date().toISOString())?.time }] : rest };
+      return { ...s, bill: taken, parked: busy ? [...rest, { ...s.bill, parked_at: businessDayAndTime(new Date().toISOString())?.time }] : rest };
     });
     leaveDone();
     if (taken.unsure) setProblem([t("counter.errUnsure")]);
@@ -202,7 +215,7 @@ export function CounterView() {
 
   const onKey = React.useEffectEvent((e: KeyboardEvent) => {
     const at = e.target instanceof HTMLElement ? e.target : null;
-    if (at?.closest("[role=dialog], [role=menu]")) return;
+    if (open || leaving.asking || at?.closest("[role=dialog], [role=menu]")) return;
     if (e.key === "F9") {
       e.preventDefault();
       if (e.repeat) return;
@@ -235,14 +248,13 @@ export function CounterView() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  const loadingQuick = start.isLoading;
-  const shownProblem = problem.length ? problem : bill.unsure && !sell.isPending ? [t("counter.errUnsure")] : [];
+  const shownProblem = problem.length ? problem : bill.unsure && !selling ? [t("counter.errUnsure")] : [];
 
   return (
     <div className="wc-counter bg-[var(--bg)] text-[1rem] leading-[1.45]">
       {/* one height, with or without bills put aside */}
       <header className="flex h-[3.75rem] flex-none items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 max-[767.98px]:px-4">
-        {isAdmin(user.role) ? (
+        {admin ? (
           <Link
             href="/dashboard"
             aria-label={t("counter.backToApp")}
@@ -263,7 +275,7 @@ export function CounterView() {
               <button
                 key={b.id}
                 type="button"
-                disabled={sell.isPending}
+                disabled={selling}
                 className={cn(
                   PRESS,
                   "tnum h-10 flex-none whitespace-nowrap px-3.5 text-[0.9375rem]",
@@ -276,13 +288,27 @@ export function CounterView() {
             ))}
           </div>
         ) : null}
+        <button
+          type="button"
+          className={cn(PRESS, "flex h-10 flex-none items-center gap-2 border-transparent bg-transparent px-3 text-[0.9375rem] text-[var(--muted)] hover:border-transparent hover:text-[var(--accent)]")}
+          onClick={() => setOpen("recent")}
+        >
+          <ReceiptText aria-hidden className="h-5 w-5" />
+          <span className="max-[767.98px]:sr-only">{t("counter.recent")}</span>
+        </button>
         <div className="flex-none [&>button>span:last-child]:text-[0.9375rem]">
           <UserMenu />
         </div>
       </header>
 
       {done ? (
-        <SaleDone key={done.sale.id} sale={done.sale} printing={done.printing} onPrint={() => void printReceipt(done.sale)} onNext={next} />
+        <SaleDone
+          key={done.id}
+          sale={done}
+          printing={printed?.id === done.id ? printed.printing : undefined}
+          onPrint={() => void printReceipt(done.id)}
+          onNext={next}
+        />
       ) : (
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 min-[1024px]:grid-cols-[minmax(0,1fr)_clamp(22rem,34%,36rem)] min-[1024px]:grid-rows-[minmax(0,1fr)] min-[1024px]:px-5">
           <section aria-label={t("counter.goods")} className="flex min-h-0 min-w-0 flex-col gap-3">
@@ -293,33 +319,7 @@ export function CounterView() {
             {start.isError ? (
               <ErrorState error={start.error} onRetry={() => void start.refetch()} compact />
             ) : (
-              <div
-                role="group"
-                aria-label={t("counter.quick")}
-                className="grid flex-none grid-cols-2 gap-2.5 min-[640px]:grid-cols-3"
-              >
-                {loadingQuick
-                  ? Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden className={cn(CARD, "wc-skeleton-in h-16")} />)
-                  : start.data?.quick.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        disabled={locked}
-                        className={cn(
-                          PRESS,
-                          "flex h-16 min-w-0 items-center gap-3 border-[var(--border)] px-2.5 text-left shadow-[var(--counter-shadow)] transition-[background-color,border-color,transform] active:scale-[0.98]",
-                        )}
-                        onClick={() => add(p, null)}
-                      >
-                        <ProductThumb url={p.image_url} className="h-11 w-11" />
-                        <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] leading-[1.3]">{p.name}</span>
-                        <span className="tnum flex-none text-right leading-[1.25] max-[767.98px]:hidden">
-                          <span className="block font-semibold text-[var(--accent)]">{p.price ? baht(p.price) : ""}</span>
-                          <span className="block text-[0.875rem] font-normal text-[var(--muted)]">/ {p.unit_name}</span>
-                        </span>
-                      </button>
-                    ))}
-              </div>
+              <QuickProducts products={start.data?.quick} disabled={locked} onPick={(p) => add(p, null)} onEdit={admin ? () => setOpen("buttons") : undefined} />
             )}
 
             <div className={cn(CARD, "flex min-h-0 flex-1 flex-col overflow-hidden")}>
@@ -340,7 +340,7 @@ export function CounterView() {
                     </div>
                   </fieldset>
                   <div className="flex flex-none flex-wrap justify-between gap-2.5 border-t border-[var(--border)] px-4 py-2.5">
-                    <button type="button" disabled={sell.isPending} className={cn(PRESS, "flex h-11 items-center gap-2 px-4")} onClick={park}>
+                    <button type="button" disabled={selling} className={cn(PRESS, "flex h-11 items-center gap-2 px-4")} onClick={park}>
                       <CirclePause aria-hidden className="h-5 w-5 text-[var(--muted)]" />
                       {t("counter.park")}
                     </button>
@@ -348,11 +348,7 @@ export function CounterView() {
                       type="button"
                       disabled={locked}
                       className={cn(PRESS, "flex h-11 items-center gap-2 border-transparent bg-transparent px-4 text-[var(--danger)] hover:border-transparent hover:bg-[var(--danger-subtle)]")}
-                      onClick={() => {
-                        update((s) => ({ ...s, bill: newBill() }));
-                        setProblem([]);
-                        toScan();
-                      }}
+                      onClick={() => setOpen("clear")}
                     >
                       <Trash2 aria-hidden className="h-5 w-5" />
                       {t("counter.clear")}
@@ -378,11 +374,11 @@ export function CounterView() {
             promptpay={promptpay}
             walkIn={walkIn}
             button={button}
-            busy={sell.isPending}
+            busy={selling}
             problem={shownProblem}
             cashRef={cashRef}
             payRef={payRef}
-            onCustomer={() => setChoosing(true)}
+            onCustomer={() => setOpen("customer")}
             onNoCustomer={() => setBill((b) => ({ ...b, customer: null }))}
             onMethod={(method) => setBill((b) => ({ ...b, method }))}
             onCash={(cash) => setBill((b) => ({ ...b, cash }))}
@@ -392,13 +388,37 @@ export function CounterView() {
       )}
 
       <CustomerDialog
-        open={choosing}
+        open={open === "customer"}
         walkIn={walkIn}
-        onOpenChange={setChoosing}
+        onOpenChange={shut}
         onChoose={(customer) => {
           setBill((b) => ({ ...b, customer: customer && { id: customer.id, name: customer.name } }));
-          setChoosing(false);
+          shut();
         }}
+      />
+      <QuickEditor open={open === "buttons"} products={start.data?.quick ?? []} chosen={start.data?.quick_chosen ?? false} onOpenChange={shut} />
+      <RecentSales open={open === "recent"} admin={admin} onOpenChange={shut} onPrint={paper} />
+      <AskDialog
+        open={open === "clear"}
+        title={t("counter.clearTitle")}
+        body={t("counter.clearBody", { n: bill.lines.length })}
+        stay={t("counter.clearStay")}
+        go={t("counter.clear")}
+        onStay={shut}
+        onGo={() => {
+          update((s) => ({ ...s, bill: newBill() }));
+          setProblem([]);
+          shut();
+        }}
+      />
+      <AskDialog
+        open={leaving.asking}
+        title={t("counter.leaveTitle")}
+        body={t(done ? "counter.leaveDone" : bill.unsure ? "counter.leaveUnsure" : bill.method === "TRANSFER" ? "counter.leaveTransfer" : "counter.leaveCash")}
+        stay={t("counter.leaveStay")}
+        go={t("counter.leaveGo")}
+        onStay={leaving.stay}
+        onGo={leaving.leave}
       />
     </div>
   );

@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/errors";
 
-const api = vi.hoisted(() => ({ role: "ADMIN", get: vi.fn(), sell: vi.fn(), receipt: vi.fn(), print: vi.fn() }));
+const api = vi.hoisted(() => ({ role: "ADMIN", get: vi.fn(), sell: vi.fn(), choose: vi.fn(), receipt: vi.fn(), print: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: api.push }) }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { id: 5, username: "till", role: api.role } }) }));
 vi.mock("@/components/shell/user-menu", () => ({ UserMenu: () => <div>account</div> }));
 vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => api.print }));
@@ -13,7 +14,7 @@ vi.mock("@/lib/api/binary", () => ({ bffBinary: async (path: string) => ({ blob:
 vi.mock("@/components/documents/doc-preview", () => ({ PdfPages: ({ label }: { label: string }) => <div>pages of {label}</div> }));
 vi.mock("@/lib/api/browser", () => ({
   bffJson: async (path: string, _schema: unknown, init: { method?: string; query?: Record<string, string>; json?: unknown } = {}) => ({
-    data: await (init.method === "POST" ? api.sell(init.json) : api.get(path.replace("/api/bff/counter-sales/", ""), init.query ?? {})),
+    data: await (init.method === "POST" ? api.sell(init.json) : init.method === "PUT" ? api.choose(init.json) : api.get(path.replace("/api/bff/counter-sales/", ""), init.query ?? {})),
   }),
 }));
 
@@ -36,6 +37,18 @@ const SOLD = {
   cash_received: "500.00", cash_change: "350.00", in_ledger: true, repeated: false, differs: false,
 };
 
+const RECENT = [
+  { id: 31, receipt_number: "RC-9", payment_method: "CASH", amount_due: "150.00", cash_change: "350.00", sold_at: "2026-12-24T07:30:00+00:00", sold_by: "till", voided: false },
+  { id: 30, receipt_number: "RC-8", payment_method: "TRANSFER", amount_due: "55.00", cash_change: null, sold_at: "2026-12-24T07:20:00+00:00", sold_by: "other", voided: true },
+];
+/** The browser's own Back, on the page's own entry. */
+const pressBack = () =>
+  act(async () => {
+    const gone = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
+    window.history.back();
+    await gone;
+  });
+
 function open() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -57,9 +70,11 @@ const shoot = async (user: ReturnType<typeof userEvent.setup>, code: string) => 
 beforeEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
+  window.history.pushState(null, "", "/counter"); // a page of its own for each test
   api.role = "ADMIN";
   api.get.mockImplementation(async (what: string, query: Record<string, string>) => {
-    if (what === "start") return { vat_rate: "7.00", promptpay: true, walk_in_name: "Walk-in", quick: [TEA] };
+    if (what === "start") return { vat_rate: "7.00", promptpay: true, walk_in_name: "Walk-in", quick: [TEA], quick_chosen: false };
+    if (what === "recent") return RECENT;
     if (what === "products") return CODES[query.search] ?? { scanned: false, unit_id: null, products: [] };
     if (what === "basket") return [TEA, CUP];
     if (what === "payment-qr") return { amount: query.amount, payee: "Sample Co", promptpay_id_display: "x-1234", modules: ["10", "01"] };
@@ -264,5 +279,147 @@ describe("CounterView", () => {
     api.role = "CASHIER";
     open();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("Back does not leave an open bill: it asks, and staying keeps everything", async () => {
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "PromptPay QR" }));
+    for (let i = 0; i < 2; i++) {
+      await pressBack();
+      const dialog = within(await screen.findByRole("dialog", { name: "Leave the counter?" }));
+      expect(dialog.getByText(/If the customer has sent the money, stay/)).toBeInTheDocument();
+      expect(dialog.getByRole("button", { name: "Stay here" })).toHaveFocus(); // a stray Enter stays
+      await user.click(dialog.getByRole("button", { name: "Stay here" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    expect(window.location.pathname).toBe("/counter");
+    expect(rows()).toEqual(["1 Thai tea"]);
+    expect(api.push).not.toHaveBeenCalled();
+  });
+
+  it("asks at the link out as well, and goes where it was meant to when told so", async () => {
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("link", { name: "Back to IMS" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Leave the counter" }));
+    expect(api.push).toHaveBeenCalledExactlyOnceWith("/dashboard");
+  });
+
+  it("the browser asks before the tab is closed on a bill, also on one put aside, and not on an empty page", async () => {
+    const closing = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const user = open();
+    expect(closing()).toBe(false);
+    await shoot(user, "2000000000121");
+    expect(closing()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Put aside, next customer first" }));
+    expect(closing()).toBe(true);
+  });
+
+  it("Back while the sale is on its way does nothing, and the change stays on the screen until the next customer", async () => {
+    let answer: (sale: typeof SOLD) => void = () => {};
+    api.sell.mockImplementation(() => new Promise((r) => (answer = r)));
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "500" }));
+    await user.keyboard("{F9}");
+    await pressBack();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // a page loaded again right now must not offer to change what may be sold already
+    expect(JSON.parse(window.sessionStorage.getItem("akk_counter:5") ?? "").bill.unsure).toBe(true);
+    await act(async () => answer(SOLD));
+    expect(await screen.findByTestId("counter-done-amount")).toHaveTextContent("350.00");
+    await waitFor(() => expect(api.print).toHaveBeenCalledTimes(1));
+
+    await pressBack();
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Stay here" }));
+    cleanup();
+    open(); // came back, or loaded the page again
+    expect(await screen.findByTestId("counter-done-amount")).toHaveTextContent("350.00");
+    expect(screen.getByText(/Press Print again if/)).toBeInTheDocument();
+    expect(api.print).toHaveBeenCalledTimes(1); // no second paper by itself
+    await user.click(screen.getByRole("button", { name: "Next customer" }));
+    expect(screen.getByText("Scan a bar code to start")).toBeInTheDocument();
+    cleanup();
+    open();
+    expect(screen.queryByTestId("counter-done-amount")).toBeNull();
+  });
+
+  it("clears a bill only after asking", async () => {
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Keep it" }));
+    expect(rows()).toEqual(["1 Thai tea"]);
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear" }));
+    expect(rows()).toEqual([]);
+  });
+
+  it("shows the last bills and prints one again, without touching the open bill", async () => {
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "Last bills" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const [first, second] = (await dialog.findAllByRole("listitem")).map((li) => li.textContent);
+    expect(first).toMatch(/14:30 · RC-9.*Cash · change 350.00 · till.*150.00/);
+    expect(second).toMatch(/RC-8.*Voided · Bank transfer · other/);
+    await user.click(dialog.getByRole("button", { name: "Print RC-9 again" }));
+    await waitFor(() => expect(api.print).toHaveBeenCalledTimes(1));
+    expect(api.receipt).toHaveBeenCalledWith("/api/bff/counter-sales/31/receipt");
+    expect(screen.queryByText("pages of RC-8")).toBeNull();
+    await user.click(dialog.getAllByRole("button", { name: "Show receipt" })[1]);
+    expect(await dialog.findByText("pages of RC-8")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(rows()).toEqual(["1 Thai tea"]));
+  });
+
+  it("an admin chooses the product buttons; a cashier has no such button", async () => {
+    api.choose.mockImplementation(async ({ product_ids }: { product_ids: number[] }) => ({
+      quick: product_ids.map((id) => (id === 1 ? CUP : TEA)),
+      quick_chosen: product_ids.length > 0,
+    }));
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "Edit buttons" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByRole("button", { name: "Go back to what sells most" })).toBeNull();
+    await user.type(dialog.getByRole("searchbox"), "a");
+    await user.click(await dialog.findByRole("button", { name: /Paper cup.*Add$/ }));
+    expect(dialog.getByRole("button", { name: /Paper cup.*Added$/ })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Move Paper cup up" }));
+    await user.click(dialog.getByRole("button", { name: "Save buttons" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.choose).toHaveBeenLastCalledWith({ product_ids: [1, 2] });
+    const names = () => within(screen.getByRole("group", { name: "Product buttons" })).getAllByRole("button").map((b) => b.textContent);
+    expect(names()).toEqual([expect.stringContaining("Paper cup"), expect.stringContaining("Thai tea")]);
+
+    await user.click(screen.getByRole("button", { name: "Edit buttons" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove the button of Thai tea" }));
+    await user.click(screen.getByRole("button", { name: "Save buttons" }));
+    await waitFor(() => expect(names()).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Edit buttons" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Go back to what sells most" }));
+    await waitFor(() => expect(api.choose).toHaveBeenLastCalledWith({ product_ids: [] }));
+
+    cleanup();
+    api.role = "CASHIER";
+    open();
+    await screen.findByRole("button", { name: /Thai tea/ });
+    expect(screen.queryByRole("button", { name: "Edit buttons" })).toBeNull();
+  });
+
+  it("more than six products make a second page of buttons, out of reach until it is shown", async () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ ...TEA, id: 10 + i, name: `Tea ${i + 1}` }));
+    api.get.mockImplementation(async () => ({ vat_rate: null, promptpay: false, walk_in_name: "Walk-in", quick: many, quick_chosen: true }));
+    api.role = "CASHIER";
+    const user = open();
+    const page = async (name: string) => (await screen.findByText(name)).closest("[inert]");
+    expect(await page("Tea 6")).toBeNull();
+    expect(await page("Tea 7")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Product buttons, page 1 of 2. Next page" }));
+    expect(await page("Tea 6")).not.toBeNull();
+    expect(await page("Tea 7")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Product buttons, page 2 of 2. Next page" }));
+    expect(await page("Tea 1")).toBeNull();
   });
 });

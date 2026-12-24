@@ -12,6 +12,10 @@ export const MAIN_PRESS =
   "flex min-h-[4.25rem] flex-none items-center justify-center gap-3 rounded-[var(--r-lg)] bg-[var(--primary)] px-5 text-[1.25rem] font-semibold text-[var(--primary-fg)] shadow-[0_12px_24px_-14px_var(--primary)] transition-[background-color,box-shadow,color,filter] duration-200 hover:brightness-[1.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:bg-[var(--surface-sunken)] disabled:text-[var(--muted)] disabled:shadow-none";
 export const CARD = "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--counter-shadow)]";
 
+/** A dialog over the counter: its texts grow with the page too, and a tall one stays clear of the strip of the test site. */
+export const DIALOG = "p-6 text-[1rem] leading-[1.45] [&>h2]:pr-8 [&>h2]:text-[1.25rem]! [&>p]:text-[0.9375rem]!";
+export const TALL_DIALOG = "h-[min(46rem,calc(100dvh-2*var(--env-banner-h)-1.5rem))] max-h-none gap-4 overflow-hidden";
+
 export const baht = (value: string) => formatMoney(value, "");
 
 /** No answer, or one that says nothing about the sale: it may have been made. */

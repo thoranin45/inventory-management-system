@@ -1,35 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, Printer, TriangleAlert } from "lucide-react";
 
-import { PdfPages } from "@/components/documents/doc-preview";
-import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { CounterSale } from "@/lib/api/schemas/counter-sales";
 import { useT } from "@/lib/i18n/client";
-import { counterReceipt } from "@/lib/query/counter-sales";
-import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 import { baht, CARD, MAIN_PRESS, PRESS } from "./parts";
+import { ReceiptPaper } from "./receipt-paper";
 
 export type Printing = "getting" | "sent" | "failed";
-
-function Receipt({ sale }: { sale: CounterSale }) {
-  const t = useT();
-  const file = useQuery({ queryKey: queryKeys.counter.receipt(sale.id), queryFn: () => counterReceipt(sale.id), staleTime: Infinity });
-  return (
-    <section aria-label={t("counter.receipt")} className={cn(CARD, "wc-counter-list flex max-h-full w-[min(100%,30rem)] flex-none flex-col overflow-y-auto bg-[var(--surface-sunken)] min-[1024px]:w-[30rem]")}>
-      {file.isError ? (
-        <ErrorState error={file.error} onRetry={() => void file.refetch()} className="m-4" />
-      ) : file.data ? (
-        <PdfPages blob={file.data} zoom={1.3} label={sale.receipt_number} />
-      ) : (
-        <LoadingState label={t("common.loading")} className="m-4" />
-      )}
-    </section>
-  );
-}
 
 /** What the server recorded, in figures that can be read from the other side of the counter. */
 export function SaleDone({
@@ -39,7 +19,8 @@ export function SaleDone({
   onNext,
 }: {
   sale: CounterSale;
-  printing: Printing;
+  /** undefined: the page was opened again on this sale, and nothing was printed since */
+  printing: Printing | undefined;
   onPrint: () => void;
   onNext: () => void;
 }) {
@@ -77,7 +58,7 @@ export function SaleDone({
           <li>{t("counter.factDocuments", { invoice: sale.invoice_number, receipt: sale.receipt_number })}</li>
           {sale.in_ledger ? <li>{t("counter.factLedger")}</li> : null}
           <li role="status" className={printing === "failed" ? "text-[var(--danger)]" : undefined}>
-            {printing === "getting" ? t("counter.printGetting") : printing === "sent" ? t("counter.printSent") : t("counter.printFailed")}
+            {t(printing === "getting" ? "counter.printGetting" : printing === "sent" ? "counter.printSent" : printing === "failed" ? "counter.printFailed" : "counter.printReady")}
           </li>
         </ul>
         <div className="grid grid-cols-2 gap-3">
@@ -106,7 +87,7 @@ export function SaleDone({
           )}
         >
           <div className="flex max-h-full justify-center max-[1023.98px]:w-full min-[1024px]:pl-8">
-            <Receipt sale={sale} />
+            <ReceiptPaper saleId={sale.id} number={sale.receipt_number} className="w-[min(100%,30rem)] min-[1024px]:w-[30rem]" />
           </div>
         </div>
       ) : null}

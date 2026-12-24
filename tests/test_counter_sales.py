@@ -15,6 +15,7 @@ from app.main import app
 from app.models import (
     AuditLog,
     CompanyProfile,
+    CounterQuickProduct,
     CounterSale,
     Customer,
     GlPosting,
@@ -358,6 +359,68 @@ def test_what_the_page_starts_with(client, admin_headers, cashier, company, db_s
     assert unpriced["id"] not in order
     assert (start["vat_rate"], start["promptpay"], start["walk_in_name"]) == ("7.00", False, "ลูกค้าทั่วไป")
     assert set(start["quick"][0]) == {"id", "sku", "name", "unit_name", "image_url", "price", "units", "available"}  # no cost
+    assert start["quick_chosen"] is False
+
+
+def test_an_admin_chooses_the_buttons(client, admin_headers, cashier, warehouse_headers, db_session):
+    def choose(ids, headers=admin_headers, expected=200):
+        answer = client.put(f"{API}/quick", json={"product_ids": ids}, headers=headers)
+        assert answer.status_code == expected, answer.text
+        return answer.json().get("data")
+
+    def shown():
+        start = client.get(f"{API}/start", headers=cashier).json()["data"]
+        return [p["id"] for p in start["quick"]], start["quick_chosen"]
+
+    first, second = (_product(client, admin_headers, price=p)["id"] for p in (30, 20))
+    unpriced = _without_a_price(client, admin_headers, db_session)["id"]
+    try:
+        saved = choose([second, unpriced, first])
+        assert ([p["id"] for p in saved["quick"]], saved["quick_chosen"]) == ([second, unpriced, first], True)
+        assert shown() == ([second, unpriced, first], True)
+        choose([first, second])
+        assert shown() == ([first, second], True)
+
+        assert db_session.scalar(select(AuditLog.description).where(AuditLog.action == "COUNTER_BUTTONS")
+                                 .order_by(AuditLog.id.desc()).limit(1)).count(", ") == 1
+        choose([first, first], expected=422)
+        choose(list(range(1, 26)), expected=422)
+        choose([first, 999_999_999], expected=404)
+        choose([first], headers=cashier, expected=403)
+        choose([first], headers=warehouse_headers, expected=403)
+        assert shown() == ([first, second], True)  # a refusal changes nothing
+
+        assert client.delete(f"/api/v1/products/{first}", headers=admin_headers).status_code == 200
+        assert shown() == ([second], True)
+        choose([])
+        assert shown()[1] is False and _count(db_session, CounterQuickProduct) == 0
+    finally:
+        db_session.rollback()
+        db_session.execute(text("DELETE FROM counter_quick_products"))
+        db_session.commit()
+
+
+def test_the_last_sales_can_be_printed_again(client, admin_headers, cashier, db_session):
+    product = _product(client, admin_headers, price=30)
+    cash = _sell(client, cashier, _bill(_line(product), total="30.00", cash="100"))
+    transfer = _sell(client, cashier, _bill(_line(product), total="30.00", cash=None))
+    other = _cashier(client, db_session)
+    theirs = _sell(client, other, _bill(_line(product), total="30.00"))
+    receipt = db_session.get(CounterSale, cash["id"]).payment_receipt_id
+    voided = client.post(f"/api/v1/payment-receipts/{receipt}/void", json={"reason": "Wrong"}, headers=admin_headers)
+    assert voided.status_code == 200, voided.text
+
+    def recent(headers):
+        return client.get(f"{API}/recent", headers=headers).json()["data"]
+
+    mine = recent(cashier)
+    assert [(s["id"], s["voided"]) for s in mine] == [(transfer["id"], False), (cash["id"], True)]
+    assert (mine[1]["receipt_number"], mine[1]["amount_due"], mine[1]["cash_change"]) == (
+        cash["receipt_number"], "30.00", "70.00")
+    assert (mine[0]["payment_method"], mine[0]["cash_change"]) == ("TRANSFER", None)
+    assert set(mine[0]) == {"id", "receipt_number", "payment_method", "voided", "amount_due", "cash_change", "sold_at", "sold_by"}
+    assert [s["id"] for s in recent(other)] == [theirs["id"]]
+    assert [s["id"] for s in recent(admin_headers)][:3] == [theirs["id"], transfer["id"], cash["id"]]
 
 
 def test_the_products_of_a_bill_as_they_are_now(client, admin_headers, cashier, db_session):
@@ -427,7 +490,7 @@ def test_the_receipt_shows_cash_and_change_and_only_to_who_sold_it(client, admin
 OPEN_TO_A_CASHIER = {
     ("GET", "/api/v1/auth/me"), ("POST", "/api/v1/auth/change-password"),
     ("GET", f"{API}/start"), ("GET", f"{API}/products"), ("GET", f"{API}/basket"),
-    ("GET", f"{API}/customers"), ("GET", f"{API}/payment-qr"),
+    ("GET", f"{API}/customers"), ("GET", f"{API}/payment-qr"), ("GET", f"{API}/recent"),
     ("POST", API), ("GET", API + "/{sale_id}/receipt"),
 }
 
@@ -490,4 +553,15 @@ def test_migration_and_the_way_back(migration_engine):  # noqa: F811
     with pytest.raises(Exception, match="uq_customers_walk_in"), migration_engine.begin() as connection:
         connection.execute(text("UPDATE customers SET is_walk_in = true"))  # there is only ever one
     _move(migration_engine, "zb1a00000001", command.downgrade)
+    assert _objects(migration_engine) == before
+
+
+def test_migration_of_the_buttons_and_the_way_back(migration_engine):  # noqa: F811
+    _move(migration_engine, "zc1a00000001")
+    before = _objects(migration_engine)
+    _move(migration_engine, "zd1a00000001")
+    with migration_engine.begin() as connection:
+        connection.execute(text("INSERT INTO products (id, sku, product_name, stock_qty) VALUES (1, 'A', 'Tea', 0)"))
+        connection.execute(text("INSERT INTO counter_quick_products (product_id, position) VALUES (1, 1)"))
+    _move(migration_engine, "zc1a00000001", command.downgrade)
     assert _objects(migration_engine) == before
