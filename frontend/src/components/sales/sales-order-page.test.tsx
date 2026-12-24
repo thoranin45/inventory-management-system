@@ -148,6 +148,14 @@ describe("SalesOrderPage: what the order says", () => {
     expect(screen.getAllByText("฿1,250.00").length).toBeGreaterThan(0);
   });
 
+  it("when the prices include VAT, as at the counter, the first total is the one before VAT", () => {
+    const { unmount } = show({ total_amount: "1168.22", payment: { amount_due: "1250.00", paid: null, receipts: [], state: null } });
+    expect(screen.getByText("Before VAT").nextSibling).toHaveTextContent("฿1,168.22");
+    unmount();
+    show({ payment: { amount_due: "1337.50", paid: null, receipts: [], state: null } });
+    expect(screen.queryByText("Before VAT")).toBeNull();
+  });
+
   it("without VAT there is one total", () => {
     show({ payment: { amount_due: "1250.00", paid: null, receipts: [], state: null } });
     expect(screen.queryByText("Total with VAT")).toBeNull();

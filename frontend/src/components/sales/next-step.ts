@@ -38,7 +38,7 @@ export function currentInvoice(links: readonly LinkedDocument[]): LinkedDocument
 const owed = (invoice: LinkedDocument) => invoice.status === "ISSUED" && invoice.payment_status !== "PAID" && invoice.balance !== null;
 
 /** The one thing to do next with a sales order, for this person. The backend checks every step again. */
-export function nextSalesStep(status: string, links: readonly LinkedDocument[], role: Role): NextStep<SalesStep> {
+export function nextSalesStep(status: string, links: readonly LinkedDocument[], role: Role, channel?: string): NextStep<SalesStep> {
   const admin = isAdmin(role);
   const shipNow = admin && has(ONE_STEP_SHIP_STATUSES, status) ? "shipNow" : undefined;
   switch (status) {
@@ -64,7 +64,10 @@ export function nextSalesStep(status: string, links: readonly LinkedDocument[], 
   if (owed(invoice)) {
     return { text: invoice.is_overdue ? "docPage.nextPaymentLate" : "docPage.nextPayment", invoice, main: "receivePayment", other: complete };
   }
-  return complete ? { text: "docPage.nextComplete", main: complete } : { text: "docPage.allDone" };
+  if (!complete) return { text: "docPage.allDone" };
+  // a sale at the counter ends when it is paid: closing it as well is not a task
+  if (channel === "STORE") return { text: "docPage.storeDone", other: complete };
+  return { text: "docPage.nextComplete", main: complete };
 }
 
 export const canReturn = (status: string) => has(RETURNABLE_STATUSES, status);

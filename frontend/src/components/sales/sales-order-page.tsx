@@ -123,7 +123,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
     finance.openPayment({ customerId: order.customer_id, customerName: order.customer_name ?? null, invoiceId: invoice.id });
   };
 
-  const next = nextSalesStep(status, links, role);
+  const next = nextSalesStep(status, links, role, order.sales_channel);
   const step: Record<SalesStep, { label: string; run?: () => void; href?: string }> = {
     confirm: { label: t("sales.confirmOrder"), run: () => setDialog("confirm") },
     shipNow: { label: t("sales.shipNow"), run: () => setDialog("shipNow") },
@@ -318,6 +318,8 @@ function Goods({
         ? [{ label: t("docPage.colPacked"), cell: taken("packed_quantity") }]
         : [];
   const reserved = order.items.some((i) => i.fulfillment_allocations.length > 0);
+  // prices at the counter include VAT: the lines are more than the order's own total, which never does
+  const inclusive = compareDecimals(sumDecimals(order.items.map((i) => i.total_price)), order.total_amount) > 0;
   return (
     <GoodsTable
       rows={order.items.map((item) => {
@@ -342,7 +344,7 @@ function Goods({
         due === undefined
           ? [{ label: t("docPage.total"), value: <MoneyDisplay value={order.total_amount} /> }]
           : [
-              { label: t("docPage.goodsTotal"), value: <MoneyDisplay value={order.total_amount} /> },
+              { label: t(inclusive ? "docPage.beforeVat" : "docPage.goodsTotal"), value: <MoneyDisplay value={order.total_amount} /> },
               { label: t("docPage.totalWithVat"), value: <MoneyDisplay value={due} /> },
             ]
       }

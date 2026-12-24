@@ -39,6 +39,12 @@ describe("nextSalesStep", () => {
     expect(sale("SHIPPED", "ADMIN", doc("INVOICE", 1, PAID))).toEqual(["nextComplete", "complete"]);
   });
 
+  it("a paid sale at the counter leaves nothing to do, one that is owed does", () => {
+    expect(nextSalesStep("SHIPPED", [doc("INVOICE", 1, PAID)], "ADMIN", "STORE")).toEqual({ text: "docPage.storeDone", other: "complete" });
+    expect(nextSalesStep("SHIPPED", [doc("INVOICE", 1)], "ADMIN", "STORE").main).toBe("receivePayment");
+    expect(nextSalesStep("COMPLETED", [doc("INVOICE", 1, PAID)], "ADMIN", "STORE")).toEqual({ text: "docPage.allDone" });
+  });
+
   it("a closed order that is still owed asks for the money, and one that is paid for nothing", () => {
     expect(sale("COMPLETED", "ADMIN", doc("INVOICE", 1))).toEqual(["nextPayment", "receivePayment", 1]);
     expect(sale("COMPLETED", "ADMIN", doc("INVOICE", 1, PAID))).toEqual(["allDone"]);
