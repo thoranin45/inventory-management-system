@@ -94,13 +94,13 @@ def test_a_part_payment_and_a_carton(client, admin_headers, make_order, customer
 
 def test_an_address_leaves_no_single_word_on_its_last_line():
     s = receipt_slip_pdf._styles()
-    address = "28 หมู่ที่1 ตำบลนาอุดม อำเภอนิคมคำสร้อย จังหวัดมุกดาหาร 49130"
+    address = "123 หมู่ที่4 ตำบลหนองน้ำใส อำเภอบ้านไผ่ จังหวัดขอนแก่น 40110"
     paragraph = receipt_slip_pdf._balanced(address, s["small_center"])
     paragraph.wrap(receipt_slip_pdf.WIDTH, 0)
     assert len(paragraph.blPara.lines) == 2
     last = "".join(str(word) for word in paragraph.blPara.lines[-1][1]) if isinstance(paragraph.blPara.lines[-1], tuple) \
         else "".join(fragment.text for fragment in paragraph.blPara.lines[-1].words)
-    assert "มุกดาหาร" in last and "49130" in last
+    assert "ขอนแก่น" in last and "40110" in last
 
 
 def test_several_invoices_are_listed_without_their_goods(client, admin_headers, make_order, customer,  # noqa: F811
