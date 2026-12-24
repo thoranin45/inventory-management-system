@@ -199,3 +199,14 @@ def test_nginx_is_pinned_to_one_patch_release_everywhere():
 def test_nginx_sends_hsts():
     for path in ("nginx/prod.conf", "nginx/demo.conf"):
         assert 'add_header Strict-Transport-Security "max-age=31536000" always;' in _code(_read(path)), path
+
+
+def test_nightly_backup_script_starts_under_windows_powershell():
+    # Task Scheduler runs it with Windows PowerShell 5.1 and -File, where
+    # $PSScriptRoot is still empty inside param().
+    raw = (ROOT / "scripts/windows/nightly-backup.ps1").read_bytes()
+    assert raw.isascii()  # 5.1 reads a file without a BOM as ANSI
+    params, body = raw.decode("ascii").split("Set-StrictMode", 1)
+    code = "\n".join(line for line in params.splitlines() if not line.lstrip().startswith("#"))
+    assert "$PSScriptRoot" not in code
+    assert "$BackupDir = Split-Path -Parent $PSScriptRoot" in body
