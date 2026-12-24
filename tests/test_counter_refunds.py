@@ -35,6 +35,7 @@ from tests.test_counter_sales import (  # noqa: F401
     no_company,
 )
 from tests.test_counter_shifts import _close, approve, boss, till  # noqa: F401
+from tests.test_general_ledger import empty_ledger  # noqa: F401 - runs by itself: the ledger starts empty
 from tests.test_gl_document_posting import _amounts, ledger, posting  # noqa: F401
 
 

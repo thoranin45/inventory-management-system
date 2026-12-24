@@ -28,6 +28,7 @@ from app.models import (
     User,
 )
 from app.services import counter_sale_service, receipt_slip_pdf
+from tests.test_general_ledger import empty_ledger  # noqa: F401 - runs by itself: the ledger starts empty
 from tests.test_general_ledger_migration import _move, _objects
 from tests.test_gl_document_posting import ledger, posting  # noqa: F401
 from tests.test_migrations import migration_engine  # noqa: F401
