@@ -1196,10 +1196,10 @@ through the Asia/Bangkok business date. Decimal fidelity is preserved in JSON
 
 No Print Center. `GET /sales-orders/{id}/packing-slip-data` and
 `/shipping-label-data` return read-only JSON assembled from existing order /
-allocation / customer data. The product-label endpoint now self-heals missing
-barcode / QR PNGs instead of rendering text-only. The product QR payload is valid
-JSON (`json.dumps`) instead of a Python dict repr. No carrier integration, no
-structured shipping-address schema.
+allocation / customer data. The product label draws its bar code and QR when it
+is asked for. Both hold the product's bar code, so a scan of either finds the
+product; without a bar code the QR has the SKU (`app/services/product_codes.py`).
+No carrier integration, no structured shipping-address schema.
 
 ### Index migration (`e71a00000001`)
 

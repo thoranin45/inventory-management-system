@@ -146,8 +146,8 @@ export function ApiKeysPanel() {
           <SecretDialog
             title={t("integrations.keyMadeTitle", { name: pending.name })}
             lede={t("integrations.keyMadeLede")}
-            label={t("integrations.keyColumn")}
-            value={pending.key}
+            label={t("integrations.keyHeader")}
+            value={`Bearer ${pending.key}`}
             hint={t("integrations.keyUseHint")}
             onClose={close}
           />
