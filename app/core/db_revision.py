@@ -42,7 +42,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Orders written in a chat, and the keys they come in with: za1a00000001
 # The note a customer adds to a chat order: zb1a00000001
 # Sales at the counter, the customer without a name, order prices that include VAT: zc1a00000001
-EXPECTED_ALEMBIC_HEAD = "zc1a00000001"
+# The products on the buttons of the counter page: zd1a00000001
+EXPECTED_ALEMBIC_HEAD = "zd1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

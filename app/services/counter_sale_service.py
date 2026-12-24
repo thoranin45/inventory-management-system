@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import status
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,7 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
     CompanyProfile,
+    CounterQuickProduct,
     CounterSale,
     Customer,
     GlPosting,
@@ -67,6 +68,7 @@ QUICK_PRODUCTS = 6
 QUICK_DAYS = 90
 FOUND_PRODUCTS = 8
 FOUND_CUSTOMERS = 8
+RECENT_SALES = 20
 
 
 def _error(message: str, code: int = status.HTTP_409_CONFLICT):
@@ -117,16 +119,37 @@ def basket_service(db: Session, product_ids: list[int]) -> list[dict]:
     return _goods(db, ProductRepository(db).list_query(ids=product_ids, status="active").order_by(Product.id).all())
 
 
-def _quick_products(db: Session) -> list[Product]:
-    """What was sold in the most orders lately; a new shop gets its first products."""
+def _quick_products(db: Session) -> dict:
+    """The buttons: what the shop chose, else what was sold in the most orders lately (a new shop: its first products)."""
+    chosen = (ProductRepository(db).list_query(status="active")
+              .join(CounterQuickProduct, CounterQuickProduct.product_id == Product.id)
+              .order_by(CounterQuickProduct.position).all())
+    if chosen:
+        return {"quick": _goods(db, chosen), "quick_chosen": True}
     sold = (select(SalesOrderItem.product_id, func.count().label("orders"))
             .join(SalesOrder, SalesOrder.id == SalesOrderItem.sales_order_id)
             .where(SalesOrder.status.in_(invoice_service.BILLABLE_ORDER_STATUSES),
                    SalesOrder.shipped_at >= datetime.now(timezone.utc) - timedelta(days=QUICK_DAYS))
             .group_by(SalesOrderItem.product_id).subquery())
-    return (ProductRepository(db).list_query(status="active").outerjoin(sold, sold.c.product_id == Product.id)
-            .filter(Product.price > 0).order_by(func.coalesce(sold.c.orders, 0).desc(), Product.id)
-            .limit(QUICK_PRODUCTS).all())
+    often = (ProductRepository(db).list_query(status="active").outerjoin(sold, sold.c.product_id == Product.id)
+             .filter(Product.price > 0).order_by(func.coalesce(sold.c.orders, 0).desc(), Product.id)
+             .limit(QUICK_PRODUCTS).all())
+    return {"quick": _goods(db, often), "quick_chosen": False}
+
+
+def choose_quick_products_service(db: Session, product_ids: list[int], user: User) -> dict:
+    """Put these products on the buttons, in this order. None: back to what sells most."""
+    with UnitOfWork(db):
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended("counter_quick_products", 0))))
+        skus = dict(db.execute(select(Product.id, Product.sku)
+                               .where(Product.id.in_(product_ids), Product.is_active.is_(True))).all())
+        if len(skus) != len(product_ids):
+            _error("A product in this list is no longer sold. Take it out of the list", status.HTTP_404_NOT_FOUND)
+        db.execute(delete(CounterQuickProduct))
+        db.add_all(CounterQuickProduct(product_id=i, position=n) for n, i in enumerate(product_ids, start=1))
+        db.add(AuditLog(username=user.username, action="COUNTER_BUTTONS", table_name="counter_quick_products",
+                        description=(", ".join(skus[i] for i in product_ids) or "What sells most")[:500]))
+    return _quick_products(db)
 
 
 def start_service(db: Session) -> dict:
@@ -136,7 +159,7 @@ def start_service(db: Session) -> dict:
     return {"vat_rate": vat["vat_rate"] if vat["vat_registered"] else None,
             "promptpay": bool(profile is not None and profile.promptpay_id),
             "walk_in_name": db.scalar(select(Customer.customer_name).where(Customer.is_walk_in)) or WALK_IN_NAME,
-            "quick": _goods(db, _quick_products(db))}
+            **_quick_products(db)}
 
 
 def find_customers_service(db: Session, search: str) -> list[dict]:
@@ -278,6 +301,19 @@ def _view(db: Session, sale: CounterSale) -> dict:
         "amount_due": sale.amount_due, "cash_received": sale.cash_received, "cash_change": sale.cash_change,
         "sold_at": sale.sold_at, "in_ledger": posted == 2,
     }
+
+
+def recent_sales_service(db: Session, user: User) -> list[dict]:
+    """The last sales, newest first: a cashier's own, for an admin everybody's."""
+    query = (select(CounterSale, PaymentReceipt.receipt_number, PaymentReceipt.method, PaymentReceipt.status, User.username)
+             .join(PaymentReceipt, PaymentReceipt.id == CounterSale.payment_receipt_id)
+             .join(User, User.id == CounterSale.sold_by_user_id))
+    if not is_admin(user):
+        query = query.where(CounterSale.sold_by_user_id == user.id)
+    rows = db.execute(query.order_by(CounterSale.sold_at.desc(), CounterSale.id.desc()).limit(RECENT_SALES))
+    return [{"id": sale.id, "receipt_number": number, "payment_method": method, "voided": state == "VOID",
+             "amount_due": sale.amount_due, "cash_change": sale.cash_change, "sold_at": sale.sold_at, "sold_by": seller}
+            for sale, number, method, state, seller in rows]
 
 
 def receipt_slip_service(db: Session, sale_id: int, user: User) -> tuple[bytes, str]:

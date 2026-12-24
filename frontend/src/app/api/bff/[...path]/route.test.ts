@@ -338,9 +338,10 @@ describe("BFF allow-list", () => {
   });
 
   it("allows the counter's own calls and nothing next to them", () => {
-    for (const read of ["start", "products", "basket", "customers", "payment-qr", "7/receipt"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
+    for (const read of ["start", "products", "basket", "customers", "payment-qr", "recent", "7/receipt"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
     expect(isAllowed("POST", "counter-sales")).toBe(true);
-    for (const path of ["counter-sales", "counter-sales/7", "counter-sales/receipt"]) expect(isAllowed("GET", path)).toBe(false);
+    expect(isAllowed("PUT", "counter-sales/quick")).toBe(true);
+    for (const path of ["counter-sales", "counter-sales/7", "counter-sales/receipt", "counter-sales/quick"]) expect(isAllowed("GET", path)).toBe(false);
     for (const method of ["PUT", "PATCH", "DELETE"]) expect(isAllowed(method, "counter-sales/7")).toBe(false);
   });
 

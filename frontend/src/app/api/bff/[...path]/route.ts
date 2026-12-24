@@ -337,9 +337,11 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
   { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen)$/ },
   // Selling at the counter: all a cashier can call, next to /auth. Admins sell here too.
-  { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr)$/ },
+  { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr|recent)$/ },
   { method: "POST", pattern: /^counter-sales$/ },
   { method: "GET", pattern: /^counter-sales\/\d+\/receipt$/ },
+  // the product buttons of the counter page: admin (backend-enforced)
+  { method: "PUT", pattern: /^counter-sales\/quick$/ },
   // I1: email a document (PDF attached), its history, a test email
   { method: "GET", pattern: /^integrations\/email\/defaults$/ },
   { method: "GET", pattern: /^integrations\/email\/messages$/ },

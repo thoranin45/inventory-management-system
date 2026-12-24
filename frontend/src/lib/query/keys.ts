@@ -181,6 +181,7 @@ export const queryKeys = {
   /** Selling at the counter. */
   counter: {
     start: ["counter", "start"] as const,
+    recent: ["counter", "recent"] as const,
     products: (search: string) => ["counter", "products", search] as const,
     customers: (search: string) => ["counter", "customers", search] as const,
     qr: (amount: string) => ["counter", "qr", amount] as const,

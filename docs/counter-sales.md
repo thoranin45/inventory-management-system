@@ -49,16 +49,27 @@ walks through all routes, so a new one is closed to cashiers until it is named t
 - **Scanner:** the scan field takes the cursor back after every action, and a scan that lands in
   a number field is taken out of it and looked up. A code nobody knows is said, never guessed.
 - **`F9`** takes the money and starts the next customer.
-- **Parked bills** and the open bill stay in this browser tab for the person signed in. A reload
-  keeps them, closing the tab doesn't.
+- **Parked bills**, the open bill and the sale just made (with the change to give) stay in this
+  browser tab for the person signed in. A reload or coming back keeps them, closing the tab doesn't.
+- **Leaving by accident:** with goods on the bill, or the last sale still on the screen, the browser's
+  Back and the links on the page ask first, and closing or reloading the tab makes the browser ask.
+  While a sale is being sent Back does nothing. It is a warning, not a lock
+  (`lib/hooks/use-leave-guard.ts`), so everything is stored as well. Clearing a bill asks too.
 - **No answer from the server:** the bill is locked and offers only "send again", with the same
-  id, or parking. So an answer lost on the way can't sell twice.
+  id, or parking. So an answer lost on the way can't sell twice. A page that is loaded again while
+  a sale is on its way comes back like that.
+- **Last bills** (`GET /counter-sales/recent`): the last 20 sales from the server, to see or print a
+  receipt again. A cashier gets their own, an admin everybody's.
+- **Product buttons:** six on a page, at most 24. An admin chooses them and their order for every
+  till (`PUT /counter-sales/quick`, table `counter_quick_products`). With none chosen they are the
+  products in the most orders of the last 90 days. A product that is no longer sold loses its button.
 - **Stock:** a line over what is left is marked, and the server refuses the sale.
 - **Receipt:** the 80 mm receipt goes to the browser's print window, see
   [receipt-slip.md](receipt-slip.md). It is not an abbreviated tax invoice.
 
 Not there yet: counting the drawer at closing, discounts, refunds at the counter, a cash drawer
-signal and a list of the cashier's earlier sales.
+signal, one bill paid partly in cash and partly by transfer, a price by quantity and an
+abbreviated tax invoice.
 
-The migration is `zc1a00000001`: the table `counter_sales` and two columns. Its downgrade stops
-while a counter sale is kept.
+The migrations are `zc1a00000001` (the table `counter_sales` and two columns; its downgrade stops
+while a counter sale is kept) and `zd1a00000001` (the product buttons).

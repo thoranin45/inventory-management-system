@@ -9,9 +9,12 @@ import {
   counterCustomersEnvelope,
   counterProductsEnvelope,
   counterQrEnvelope,
+  counterQuickEnvelope,
+  counterRecentEnvelope,
   counterSaleEnvelope,
   counterStartEnvelope,
 } from "@/lib/api/schemas/counter-sales";
+import type { z } from "zod";
 import type { toSale } from "@/lib/counter-bill";
 import { queryKeys } from "./keys";
 
@@ -68,6 +71,27 @@ export function useSell() {
     // never by itself: what went wrong is shown first, and the cashier sends it again
     retry: false,
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.counter.start }),
+  });
+}
+
+/** Put these products on the buttons, in this order; none: what sells most. Admins only. */
+export function useChooseQuick() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: number[]) =>
+      (await bffJson(`${BASE}/quick`, counterQuickEnvelope, { method: "PUT", json: { product_ids: ids } })).data,
+    onSuccess: (quick) =>
+      qc.setQueryData<z.infer<typeof counterStartEnvelope>["data"]>(queryKeys.counter.start, (start) => start && { ...start, ...quick }),
+  });
+}
+
+/** The last sales, looked up each time the list is opened. */
+export function useRecentSales() {
+  return useQuery({
+    queryKey: queryKeys.counter.recent,
+    queryFn: async ({ signal }) => (await bffJson(`${BASE}/recent`, counterRecentEnvelope, { signal })).data,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
