@@ -2,7 +2,7 @@
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { DIALOG, PRESS } from "./parts";
+import { DIALOG, GO_PRESS, PRESS } from "./parts";
 
 /** One question before something is left or thrown away. The safe answer has the cursor, so a stray Enter or Esc loses nothing. */
 export function AskDialog({
@@ -33,7 +33,7 @@ export function AskDialog({
           <button
             type="button"
             autoFocus
-            className="min-h-[3rem] rounded-[var(--r-md)] bg-[var(--primary)] px-4 text-[1rem] font-semibold text-[var(--primary-fg)] transition-[filter] duration-200 hover:brightness-[1.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+            className={cn(GO_PRESS, "min-h-[3rem] px-4 text-[1rem]")}
             onClick={onStay}
           >
             {stay}

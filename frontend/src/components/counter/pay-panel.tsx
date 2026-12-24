@@ -4,16 +4,19 @@ import * as React from "react";
 import { Banknote, QrCode, TriangleAlert, UserRound, X } from "lucide-react";
 
 import { QrSvg } from "@/components/company-profile/promptpay-panel";
-import { CASH_TYPED, change, notesFor, vatInside, type Bill } from "@/lib/counter-bill";
-import { compareDecimals, subtractDecimals } from "@/lib/decimal";
+import { CASH_TYPED, change, discountTotal, notesFor, vatInside, type Bill } from "@/lib/counter-bill";
+import { compareDecimals, isZero, subtractDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { useCounterQr } from "@/lib/query/counter-sales";
 import { cn } from "@/lib/utils";
+import { Toggle } from "./fields";
 import { baht, CARD, MAIN_PRESS, PRESS } from "./parts";
 
 /** The code for this bill, or why there is none. */
-function TransferPart({ total, promptpay }: { total: string | null; promptpay: boolean }) {
+function TransferPart({ total: due, waiting, promptpay }: { total: string | null; waiting: boolean; promptpay: boolean }) {
   const t = useT();
+  // nobody is asked for money before an admin has said yes to its discount
+  const total = waiting ? null : due;
   const qr = useCounterQr(promptpay ? total : null);
   return (
     <div className="wc-counter-qr wc-view-in">
@@ -24,7 +27,7 @@ function TransferPart({ total, promptpay }: { total: string | null; promptpay: b
           ) : (
             // always on white, whatever the theme
             <p className="p-3 text-center text-[#586577]" role={qr.isError ? "alert" : undefined}>
-              {!total ? t("counter.qrEmpty") : qr.isError ? t("counter.qrFailed") : t("common.loading")}
+              {!total ? t(waiting ? "counter.qrWaiting" : "counter.qrEmpty") : qr.isError ? t("counter.qrFailed") : t("common.loading")}
             </p>
           )}
         </div>
@@ -34,7 +37,9 @@ function TransferPart({ total, promptpay }: { total: string | null; promptpay: b
       <div className="flex min-w-0 flex-col gap-2 leading-[1.4]">
         {promptpay && total ? <p className="text-[1.0625rem] font-semibold">{t("counter.qrAmount", { amount: baht(total) })}</p> : null}
         {promptpay && qr.data?.payee ? <p className="text-[0.9375rem] text-[var(--muted)]">{t("counter.qrPayee", { name: qr.data.payee })}</p> : null}
-        <p className="rounded-[var(--r-md)] bg-[var(--warning-subtle)] px-3 py-2 text-[0.9375rem] text-[var(--warning)]">{t("counter.checkBank")}</p>
+        {waiting ? null : (
+          <p className="rounded-[var(--r-md)] bg-[var(--warning-subtle)] px-3 py-2 text-[0.9375rem] text-[var(--warning)]">{t("counter.checkBank")}</p>
+        )}
       </div>
     </div>
   );
@@ -120,6 +125,7 @@ export interface PayButton {
 export function PayPanel({
   bill,
   total,
+  waiting,
   vatRate,
   promptpay,
   walkIn,
@@ -136,6 +142,8 @@ export function PayPanel({
 }: {
   bill: Bill;
   total: string | null;
+  /** the discount still needs an admin */
+  waiting: boolean;
   vatRate: string | null;
   promptpay: boolean;
   walkIn: string;
@@ -152,7 +160,7 @@ export function PayPanel({
 }) {
   const t = useT();
   const locked = busy || bill.unsure;
-  const lines = t("counter.lines", { n: bill.lines.length });
+  const taken = total ? discountTotal(bill) : "0";
   const onDark =
     "border border-white/35 bg-white/10 font-medium transition-colors duration-200 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-60";
   return (
@@ -177,7 +185,10 @@ export function PayPanel({
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-white/20 pt-3">
             <span className="font-medium">{t("counter.toPay")}</span>
-            <span className="tnum text-[0.9375rem] text-white/85">{lines}</span>
+            <span className="tnum text-right text-[0.9375rem] text-white/85">
+              {t("counter.lines", { n: bill.lines.length })}
+              {isZero(taken) ? "" : ` · ${t("counter.discountAll", { amount: baht(taken) })}`}
+            </span>
           </div>
           <div key={total ?? "0"} data-testid="counter-total" className="wc-counter-tick tnum text-right text-[4rem] font-bold leading-[1.1] tracking-[-0.02em]">
             {baht(total ?? "0")}
@@ -187,39 +198,21 @@ export function PayPanel({
           </div>
         </div>
 
-        <div role="group" aria-label={t("counter.method")} className="relative grid flex-none grid-cols-2 rounded-[var(--r-lg)] bg-[var(--surface-sunken)] p-1">
-          <span
-            aria-hidden
-            className={cn(
-              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[var(--r-md)] border border-[var(--accent)] bg-[var(--surface)] transition-transform duration-300 ease-[var(--ease-out-soft)]",
-              bill.method === "TRANSFER" && "translate-x-full",
-            )}
-          />
-          {(["CASH", "TRANSFER"] as const).map((method) => {
-            const Icon = method === "CASH" ? Banknote : QrCode;
-            return (
-              <button
-                key={method}
-                type="button"
-                aria-pressed={bill.method === method}
-                onClick={() => onMethod(method)}
-                className={cn(
-                  "relative flex h-12 items-center justify-center gap-2 rounded-[var(--r-md)] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
-                  bill.method === method ? "text-[var(--accent)]" : "text-[var(--muted)] hover:text-[var(--foreground)]",
-                )}
-              >
-                <Icon aria-hidden className="h-5 w-5" />
-                {method === "CASH" ? t("counter.cash") : promptpay ? t("counter.promptpay") : t("counter.transfer")}
-              </button>
-            );
-          })}
-        </div>
+        <Toggle
+          label={t("counter.method")}
+          value={bill.method}
+          options={[
+            { key: "CASH", label: t("counter.cash"), icon: Banknote },
+            { key: "TRANSFER", label: t(promptpay ? "counter.promptpay" : "counter.transfer"), icon: QrCode },
+          ]}
+          onChange={onMethod}
+        />
 
         <div className="wc-counter-money">
           {bill.method === "CASH" ? (
             <CashPart bill={bill} total={total} cashRef={cashRef} onCash={onCash} onEnter={() => payRef.current?.focus()} />
           ) : (
-            <TransferPart total={total} promptpay={promptpay} />
+            <TransferPart total={total} waiting={waiting} promptpay={promptpay} />
           )}
         </div>
       </fieldset>

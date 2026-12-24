@@ -3,12 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, CirclePause, ReceiptText, ScanBarcode, Store, Trash2 } from "lucide-react";
+import { BadgePercent, ChevronLeft, CirclePause, Coins, ReceiptText, ScanBarcode, Store, Trash2, Undo2 } from "lucide-react";
 import { flushSync } from "react-dom";
 
 import { UserMenu } from "@/components/shell/user-menu";
 import { useSession } from "@/components/session-provider";
 import { ErrorState } from "@/components/ui/states";
+import { isApiError } from "@/lib/api/errors";
 import type { CounterProduct } from "@/lib/api/schemas/counter-sales";
 import { isAdmin } from "@/lib/auth/permissions";
 import {
@@ -16,10 +17,15 @@ import {
   billTotal,
   change,
   changeUnit,
+  discountOf,
+  discountTotal,
+  goodsTotal,
+  needsApproval,
   newBill,
   refreshed,
   removeLine,
   setCount,
+  setDiscount,
   step,
   toSale,
   type Bill,
@@ -30,23 +36,33 @@ import { businessDayAndTime } from "@/lib/format";
 import { useLeaveGuard } from "@/lib/hooks/use-leave-guard";
 import { useT } from "@/lib/i18n/client";
 import { usePrintPdf } from "@/lib/pdf/print";
-import { counterBasket, counterReceipt, findCounterProducts, useCounterStart, useSell } from "@/lib/query/counter-sales";
+import { counterBasket, counterReceipt, counterRefundSlip, findCounterProducts, useCounterStart, useSell } from "@/lib/query/counter-sales";
 import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
+import { ApprovalDialog } from "./approval-form";
 import { AskDialog } from "./ask-dialog";
 import { BillTable } from "./bill-table";
 import { CustomerDialog } from "./customer-dialog";
-import { CARD, isUnsure, PRESS, refusal } from "./parts";
+import { DiscountDialog } from "./discount-dialog";
+import { baht, CARD, isUnsure, PRESS, refusal } from "./parts";
 import { PayPanel, type PayButton } from "./pay-panel";
 import { QuickEditor } from "./quick-editor";
 import { QuickProducts } from "./quick-products";
 import { RecentSales } from "./recent-sales";
+import { RefundDialog } from "./refund-dialog";
 import { SaleDone, type Printing } from "./sale-done";
 import { ScanField } from "./scan-field";
+import { ShiftDialog } from "./shift-dialog";
+import { ShiftGate } from "./shift-gate";
 
 /** A scanner types this fast; nobody does, six keys in a row. */
 const SCAN_GAP_MS = 50;
 const SCAN_LENGTH = 6;
+
+const HEAD_PRESS = cn(
+  PRESS,
+  "flex h-10 flex-none items-center gap-2 border-transparent bg-transparent px-3 text-[0.9375rem] text-[var(--muted)] hover:border-transparent hover:text-[var(--accent)] max-[767.98px]:px-2.5",
+);
 
 /** The keys of the last scan, wherever the cursor was, and the bill as it was before them. */
 interface Burst {
@@ -80,7 +96,10 @@ export function CounterView() {
   const [looking, setLooking] = React.useState(0);
   const [problem, setProblem] = React.useState<string[]>([]);
   /** what is open over the page */
-  const [open, setOpen] = React.useState<"customer" | "buttons" | "recent" | "clear" | null>(null);
+  const [open, setOpen] = React.useState<"customer" | "buttons" | "recent" | "clear" | "shift" | "refund" | "discount" | "approve" | null>(null);
+  /** the line the discount is for (null: the whole bill), and the receipt the refund starts with */
+  const [discounted, setDiscounted] = React.useState<string | null>(null);
+  const [refunded, setRefunded] = React.useState("");
   /** on its way to the server; the bill is kept as one without an answer until there is one */
   const [selling, setSelling] = React.useState(false);
   const [printed, setPrinted] = React.useState<{ id: number; printing: Printing } | null>(null);
@@ -92,20 +111,30 @@ export function CounterView() {
   const leaving = useLeaveGuard(selling ? "hold" : done || bill.lines.length ? "ask" : null, selling || Boolean(done || bill.lines.length || parked.length));
   const walkIn = start.data?.walk_in_name ?? t("counter.walkIn");
   const promptpay = start.data?.promptpay ?? false;
+  const shift = start.data?.shift ?? null;
+  /** what is taken off without asking; an admin asks nobody */
+  const allowed = admin ? null : (start.data?.cashier_discount_percent ?? "0");
+  const waiting = total !== null && needsApproval(bill, allowed);
+  const goods = goodsTotal(bill);
+  /** nothing is sold without a shift, but what may be sold already has to be finished */
+  const gate = start.data !== undefined && !shift && !done && !bill.unsure && !selling;
 
+  const cannotPay = !bill.lines.length
+    ? looking ? "counter.looking" : "counter.noLines"
+    : looking
+      ? "counter.looking"
+      : !total
+        ? goods ? "counter.discountCheck" : "counter.checkLines"
+        : !waiting && !enough
+          ? "counter.enterCash"
+          : null;
   const button: PayButton = selling
     ? { label: t("counter.selling"), ready: false }
     : bill.unsure
       ? { label: t("counter.sendAgain"), ready: true }
-      : !bill.lines.length
-        ? { label: looking ? t("counter.looking") : t("counter.noLines"), ready: false }
-        : looking
-          ? { label: t("counter.looking"), ready: false }
-          : !total
-            ? { label: t("counter.checkLines"), ready: false }
-            : !enough
-              ? { label: t("counter.enterCash"), ready: false }
-              : { label: bill.method === "CASH" ? t("counter.takeCash") : t("counter.transferIn"), ready: true };
+      : cannotPay
+        ? { label: t(cannotPay), ready: false }
+        : { label: t(waiting ? "counter.approveAsk" : bill.method === "CASH" ? "counter.takeCash" : "counter.transferIn"), ready: true };
 
   const toScan = () => scanRef.current?.focus();
   const shut = () => setOpen(null);
@@ -150,6 +179,11 @@ export function CounterView() {
 
   const paper = async (id: number) =>
     print(await qc.fetchQuery({ queryKey: queryKeys.counter.receipt(id), queryFn: () => counterReceipt(id), staleTime: Infinity }));
+  const refundSlip = async (id: number) => print(await counterRefundSlip(id));
+  const openRefund = (receipt: string) => {
+    setRefunded(receipt);
+    setOpen("refund");
+  };
   const printReceipt = async (id: number) => {
     const say = (printing: Printing) => setPrinted((p) => (printing === "getting" || p?.id === id ? { id, printing } : p));
     say("getting");
@@ -163,6 +197,7 @@ export function CounterView() {
 
   const pay = async () => {
     if (!button.ready || !total || sending.current) return;
+    if (waiting && !bill.unsure) return setOpen("approve");
     sending.current = true;
     setSelling(true);
     setProblem([]);
@@ -175,10 +210,12 @@ export function CounterView() {
       void printReceipt(sale.id);
     } catch (error) {
       if (isUnsure(error)) return setProblem([t("counter.errUnsure")]);
-      // refused: nothing was sold, so the bill can be changed again
-      setBill((b) => ({ ...b, unsure: false }));
+      // refused: nothing was sold, so the bill can be changed again. An approval that was refused is of no use.
+      const refused = isApiError(error) && error.status === 403;
+      setBill((b) => ({ ...b, unsure: false, ...(refused ? { approval: undefined } : {}) }));
       setSelling(false);
       setProblem(refusal(t, error));
+      void start.refetch(); // the shift or the discount limit may be what changed
       await refresh(bill);
     } finally {
       sending.current = false;
@@ -215,7 +252,7 @@ export function CounterView() {
 
   const onKey = React.useEffectEvent((e: KeyboardEvent) => {
     const at = e.target instanceof HTMLElement ? e.target : null;
-    if (open || leaving.asking || at?.closest("[role=dialog], [role=menu]")) return;
+    if (open || gate || leaving.asking || at?.closest("[role=dialog], [role=menu]")) return;
     if (e.key === "F9") {
       e.preventDefault();
       if (e.repeat) return;
@@ -247,6 +284,11 @@ export function CounterView() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
+
+  const askDiscount = (line: string | null) => {
+    setDiscounted(line);
+    setOpen("discount");
+  };
 
   const shownProblem = problem.length ? problem : bill.unsure && !selling ? [t("counter.errUnsure")] : [];
 
@@ -288,14 +330,24 @@ export function CounterView() {
             ))}
           </div>
         ) : null}
-        <button
-          type="button"
-          className={cn(PRESS, "flex h-10 flex-none items-center gap-2 border-transparent bg-transparent px-3 text-[0.9375rem] text-[var(--muted)] hover:border-transparent hover:text-[var(--accent)]")}
-          onClick={() => setOpen("recent")}
-        >
-          <ReceiptText aria-hidden className="h-5 w-5" />
-          <span className="max-[767.98px]:sr-only">{t("counter.recent")}</span>
-        </button>
+        <div className="flex flex-none">
+          {shift ? (
+            <>
+              <button type="button" disabled={selling} className={HEAD_PRESS} onClick={() => setOpen("shift")}>
+                <Coins aria-hidden className="h-5 w-5" />
+                <span className="max-[767.98px]:sr-only">{t("counter.shift")}</span>
+              </button>
+              <button type="button" disabled={selling} className={HEAD_PRESS} onClick={() => openRefund("")}>
+                <Undo2 aria-hidden className="h-5 w-5" />
+                <span className="max-[767.98px]:sr-only">{t("counter.refund")}</span>
+              </button>
+            </>
+          ) : null}
+          <button type="button" className={HEAD_PRESS} onClick={() => setOpen("recent")}>
+            <ReceiptText aria-hidden className="h-5 w-5" />
+            <span className="max-[767.98px]:sr-only">{t("counter.recent")}</span>
+          </button>
+        </div>
         <div className="flex-none [&>button>span:last-child]:text-[0.9375rem]">
           <UserMenu />
         </div>
@@ -309,6 +361,8 @@ export function CounterView() {
           onPrint={() => void printReceipt(done.id)}
           onNext={next}
         />
+      ) : gate ? (
+        <ShiftGate />
       ) : (
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 min-[1024px]:grid-cols-[minmax(0,1fr)_clamp(22rem,34%,36rem)] min-[1024px]:grid-rows-[minmax(0,1fr)] min-[1024px]:px-5">
           <section aria-label={t("counter.goods")} className="flex min-h-0 min-w-0 flex-col gap-3">
@@ -334,6 +388,7 @@ export function CounterView() {
                           step: (key, by) => setBill((b) => step(b, key, by)),
                           unit: (key, unitId) => setBill((b) => changeUnit(b, key, unitId)),
                           remove: (key) => setBill((b) => removeLine(b, key)),
+                          discount: askDiscount,
                           leave: toScan,
                         }}
                       />
@@ -343,6 +398,11 @@ export function CounterView() {
                     <button type="button" disabled={selling} className={cn(PRESS, "flex h-11 items-center gap-2 px-4")} onClick={park}>
                       <CirclePause aria-hidden className="h-5 w-5 text-[var(--muted)]" />
                       {t("counter.park")}
+                    </button>
+                    <button type="button" disabled={locked || !goods} className={cn(PRESS, "flex h-11 items-center gap-2 px-4")} onClick={() => askDiscount(null)}>
+                      <BadgePercent aria-hidden className={cn("h-5 w-5", bill.discount ? "text-[var(--accent)]" : "text-[var(--muted)]")} />
+                      {t("counter.discountBill")}
+                      {bill.discount && goods ? <span className="tnum text-[var(--accent)]">−{baht(discountOf(bill.discount, goods))}</span> : null}
                     </button>
                     <button
                       type="button"
@@ -370,6 +430,7 @@ export function CounterView() {
           <PayPanel
             bill={bill}
             total={total}
+            waiting={waiting}
             vatRate={start.data?.vat_rate ?? null}
             promptpay={promptpay}
             walkIn={walkIn}
@@ -397,7 +458,37 @@ export function CounterView() {
         }}
       />
       <QuickEditor open={open === "buttons"} products={start.data?.quick ?? []} chosen={start.data?.quick_chosen ?? false} onOpenChange={shut} />
-      <RecentSales open={open === "recent"} admin={admin} onOpenChange={shut} onPrint={paper} />
+      <RecentSales open={open === "recent"} admin={admin} onOpenChange={shut} onPrint={paper} onRefund={shift ? openRefund : undefined} />
+      <RefundDialog open={open === "refund"} receipt={refunded} admin={admin} onOpenChange={shut} onPrint={refundSlip} />
+      <ShiftDialog
+        open={open === "shift"}
+        shift={shift}
+        blocked={bill.unsure || parked.some((b) => b.unsure)}
+        waiting={(bill.lines.length ? 1 : 0) + parked.length}
+        onOpenChange={shut}
+      />
+      <DiscountDialog
+        open={open === "discount"}
+        bill={bill}
+        line={discounted}
+        percent={allowed}
+        onOpenChange={shut}
+        onUse={(discount) => {
+          setBill((b) => setDiscount(b, discounted, discount));
+          setProblem([]);
+          shut();
+        }}
+      />
+      <ApprovalDialog
+        open={open === "approve"}
+        ask={{ purpose: "DISCOUNT", client_request_id: bill.id, amount: discountTotal(bill) }}
+        onOpenChange={shut}
+        onApproved={({ approval, approved_by }) => {
+          setBill((b) => ({ ...b, approval: { note: approval, by: approved_by, amount: discountTotal(b) } }));
+          setProblem([]);
+          shut();
+        }}
+      />
       <AskDialog
         open={open === "clear"}
         title={t("counter.clearTitle")}

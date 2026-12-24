@@ -3,7 +3,7 @@
 import { ChevronsUpDown, Minus, Plus, X } from "lucide-react";
 
 import { plainNumber } from "@/lib/api/schemas/units";
-import { lineAmount, lineKey, lineTrouble, unitOf, unitsOf, type Bill, type BillLine, type LineTrouble } from "@/lib/counter-bill";
+import { lineAmount, lineGross, lineKey, lineTrouble, unitOf, unitsOf, type Bill, type BillLine, type LineTrouble } from "@/lib/counter-bill";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ const TROUBLE: Record<LineTrouble, MessageKey> = {
   unit: "counter.lineUnit",
   price: "counter.linePrice",
   count: "counter.lineCount",
+  discount: "counter.lineDiscount",
   stock: "counter.lineStock",
 };
 
@@ -30,6 +31,7 @@ export interface BillActions {
   step: (key: string, by: 1 | -1) => void;
   unit: (key: string, unitId: number | null) => void;
   remove: (key: string) => void;
+  discount: (key: string) => void;
   /** done with a field: the next scan goes to the scan field again */
   leave: () => void;
 }
@@ -45,6 +47,8 @@ function Row({ bill, line, act }: { bill: Bill; line: BillLine; act: BillActions
   const units = unitsOf(product);
   const unit = unitOf(line);
   const amount = lineAmount(line);
+  const gross = lineGross(line);
+  const { discount } = line;
   const trouble = lineTrouble(bill, line);
   const left = [
     t("counter.left", { n: plainNumber(product.available), unit: product.unit_name ?? "" }),
@@ -112,7 +116,23 @@ function Row({ bill, line, act }: { bill: Bill; line: BillLine; act: BillActions
           </button>
         </div>
       </td>
-      <td className={cn(cell, "tnum text-right text-[1.1875rem] font-semibold @max-[44rem]:order-3")}>{amount ? baht(amount) : "–"}</td>
+      <td className={cn(cell, "tnum py-1 text-right @max-[44rem]:order-3")}>
+        {/* the amount is the button for a discount: nothing more in the row, and nothing moves when there is one */}
+        <button
+          type="button"
+          disabled={!gross}
+          className="-mr-2 ml-auto flex min-h-[3.25rem] flex-col items-end justify-center rounded-[var(--r-md)] px-2 leading-[1.25] transition-colors duration-200 hover:bg-[var(--accent-subtle)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none"
+          aria-label={t(discount ? "counter.discountOf" : "counter.discountNone", { name: product.name })}
+          onClick={() => act.discount(key)}
+        >
+          <span className="text-[1.1875rem] font-semibold">{amount ? baht(amount) : "–"}</span>
+          <span className={cn("whitespace-nowrap text-[0.875rem]", discount ? "font-medium text-[var(--accent)]" : "text-[var(--muted)]")}>
+            {discount
+              ? t("counter.discountOff", { amount: discount.kind === "PERCENT" ? `${Number(discount.value)}%` : baht(discount.value) })
+              : t("counter.discount")}
+          </span>
+        </button>
+      </td>
       <td className={cn(cell, "pr-4 @max-[44rem]:justify-self-end @max-[44rem]:pr-0")}>
         <button
           type="button"

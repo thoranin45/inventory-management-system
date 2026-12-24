@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { CounterRecent } from "@/lib/api/schemas/counter-sales";
+import { compareDecimals, isZero } from "@/lib/decimal";
 import { formatDocDate, businessDayAndTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useRecentSales } from "@/lib/query/counter-sales";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { baht, DIALOG, PRESS, TALL_DIALOG } from "./parts";
 import { ReceiptPaper } from "./receipt-paper";
 
-function Sales({ admin, onPrint }: { admin: boolean; onPrint: (saleId: number) => Promise<void> }) {
+function Sales({ admin, onPrint, onRefund }: { admin: boolean; onPrint: (saleId: number) => Promise<void>; onRefund?: (receipt: string) => void }) {
   const { t, locale } = useI18n();
   const sales = useRecentSales();
   const [shown, setShown] = React.useState<CounterRecent | null>(null);
@@ -66,6 +67,7 @@ function Sales({ admin, onPrint }: { admin: boolean; onPrint: (saleId: number) =
                       sale.voided ? t("counter.recentVoided") : null,
                       t(sale.payment_method === "CASH" ? "counter.cash" : "counter.transfer"),
                       sale.cash_change === null ? null : t("counter.recentChange", { change: baht(sale.cash_change) }),
+                      isZero(sale.refunded) ? null : t("counter.recentRefunded", { amount: baht(sale.refunded) }),
                       admin ? sale.sold_by : null,
                     ]
                       .filter(Boolean)
@@ -73,7 +75,12 @@ function Sales({ admin, onPrint }: { admin: boolean; onPrint: (saleId: number) =
                   </span>
                 </span>
                 <span className={cn("tnum flex-none text-[1.1875rem] font-semibold", sale.voided && "text-[var(--muted)] line-through")}>{baht(sale.amount_due)}</span>
-                <span className="flex flex-none gap-2">
+                <span className="flex flex-none flex-wrap gap-2">
+                  {onRefund && !sale.voided && compareDecimals(sale.refunded, sale.amount_due) < 0 ? (
+                    <button type="button" className={cn(PRESS, "min-h-11 px-3.5")} aria-label={t("counter.recentRefund", { number: sale.receipt_number })} onClick={() => onRefund(sale.receipt_number)}>
+                      {t("counter.refund")}
+                    </button>
+                  ) : null}
                   <button type="button" className={cn(PRESS, "min-h-11 px-3.5")} aria-expanded={open} onClick={() => setShown(open ? null : sale)}>
                     {open ? t("counter.hideReceipt") : t("counter.showReceipt")}
                   </button>
@@ -108,11 +115,14 @@ export function RecentSales({
   admin,
   onOpenChange,
   onPrint,
+  onRefund,
 }: {
   open: boolean;
   admin: boolean;
   onOpenChange: (open: boolean) => void;
   onPrint: (saleId: number) => Promise<void>;
+  /** left out while no shift is open: money can't leave a drawer nobody counted */
+  onRefund?: (receipt: string) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -122,7 +132,7 @@ export function RecentSales({
         description={t(admin ? "counter.recentLedeAdmin" : "counter.recentLede")}
         className={cn(DIALOG, TALL_DIALOG, "w-[min(72rem,94vw)]")}
       >
-        <Sales admin={admin} onPrint={onPrint} />
+        <Sales admin={admin} onPrint={onPrint} onRefund={onRefund} />
       </DialogContent>
     </Dialog>
   );

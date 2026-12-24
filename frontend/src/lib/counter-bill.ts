@@ -1,14 +1,16 @@
 import { z } from "zod";
 
-import { counterProductSchema, type CounterProduct } from "@/lib/api/schemas/counter-sales";
+import { counterProductSchema, type CounterProduct, type RefundLine } from "@/lib/api/schemas/counter-sales";
 import { newClientRequestId } from "@/lib/api/schemas/payments";
 import { plainNumber, toBase } from "@/lib/api/schemas/units";
 import {
   compareDecimals,
   divideDecimals,
   isDecimalString,
+  isZero,
   multiplyDecimals,
   roundHalfUp,
+  shareOf,
   subtractDecimals,
   sumDecimals,
   type DecimalString,
@@ -19,12 +21,17 @@ import {
  * has the prices, adds up by itself and refuses the sale when the two totals differ.
  */
 
+/** What is taken off, as it was typed: baht, or a percentage that follows the amount. */
+const discountSchema = z.object({ kind: z.enum(["BAHT", "PERCENT"]), value: z.string() });
+export type Discount = z.infer<typeof discountSchema>;
+
 const lineSchema = z.object({
   product: counterProductSchema,
   /** null: the unit the stock is counted in */
   unit_id: z.number().nullable(),
   /** as typed, in the unit of the line */
   count: z.string(),
+  discount: discountSchema.optional(),
   /** the product is no longer sold */
   gone: z.boolean().optional(),
 });
@@ -37,6 +44,10 @@ export const billSchema = z.object({
   /** the line touched last */
   last: z.string().nullable(),
   customer: z.object({ id: z.number(), name: z.string() }).nullable(),
+  /** taken off the whole bill, after the lines */
+  discount: discountSchema.optional(),
+  /** an admin's yes to discounts of up to this much: good for this bill and a few minutes */
+  approval: z.object({ note: z.string(), by: z.string(), amount: z.string() }).optional(),
   method: z.enum(["CASH", "TRANSFER"]),
   /** what the customer handed over, as typed */
   cash: z.string(),
@@ -77,14 +88,28 @@ export function baseOf(line: BillLine): DecimalString | null {
   return unit && isCount(line.count) ? toBase(line.count, unit.factor) : null;
 }
 
-/** What the line costs; null when that can't be said. */
-export function lineAmount(line: BillLine): DecimalString | null {
+/** What the line costs before its discount; null when that can't be said. */
+export function lineGross(line: BillLine): DecimalString | null {
   const unit = unitOf(line);
   if (line.gone || !unit?.price || baseOf(line) === null) return null;
   return roundHalfUp(multiplyDecimals(line.count.trim(), unit.price), 2);
 }
 
-export type LineTrouble = "gone" | "unit" | "price" | "count" | "stock";
+/** A discount in baht. */
+export function discountOf(discount: Discount | undefined, amount: DecimalString): DecimalString {
+  if (!discount) return "0.00";
+  return discount.kind === "BAHT" ? sumDecimals([discount.value], 2) : shareOf(amount, discount.value, "100");
+}
+
+/** What the customer pays for the line; null when that can't be said, or the discount is more than the price. */
+export function lineAmount(line: BillLine): DecimalString | null {
+  const gross = lineGross(line);
+  if (gross === null) return null;
+  const amount = subtractDecimals(gross, discountOf(line.discount, gross), 2);
+  return compareDecimals(amount, "0") < 0 ? null : amount;
+}
+
+export type LineTrouble = "gone" | "unit" | "price" | "count" | "discount" | "stock";
 
 /** What is wrong with a line. "stock" is a warning (the server decides), the others stop the sale. */
 export function lineTrouble(bill: Bill, line: BillLine): LineTrouble | null {
@@ -93,6 +118,7 @@ export function lineTrouble(bill: Bill, line: BillLine): LineTrouble | null {
   if (!unit) return "unit";
   if (!unit.price) return "price";
   if (baseOf(line) === null) return "count";
+  if (lineAmount(line) === null) return "discount";
   const wanted = bill.lines.filter((l) => l.product.id === line.product.id).map((l) => baseOf(l) ?? "0");
   return compareDecimals(sumDecimals(wanted), line.product.available) > 0 ? "stock" : null;
 }
@@ -108,7 +134,7 @@ const addCounts = (a: string, b: string) => plainNumber(sumDecimals([isCount(a) 
 export function addProduct(bill: Bill, product: CounterProduct, unit_id: number | null): Bill {
   const key = lineKey({ product, unit_id });
   const before = bill.lines.find((l) => lineKey(l) === key);
-  const line: BillLine = { product, unit_id, count: before ? addCounts(before.count, "1") : "1" };
+  const line: BillLine = { product, unit_id, count: before ? addCounts(before.count, "1") : "1", discount: before?.discount };
   const others = bill.lines.filter((l) => l !== before).map((l) => (l.product.id === product.id ? { ...l, product, gone: false } : l));
   return withLines(bill, [line, ...others], key);
 }
@@ -134,7 +160,14 @@ export function changeUnit(bill: Bill, key: string, unit_id: number | null): Bil
   const next = lineKey({ ...line, unit_id });
   const there = bill.lines.find((l) => lineKey(l) === next);
   const count = there ? addCounts(there.count, isCount(line.count) ? line.count.trim() : "0") : line.count;
-  return withLines(bill, bill.lines.filter((l) => l !== there).map((l) => (l === line ? { ...l, unit_id, count } : l)), next);
+  const discount = line.discount ?? there?.discount;
+  return withLines(bill, bill.lines.filter((l) => l !== there).map((l) => (l === line ? { ...l, unit_id, count, discount } : l)), next);
+}
+
+/** Take something off one line, or off the whole bill (no key); nothing: as it was. */
+export function setDiscount(bill: Bill, key: string | null, discount: Discount | undefined): Bill {
+  if (key === null) return { ...bill, discount, cash: "" };
+  return withLines(bill, bill.lines.map((l) => (lineKey(l) === key ? { ...l, discount } : l)), key);
 }
 
 /** The products as the server has them now: new prices and units, and what is no longer sold. */
@@ -151,12 +184,40 @@ export function refreshed(bill: Bill, products: CounterProduct[]): Bill {
 
 /* ------------------------------------------------------------ money */
 
-/** What the customer pays; null while a line is not right. */
-export function billTotal(bill: Bill): DecimalString | null {
+/** The goods after the discounts of their lines: what a discount on the whole bill is taken from. Null while a line is not right. */
+export function goodsTotal(bill: Bill): DecimalString | null {
   const amounts = bill.lines.map(lineAmount);
-  if (!amounts.length || amounts.some((a) => a === null)) return null;
-  const total = sumDecimals(amounts as string[], 2);
+  return !amounts.length || amounts.some((a) => a === null) ? null : sumDecimals(amounts as string[], 2);
+}
+
+/** What the customer pays; null while a line is not right, or nothing would be left to pay. */
+export function billTotal(bill: Bill): DecimalString | null {
+  const goods = goodsTotal(bill);
+  if (goods === null) return null;
+  const total = subtractDecimals(goods, discountOf(bill.discount, goods), 2);
   return compareDecimals(total, "0") > 0 ? total : null;
+}
+
+/** Everything taken off, on the lines and on the bill. */
+export function discountTotal(bill: Bill): DecimalString {
+  const lines = bill.lines.map((l) => discountOf(l.discount, lineGross(l) ?? "0"));
+  return sumDecimals([...lines, discountOf(bill.discount, goodsTotal(bill) ?? "0")], 2);
+}
+
+/** What a cashier may take off this bill alone, as counter_approval.cashier_allowance has it. */
+export function allowanceOf(bill: Bill, percent: DecimalString): DecimalString {
+  const gross = bill.lines.map((l) => lineGross(l) ?? "0");
+  const whole = shareOf(sumDecimals(gross, 2), percent, "100");
+  const byLine = sumDecimals(gross.map((g) => shareOf(g, percent, "100")), 2);
+  return compareDecimals(whole, byLine) > 0 ? whole : byLine;
+}
+
+/** Whether an admin has to say yes first. `percent`: what a cashier gives alone; null for an admin, who asks nobody. */
+export function needsApproval(bill: Bill, percent: DecimalString | null): boolean {
+  if (percent === null) return false;
+  const discount = discountTotal(bill);
+  if (compareDecimals(discount, allowanceOf(bill, percent)) <= 0) return false;
+  return !bill.approval || compareDecimals(discount, bill.approval.amount) > 0;
 }
 
 /** The VAT inside a price that includes it. */
@@ -166,10 +227,16 @@ export const vatInside = (total: DecimalString, rate: DecimalString): DecimalStr
 /** Notes are typed with at most seven figures: a bar code read into the field is no money. */
 export const CASH_TYPED = /^\d{0,7}(\.\d{0,2})?$/;
 
+/** The same field, as it is sent; null when it is no amount (yet). */
+export function typedMoney(text: string): DecimalString | null {
+  const money = text.replace(/\.$/, "");
+  return isDecimalString(money) ? sumDecimals([money], 2) : null;
+}
+
 /** Received less due: negative when it is not enough; null when nothing was typed. */
 export function change(bill: Bill, total: DecimalString): DecimalString | null {
-  const cash = bill.cash.replace(/\.$/, "");
-  return isDecimalString(cash) ? subtractDecimals(cash, total, 2) : null;
+  const cash = typedMoney(bill.cash);
+  return cash === null ? null : subtractDecimals(cash, total, 2);
 }
 
 /** The total rounded up to the notes a customer hands over: 412 → 500, 1,000. */
@@ -182,8 +249,9 @@ export function notesFor(total: DecimalString): string[] {
   return [...new Set(notes)];
 }
 
-/** The body of POST /counter-sales. No price goes along, only the total that was shown. */
+/** The body of POST /counter-sales. No price goes along, only what is taken off and the total that was shown. */
 export function toSale(bill: Bill, total: DecimalString) {
+  const taken = (name: string, amount: DecimalString) => (isZero(amount) ? {} : { [name]: amount });
   return {
     client_request_id: bill.id,
     ...(bill.customer ? { customer_id: bill.customer.id } : {}),
@@ -191,9 +259,32 @@ export function toSale(bill: Bill, total: DecimalString) {
       product_id: line.product.id,
       quantity: baseOf(line) ?? line.count,
       ...(line.unit_id === null ? {} : { unit_id: line.unit_id, unit_factor: unitOf(line)?.factor }),
+      ...taken("discount_amount", discountOf(line.discount, lineGross(line) ?? "0")),
     })),
+    ...taken("bill_discount", discountOf(bill.discount, goodsTotal(bill) ?? "0")),
+    ...(bill.approval ? { approval: bill.approval.note } : {}),
     expected_total: total,
     payment_method: bill.method,
-    ...(bill.method === "CASH" ? { cash_received: sumDecimals([bill.cash.replace(/\.$/, "")], 2) } : {}),
+    ...(bill.method === "CASH" ? { cash_received: typedMoney(bill.cash) ?? "" } : {}),
   };
 }
+
+/* ------------------------------------------------------------ giving money back */
+
+/** What `quantity` more of a line brings back, exactly as counter_refund_service has it. */
+export function refundAmount(line: RefundLine, quantity: DecimalString): DecimalString {
+  const least = (a: DecimalString, b: DecimalString) => (compareDecimals(a, b) <= 0 ? a : b);
+  const rest = subtractDecimals(line.line_total, line.taken_amount, 2);
+  const last = compareDecimals(sumDecimals([line.returned_quantity, quantity]), line.quantity) === 0;
+  const share = divideDecimals(multiplyDecimals(line.line_total, quantity), line.quantity, 2);
+  const price = divideDecimals(multiplyDecimals(quantity, line.unit_price), line.unit_factor, 2);
+  return least(last ? rest : least(rest, share), price);
+}
+
+/* ------------------------------------------------------------ counting the drawer */
+
+/** Thai notes and coins, the largest first. */
+export const MONEY = ["1000", "500", "100", "50", "20", "10", "5", "2", "1", "0.50", "0.25"] as const;
+
+export const countedCash = (pieces: Partial<Record<string, string>>): DecimalString =>
+  sumDecimals(MONEY.map((m) => multiplyDecimals(m, pieces[m] || "0")), 2);

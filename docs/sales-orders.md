@@ -41,7 +41,9 @@ a person has checked it: see "Orders from a chat" in [integrations.md](integrati
 ## At the counter
 
 A sale at the shop counter is an order too (channel `STORE`), but sold, shipped, invoiced and
-paid in one step and with prices that include VAT: see [counter-sales.md](counter-sales.md).
+paid in one step and with prices that include VAT: see [counter-sales.md](counter-sales.md). Only
+such an order has discounts on its lines (`sales_order_items.discount_amount`); an order typed in
+the office has none yet.
 
 ## Details
 

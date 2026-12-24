@@ -226,6 +226,8 @@ def test_the_papers_of_a_refund_stay(client, admin_headers, db_session):
     for path in (f"payment-receipts/{record.payment_receipt_id}", f"adjustment-notes/{note_id}", f"invoices/{record.invoice_id}"):
         refused = client.post(f"/api/v1/{path}/void", json={"reason": "x"}, headers=admin_headers)
         assert refused.status_code == 409, (path, refused.text)
+        detail = client.get(f"/api/v1/{path}", headers=admin_headers).json()["data"]
+        assert detail.get("refunded") or detail.get("refunds"), path  # so the page does not offer it
 
 
 def test_the_same_refund_twice_at_once(client, admin_headers, db_session):

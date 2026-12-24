@@ -137,6 +137,12 @@ def _receipt_summary(receipt: PaymentReceipt, customer_name: str | None) -> dict
     }
 
 
+def receipt_is_paid_back(db: Session, receipt_id: int) -> bool:
+    """Some of its money was given back at the counter, so the receipt stays."""
+    return db.scalar(select(CounterRefund.id).join(CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
+                     .where(CounterSale.payment_receipt_id == receipt_id).limit(1)) is not None
+
+
 def receipt_detail(db: Session, receipt: PaymentReceipt) -> dict:
     invoice_ids = [a.invoice_id for a in receipt.allocations]
     invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(invoice_ids))).scalars()} \
@@ -147,6 +153,7 @@ def receipt_detail(db: Session, receipt: PaymentReceipt) -> dict:
         "customer_snapshot": receipt.customer_snapshot,
         "seller_snapshot": receipt.seller_snapshot,
         "void_reason": receipt.void_reason,
+        "refunded": receipt_is_paid_back(db, receipt.id),
         "voided_at": receipt.voided_at,
         "allocations": [
             {
@@ -278,8 +285,7 @@ def void_receipt_service(db: Session, receipt_id: int, reason: str, user: User) 
         receipt = _lock(db, PaymentReceipt, receipt_id, "Receipt")
         if receipt.status != "ISSUED":
             _error(f"Receipt is {receipt.status}; only an issued receipt can be voided")
-        if db.scalar(select(CounterRefund.id).join(CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
-                     .where(CounterSale.payment_receipt_id == receipt.id).limit(1)) is not None:
+        if receipt_is_paid_back(db, receipt.id):
             _error("Money was given back at the counter for this sale; its receipt can't be voided")
         receipt.status = "VOID"
         receipt.void_reason = reason

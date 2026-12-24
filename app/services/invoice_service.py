@@ -795,6 +795,11 @@ def _note_summary(note: AdjustmentNote, invoice_number: str | None, customer_nam
     }
 
 
+def note_is_paid_back(db: Session, note_id: int) -> bool:
+    """Its money was given back at the counter, so the note stays."""
+    return db.scalar(select(CounterRefund.id).where(CounterRefund.adjustment_note_id == note_id)) is not None
+
+
 def note_detail(db: Session, note: AdjustmentNote) -> dict:
     invoice = db.get(Invoice, note.invoice_id)
     customer = db.get(Customer, invoice.customer_id) if invoice else None
@@ -813,6 +818,7 @@ def note_detail(db: Session, note: AdjustmentNote) -> dict:
         "vat_base": note.vat_base,
         "vat_amount": note.vat_amount,
         "void_reason": note.void_reason,
+        "refunded": note_is_paid_back(db, note.id),
         "issued_at": note.issued_at,
         "voided_at": note.voided_at,
         "items": [
@@ -1030,7 +1036,7 @@ def void_note_service(db: Session, note_id: int, reason: str, user: User) -> dic
     with UnitOfWork(db):
         note, _invoice = _locked_note_with_invoice(db, note_id)
         _require(note, "ISSUED", kind="Adjustment note")
-        if db.scalar(select(CounterRefund.id).where(CounterRefund.adjustment_note_id == note.id)) is not None:
+        if note_is_paid_back(db, note.id):
             _error("Money was given back at the counter with this note; it can't be voided")
         note.status = "VOID"
         note.void_reason = reason

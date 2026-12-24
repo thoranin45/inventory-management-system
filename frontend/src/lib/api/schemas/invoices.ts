@@ -126,6 +126,10 @@ export const invoiceDetailSchema = invoiceRowSchema.extend({
       }),
     )
     .optional(),
+  /** money given back at the counter, each with its adjustment note */
+  refunds: z
+    .array(z.object({ id: z.number(), adjustment_number: z.string(), refunded_at: z.string(), method: z.string(), amount: decimalString }))
+    .optional(),
   invoice_created: z.boolean().optional(),
   cost_summary: costSummarySchema.optional(),
 });
@@ -177,6 +181,8 @@ export const adjustmentDetailSchema = adjustmentRowSchema.extend({
   vat_base: decimalString,
   vat_amount: decimalString,
   void_reason: z.string().nullish(),
+  /** money was given back at the counter: it can't be voided */
+  refunded: z.boolean().optional(),
   issued_at: z.string().nullish(),
   voided_at: z.string().nullish(),
   items: z.array(
@@ -187,6 +193,8 @@ export const adjustmentDetailSchema = adjustmentRowSchema.extend({
       description: z.string(),
       quantity: decimalString,
       unit_price: decimalString,
+      /** the part of the discount that goes back with the goods */
+      discount_amount: decimalString.optional(),
       line_total: decimalString,
       ...lineUnitFields,
     }),
