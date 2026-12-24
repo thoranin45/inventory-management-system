@@ -12,6 +12,8 @@ export const counterProductSchema = z.object({
   sku: z.string(),
   name: z.string(),
   unit_name: z.string().nullable(),
+  /** nullish: a bill kept in the tab from before the pictures has none */
+  image_url: z.string().nullish(),
   price,
   /** packs and cartons: one holds `factor` of the unit above */
   units: z.array(z.object({ unit_id: z.number(), unit_name: z.string(), factor: decimalString, price })),

@@ -9,6 +9,7 @@ import { useCounterProducts } from "@/lib/query/counter-sales";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 import { baht } from "./parts";
+import { ProductThumb } from "./product-thumb";
 
 /**
  * A scanner is a keyboard that types a bar code and presses Enter. Enter on
@@ -18,12 +19,15 @@ import { baht } from "./parts";
 export function ScanField({
   inputRef,
   text,
+  notice,
   onText,
   onLookup,
   onPick,
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   text: string;
+  /** why the last scan added nothing: inside the empty field, so the page below stays where it is */
+  notice: string;
   onText: (text: string) => void;
   onLookup: (search: string) => void;
   onPick: (product: CounterProduct, unitId: number | null) => void;
@@ -67,7 +71,7 @@ export function ScanField({
         spellCheck={false}
         enterKeyHint="done"
         maxLength={100}
-        placeholder={t("counter.scan")}
+        placeholder={notice ? "" : t("counter.scan")}
         value={text}
         onChange={(e) => {
           onText(e.currentTarget.value);
@@ -80,8 +84,13 @@ export function ScanField({
           e.preventDefault();
           setAt((active + step + products.length) % products.length);
         }}
-        className="h-16 w-full rounded-[var(--r-lg)] border-2 border-[var(--accent)] bg-[var(--surface)] pl-16 pr-5 text-[1.25rem] placeholder:text-[var(--faint)] disabled:opacity-60"
+        className="h-16 w-full rounded-[var(--r-lg)] border-2 border-[var(--accent)] bg-[var(--surface)] pl-16 pr-5 text-[1.25rem] shadow-[var(--counter-shadow)] placeholder:text-[var(--faint)] disabled:opacity-60"
       />
+      <p role="status" className="pointer-events-none absolute inset-y-0 left-16 right-4 flex items-center">
+        {notice ? (
+          <span className="wc-view-in line-clamp-2 rounded-[var(--r-md)] bg-[var(--danger-subtle)] px-3 py-1.5 font-medium leading-[1.3] text-[var(--danger)]">{notice}</span>
+        ) : null}
+      </p>
       {answer ? (
         <div
           data-state="open"
@@ -103,7 +112,10 @@ export function ScanField({
                   i === active && "bg-[var(--accent-subtle)]",
                 )}
               >
-                <span>{product.name}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  <ProductThumb url={product.image_url} className="h-10 w-10" />
+                  {product.name}
+                </span>
                 <span className="tnum flex-none font-semibold">
                   {product.price ? baht(product.price) : <span className="font-medium text-[var(--warning)]">{t("counter.noPrice")}</span>}
                 </span>

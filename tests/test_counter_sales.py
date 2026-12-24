@@ -357,7 +357,7 @@ def test_what_the_page_starts_with(client, admin_headers, cashier, company, db_s
     assert order.index(often["id"]) < order.index(once["id"]) < order.index(never["id"])
     assert unpriced["id"] not in order
     assert (start["vat_rate"], start["promptpay"], start["walk_in_name"]) == ("7.00", False, "ลูกค้าทั่วไป")
-    assert set(start["quick"][0]) == {"id", "sku", "name", "unit_name", "price", "units", "available"}  # no cost
+    assert set(start["quick"][0]) == {"id", "sku", "name", "unit_name", "image_url", "price", "units", "available"}  # no cost
 
 
 def test_the_products_of_a_bill_as_they_are_now(client, admin_headers, cashier, db_session):

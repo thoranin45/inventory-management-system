@@ -490,17 +490,85 @@ html[data-env-banner] .min-h-dvh {
 }
 
 /* ---------- the counter (app/(counter)) ----------
-   One screen without the sidebar (Owner's mock-up, 2026-12-23). From 1024 px it
-   is as tall as the window, so the pay button is always in sight and a long bill
-   scrolls inside its own box. Its text sizes: wide-screen.css. */
+   One screen without the sidebar (Owner's mock-up, 2026-12-23). On a till's screen
+   it is exactly the window: the page itself never scrolls, so nothing on it moves
+   when goods, a QR code or a message come and go (Owner, 2026-12-24). Only the list
+   of goods scrolls, inside its own box. A window too low for that, a tablet held
+   upright and a phone scroll as a page. Its text sizes: wide-screen.css. */
 .wc-counter {
+  --counter-shadow: 0 1px 2px rgba(13, 22, 36, 0.04), 0 14px 30px -22px rgba(13, 22, 36, 0.28);
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - var(--env-banner-h));
 }
-@media (min-width: 1024px) {
+.wc-counter-total {
+  background: linear-gradient(135deg, #10254f 0%, #1b478f 100%);
+  color: #ffffff;
+}
+.wc-counter-list {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+/* the colour of the head of the table, also over the scrollbar */
+@media (min-width: 768px) {
+  .wc-counter-bill {
+    background: linear-gradient(var(--surface-sunken), var(--surface-sunken)) 0 0 / 100% 2.75rem no-repeat;
+  }
+}
+/* the code over its words; where the box is low, beside them */
+.wc-counter-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+.wc-counter-qr-code {
+  flex: none;
+  width: 15rem;
+  aspect-ratio: 1;
+}
+@media (min-width: 1024px) and (min-height: 580px) {
   .wc-counter {
     height: calc(100dvh - var(--env-banner-h));
+    overflow: hidden;
+  }
+  .wc-counter-money {
+    container: counter-money / size;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .wc-counter-qr-code {
+    width: min(20rem, 100cqh - 9rem);
+  }
+}
+.wc-counter-cash {
+  --cash-field: 3.75rem;
+  --cash-note: 3rem;
+  --cash-back: 4.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+/* while a message takes some of the room: smaller, but all of it still in sight */
+@container counter-money (max-height: 12rem) {
+  .wc-counter-cash {
+    --cash-field: 2.875rem;
+    --cash-note: 2.25rem;
+    --cash-back: 2.75rem;
+    gap: 0.375rem;
+  }
+}
+@container counter-money (max-height: 24rem) {
+  .wc-counter-qr {
+    flex-direction: row;
+    text-align: left;
+  }
+  .wc-counter-qr-code {
+    width: min(16rem, 100cqh, 52cqw);
   }
 }
 
@@ -886,6 +954,19 @@ html[data-env-banner] .min-h-dvh {
   .wc-view-in {
     animation: wc-fade-in 260ms ease-out;
   }
+  /* a figure at the counter that has just changed */
+  .wc-counter-tick {
+    animation: wc-counter-tick 220ms ease-out;
+  }
+  .wc-counter-pop {
+    animation: wc-counter-pop 380ms var(--ease-out-soft);
+  }
+  .wc-counter-receipt {
+    transition:
+      width 320ms var(--ease-out-soft),
+      opacity 240ms ease-out;
+    animation: wc-counter-receipt-in 320ms var(--ease-out-soft);
+  }
   /* waiting rows only show when the answer takes a moment */
   .wc-skeleton-in {
     animation: wc-fade-in 240ms ease-out 120ms backwards;
@@ -946,6 +1027,23 @@ html[data-env-banner] .min-h-dvh {
   to {
     opacity: 0;
     transform: scale(0.98);
+  }
+}
+@keyframes wc-counter-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes wc-counter-receipt-in {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+}
+@keyframes wc-counter-tick {
+  from {
+    opacity: 0.35;
   }
 }
 @keyframes wc-fade-in {

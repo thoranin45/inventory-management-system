@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { UserRound, X } from "lucide-react";
+import { Banknote, QrCode, TriangleAlert, UserRound, X } from "lucide-react";
 
 import { QrSvg } from "@/components/company-profile/promptpay-panel";
 import { CASH_TYPED, change, notesFor, vatInside, type Bill } from "@/lib/counter-bill";
@@ -16,14 +16,14 @@ function TransferPart({ total, promptpay }: { total: string | null; promptpay: b
   const t = useT();
   const qr = useCounterQr(promptpay ? total : null);
   return (
-    <div className="wc-view-in flex flex-col items-center gap-2.5 text-center">
+    <div className="wc-counter-qr wc-view-in">
       {promptpay ? (
-        <div className="grid h-[15rem] w-[15rem] place-items-center rounded-[var(--r-lg)] border border-[var(--border)] bg-white p-1.5 [&>svg]:h-full [&>svg]:w-full">
+        <div className="wc-counter-qr-code grid place-items-center rounded-[var(--r-lg)] border border-[var(--border)] bg-white p-2 [&>svg]:h-full [&>svg]:w-full">
           {total && qr.data ? (
             <QrSvg modules={qr.data.modules} size={240} label={t("counter.qrAlt", { amount: baht(total) })} />
           ) : (
             // always on white, whatever the theme
-            <p className="p-4 text-[#586577]" role={qr.isError ? "alert" : undefined}>
+            <p className="p-3 text-center text-[#586577]" role={qr.isError ? "alert" : undefined}>
               {!total ? t("counter.qrEmpty") : qr.isError ? t("counter.qrFailed") : t("common.loading")}
             </p>
           )}
@@ -31,12 +31,17 @@ function TransferPart({ total, promptpay }: { total: string | null; promptpay: b
       ) : (
         <p className="text-[var(--muted)]">{t("counter.noPromptPay")}</p>
       )}
-      {promptpay && total ? <p className="text-[1.0625rem] font-semibold">{t("counter.qrAmount", { amount: baht(total) })}</p> : null}
-      {promptpay && qr.data?.payee ? <p className="text-[0.9375rem] text-[var(--muted)]">{t("counter.qrPayee", { name: qr.data.payee })}</p> : null}
-      <p className="text-[var(--warning)]">{t("counter.checkBank")}</p>
+      <div className="flex min-w-0 flex-col gap-2 leading-[1.4]">
+        {promptpay && total ? <p className="text-[1.0625rem] font-semibold">{t("counter.qrAmount", { amount: baht(total) })}</p> : null}
+        {promptpay && qr.data?.payee ? <p className="text-[0.9375rem] text-[var(--muted)]">{t("counter.qrPayee", { name: qr.data.payee })}</p> : null}
+        <p className="rounded-[var(--r-md)] bg-[var(--warning-subtle)] px-3 py-2 text-[0.9375rem] text-[var(--warning)]">{t("counter.checkBank")}</p>
+      </div>
     </div>
   );
 }
+
+/** What the buttons for notes say while the bill is empty: they are there from the start, so nothing jumps in later. */
+const USUAL_NOTES = ["100", "500", "1000"];
 
 function CashPart({
   bill,
@@ -57,9 +62,9 @@ function CashPart({
   // nobody hands over a note more than needed: more than a whole one back is a slip of the finger
   const odd = back !== null && compareDecimals(back, "1000") >= 0;
   return (
-    <div className="wc-view-in flex flex-col gap-3">
-      <label className="flex items-center justify-between gap-4">
-        <span className="font-medium">{t("counter.cashReceived")}</span>
+    <div className="wc-counter-cash wc-view-in">
+      <label className="relative block">
+        <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center font-medium">{t("counter.cashReceived")}</span>
         <input
           ref={cashRef}
           inputMode="decimal"
@@ -76,29 +81,33 @@ function CashPart({
             e.preventDefault();
             onEnter();
           }}
-          className="tnum h-14 w-3/5 rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-right text-[1.625rem] font-semibold placeholder:text-[var(--faint)]"
+          className="tnum h-[var(--cash-field)] w-full rounded-[var(--r-lg)] border border-[var(--border-strong)] bg-[var(--surface)] pl-32 pr-4 text-right text-[1.75rem] font-semibold placeholder:text-[var(--faint)]"
         />
       </label>
-      {total ? (
-        <div className="flex flex-wrap gap-2">
-          {[["", total] as const, ...notesFor(total).map((n) => [n, n] as const)].map(([label, value]) => (
-            <button key={label || "exact"} type="button" className={cn(PRESS, "tnum h-12 flex-[1_1_5rem] font-semibold")} onClick={() => onCash(value)}>
-              {label ? Number(label).toLocaleString("en-US") : t("counter.exact")}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <div className="grid auto-cols-fr grid-flow-col gap-2">
+        {[["", total ?? ""] as const, ...(total ? notesFor(total) : USUAL_NOTES).map((n) => [n, n] as const)].map(([label, value]) => (
+          <button key={label || "exact"} type="button" disabled={!total} className={cn(PRESS, "tnum h-[var(--cash-note)] font-semibold")} onClick={() => onCash(value)}>
+            {label ? Number(label).toLocaleString("en-US") : t("counter.exact")}
+          </button>
+        ))}
+      </div>
       <div
         role="status"
         className={cn(
-          "flex items-baseline justify-between gap-4 rounded-[var(--r-md)] px-[1.125rem] py-3.5 transition-colors duration-300",
-          short || odd ? "bg-[var(--warning-subtle)] text-[var(--warning)]" : "bg-[var(--success-subtle)] text-[var(--success)]",
+          "flex h-[var(--cash-back)] items-center justify-between gap-4 rounded-[var(--r-lg)] px-4 transition-colors duration-300",
+          back === null
+            ? "bg-[var(--surface-sunken)] text-[var(--muted)]"
+            : short || odd
+              ? "bg-[var(--warning-subtle)] text-[var(--warning)]"
+              : "bg-[var(--success-subtle)] text-[var(--success)]",
         )}
       >
-        <span className="font-semibold">{short ? t("counter.stillShort") : t("counter.change")}</span>
-        <span className="tnum text-[2.5rem] font-bold leading-[1.15]">{baht(back === null ? "0" : short ? subtractDecimals("0", back, 2) : back)}</span>
+        <span className="min-w-0">
+          <span className="block font-semibold">{short ? t("counter.stillShort") : t("counter.change")}</span>
+          {odd ? <span className="line-clamp-2 text-[0.875rem] leading-[1.3]">{t("counter.oddChange")}</span> : null}
+        </span>
+        <span className="tnum flex-none text-[2.5rem] font-bold leading-none">{baht(back === null ? "0" : short ? subtractDecimals("0", back, 2) : back)}</span>
       </div>
-      {odd ? <p className="text-[0.9375rem] text-[var(--warning)]">{t("counter.oddChange")}</p> : null}
     </div>
   );
 }
@@ -144,72 +153,85 @@ export function PayPanel({
   const t = useT();
   const locked = busy || bill.unsure;
   const lines = t("counter.lines", { n: bill.lines.length });
+  const onDark =
+    "border border-white/35 bg-white/10 font-medium transition-colors duration-200 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-60";
   return (
-    <aside
-      aria-label={t("counter.payment")}
-      className={cn(CARD, "flex min-w-[min(100%,20rem)] flex-[1_1_24rem] flex-col gap-[1.125rem] overflow-y-auto px-6 pb-6 pt-5")}
-    >
-      <fieldset disabled={locked} className="flex min-w-0 flex-col gap-[1.125rem]">
-        <div className="flex items-center justify-between gap-3">
-          <span className="flex min-w-0 items-center gap-2 font-medium">
-            <UserRound aria-hidden className="h-5 w-5 flex-none text-[var(--muted)]" />
-            <span className="truncate">{bill.customer?.name ?? walkIn}</span>
-          </span>
-          <span className="flex flex-none gap-1.5">
-            {bill.customer ? (
-              <button type="button" className={cn(PRESS, "grid h-11 w-11 place-items-center")} aria-label={t("counter.noCustomer", { name: walkIn })} onClick={onNoCustomer}>
-                <X aria-hidden className="h-[1.125rem] w-[1.125rem]" />
+    <aside aria-label={t("counter.payment")} className={cn(CARD, "flex min-h-0 min-w-0 flex-col gap-4 overflow-hidden p-4")}>
+      <fieldset disabled={locked} className="contents">
+        <div className="wc-counter-total flex flex-none flex-col rounded-[var(--r-lg)] px-5 pb-4 pt-3">
+          <div className="flex h-11 items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2 font-medium">
+              <UserRound aria-hidden className="h-5 w-5 flex-none opacity-80" />
+              <span className="truncate">{bill.customer?.name ?? walkIn}</span>
+            </span>
+            <span className="flex flex-none gap-1.5">
+              {bill.customer ? (
+                <button type="button" className={cn(onDark, "grid h-10 w-10 place-items-center rounded-[var(--r-md)]")} aria-label={t("counter.noCustomer", { name: walkIn })} onClick={onNoCustomer}>
+                  <X aria-hidden className="h-[1.125rem] w-[1.125rem]" />
+                </button>
+              ) : null}
+              <button type="button" className={cn(onDark, "h-10 rounded-[var(--r-md)] px-3.5 text-[0.9375rem]")} onClick={onCustomer}>
+                {t("counter.chooseCustomer")}
               </button>
-            ) : null}
-            <button type="button" className={cn(PRESS, "h-11 px-3.5 text-[0.9375rem]")} onClick={onCustomer}>
-              {t("counter.chooseCustomer")}
-            </button>
-          </span>
-        </div>
-
-        <div className="border-y border-[var(--border)] pb-[1.125rem] pt-4">
-          <div className="text-[var(--muted)]">{t("counter.toPay")}</div>
-          <div data-testid="counter-total" className="tnum text-[3.75rem] font-bold leading-[1.1] tracking-[-0.02em]">
+            </span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-white/20 pt-3">
+            <span className="font-medium">{t("counter.toPay")}</span>
+            <span className="tnum text-[0.9375rem] text-white/85">{lines}</span>
+          </div>
+          <div key={total ?? "0"} data-testid="counter-total" className="wc-counter-tick tnum text-right text-[4rem] font-bold leading-[1.1] tracking-[-0.02em]">
             {baht(total ?? "0")}
           </div>
-          <div className="tnum mt-1 text-[0.9375rem] text-[var(--muted)]">
-            {lines}
-            {vatRate && total ? ` · ${t("counter.vatIncluded", { rate: Number(vatRate), vat: baht(vatInside(total, vatRate)) })}` : ""}
+          <div className="tnum min-h-[1.4em] text-right text-[0.9375rem] leading-[1.4] text-white/85">
+            {vatRate && total ? t("counter.vatIncluded", { rate: Number(vatRate), vat: baht(vatInside(total, vatRate)) }) : ""}
           </div>
         </div>
 
-        <div role="group" aria-label={t("counter.method")} className="grid grid-cols-2 gap-1 rounded-[var(--r-md)] bg-[var(--surface-sunken)] p-1">
-          {(["CASH", "TRANSFER"] as const).map((method) => (
-            <button
-              key={method}
-              type="button"
-              aria-pressed={bill.method === method}
-              onClick={() => onMethod(method)}
-              className={cn(
-                "h-12 rounded-[var(--r-md)] border font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
-                bill.method === method
-                  ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]"
-                  : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]",
-              )}
-            >
-              {method === "CASH" ? t("counter.cash") : promptpay ? t("counter.promptpay") : t("counter.transfer")}
-            </button>
-          ))}
+        <div role="group" aria-label={t("counter.method")} className="relative grid flex-none grid-cols-2 rounded-[var(--r-lg)] bg-[var(--surface-sunken)] p-1">
+          <span
+            aria-hidden
+            className={cn(
+              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[var(--r-md)] border border-[var(--accent)] bg-[var(--surface)] transition-transform duration-300 ease-[var(--ease-out-soft)]",
+              bill.method === "TRANSFER" && "translate-x-full",
+            )}
+          />
+          {(["CASH", "TRANSFER"] as const).map((method) => {
+            const Icon = method === "CASH" ? Banknote : QrCode;
+            return (
+              <button
+                key={method}
+                type="button"
+                aria-pressed={bill.method === method}
+                onClick={() => onMethod(method)}
+                className={cn(
+                  "relative flex h-12 items-center justify-center gap-2 rounded-[var(--r-md)] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--focus)]",
+                  bill.method === method ? "text-[var(--accent)]" : "text-[var(--muted)] hover:text-[var(--foreground)]",
+                )}
+              >
+                <Icon aria-hidden className="h-5 w-5" />
+                {method === "CASH" ? t("counter.cash") : promptpay ? t("counter.promptpay") : t("counter.transfer")}
+              </button>
+            );
+          })}
         </div>
 
-        {bill.method === "CASH" ? (
-          <CashPart bill={bill} total={total} cashRef={cashRef} onCash={onCash} onEnter={() => payRef.current?.focus()} />
-        ) : (
-          <TransferPart total={total} promptpay={promptpay} />
-        )}
+        <div className="wc-counter-money">
+          {bill.method === "CASH" ? (
+            <CashPart bill={bill} total={total} cashRef={cashRef} onCash={onCash} onEnter={() => payRef.current?.focus()} />
+          ) : (
+            <TransferPart total={total} promptpay={promptpay} />
+          )}
+        </div>
       </fieldset>
 
-      <div className="flex-1" />
       {problem.length ? (
-        <div role="alert" className="wc-view-in rounded-[var(--r-md)] bg-[var(--danger-subtle)] px-4 py-3 text-[var(--danger)]">
-          {problem.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+        <div role="alert" className="wc-view-in flex flex-none gap-2.5 rounded-[var(--r-lg)] bg-[var(--danger-subtle)] px-4 py-3 text-[var(--danger)]">
+          <TriangleAlert aria-hidden className="mt-0.5 h-5 w-5 flex-none" />
+          <div>
+            {problem.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
         </div>
       ) : null}
       <button ref={payRef} type="button" className={MAIN_PRESS} disabled={!button.ready} aria-keyshortcuts="F9" onClick={onPay}>

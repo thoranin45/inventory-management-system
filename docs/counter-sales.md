@@ -43,6 +43,9 @@ walks through all routes, so a new one is closed to cashiers until it is named t
 
 ## At the till
 
+- **The page keeps still.** From 1024 by 580 px it is exactly as large as the window and only the
+  list of goods scrolls. Nothing moves when goods, the QR code or a message come and go. Sizes
+  follow the window (`html:has(.wc-counter)` in `wide-screen.css`). Smaller windows scroll as a page.
 - **Scanner:** the scan field takes the cursor back after every action, and a scan that lands in
   a number field is taken out of it and looked up. A code nobody knows is said, never guessed.
 - **`F9`** takes the money and starts the next customer.

@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 import { baht, PRESS } from "./parts";
+import { ProductThumb } from "./product-thumb";
 
 const TROUBLE: Record<LineTrouble, MessageKey> = {
   gone: "counter.lineGone",
@@ -19,8 +20,10 @@ const TROUBLE: Record<LineTrouble, MessageKey> = {
 
 /** up to six figures and three decimals: a bar code read into the field is no count */
 const COUNT_TYPED = /^\d{0,6}(\.\d{0,3})?$/;
-const SQUARE = cn(PRESS, "grid h-11 w-11 flex-none place-items-center");
-const HEAD = "sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--surface)] px-2 py-3 text-[0.875rem] font-medium text-[var(--muted)]";
+/** a button inside a box of its own: the ring is drawn on the inside */
+const FLAT =
+  "grid h-11 w-11 flex-none place-items-center text-[var(--muted)] transition-colors duration-200 hover:bg-[var(--accent-subtle)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:opacity-50";
+const HEAD = "sticky top-0 z-10 h-[2.75rem] border-b border-[var(--border)] bg-[var(--surface-sunken)] px-2 text-[0.9375rem] font-medium text-[var(--muted)]";
 
 export interface BillActions {
   count: (key: string, count: string) => void;
@@ -47,18 +50,19 @@ function Row({ bill, line, act }: { bill: Bill; line: BillLine; act: BillActions
     t("counter.left", { n: plainNumber(product.available), unit: product.unit_name ?? "" }),
     ...product.units.map((u) => t("counter.holds", { unit: u.unit_name, n: plainNumber(u.factor), base: product.unit_name ?? "" })),
   ].join(" · ");
-  const cell = "px-2 py-3 align-middle";
+  const cell = "px-2 py-2.5 align-middle";
   return (
     <tr
       className={cn(
-        "transition-colors duration-300 [&>td]:border-b [&>td]:border-[var(--border)]",
+        "wc-view-in transition-colors duration-300 [&>td]:border-b [&>td]:border-[var(--border)]",
         "@max-[44rem]:grid @max-[44rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @max-[44rem]:items-center @max-[44rem]:border-b @max-[44rem]:border-[var(--border)] @max-[44rem]:px-3 @max-[44rem]:pb-1 @max-[44rem]:[&>td]:border-0 @max-[44rem]:[&>td]:py-1.5",
-        bill.last === key && "bg-[var(--accent-subtle)]",
+        bill.last === key && "bg-[var(--accent-subtle)] shadow-[inset_0.1875rem_0_0_var(--accent)]",
       )}
     >
-      <td className={cn(cell, "pl-5 @max-[44rem]:col-span-2 @max-[44rem]:pl-2")}>
-        <div className="text-[1.0625rem] font-medium">{product.name}</div>
-        <div className={cn("text-[0.875rem]", !trouble ? "text-[var(--muted)]" : trouble === "stock" ? "text-[var(--warning)]" : "text-[var(--danger)]")}>
+      <td className={cn(cell, "relative h-[4.25rem] pl-[5rem] @max-[44rem]:col-span-2 @max-[44rem]:h-auto @max-[44rem]:min-h-[3.75rem] @max-[44rem]:pl-[4.25rem]")}>
+        <ProductThumb url={product.image_url} className="absolute left-4 top-1/2 h-12 w-12 -translate-y-1/2 @max-[44rem]:left-2" />
+        <div className="text-[1.0625rem] font-medium leading-[1.35]">{product.name}</div>
+        <div className={cn("text-[0.9375rem] leading-[1.35]", !trouble ? "text-[var(--muted)]" : trouble === "stock" ? "text-[var(--warning)]" : "text-[var(--danger)]")}>
           {trouble ? `${t(TROUBLE[trouble])} · ` : ""}
           {trouble === "gone" ? product.sku : left}
         </div>
@@ -81,8 +85,8 @@ function Row({ bill, line, act }: { bill: Bill; line: BillLine; act: BillActions
       </td>
       <td className={cn(cell, "tnum text-right @max-[44rem]:hidden")}>{unit?.price ? baht(unit.price) : "–"}</td>
       <td className={cn(cell, "@max-[44rem]:order-2")}>
-        <div className="flex items-center justify-center gap-1">
-          <button type="button" className={SQUARE} aria-label={t("counter.fewer", { name: product.name })} onClick={() => act.step(key, -1)}>
+        <div className="mx-auto flex w-fit items-center overflow-hidden rounded-[var(--r-lg)] border border-[var(--border-strong)] bg-[var(--surface)]">
+          <button type="button" className={FLAT} aria-label={t("counter.fewer", { name: product.name })} onClick={() => act.step(key, -1)}>
             <Minus aria-hidden className="h-5 w-5" />
           </button>
           <input
@@ -101,18 +105,18 @@ function Row({ bill, line, act }: { bill: Bill; line: BillLine; act: BillActions
               e.preventDefault();
               act.leave();
             }}
-            className="tnum h-11 w-[4.5rem] rounded-[var(--r-md)] border border-transparent bg-transparent text-center text-[1.1875rem] font-semibold transition-colors duration-200 hover:border-[var(--border-strong)] aria-invalid:border-[var(--danger)]"
+            className="tnum h-11 w-[4.5rem] border-x @max-[44rem]:w-12 border-[var(--border)] bg-transparent text-center text-[1.1875rem] font-semibold transition-colors duration-200 aria-invalid:bg-[var(--danger-subtle)]"
           />
-          <button type="button" className={SQUARE} aria-label={t("counter.more", { name: product.name })} onClick={() => act.step(key, 1)}>
+          <button type="button" className={FLAT} aria-label={t("counter.more", { name: product.name })} onClick={() => act.step(key, 1)}>
             <Plus aria-hidden className="h-5 w-5" />
           </button>
         </div>
       </td>
-      <td className={cn(cell, "tnum text-right text-[1.125rem] font-semibold @max-[44rem]:order-3")}>{amount ? baht(amount) : "–"}</td>
+      <td className={cn(cell, "tnum text-right text-[1.1875rem] font-semibold @max-[44rem]:order-3")}>{amount ? baht(amount) : "–"}</td>
       <td className={cn(cell, "pr-4 @max-[44rem]:justify-self-end @max-[44rem]:pr-0")}>
         <button
           type="button"
-          className={cn(SQUARE, "border-transparent bg-transparent text-[var(--muted)]")}
+          className={cn(FLAT, "rounded-[var(--r-md)] hover:bg-[var(--danger-subtle)] hover:text-[var(--danger)]")}
           aria-label={t("counter.remove", { name: product.name })}
           onClick={() => act.remove(key)}
         >
@@ -129,10 +133,10 @@ export function BillTable({ bill, act }: { bill: Bill; act: BillActions }) {
     <table className="w-full border-separate border-spacing-0 @max-[44rem]:block">
       <thead className="@max-[44rem]:sr-only">
         <tr>
-          <th scope="col" className={cn(HEAD, "w-[38%] pl-5 text-left")}>
+          <th scope="col" className={cn(HEAD, "w-[40%] pl-5 text-left")}>
             {t("counter.colProduct")}
           </th>
-          <th scope="col" className={cn(HEAD, "w-[14%] text-left")}>
+          <th scope="col" className={cn(HEAD, "w-[12%] text-left")}>
             {t("counter.colUnit")}
           </th>
           <th scope="col" className={cn(HEAD, "w-[11%] text-right")}>

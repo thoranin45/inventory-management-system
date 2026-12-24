@@ -9,8 +9,8 @@ type T = (key: MessageKey, vars?: MessageVars) => string;
 export const PRESS =
   "rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface)] font-medium transition-colors duration-200 hover:border-[var(--accent)] hover:bg-[var(--accent-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:opacity-50";
 export const MAIN_PRESS =
-  "flex min-h-[4.25rem] items-center justify-center gap-3 rounded-[var(--r-lg)] bg-[var(--primary)] px-5 text-[1.25rem] font-semibold text-[var(--primary-fg)] transition-[background-color,filter] duration-200 hover:brightness-[1.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:bg-[var(--surface-sunken)] disabled:text-[var(--muted)]";
-export const CARD = "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)]";
+  "flex min-h-[4.25rem] flex-none items-center justify-center gap-3 rounded-[var(--r-lg)] bg-[var(--primary)] px-5 text-[1.25rem] font-semibold text-[var(--primary-fg)] shadow-[0_12px_24px_-14px_var(--primary)] transition-[background-color,box-shadow,color,filter] duration-200 hover:brightness-[1.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:bg-[var(--surface-sunken)] disabled:text-[var(--muted)] disabled:shadow-none";
+export const CARD = "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--counter-shadow)]";
 
 export const baht = (value: string) => formatMoney(value, "");
 

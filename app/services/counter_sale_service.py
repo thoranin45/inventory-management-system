@@ -92,7 +92,7 @@ def _goods(db: Session, products: list[Product]) -> list[dict]:
     """Products as the counter shows them: what one costs in each unit, and how many are left to sell."""
     left = StockBalanceRepository(db).sellable_by_product([p.id for p in products], batch_eligibility.business_today())
     return [{
-        "id": p.id, "sku": p.sku, "name": p.product_name, "unit_name": p.unit_name,
+        "id": p.id, "sku": p.sku, "name": p.product_name, "unit_name": p.unit_name, "image_url": p.image_url,
         "price": _price(p, product_unit_service.ONE, None),
         "units": [{"unit_id": u["unit_id"], "unit_name": u["unit_name"], "factor": u["factor"],
                    "price": _price(p, u["factor"], u["sale_price"])} for u in p.units],

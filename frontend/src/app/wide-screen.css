@@ -126,7 +126,16 @@
 }
 
 /* The counter is read from an arm's length away: its sizes are in rem, and the root
-   size follows the window instead of the two steps above. */
+   size follows the window instead of the two steps above. On a till's screen also its
+   height, so that everything that has to be seen at once fits without scrolling. */
 html:has(.wc-counter) {
-  font-size: clamp(15px, 1vw, 22px);
+  font-size: 15px;
+  /* here the page scrolls: the bar's place is kept free, so the page doesn't move sideways */
+  scrollbar-gutter: stable;
+}
+@media (min-width: 1024px) and (min-height: 580px) {
+  html:has(.wc-counter) {
+    font-size: clamp(12px, min(1vw, 2.05vh), 22px);
+    scrollbar-gutter: auto;
+  }
 }
