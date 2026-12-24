@@ -3339,6 +3339,7 @@ class ChatOrder(Base):
     sender_name = Column(String(255), nullable=True)
     phone = Column(String(50), nullable=True)
     address = Column(String(500), nullable=True)
+    note = Column(String(1000), nullable=True)  # zb1a00000001: "leave it with the guard"
     message = Column(Text, nullable=True)
     lines = Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"), default=list)
     status = Column(String(16), nullable=False, server_default="NEW", default="NEW")

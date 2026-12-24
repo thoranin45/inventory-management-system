@@ -35,10 +35,11 @@ function Message({ chat, action }: { chat: ChatOrder; action?: React.ReactNode }
         </div>
         <p className="whitespace-pre-line break-words text-[14px]">{chatText(chat)}</p>
       </section>
-      {chat.phone || chat.address ? (
+      {chat.phone || chat.address || chat.note ? (
         <Section title={t("chatOrders.contact")}>
           {chat.phone ? <Row label={t("sales.personPhone")}>{chat.phone}</Row> : null}
           {chat.address ? <Row label={t("sales.personAddress")}>{chat.address}</Row> : null}
+          {chat.note ? <Row label={t("chatOrders.note")}>{chat.note}</Row> : null}
         </Section>
       ) : null}
     </>

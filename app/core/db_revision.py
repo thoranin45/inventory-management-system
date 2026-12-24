@@ -40,7 +40,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Customer's PO number, promised date, notes, carrier and tracking of a sales order: y01a00000001
 # A sales order marked as paid, and files kept with a sales order: z01a00000001
 # Orders written in a chat, and the keys they come in with: za1a00000001
-EXPECTED_ALEMBIC_HEAD = "za1a00000001"
+# The note a customer adds to a chat order: zb1a00000001
+EXPECTED_ALEMBIC_HEAD = "zb1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

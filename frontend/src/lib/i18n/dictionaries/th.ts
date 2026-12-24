@@ -2661,7 +2661,7 @@ export const th: Dictionary = {
     personName: "ชื่อลูกค้า",
     personPhone: "เบอร์โทร",
     personAddress: "ที่อยู่",
-    personAddressHint: "ใส่ทั้งหมดในช่องเดียวได้ แยกช่องทีหลังที่หน้าลูกค้า",
+    personAddressHint: "ใส่ทั้งหมดในช่องเดียวได้ ระบบแยกตำบล อำเภอ และจังหวัดให้เมื่ออ่านออก",
     // C1: ช่องทางขาย + ที่อยู่จัดส่ง
     channel: "ช่องทางขาย",
     channelDirect: "ขายตรง",
@@ -4001,6 +4001,7 @@ export const th: Dictionary = {
     drawerTitle: "ออเดอร์เข้า #{id}",
     message: "ข้อความ",
     contact: "ข้อมูลติดต่อ",
+    note: "หมายเหตุจากลูกค้า",
     outcome: "ผลการตรวจ",
     handledBy: "ตรวจโดย",
     dismiss: "ไม่ใช่ออเดอร์",

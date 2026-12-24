@@ -2659,7 +2659,7 @@ export const en = {
     personName: "Customer name",
     personPhone: "Phone",
     personAddress: "Address",
-    personAddressHint: "All of it in one box is fine. It can be split up later on the customers page.",
+    personAddressHint: "All of it in one box is fine. The area is split into its own fields when it can be read.",
     // C1: sales channel + ship-to
     channel: "Sales channel",
     channelDirect: "Direct sale",
@@ -3999,6 +3999,7 @@ export const en = {
     drawerTitle: "Chat order #{id}",
     message: "Message",
     contact: "Contact",
+    note: "Customer's note",
     outcome: "Outcome",
     handledBy: "Checked by",
     dismiss: "Not an order",
