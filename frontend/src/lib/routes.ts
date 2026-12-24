@@ -12,6 +12,8 @@ export interface RouteTrail {
   page: NavItem;
   /** set for detail/sub routes: the page above becomes a link */
   leaf?: MessageKey;
+  /** the page shows its own way back to the list, document by document */
+  ownTrail?: true;
 }
 
 const NAV = new Map(NAV_ITEMS.map((n) => [n.key, n]));
@@ -31,7 +33,8 @@ const REPORT_LEAF: Record<string, MessageKey> = {
 type Leaf = MessageKey | ((m: RegExpMatchArray) => MessageKey | undefined);
 
 /** [pattern, nav key, leaf] — first match wins; ids are matched, never displayed. */
-const RULES: [RegExp, string, Leaf?][] = [
+const OWN_TRAIL = Symbol("own trail");
+const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
   [/^\/(dashboard)?$/, "dashboard"],
   [/^\/products$/, "products"],
   [/^\/categories$/, "categories"],
@@ -61,6 +64,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/counter$/, "counter"],
   [/^\/chat-orders$/, "chat-orders"],
   [/^\/sales$/, "sales"],
+  [/^\/sales\/[^/]+$/, "sales", OWN_TRAIL],
   [/^\/quotations$/, "quotations"],
   [/^\/invoices$/, "invoices"],
   [/^\/adjustment-notes$/, "adjustments"],
@@ -75,6 +79,7 @@ const RULES: [RegExp, string, Leaf?][] = [
   [/^\/packing\/[^/]+$/, "packing", "routes.pack"],
   [/^\/shipping$/, "shipping"],
   [/^\/purchase-orders$/, "purchase-orders"],
+  [/^\/purchase-orders\/[^/]+$/, "purchase-orders", OWN_TRAIL],
   [/^\/supplier-bills$/, "supplier-bills"],
   [/^\/payment-vouchers$/, "payment-vouchers"],
   [/^\/ap-aging$/, "ap-aging"],
@@ -94,6 +99,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
     if (!match) continue;
     const page = NAV.get(navKey);
     if (!page) return null;
+    if (leaf === OWN_TRAIL) return { group: page.group, page, ownTrail: true };
     const leafKey = typeof leaf === "function" ? leaf(match) : leaf;
     if (typeof leaf === "function" && !leafKey) return { group: page.group, page };
     return { group: page.group, page, ...(leafKey ? { leaf: leafKey } : {}) };
@@ -105,7 +111,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 export const REGISTERED_ROUTE_EXAMPLES = [
   "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/warehouses", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments", "/stock-adjustments/new",
-  "/counter", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders",
+  "/counter", "/sales", "/sales/7", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders", "/purchase-orders/7",
   "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",
   ...Object.keys(REPORT_LEAF).map((slug) => `/reports/${slug}`),
 ];

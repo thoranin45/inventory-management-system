@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { methodLabel } from "@/components/payments/payment-parts";
+import { startTrail } from "@/lib/doc-trail";
 import { VOUCHER_FILTER_TABS, type VoucherRow } from "@/lib/api/schemas/payables";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -123,7 +124,10 @@ export function VouchersView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openVoucher(r.id)}
+        onRowActivate={(r) => {
+          startTrail("PAYMENT_VOUCHER");
+          openVoucher(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

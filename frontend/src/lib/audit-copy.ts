@@ -131,6 +131,7 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   REOPEN_PERIOD: "auditCopy.act_REOPEN_PERIOD",
   MOVE_DOCUMENT_POSTING: "auditCopy.act_MOVE_DOCUMENT_POSTING",
   ATTACH_FILE: "auditCopy.act_ATTACH_FILE",
+  ADD_NOTE: "auditCopy.act_ADD_NOTE",
   REMOVE_FILE: "auditCopy.act_REMOVE_FILE",
   CREATE_BANK_ACCOUNT: "auditCopy.act_CREATE_BANK_ACCOUNT",
   UPDATE_BANK_ACCOUNT: "auditCopy.act_UPDATE_BANK_ACCOUNT",

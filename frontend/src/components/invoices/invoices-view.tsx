@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/states";
 import { DueIn, PaidProgress } from "@/components/ui/due-cells";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
+import { startTrail } from "@/lib/doc-trail";
 import { isZero, subtractDecimals } from "@/lib/decimal";
 import { INVOICE_FILTER_TABS, type InvoiceRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -183,7 +184,10 @@ export function InvoicesView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openInvoice(r.id)}
+        onRowActivate={(r) => {
+          startTrail("INVOICE");
+          openInvoice(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

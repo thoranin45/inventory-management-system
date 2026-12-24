@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { toast } from "sonner";
 
+import { DocLink, DocTrail } from "@/components/document-page/doc-trail";
+import { linkedNumber } from "@/components/document-page/kinds";
 import { DocPreview, previewLabel, previewVersion } from "@/components/documents/doc-preview";
 import { EmailDocumentButton } from "@/components/integrations/document-email";
 import { LineDocumentButton } from "@/components/integrations/line-document";
@@ -206,6 +207,7 @@ function DetailBody({
 
   return (
     <div className="wc-detail flex flex-col gap-5">
+      <DocTrail inPanel stop={{ kind: "QUOTATION", id: q.id, number: linkedNumber(t, { id: q.id, number: q.quotation_number }) }} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{q.quotation_number ?? t("quotations.draftRef", { id: q.id })}</div>
@@ -228,9 +230,9 @@ function DetailBody({
         {customer.tax_id ? <Row label={t("finance.taxId")}><span className="mono">{String(customer.tax_id)}</span></Row> : null}
         {q.sales_order_id ? (
           <Row label={t("quotations.salesOrder")}>
-            <Link className="mono underline" href={`/sales?search=${encodeURIComponent(q.sales_order_number ?? "")}`}>
+            <DocLink className="mono underline" stop={{ kind: "SALES_ORDER", id: q.sales_order_id }}>
               {q.sales_order_number ?? `#${q.sales_order_id}`}
-            </Link>
+            </DocLink>
           </Row>
         ) : null}
         {q.revision_of_id ? (

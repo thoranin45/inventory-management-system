@@ -7,7 +7,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import { useStatusLabel } from "@/components/orders/lifecycle-steps";
+import { useStatusLabel } from "@/components/orders/status-label";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { usePackingSlipData, useShippingLabelData } from "@/lib/query/sales";

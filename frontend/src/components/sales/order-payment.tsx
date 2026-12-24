@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Banknote, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { AttachmentsSection } from "@/components/documents/attachments";
+import { DocLink } from "@/components/document-page/doc-trail";
 import { FormFiles, useFormFiles } from "@/components/documents/form-files";
 import { ConfirmAction, errorText } from "@/components/invoices/doc-parts";
 import { METHOD_LABEL, methodLabel } from "@/components/payments/payment-parts";
@@ -163,9 +162,9 @@ export function PaymentSection({ order, role }: { order: SalesOrderDetail; role:
               <React.Fragment key={r.id}>
                 {i > 0 ? ", " : null}
                 {admin ? (
-                  <Link href={`/payment-receipts?open=${r.id}`} className="mono text-[var(--accent)] underline-offset-2 hover:underline">
+                  <DocLink stop={{ kind: "PAYMENT_RECEIPT", id: r.id }} className="mono text-[var(--accent)] underline-offset-2 hover:underline">
                     {r.receipt_number}
-                  </Link>
+                  </DocLink>
                 ) : (
                   <span className="mono">{r.receipt_number}</span>
                 )}
@@ -195,9 +194,6 @@ export function PaymentSection({ order, role }: { order: SalesOrderDetail; role:
           </div>
         ) : null}
       </Section>
-
-      {/* the slip, or the customer's own PO: finance files, so for admins */}
-      {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} /> : null}
 
       <Dialog open={editing} onOpenChange={setEditing}>
         {editing ? <PaidDialog order={order} payment={payment} onClose={() => setEditing(false)} /> : null}

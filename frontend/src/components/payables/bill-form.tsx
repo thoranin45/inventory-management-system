@@ -294,17 +294,22 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
   );
 }
 
+/** A new bill for one purchase order, from that order's page. */
+export type BillPreset = { supplierId: number; supplierName: string | null; purchaseOrderId: number };
+
 /** Picks the purchase order (optional), then mounts the lines form once its lines are known. */
-function PoStep({ supplierId, draft, onCancel, onSaved }: {
+function PoStep({ supplierId, draft, purchaseOrderId, onCancel, onSaved }: {
   supplierId: number;
   draft: BillDetail | null;
+  /** the order to start from */
+  purchaseOrderId: number | null;
   onCancel: () => void;
   onSaved: (bill: BillDetail) => void;
 }) {
   const t = useT();
   const billable = useBillablePos(supplierId);
   const expenses = useExpenseAccounts(supplierId);
-  const [poId, setPoId] = React.useState<number | null>(draft?.purchase_order_id ?? null);
+  const [poId, setPoId] = React.useState<number | null>(draft?.purchase_order_id ?? purchaseOrderId);
   const lines = usePoLines(poId, draft?.id ?? null);
 
   const options = billable.data?.items ?? [];
@@ -358,14 +363,19 @@ function PoStep({ supplierId, draft, onCancel, onSaved }: {
   );
 }
 
-function FormBody({ draft, onCancel, onSaved }: {
+function FormBody({ draft, preset, onCancel, onSaved }: {
   draft: BillDetail | null;
+  preset: BillPreset | null;
   onCancel: () => void;
   onSaved: (bill: BillDetail) => void;
 }) {
   const t = useT();
   const [supplier, setSupplier] = React.useState<ComboboxItem | null>(
-    draft ? { id: draft.supplier_id, label: draft.supplier_name ?? `#${draft.supplier_id}` } : null,
+    draft
+      ? { id: draft.supplier_id, label: draft.supplier_name ?? `#${draft.supplier_id}` }
+      : preset
+        ? { id: preset.supplierId, label: preset.supplierName ?? `#${preset.supplierId}` }
+        : null,
   );
   return (
     <div className="flex flex-col gap-4">
@@ -378,17 +388,25 @@ function FormBody({ draft, onCancel, onSaved }: {
         <SupplierPicker id="bl-supplier" value={supplier} onPick={setSupplier} />
       )}
       {supplier === null ? null : (
-        <PoStep key={supplier.id} supplierId={supplier.id} draft={draft} onCancel={onCancel} onSaved={onSaved} />
+        <PoStep
+          key={supplier.id}
+          supplierId={supplier.id}
+          draft={draft}
+          purchaseOrderId={preset && supplier.id === preset.supplierId ? preset.purchaseOrderId : null}
+          onCancel={onCancel}
+          onSaved={onSaved}
+        />
       )}
     </div>
   );
 }
 
 /** F4b: new or edited supplier-bill draft. Mounted only while open. */
-export function BillFormDrawer({ open, onOpenChange, draft, onSaved }: {
+export function BillFormDrawer({ open, onOpenChange, draft, preset = null, onSaved }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   draft: BillDetail | null;
+  preset?: BillPreset | null;
   onSaved: (bill: BillDetail) => void;
 }) {
   const t = useT();
@@ -396,7 +414,7 @@ export function BillFormDrawer({ open, onOpenChange, draft, onSaved }: {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={title}>
-        {open ? <FormBody draft={draft} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {open ? <FormBody draft={draft} preset={preset} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

@@ -91,7 +91,6 @@ vi.mock("@/lib/query/invoices", () => ({
 }));
 
 import { InvoicesView } from "./invoices-view";
-import { SalesDocuments } from "@/components/sales/sales-documents";
 
 vi.mock("@/components/work/print-preview", () => ({ PrintPreview: () => null }));
 
@@ -331,28 +330,5 @@ describe("InvoicesView", () => {
         expect.anything(),
       ),
     );
-  });
-});
-
-describe("SalesDocuments create invoice", () => {
-  it("admin on a shipped order creates (or reopens) the invoice and goes to it", async () => {
-    createMut.mutate.mockImplementation((_id: number, opts: { onSuccess: (d: unknown) => void }) =>
-      opts.onSuccess({ id: 5, invoice_created: false }),
-    );
-    wrap(<SalesDocuments orderId={63} status="SHIPPED" canInvoice />);
-    await userEvent.click(screen.getByRole("button", { name: "Create invoice" }));
-    expect(createMut.mutate).toHaveBeenCalledWith(63, expect.anything());
-    expect(push).toHaveBeenCalledWith("/invoices?open=5");
-  });
-
-  it("no button for warehouse users or before shipping", () => {
-    const { rerender } = wrap(<SalesDocuments orderId={63} status="SHIPPED" canInvoice={false} />);
-    expect(screen.queryByRole("button", { name: "Create invoice" })).not.toBeInTheDocument();
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <SalesDocuments orderId={63} status="READY_TO_SHIP" canInvoice />
-      </QueryClientProvider>,
-    );
-    expect(screen.queryByRole("button", { name: "Create invoice" })).not.toBeInTheDocument();
   });
 });

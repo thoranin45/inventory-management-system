@@ -140,6 +140,18 @@ describe("BFF allow-list", () => {
     expect(isAllowed("GET", "purchase-orders/x/pdf")).toBe(false);
   });
 
+  it("allows the history and the notes of an order, and nothing wider", () => {
+    for (const type of ["SALES_ORDER", "PURCHASE_ORDER"]) {
+      expect(isAllowed("GET", `documents/${type}/7/trail`)).toBe(true);
+      expect(isAllowed("POST", `documents/${type}/7/notes`)).toBe(true);
+      expect(isAllowed("POST", `documents/${type}/7/trail`)).toBe(false);
+      expect(isAllowed("GET", `documents/${type}/7/notes`)).toBe(false);
+      expect(isAllowed("DELETE", `documents/${type}/7/notes`)).toBe(false);
+      expect(isAllowed("GET", `documents/${type}/x/trail`)).toBe(false);
+    }
+    expect(isAllowed("GET", "documents/INVOICE/7/trail")).toBe(false);
+  });
+
   it("F3b: allows receipts, billing notes and AR aging and nothing wider", () => {
     expect(isAllowed("GET", "payment-receipts")).toBe(true);
     expect(isAllowed("POST", "payment-receipts")).toBe(true);

@@ -10,6 +10,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
+import { useOpenOrder } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatProgressPercent, soPackingComplete, soPickingComplete } from "@/lib/format-percent";
@@ -17,12 +18,11 @@ import { useT } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
 import { filterTabKey } from "@/lib/order-copy";
 import { useSalesOrders } from "@/lib/query/sales";
-import { SO_FILTER_TABS, type SalesMutationResult, type SalesOrderRow } from "@/lib/api/schemas/sales";
-import { rowToOpen, SalesDetailDrawer } from "./sales-detail";
+import { SO_FILTER_TABS, type SalesOrderRow } from "@/lib/api/schemas/sales";
 import { ChannelChip } from "./ship-to-fields";
 import { PromisedDate } from "./order-details";
 import { PaidChip } from "./order-payment";
-import { SalesOrderFormDrawer, type OrderSource } from "./sales-order-form";
+import { SalesOrderFormDrawer } from "./sales-order-form";
 
 export function SalesView() {
   const t = useT();
@@ -59,35 +59,8 @@ export function SalesView() {
     return clientOnly ? items.filter((r) => r.attention_reason != null) : items;
   }, [data, clientOnly]);
 
-  const [selected, setSelected] = React.useState<SalesOrderRow | null>(null);
-  // The drawer shows the live list row once the list has it: a row synthesised
-  // right after a create (no customer/supplier name, zero totals) is replaced
-  // as soon as the refetch lands, and status changes flow in the same way.
-  const liveSelected = React.useMemo(
-    () => (selected ? (rows.find((r) => r.id === selected.id) ?? selected) : null),
-    [rows, selected],
-  );
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const openOrder = useOpenOrder("SALES_ORDER");
   const [formOpen, setFormOpen] = React.useState(false);
-  /** the order the form starts from; null = a new one */
-  const [source, setSource] = React.useState<OrderSource | null>(null);
-  const openForm = (from: OrderSource | null) => {
-    setDrawerOpen(false);
-    setSource(from);
-    setFormOpen(true);
-  };
-
-  const openRow = (r: SalesOrderRow) => {
-    setSelected(r);
-    setDrawerOpen(true);
-  };
-
-  const onSaved = (r: SalesMutationResult) => {
-    setFormOpen(false);
-    void refetch();
-    setSelected(rowToOpen(r));
-    setDrawerOpen(true);
-  };
 
   const customerName = (r: SalesOrderRow) => r.customer_name ?? (r.customer_id != null ? t("sales.customerRef", { id: r.customer_id }) : "—");
   // C1: a chip for orders that did not come in directly (LINE, Facebook, shop counter, ...)
@@ -191,7 +164,7 @@ export function SalesView() {
         }
         actions={
           admin ? (
-            <Button variant="primary" onClick={() => openForm(null)}>
+            <Button variant="primary" onClick={() => setFormOpen(true)}>
               {t("sales.newOrder")}
             </Button>
           ) : undefined
@@ -220,7 +193,7 @@ export function SalesView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={openRow}
+        onRowActivate={(r) => openOrder(r.id, rows)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -266,8 +239,16 @@ export function SalesView() {
         })}
       />
 
-      <SalesDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} onWrite={openForm} />
-      {admin ? <SalesOrderFormDrawer open={formOpen} onOpenChange={setFormOpen} source={source} onSaved={onSaved} /> : null}
+      {admin ? (
+        <SalesOrderFormDrawer
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          onSaved={(made) => {
+            setFormOpen(false);
+            openOrder(made.sales_order_id);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

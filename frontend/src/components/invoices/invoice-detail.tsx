@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
+import { DocLink, DocTrail } from "@/components/document-page/doc-trail";
+import { linkedNumber } from "@/components/document-page/kinds";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -282,6 +283,7 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
 
   return (
     <div className="wc-detail flex flex-col gap-5">
+      <DocTrail inPanel stop={{ kind: "INVOICE", id: inv.id, number: linkedNumber(t, { id: inv.id, number: inv.invoice_number }) }} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{inv.invoice_number ?? t("invoices.draftRef", { id: inv.id })}</div>
@@ -310,16 +312,16 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
               {inv.sales_order_id === null ? (
                 t("invoices.noSalesOrder")
               ) : (
-                <Link className="mono underline" href={`/sales?search=${encodeURIComponent(inv.sales_order_number ?? "")}`}>
+                <DocLink className="mono underline" stop={{ kind: "SALES_ORDER", id: inv.sales_order_id }}>
                   {inv.sales_order_number ?? `#${inv.sales_order_id}`}
-                </Link>
+                </DocLink>
               )}
             </Row>
-            {inv.quotation_number ? (
+            {inv.quotation_number && inv.quotation_id ? (
               <Row label={t("invoices.quotation")}>
-                <Link className="mono underline" href={`/quotations?search=${encodeURIComponent(inv.quotation_number)}`}>
+                <DocLink className="mono underline" stop={{ kind: "QUOTATION", id: inv.quotation_id }}>
                   {inv.quotation_number}
-                </Link>
+                </DocLink>
               </Row>
             ) : null}
             {inv.customer_reference ? (

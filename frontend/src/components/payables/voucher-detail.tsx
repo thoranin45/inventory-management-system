@@ -3,6 +3,8 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { DocTrail } from "@/components/document-page/doc-trail";
+import { linkedNumber } from "@/components/document-page/kinds";
 import { AttachmentsSection } from "@/components/documents/attachments";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
@@ -79,6 +81,7 @@ function DetailBody({ id, onOpenBill }: { id: number; onOpenBill: (billId: numbe
 
   return (
     <div className="wc-detail flex flex-col gap-5">
+      <DocTrail inPanel stop={{ kind: "PAYMENT_VOUCHER", id: pv.id, number: linkedNumber(t, { id: pv.id, number: pv.voucher_number }) }} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{pv.voucher_number}</div>

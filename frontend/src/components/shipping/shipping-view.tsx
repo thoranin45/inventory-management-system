@@ -3,29 +3,27 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { useOpenOrder } from "@/components/document-page/doc-trail";
 import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { useSession } from "@/components/session-provider";
 import { useSalesOrders } from "@/lib/query/sales";
 import { useListParams } from "@/lib/list-params";
 import { formatIsoDate } from "@/lib/format";
 import { formatProgressPercent, soPackingComplete } from "@/lib/format-percent";
 import { useI18n } from "@/lib/i18n/client";
 import { type SalesOrderRow } from "@/lib/api/schemas/sales";
-import { SalesDetailDrawer } from "@/components/sales/sales-detail";
 
 /**
  * Dedicated Ready-to-Ship queue. Only READY_TO_SHIP orders (server `status`
- * filter). A row opens the shared sales detail drawer, which carries the
- * Ship action + the document block. Warehouse + admin both see it (backend
+ * filter). A row opens the order's page, which has the Ship button and the
+ * papers to print. Warehouse + admin both see it (backend
  * `require_warehouse` on ship).
  */
 export function ShippingView() {
   const { t, locale } = useI18n();
-  const { user } = useSession();
   const { state, setSearch, setPage, cycleSort } = useListParams({ sortOrder: "desc" });
 
   const query = React.useMemo(
@@ -45,8 +43,7 @@ export function ShippingView() {
   const pg = data?.pagination;
   const total = pg?.total_items ?? rows.length;
 
-  const [selected, setSelected] = React.useState<SalesOrderRow | null>(null);
-  const [open, setOpen] = React.useState(false);
+  const openOrder = useOpenOrder("SALES_ORDER");
 
   const packed = (r: SalesOrderRow) => formatProgressPercent(r.packed_pct, soPackingComplete(r.status));
 
@@ -99,10 +96,7 @@ export function ShippingView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          setSelected(r);
-          setOpen(true);
-        }}
+        onRowActivate={(r) => openOrder(r.id, rows)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -131,8 +125,6 @@ export function ShippingView() {
           ),
         })}
       />
-
-      <SalesDetailDrawer row={selected} open={open} onOpenChange={setOpen} role={user.role} />
     </div>
   );
 }

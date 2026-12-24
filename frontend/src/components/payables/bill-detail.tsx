@@ -3,6 +3,8 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { DocLink, DocTrail } from "@/components/document-page/doc-trail";
+import { linkedNumber } from "@/components/document-page/kinds";
 import { AttachmentsSection } from "@/components/documents/attachments";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { accountName } from "@/components/gl/parts";
@@ -100,6 +102,7 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
 
   return (
     <div className="wc-detail flex flex-col gap-5">
+      <DocTrail inPanel stop={{ kind: "SUPPLIER_BILL", id: bill.id, number: linkedNumber(t, { id: bill.id, number: bill.bill_number }) }} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{billRef(t, bill)}</div>
@@ -119,7 +122,13 @@ function DetailBody({ id, onEdit, onPay, onOpenVoucher, onDeleted }: {
           {bill.supplier_invoice_no ? <span className="mono">{bill.supplier_invoice_no}</span> : "—"}
         </Row>
         <Row label={t("payables.supplierInvoiceDate")}>{formatDocDate(bill.supplier_invoice_date, locale)}</Row>
-        {bill.po_number ? <Row label={t("payables.purchaseOrder")}><span className="mono">{bill.po_number}</span></Row> : null}
+        {bill.po_number && bill.purchase_order_id ? (
+          <Row label={t("payables.purchaseOrder")}>
+            <DocLink className="mono underline" stop={{ kind: "PURCHASE_ORDER", id: bill.purchase_order_id }}>
+              {bill.po_number}
+            </DocLink>
+          </Row>
+        ) : null}
         <Row label={t("payables.creditDays")}>{t("payables.daysN", { n: bill.credit_days })}</Row>
         {issued ? <Row label={t("payables.billDate")}>{formatDocDate(bill.bill_date, locale)}</Row> : null}
         {issued ? <Row label={t("payables.dueDate")}>{formatDocDate(bill.due_date, locale)}</Row> : null}

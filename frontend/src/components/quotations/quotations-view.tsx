@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 
+import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -10,6 +12,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
+import { startTrail } from "@/lib/doc-trail";
 import { QUOTATION_FILTER_TABS, type QuotationDetail, type QuotationRow } from "@/lib/api/schemas/quotations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -37,6 +40,7 @@ export function QuotationsView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
+  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -62,10 +66,11 @@ export function QuotationsView() {
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<QuotationDetail | null>(null);
 
-  const openDetail = (id: number) => {
+  const openDetail = React.useCallback((id: number) => {
     setDetailId(id);
     setDetailOpen(true);
-  };
+  }, []);
+  useOpenFromUrl(admin ? sp.get("open") : null, openDetail);
   const openForm = (draft: QuotationDetail | null) => {
     setEditing(draft);
     setDetailOpen(false);
@@ -158,7 +163,10 @@ export function QuotationsView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openDetail(r.id)}
+        onRowActivate={(r) => {
+          startTrail("QUOTATION");
+          openDetail(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

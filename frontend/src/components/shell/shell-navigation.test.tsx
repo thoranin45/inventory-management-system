@@ -140,6 +140,12 @@ describe("Breadcrumbs", () => {
     expect(crumbs.textContent).not.toContain("7"); // ids are never displayed
   });
 
+  it("leaves an order's page to its own trail of documents", () => {
+    pathname = "/sales/7";
+    const { container } = render(<Breadcrumbs />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("renders nothing for routes outside the registry", () => {
     pathname = "/somewhere-else";
     const { container } = render(<Breadcrumbs />);

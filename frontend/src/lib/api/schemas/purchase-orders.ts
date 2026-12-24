@@ -86,6 +86,7 @@ export const purchaseOrderDetailSchema = z.object({
   id: z.number(),
   po_number: z.string().nullable(),
   supplier_id: z.number().nullable(),
+  supplier_name: z.string().nullish(),
   status: z.string(),
   total_amount: decimalString,
   created_at: z.string().nullish(),

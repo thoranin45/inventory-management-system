@@ -29,7 +29,9 @@ test("a sales return whose response is lost is retried with the same key and app
   await page.goto("/sales");
   await page.getByRole("searchbox", { name: "Search sales orders" }).fill(order.soNumber);
   await page.getByRole("row", { name: new RegExp(`^${order.soNumber} `) }).click();
-  await page.getByRole("dialog", { name: order.soNumber }).getByRole("button", { name: "Return items" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: order.soNumber })).toBeVisible();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Return items" }).click();
 
   const form = page.getByRole("dialog", { name: `Return items — ${order.soNumber}` });
   await form.getByRole("textbox", { name: /Return quantity/ }).fill("1");

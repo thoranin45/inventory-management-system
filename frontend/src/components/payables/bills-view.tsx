@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
+import { startTrail } from "@/lib/doc-trail";
 import { BILL_FILTER_TABS, billTabQuery, type BillRow } from "@/lib/api/schemas/payables";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -138,7 +139,10 @@ export function BillsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openBill(r.id)}
+        onRowActivate={(r) => {
+          startTrail("SUPPLIER_BILL");
+          openBill(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
