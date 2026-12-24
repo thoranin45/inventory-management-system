@@ -15,7 +15,7 @@ The entry of a document takes no files of its own: attach them to the document.
 
 ## Using it
 
-- **In the document's drawer**, under *Attached files*: drop files, choose them,
+- **In the document's drawer**, or on the page of an order, under *Attached files*: drop files, choose them,
   or take a photo (phones and tablets). A file opens beside the drawer, like the
   document's own PDF, and one document is shown at a time.
 - **Money in and out** has the same field in its form. The entry is saved first;

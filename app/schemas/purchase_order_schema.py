@@ -117,6 +117,8 @@ class PurchaseOrderResponse(BaseModel):
     status: str
     total_amount: Decimal
     created_at: datetime | None = None
+    #: only when the order is read by itself
+    supplier_name: str | None = None
     items: list[PurchaseOrderItemResponse]
 
 

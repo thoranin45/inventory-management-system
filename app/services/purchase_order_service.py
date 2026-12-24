@@ -253,12 +253,9 @@ def get_purchase_order_service(
     if po is None:
         raise PurchaseOrderNotFoundException()
 
-    items = po_repo.get_items(po.id)
-
-    return _build_po_response(
-        po=po,
-        items=items,
-    )
+    response = _build_po_response(po=po, items=po_repo.get_items(po.id))
+    response.supplier_name = po_repo.supplier_names([po.supplier_id]).get(po.supplier_id)
+    return response
 
 
 def _receipt_fingerprint(po_id: int, data: ReceivePO) -> str:
