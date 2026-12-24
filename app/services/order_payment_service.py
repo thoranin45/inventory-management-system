@@ -61,7 +61,11 @@ def amounts_due(db: Session, order_ids: list[int]) -> dict[int, Decimal]:
                                       SalesOrderItem.unit_factor).where(SalesOrderItem.sales_order_id.in_(lines))):
             lines[item.sales_order_id].append(Line(item.quantity, item.unit_price, Decimal("0"), item.unit_factor))
         vat = quotation_service._vat_settings(db)
-        due.update((order_id, document_totals(own, **vat).grand_total) for order_id, own in lines.items())
+        own_way = dict(db.execute(select(SalesOrder.id, SalesOrder.prices_include_vat).where(
+            SalesOrder.id.in_(lines), SalesOrder.prices_include_vat.is_not(None))).all())
+        for order_id, own in lines.items():
+            includes = own_way.get(order_id, vat["prices_include_vat"])
+            due[order_id] = document_totals(own, **{**vat, "prices_include_vat": includes}).grand_total
     return due
 
 

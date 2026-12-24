@@ -7,6 +7,8 @@ import { isApiError } from "@/lib/api/errors";
 import { useT } from "@/lib/i18n/client";
 import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
 import { useCreateCustomer } from "@/lib/query/master-data";
+import { splitThaiAddress } from "@/lib/split-thai-address";
+import { flatAddressForm } from "@/lib/thai-address";
 import { detailInputCls, Labelled, SaveDialog } from "./order-details";
 
 /** What a chat or a phone call tells about a person who buys for the first time. */
@@ -29,7 +31,8 @@ export function NewPersonDialog({ start, onSaved, onClose }: { start: PersonForm
   });
   const save = async () => {
     const parsed = customerInput.safeParse({
-      customer_name: value.name, phone: value.phone, customer_type: "INDIVIDUAL", "address_parts.line": value.address,
+      customer_name: value.name, phone: value.phone, customer_type: "INDIVIDUAL",
+      ...flatAddressForm("address", await splitThaiAddress(value.address)),
     });
     setError(parsed.success ? undefined : formMessageText(t, parsed.error.issues[0].message));
     if (!parsed.success) return false;

@@ -120,6 +120,18 @@ describe("UsersView (G2)", () => {
     await waitFor(() => expect(updateMut.mutateAsync).toHaveBeenCalledWith({ id: 2, changes: { is_active: false } }));
   });
 
+  it("makes somebody a cashier after saying what a cashier can do", async () => {
+    const user = userEvent.setup();
+    render(<UsersView />);
+    await user.click(within(rowOf("somchai")).getByRole("button", { name: "Actions for somchai" }));
+    expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual(["Make admin", "Make cashier", "Turn off account", "Reset password"]);
+    await user.click(screen.getByRole("menuitem", { name: "Make cashier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make somchai a cashier?" });
+    expect(dialog).toHaveTextContent("only sells at the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(updateMut.mutateAsync).toHaveBeenCalledWith({ id: 2, changes: { role: "CASHIER" } }));
+  });
+
   it("offers Make admin, Turn account back on and Reset password for the right rows", async () => {
     const user = userEvent.setup();
     render(<UsersView />);

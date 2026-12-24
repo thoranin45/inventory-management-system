@@ -124,3 +124,9 @@
     font-size: calc(16px * var(--type-scale));
   }
 }
+
+/* The counter is read from an arm's length away: its sizes are in rem, and the root
+   size follows the window instead of the two steps above. */
+html:has(.wc-counter) {
+  font-size: clamp(15px, 1vw, 22px);
+}

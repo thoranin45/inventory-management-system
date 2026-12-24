@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -14,13 +14,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/chat-orders", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/lib/query/chat-orders", () => ({
+vi.mock("@/lib/query/chat-orders", async (original) => ({
+  ...(await original<typeof import("@/lib/query/chat-orders")>()),
   useChatOrders: (query: unknown) => {
     state.query(query);
     const items = state.chat ? [state.chat] : [];
     return { data: { items, pagination: { page: 1, page_size: 20, total_items: items.length, total_pages: 1 } }, error: null, refetch: vi.fn() };
   },
-  useChatOrder: () => ({ data: state.chat, error: null, refetch: vi.fn() }),
   useSetChatOrderAside: () => ({ mutateAsync: state.aside, isPending: false }),
 }));
 vi.mock("@/lib/query/sales", () => ({
@@ -31,7 +31,11 @@ vi.mock("@/lib/query/sales", () => ({
 vi.mock("@/lib/query/master-data", () => ({ useCreateCustomer: () => ({ mutateAsync: state.addCustomer, isPending: false }) }));
 vi.mock("@/lib/query/hooks", () => ({ useGlobalSearch: () => ({ data: { results: [] }, isFetching: false }) }));
 vi.mock("@/lib/api/browser", () => ({
-  bffJson: async () => ({ data: { price: "10.00", unit_name: "bottle", units: [{ unit_id: 2, unit_name: "carton", factor: "12.000", sale_price: "100.00", barcode: null }] } }),
+  bffJson: async (path: string) => ({
+    data: path.startsWith("/api/bff/chat-orders/")
+      ? state.chat
+      : { price: "10.00", unit_name: "bottle", units: [{ unit_id: 2, unit_name: "carton", factor: "12.000", sale_price: "100.00", barcode: null }] },
+  }),
 }));
 vi.mock("@/components/sales/sales-detail", () => ({
   rowToOpen: (order: unknown) => order,
@@ -97,6 +101,36 @@ describe("ChatOrdersView", () => {
     });
     state.save.mock.calls[0][1].onSuccess({ sales_order_id: 40, so_number: "SO-000040", status: "DRAFT" });
     expect(await screen.findByTestId("sales-order")).toHaveTextContent("SO-000040");
+  });
+
+  it("puts an address written in one go into its fields, for the order and for a new customer", async () => {
+    const { user, drawer } = await open({ customer: null, address: "123 หมู่ 4 ต.หินตั้ง อ.บ้านไผ่ จ.ขอนแก่น 40110" });
+    const address_parts = expect.objectContaining({
+      house_no: "123", moo: "4", subdistrict: "หินตั้ง", district: "บ้านไผ่", province: "ขอนแก่น", postal_code: "40110", line: null,
+    });
+    await user.click(drawer.getByRole("button", { name: "Add a new customer (person)" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add a new customer (person)" }));
+    state.addCustomer.mockResolvedValueOnce({ id: 9, customer_name: "Khun Mae" });
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(state.addCustomer).toHaveBeenCalledWith(expect.objectContaining({ address_parts })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a new customer (person)" })).not.toBeInTheDocument());
+    await user.click(drawer.getByRole("button", { name: "Create draft order" }));
+    await waitFor(() => expect(state.save.mock.calls[0][0].ship_to).toEqual({ name: "Khun Mae", phone: "0811111111", address_parts, note: null }));
+  });
+
+  it("sends the customer's note along with the address, and keeps it for us when there is none", async () => {
+    const first = await open({ note: "leave it with the guard" });
+    expect(first.drawer.getByText("Customer's note")).toBeInTheDocument();
+    await first.user.click(first.drawer.getByRole("button", { name: "Create draft order" }));
+    await waitFor(() => expect(state.save.mock.calls[0][0]).toMatchObject({ ship_to: { address_parts: { line: "1 Rama IV" }, note: "leave it with the guard" } }));
+    expect(state.save.mock.calls[0][0]).not.toHaveProperty("notes");
+    cleanup();
+
+    // no address: the order goes to the customer's own one, which must not be replaced by an empty one
+    const second = await open({ address: null, note: "leave it with the guard" });
+    await second.user.click(second.drawer.getByRole("button", { name: "Create draft order" }));
+    await waitFor(() => expect(state.save.mock.calls[1][0]).toMatchObject({ notes: "leave it with the guard" }));
+    expect(state.save.mock.calls[1][0]).not.toHaveProperty("ship_to");
   });
 
   it("leaves what is not certain empty, and does not save it that way", async () => {

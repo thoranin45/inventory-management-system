@@ -120,16 +120,21 @@ export function SaveDialog({
 }) {
   const t = useT();
   const [failure, setFailure] = React.useState<{ message: string; requestId?: string } | null>(null);
+  const [submitting, setSubmitting] = React.useState(false); // onSave may have work to do before its request
+  const busy = pending || submitting;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation(); // the page's own form may be around this one
     setFailure(null);
+    setSubmitting(true);
     try {
       if ((await onSave()) === false) return;
       toast.success(t("sales.detailsSaved"));
       onClose();
     } catch (error) {
       setFailure(isApiError(error) ? { message: error.userMessage, requestId: error.requestId } : { message: t("common.somethingWrong") });
+    } finally {
+      setSubmitting(false);
     }
   };
   return (
@@ -141,8 +146,8 @@ export function SaveDialog({
           <Button type="button" variant="ghost" onClick={onClose}>
             {t("orders.cancel")}
           </Button>
-          <Button type="submit" variant="primary" disabled={pending}>
-            {pending ? t("sales.saving") : t("sales.saveDetails")}
+          <Button type="submit" variant="primary" disabled={busy}>
+            {busy ? t("sales.saving") : t("sales.saveDetails")}
           </Button>
         </div>
       </form>

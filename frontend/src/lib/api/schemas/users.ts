@@ -9,7 +9,7 @@ import { newPasswordField } from "./auth";
  * UserUpdate / PasswordReset in app/schemas/user_schema.py.
  */
 
-export const USER_ROLES = ["ADMIN", "WAREHOUSE"] as const;
+export const USER_ROLES = ["ADMIN", "WAREHOUSE", "CASHIER"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const userRowSchema = z.object({

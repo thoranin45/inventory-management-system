@@ -59,8 +59,8 @@ def receive_service(db: Session, key: ApiKey, data: ChatOrderReceive) -> tuple[i
 
 
 def _view(row: ChatOrder, order: SalesOrder | None, handled_by: str | None) -> dict:
-    fields = ("id", "channel", "message_id", "source", "sender_name", "phone", "address", "message", "lines", "status",
-              "received_at", "handled_at", "sales_order_id")
+    fields = ("id", "channel", "message_id", "source", "sender_name", "phone", "address", "note", "message", "lines",
+              "status", "received_at", "handled_at", "sales_order_id")
     return {**{name: getattr(row, name) for name in fields}, "handled_by": handled_by,
             "so_number": order.so_number if order else None, "sales_order_status": order.status if order else None}
 

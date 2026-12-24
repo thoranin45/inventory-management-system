@@ -337,6 +337,13 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "public/chat-orders")).toBe(false);
   });
 
+  it("allows the counter's own calls and nothing next to them", () => {
+    for (const read of ["start", "products", "basket", "customers", "payment-qr", "7/receipt"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
+    expect(isAllowed("POST", "counter-sales")).toBe(true);
+    for (const path of ["counter-sales", "counter-sales/7", "counter-sales/receipt"]) expect(isAllowed("GET", path)).toBe(false);
+    for (const method of ["PUT", "PATCH", "DELETE"]) expect(isAllowed(method, "counter-sales/7")).toBe(false);
+  });
+
   it("allows the F5 accounting pack reads only", () => {
     expect(isAllowed("GET", "accounting-pack")).toBe(true);
     expect(isAllowed("GET", "accounting-pack/export")).toBe(true);

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Ellipsis, KeyRound, ShieldCheck, Shuffle, UserCheck, UserPlus, UserX, Warehouse } from "lucide-react";
+import { Ellipsis, KeyRound, ScanBarcode, ShieldCheck, Shuffle, UserCheck, UserPlus, UserX, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
@@ -20,6 +20,7 @@ import {
   createUserFormSchema,
   generateTemporaryPassword,
   resetPasswordFormSchema,
+  USER_ROLES,
   type CreateUserForm,
   type UserRole,
   type UserRow,
@@ -58,8 +59,16 @@ function roleText(t: T, role: string): string {
   const upper = role.toUpperCase();
   if (upper === "ADMIN") return t("account.roleAdmin");
   if (upper === "WAREHOUSE") return t("account.roleWarehouse");
+  if (upper === "CASHIER") return t("account.roleCashier");
   return role;
 }
+
+/** What changing somebody to a role is called, in the menu and in the question. */
+const MAKE: Record<UserRole, { icon: typeof Warehouse; action: MessageKey; question: MessageKey }> = {
+  WAREHOUSE: { icon: Warehouse, action: "users.makeWarehouse", question: "users.confirmMakeWarehouseTitle" },
+  CASHIER: { icon: ScanBarcode, action: "users.makeCashier", question: "users.confirmMakeCashierTitle" },
+  ADMIN: { icon: ShieldCheck, action: "users.makeAdmin", question: "users.confirmMakeAdminTitle" },
+};
 
 interface FormError {
   message: string;
@@ -238,7 +247,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
         <fieldset className="flex flex-col gap-[6px]">
           <legend className="mb-[5px] text-[12px] font-medium">{t("users.role")}</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {(["WAREHOUSE", "ADMIN"] as const).map((role) => (
+            {(["WAREHOUSE", "CASHIER", "ADMIN"] as const).map((role) => (
               <label key={role} className="flex min-h-9 items-center gap-2 text-[13px]">
                 <input
                   type="radio"
@@ -251,6 +260,7 @@ function CreateUserDialog({ onClose }: { onClose: () => void }) {
               </label>
             ))}
           </div>
+          {values.role === "CASHIER" ? <p className="wc-view-in text-[12px] text-[var(--muted)]">{t("users.cashierHint")}</p> : null}
         </fieldset>
 
         <TemporaryPasswordField
@@ -349,8 +359,8 @@ function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, {
   let title: string;
   let body: string;
   if (pending.kind === "role") {
-    title = pending.role === "ADMIN" ? t("users.confirmMakeAdminTitle", { name }) : t("users.confirmMakeWarehouseTitle", { name });
-    body = t("users.confirmRoleBody", { name });
+    title = t(MAKE[pending.role].question, { name });
+    body = t("users.confirmRoleBody", { name }) + (pending.role === "CASHIER" ? ` ${t("users.cashierHint")}` : "");
   } else if (pending.active) {
     title = t("users.confirmActivateTitle", { name });
     body = t("users.confirmActivateBody", { name });
@@ -399,7 +409,6 @@ function RowActions({ user, self, onPick }: { user: UserRow; self: boolean; onPi
       </Button>
     );
   }
-  const admin = user.role.toUpperCase() === "ADMIN";
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -414,10 +423,15 @@ function RowActions({ user, self, onPick }: { user: UserRow; self: boolean; onPi
           collisionPadding={8}
           className="wc-menu z-[70] min-w-[220px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
-          <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "role", user, role: admin ? "WAREHOUSE" : "ADMIN" })}>
-            {admin ? <Warehouse aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" /> : <ShieldCheck aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />}
-            {admin ? t("users.makeWarehouse") : t("users.makeAdmin")}
-          </DropdownMenu.Item>
+          {USER_ROLES.filter((role) => role !== user.role.toUpperCase()).map((role) => {
+            const { icon: Icon, action } = MAKE[role];
+            return (
+              <DropdownMenu.Item key={role} className={MENU_ITEM} onSelect={() => onPick({ kind: "role", user, role })}>
+                <Icon aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+                {t(action)}
+              </DropdownMenu.Item>
+            );
+          })}
           <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "status", user, active: !user.is_active })}>
             {user.is_active ? (
               <UserX aria-hidden className="h-4 w-4 flex-none text-[var(--danger)]" />

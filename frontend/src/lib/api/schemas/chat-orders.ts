@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Tone } from "@/lib/status";
+import type { AddressPartsValue } from "@/lib/thai-address";
 import { apiEnvelope, decimalString, paginated } from "./common";
 
 /** Orders customers wrote in a chat (Admin only). Mirrors app/services/chat_order_service.py. */
@@ -17,6 +18,7 @@ export const chatOrderSchema = z.object({
   sender_name: z.string().nullish(),
   phone: z.string().nullish(),
   address: z.string().nullish(),
+  note: z.string().nullish(),
   message: z.string().nullish(),
   lines: z.array(z.object({ text: z.string(), quantity: z.string().nullish(), unit: z.string().nullish() })),
   status: z.enum(CHAT_ORDER_STATUSES),
@@ -46,7 +48,8 @@ export const chatOrderDetailSchema = chatOrderSchema.extend({
   customer: z.object({ id: z.number(), customer_name: z.string(), why: z.enum(["LINE", "BEFORE", "PHONE"]) }).nullable(),
   guesses: z.array(guessSchema),
 });
-export type ChatOrderDetail = z.infer<typeof chatOrderDetailSchema>;
+/** With the address in the fields of the form, as far as it could be read (useChatOrder). */
+export type ChatOrderDetail = z.infer<typeof chatOrderDetailSchema> & { address_parts: AddressPartsValue | null };
 
 export const chatOrderPageEnvelope = apiEnvelope(paginated(chatOrderSchema));
 export const chatOrderDetailEnvelope = apiEnvelope(chatOrderDetailSchema);

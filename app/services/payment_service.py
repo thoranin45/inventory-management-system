@@ -218,46 +218,53 @@ def create_receipt_service(db: Session, data: PaymentReceiptInput, user: User) -
                 if existing.customer_id != customer.id:
                     _error("This request id was already used for another customer")
                 return {**receipt_detail(db, existing), "receipt_created": False}
-        today = _today()
-        received = data.received_date or today
-        if received > today:
-            _invalid("The received date can't be in the future")
         invoices = _lock_invoices(db, (a.invoice_id for a in data.allocations))
-        receipt = PaymentReceipt(
-            status="ISSUED", customer_id=customer.id, received_date=received, method=data.method,
-            reference=data.reference, notes=(data.notes or "").strip() or None,
-            client_request_id=data.client_request_id, created_by_user_id=user.id,
-        )
-        amount_total = wht_total = ZERO
-        for number, line in enumerate(data.allocations, start=1):
-            invoice = invoices[line.invoice_id]
-            balance = _open_invoice(invoice, customer.id, db)
-            settled = line.amount + line.wht_amount
-            if settled > balance:
-                _invalid(f"Invoice {invoice.invoice_number}: {settled} is more than the balance {balance}")
-            receipt.allocations.append(PaymentReceiptAllocation(
-                line_no=number, invoice_id=invoice.id, amount=line.amount, wht_amount=line.wht_amount,
-                wht_certificate_no=line.wht_certificate_no))
-            amount_total += line.amount
-            wht_total += line.wht_amount
-        receipt.amount_total = amount_total
-        receipt.wht_total = wht_total
-        receipt.settled_total = amount_total + wht_total
-        receipt.receipt_number = allocate_number(db, RECEIPT_DOC, today)
-        receipt.seller_snapshot = quotation_service._seller_snapshot(db)
-        receipt.customer_snapshot = quotation_service._customer_snapshot(customer)
-        db.add(receipt)
-        db.flush()
-        numbers = ", ".join(invoices[a.invoice_id].invoice_number for a in data.allocations)
-        _audit(db, "payment_receipts", receipt.id, receipt.receipt_number, receipt.status, user,
-               "CREATE_RECEIPT", f"Received {receipt.amount_total}, WHT {receipt.wht_total}; invoices {numbers}")
-        outbox_service.emit_receipt(db, "payment_receipt.issued", receipt,
-                                    [invoices[a.invoice_id].invoice_number for a in data.allocations])
+        receipt = add_receipt(db, customer, invoices, data, user)
         bank_links.link_new_document(db, data.bank_transaction_id, receipt, user)
         gl_document_posting.document_recorded(db, "PAYMENT_RECEIPT", receipt.id, user)
         created = True
     db.refresh(receipt)
     return {**receipt_detail(db, receipt), "receipt_created": created}
+
+
+def add_receipt(db: Session, customer: Customer, invoices: dict[int, Invoice], data: PaymentReceiptInput,
+                user: User) -> PaymentReceipt:
+    """An issued receipt for invoices nobody else can pay meanwhile. The caller owns the transaction and
+    posts the receipt to the ledger last."""
+    today = _today()
+    received = data.received_date or today
+    if received > today:
+        _invalid("The received date can't be in the future")
+    receipt = PaymentReceipt(
+        status="ISSUED", customer_id=customer.id, received_date=received, method=data.method,
+        reference=data.reference, notes=(data.notes or "").strip() or None,
+        client_request_id=data.client_request_id, created_by_user_id=user.id,
+    )
+    amount_total = wht_total = ZERO
+    for number, line in enumerate(data.allocations, start=1):
+        invoice = invoices[line.invoice_id]
+        balance = _open_invoice(invoice, customer.id, db)
+        settled = line.amount + line.wht_amount
+        if settled > balance:
+            _invalid(f"Invoice {invoice.invoice_number}: {settled} is more than the balance {balance}")
+        receipt.allocations.append(PaymentReceiptAllocation(
+            line_no=number, invoice_id=invoice.id, amount=line.amount, wht_amount=line.wht_amount,
+            wht_certificate_no=line.wht_certificate_no))
+        amount_total += line.amount
+        wht_total += line.wht_amount
+    receipt.amount_total = amount_total
+    receipt.wht_total = wht_total
+    receipt.settled_total = amount_total + wht_total
+    receipt.receipt_number = allocate_number(db, RECEIPT_DOC, today)
+    receipt.seller_snapshot = quotation_service._seller_snapshot(db)
+    receipt.customer_snapshot = quotation_service._customer_snapshot(customer)
+    db.add(receipt)
+    db.flush()
+    numbers = [invoices[a.invoice_id].invoice_number for a in data.allocations]
+    _audit(db, "payment_receipts", receipt.id, receipt.receipt_number, receipt.status, user, "CREATE_RECEIPT",
+           f"Received {receipt.amount_total}, WHT {receipt.wht_total}; invoices {', '.join(numbers)}")
+    outbox_service.emit_receipt(db, "payment_receipt.issued", receipt, numbers)
+    return receipt
 
 
 def void_receipt_service(db: Session, receipt_id: int, reason: str, user: User) -> dict:

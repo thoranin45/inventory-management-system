@@ -7,7 +7,7 @@ import { KeyRound, LogOut, UserCog } from "lucide-react";
 
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
 import { useSession } from "@/components/session-provider";
-import { isAdmin } from "@/lib/auth/permissions";
+import { isAdmin, isCashier } from "@/lib/auth/permissions";
 import { useT } from "@/lib/i18n/client";
 
 const ITEM =
@@ -65,7 +65,7 @@ export function UserMenu() {
             <DropdownMenu.Label className="px-2 py-[6px]">
               <span className="block truncate text-[13px] font-semibold text-[var(--foreground)]">{name}</span>
               <span className="block text-[11.5px] text-[var(--muted)]">
-                {admin ? t("account.roleAdmin") : t("account.roleWarehouse")}
+                {admin ? t("account.roleAdmin") : isCashier(user.role) ? t("account.roleCashier") : t("account.roleWarehouse")}
               </span>
             </DropdownMenu.Label>
             <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />

@@ -102,13 +102,17 @@ function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof
   };
 }
 
-/** The guesses are only a start. An address written in the chat is where this order goes, whoever the customer is. */
+/**
+ * The guesses are only a start. An address written in the chat is where this order goes, whoever the
+ * customer is, and the customer's note goes with it. Without one the note is kept in our own notes.
+ */
 function startFromChat(chat: ChatOrderDetail): Partial<FormStart> {
-  const { sender_name: name, phone, address, customer, guesses } = chat;
+  const { sender_name: name, phone, address, address_parts, note, customer, guesses } = chat;
   return {
     customer: customer ? { id: customer.id, label: customer.customer_name } : null,
     channel: chat.channel,
-    shipTo: address ? shipToForm({ name: name ?? customer?.customer_name ?? "", phone, address }) : null,
+    shipTo: address ? shipToForm({ name: name ?? customer?.customer_name ?? "", phone, address, address_parts, note }) : null,
+    ...(note && !address ? { details: { ...NO_DETAILS, notes: note } } : {}),
     person: { name: name ?? "", phone: phone ?? "", address: address ?? "" },
     ...(guesses.length
       ? {

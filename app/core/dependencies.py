@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_counter_user, get_current_user
 from app.core.service_dependencies import (
     get_batch_repository,
     get_category_repository,
@@ -54,6 +54,11 @@ DatabaseSession = Annotated[
 CurrentUser = Annotated[
     User,
     Depends(get_current_user),
+]
+
+CounterUser = Annotated[
+    User,
+    Depends(get_counter_user),
 ]
 
 

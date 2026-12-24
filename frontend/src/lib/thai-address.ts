@@ -55,7 +55,7 @@ export function addressPartsToForm(
 }
 
 const THAI_DIGITS = "๐๑๒๓๔๕๖๗๘๙";
-const toAsciiDigits = (v: string) => v.replace(/[๐-๙]/g, (d) => String(THAI_DIGITS.indexOf(d)));
+export const toAsciiDigits = (v: string) => v.replace(/[๐-๙]/g, (d) => String(THAI_DIGITS.indexOf(d)));
 const THAI_CHAR = /[฀-๿]/;
 const BANGKOK = new Set(["กรุงเทพมหานคร", "กรุงเทพฯ", "กรุงเทพ", "กทม.", "กทม"]);
 const PREFIX: Record<"subdistrict" | "district" | "province", [string, string]> = {
@@ -239,7 +239,7 @@ type Dataset = typeof import("thai-address-universal");
 let dataset: Promise<Dataset> | null = null;
 
 /** Load the dataset once (a separate chunk, ~400 KB) with Thai names active. */
-function loadDataset(): Promise<Dataset> {
+export function loadAddressData(): Promise<Dataset> {
   dataset ??= import("thai-address-universal").then(async (m) => {
     await m.setEngMode(false);
     return m;
@@ -252,7 +252,7 @@ function loadDataset(): Promise<Dataset> {
 
 /** Warm the dataset up when an address form opens, so the first suggestion is instant. */
 export function preloadAddressData(): void {
-  void loadDataset().catch(() => undefined);
+  void loadAddressData().catch(() => undefined);
 }
 
 /**
@@ -262,7 +262,7 @@ export function preloadAddressData(): void {
 export async function searchThaiAddress(query: string, limit = 8): Promise<AddressSuggestion[]> {
   const q = toAsciiDigits(query.trim());
   if (!q || (/^[0-9]+$/.test(q) ? q.length < 2 : q.length < 1)) return [];
-  const m = await loadDataset();
+  const m = await loadAddressData();
   const rows = /^[0-9]+$/.test(q)
     ? await m.searchAddressByPostalCode(q, 60)
     : await m.searchAddressBySubDistrict(q, 200);
@@ -289,7 +289,7 @@ export async function searchThaiAddress(query: string, limit = 8): Promise<Addre
  * a hint. Names with no English counterpart in the dataset stay as they are.
  */
 export async function englishAreaNames(parts: AddressPartsValue): Promise<AddressPartsValue> {
-  const m = await loadDataset();
+  const m = await loadAddressData();
   // Look the area up level by level (province, then its districts, then their
   // subdistricts): a word-by-word translation picked the wrong place for names
   // inside other names (วัฒนา gave "Thawi Watthana").

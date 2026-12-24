@@ -166,7 +166,7 @@ def _sums(invoice: Invoice, receipt: PaymentReceipt, s: dict) -> list:
 
 
 def _story(receipt: PaymentReceipt, invoices: dict[int, Invoice], products: dict[int, Product], s: dict,
-           logo: bytes | None) -> list:
+           logo: bytes | None, cash: tuple[Decimal, Decimal] | None = None) -> list:
     customer = receipt.customer_snapshot or {}
     # The goods are listed when the receipt pays one invoice (a counter sale). A receipt
     # for several invoices lists the invoices, like the A4 receipt.
@@ -206,6 +206,8 @@ def _story(receipt: PaymentReceipt, invoices: dict[int, Invoice], products: dict
                     _p(_money(receipt.amount_total), s["total_right"])]], colWidths=[28 * mm, WIDTH - 28 * mm],
                   style=TableStyle([*_TIGHT, ("TOPPADDING", (0, 0), (0, 0), 4.5)]))  # both on one baseline
     story += [_Rule(dashed=False, thick=1.2, height=9), total, _Rule(dashed=False, thick=1.2, height=11)]
+    if cash is not None:
+        story += [_amount("เงินสดที่รับ", _money(cash[0]), s), _amount("เงินทอน", _money(cash[1]), s), Spacer(1, 6)]
     if receipt.notes:
         story += [_p(receipt.notes, s["small"]), Spacer(1, 5)]
     # The last line is always printed: a slip that lists goods and a tax id is easily taken for an
@@ -216,8 +218,10 @@ def _story(receipt: PaymentReceipt, invoices: dict[int, Invoice], products: dict
 
 
 def render_receipt_slip(receipt: PaymentReceipt, invoices: dict[int, Invoice],
-                        products: dict[int, Product] | None = None, logo: bytes | None = None) -> bytes:
-    story = _story(receipt, invoices, products or {}, _styles(), logo)
+                        products: dict[int, Product] | None = None, logo: bytes | None = None,
+                        cash: tuple[Decimal, Decimal] | None = None) -> bytes:
+    """``cash``: the cash handed over at the counter and the change given back."""
+    story = _story(receipt, invoices, products or {}, _styles(), logo, cash)
     column = Table([[flowable] for flowable in story], colWidths=[WIDTH],
                    style=TableStyle([*_TIGHT, ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
     _, tall = column.wrap(WIDTH, 0)

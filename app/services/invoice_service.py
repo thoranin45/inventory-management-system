@@ -157,10 +157,19 @@ def _vat_from_snapshot(snapshot: dict | None) -> dict:
 # ================================================================ invoices
 
 
-def _apply_invoice_totals(db: Session, invoice: Invoice, vat: dict | None = None) -> None:
+def _vat_for(db: Session, invoice: Invoice) -> dict:
+    """The company's VAT settings now. An order that says whether its own prices include VAT has the last word."""
+    vat = quotation_service._vat_settings(db)
+    order = db.get(SalesOrder, invoice.sales_order_id) if invoice.sales_order_id else None
+    if order is not None and order.prices_include_vat is not None:
+        vat["prices_include_vat"] = order.prices_include_vat
+    return vat
+
+
+def _apply_invoice_totals(db: Session, invoice: Invoice) -> None:
     totals = document_totals(
         (Line(item.quantity, item.unit_price, item.discount_amount, item.unit_factor) for item in invoice.items),
-        **(vat or quotation_service._vat_settings(db)),
+        **_vat_for(db, invoice),
     )
     invoice.subtotal = totals.subtotal
     invoice.discount_total = totals.discount_total
@@ -485,6 +494,45 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
     return paginated_body(rows, total, params, "Invoices retrieved")
 
 
+def add_draft_from_order(db: Session, order: SalesOrder, user: User) -> Invoice:
+    """A DRAFT invoice for the whole order, which has none yet. The caller owns the transaction."""
+    if order.status not in BILLABLE_ORDER_STATUSES:
+        _error(f"Sales order is {order.status}; only a shipped or completed order can be invoiced")
+    lines = db.execute(
+        select(SalesOrderItem).where(SalesOrderItem.sales_order_id == order.id).order_by(SalesOrderItem.id)
+    ).scalars().all()
+    if not lines:
+        _error("Sales order has no lines to invoice")
+    if order.customer_id is None:
+        _error("Sales order has no customer")
+    quotation_id = db.execute(
+        select(Quotation.id).where(Quotation.sales_order_id == order.id)
+    ).scalar_one_or_none()
+    invoice = Invoice(status="DRAFT", sales_order_id=order.id, customer_id=order.customer_id,
+                      quotation_id=quotation_id, credit_days=_credit_days_for(db, order.customer_id),
+                      created_by_user_id=user.id)
+    db.add(invoice)
+    for number, line in enumerate(lines, start=1):
+        if line.unit_price is None:
+            _error(f"Sales order line {number} has no unit price")
+        product = db.get(Product, line.product_id)
+        invoice.items.append(InvoiceItem(
+            line_no=number,
+            product_id=line.product_id,
+            description=quotation_service._product_label(product)[:300] if product else
+            f"Product {line.product_id}",
+            quantity=line.quantity,
+            unit_price=line.unit_price,
+            discount_amount=ZERO,
+            line_total=line_amount(line.quantity, line.unit_price, factor=line.unit_factor),
+            **product_unit_service.unit_of(line),
+        ))
+    _apply_invoice_totals(db, invoice)
+    db.flush()
+    _invoice_audit(db, invoice, user, "CREATE_INVOICE", f"From sales order {order.so_number}")
+    return invoice
+
+
 def create_invoice_from_order_service(db: Session, sales_order_id: int, user: User) -> dict:
     """DRAFT invoice from a shipped order. Idempotent while a non-void invoice exists."""
     with UnitOfWork(db):
@@ -495,41 +543,7 @@ def create_invoice_from_order_service(db: Session, sales_order_id: int, user: Us
         if existing is not None:
             invoice, created = existing, False
         else:
-            if order.status not in BILLABLE_ORDER_STATUSES:
-                _error(f"Sales order is {order.status}; only a shipped or completed order can be invoiced")
-            lines = db.execute(
-                select(SalesOrderItem).where(SalesOrderItem.sales_order_id == order.id).order_by(SalesOrderItem.id)
-            ).scalars().all()
-            if not lines:
-                _error("Sales order has no lines to invoice")
-            if order.customer_id is None:
-                _error("Sales order has no customer")
-            quotation_id = db.execute(
-                select(Quotation.id).where(Quotation.sales_order_id == order.id)
-            ).scalar_one_or_none()
-            invoice = Invoice(status="DRAFT", sales_order_id=order.id, customer_id=order.customer_id,
-                              quotation_id=quotation_id, credit_days=_credit_days_for(db, order.customer_id),
-                              created_by_user_id=user.id)
-            db.add(invoice)
-            for number, line in enumerate(lines, start=1):
-                if line.unit_price is None:
-                    _error(f"Sales order line {number} has no unit price")
-                product = db.get(Product, line.product_id)
-                invoice.items.append(InvoiceItem(
-                    line_no=number,
-                    product_id=line.product_id,
-                    description=quotation_service._product_label(product)[:300] if product else
-                    f"Product {line.product_id}",
-                    quantity=line.quantity,
-                    unit_price=line.unit_price,
-                    discount_amount=ZERO,
-                    line_total=line_amount(line.quantity, line.unit_price, factor=line.unit_factor),
-                    **product_unit_service.unit_of(line),
-                ))
-            _apply_invoice_totals(db, invoice)
-            db.flush()
-            _invoice_audit(db, invoice, user, "CREATE_INVOICE", f"From sales order {order.so_number}")
-            created = True
+            invoice, created = add_draft_from_order(db, order, user), True
     db.refresh(invoice)
     return {**invoice_detail(db, invoice), "invoice_created": created}
 
@@ -621,23 +635,30 @@ def issue_invoice_service(db: Session, invoice_id: int, user: User) -> dict:
             order = _lock(db, SalesOrder, invoice.sales_order_id, "Sales order")
             if order.status not in BILLABLE_ORDER_STATUSES:
                 _error(f"Sales order is {order.status}; only a shipped or completed order can be invoiced")
-        today = _today()
-        _apply_invoice_totals(db, invoice)  # current VAT settings, frozen from here on
-        invoice.invoice_number = allocate_number(db, INVOICE_DOC, today)
-        invoice.status = "ISSUED"
-        invoice.issue_date = today
-        invoice.due_date = today + timedelta(days=invoice.credit_days)
-        invoice.seller_snapshot = quotation_service._seller_snapshot(db)
-        invoice.customer_snapshot = quotation_service._customer_snapshot(db.get(Customer, invoice.customer_id))
-        invoice.customer_reference = customer_reference(db, invoice)
-        invoice.issued_at = func.now()
-        invoice.issued_by_user_id = user.id
-        invoice.updated_at = func.now()
-        _invoice_audit(db, invoice, user, "ISSUE_INVOICE", f"Total {invoice.grand_total}")
-        outbox_service.emit_invoice(db, "invoice.issued", invoice)
+        issue_draft(db, invoice, user)
         gl_document_posting.document_recorded(db, "INVOICE", invoice.id, user)
     db.refresh(invoice)
     return invoice_detail(db, invoice)
+
+
+def issue_draft(db: Session, invoice: Invoice, user: User) -> None:
+    """Number the draft and freeze it. The caller owns the transaction, holds the locks and posts the
+    invoice to the ledger last."""
+    today = _today()
+    _apply_invoice_totals(db, invoice)  # current VAT settings, frozen from here on
+    invoice.invoice_number = allocate_number(db, INVOICE_DOC, today)
+    invoice.status = "ISSUED"
+    invoice.issue_date = today
+    invoice.due_date = today + timedelta(days=invoice.credit_days)
+    invoice.seller_snapshot = {**quotation_service._seller_snapshot(db),
+                               "prices_include_vat": _vat_for(db, invoice)["prices_include_vat"]}
+    invoice.customer_snapshot = quotation_service._customer_snapshot(db.get(Customer, invoice.customer_id))
+    invoice.customer_reference = customer_reference(db, invoice)
+    invoice.issued_at = func.now()
+    invoice.issued_by_user_id = user.id
+    invoice.updated_at = func.now()
+    _invoice_audit(db, invoice, user, "ISSUE_INVOICE", f"Total {invoice.grand_total}")
+    outbox_service.emit_invoice(db, "invoice.issued", invoice)
 
 
 def void_invoice_service(db: Session, invoice_id: int, reason: str, user: User) -> dict:

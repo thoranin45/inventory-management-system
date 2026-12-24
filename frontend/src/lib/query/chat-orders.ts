@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { bffJson } from "@/lib/api/browser";
 import { chatOrderDetailEnvelope, chatOrderPageEnvelope, chatOrderStatusEnvelope } from "@/lib/api/schemas/chat-orders";
+import { splitThaiAddress } from "@/lib/split-thai-address";
 import { queryKeys } from "./keys";
 
 export interface ChatOrderQuery {
@@ -29,7 +30,10 @@ export function useChatOrder(id: number | null) {
   return useQuery({
     queryKey: queryKeys.chatOrders.detail(id ?? 0),
     enabled: id !== null,
-    queryFn: async ({ signal }) => (await bffJson(`/api/bff/chat-orders/${id}`, chatOrderDetailEnvelope, { signal })).data,
+    queryFn: async ({ signal }) => {
+      const { data } = await bffJson(`/api/bff/chat-orders/${id}`, chatOrderDetailEnvelope, { signal });
+      return { ...data, address_parts: data.address ? await splitThaiAddress(data.address) : null };
+    },
     refetchOnWindowFocus: false,
   });
 }

@@ -3,7 +3,7 @@
  * what to *show* — the backend remains the security authority and will reject a
  * forbidden mutation with 403 regardless of the UI.
  *
- * Backend roles are lowercase ("warehouse", "admin"); compared case-insensitively.
+ * Backend roles are lowercase ("warehouse", "admin", "cashier"); compared case-insensitively.
  */
 export type Role = string | null | undefined;
 
@@ -12,6 +12,11 @@ export function isAdmin(role: Role): boolean {
 }
 export function isWarehouse(role: Role): boolean {
   return (role ?? "").toLowerCase() === "warehouse";
+}
+
+/** Sells at the counter and sees nothing else of the app (the backend refuses every other call). */
+export function isCashier(role: Role): boolean {
+  return (role ?? "").toLowerCase() === "cashier";
 }
 
 export type UiAction =

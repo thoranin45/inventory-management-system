@@ -5,7 +5,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-Role = Literal["ADMIN", "WAREHOUSE"]
+# A cashier sells at the counter and reaches nothing else (app/core/security.py).
+Role = Literal["ADMIN", "WAREHOUSE", "CASHIER"]
 
 # Go-live G2: usernames made in the app are lowercase ASCII, so a phone
 # keyboard's automatic capital letter or a Thai keyboard layout can't create a

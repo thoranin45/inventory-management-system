@@ -36,6 +36,7 @@ class ChatOrderReceive(BaseModel):
     sender_name: Text = Field(default=None, max_length=255)
     phone: Text = Field(default=None, max_length=50)
     address: Text = Field(default=None, max_length=500)
+    note: Text = Field(default=None, max_length=1000, description="What the customer adds, such as where to leave the parcel")
     message: Text = Field(default=None, max_length=4000)
     lines: list[ChatOrderLine] = Field(default_factory=list, max_length=50)
 

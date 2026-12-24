@@ -325,7 +325,8 @@ key. A key can hand in chat orders and nothing else. Deleting it stops it at onc
   "sender_id": "U4af4980629...",
   "sender_name": "Khun Mae",
   "phone": "0811111111",
-  "address": "1 Rama IV, Bangkok",
+  "address": "123 หมู่ 4 ต.หินตั้ง อ.บ้านไผ่ จ.ขอนแก่น 40110",
+  "note": "ฝากไว้ที่ป้อม รปภ.",
   "message": "ขอสั่งน้ำดื่ม 600 มล. 2 ลังครับ",
   "lines": [{ "text": "น้ำดื่ม 600 มล.", "quantity": 2, "unit": "ลัง", "code": "WAT-600" }]
 }
@@ -338,6 +339,11 @@ key. A key can hand in chat orders and nothing else. Deleting it stops it at onc
 - `lines` is for a sender that has already split the message (a form, or an AI). Without it
   IMS reads `message` itself: one product, a number and a unit on each line. In a line only
   `text` is needed.
+- `address` is one text. The order form puts it into its fields (house number, subdistrict,
+  district, ...) when exactly one place in Thailand fits; otherwise it stays whole in "more
+  details".
+- `note` is what the customer adds. It becomes the delivery note, which is printed on the
+  shipping papers; without an `address` it goes to our own notes.
 - `sender_id` is the LINE user id. A customer already linked to that LINE account is found by it.
 
 | Answer | Meaning |
@@ -369,8 +375,8 @@ stand beside every line.
 A person can also set a message aside ("Not an order") and open it again. A chat order that
 became a sales order names it; `from chat order N` is in that order's history.
 
-Migration `za1a00000001` adds the tables `api_keys` and `chat_orders`. Its downgrade stops while
-a chat order is kept.
+Migration `za1a00000001` adds the tables `api_keys` and `chat_orders`, `zb1a00000001` the note.
+Their downgrades stop while a chat order, or a note, is kept.
 
 ## Not yet
 

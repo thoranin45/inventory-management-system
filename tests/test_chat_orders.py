@@ -214,6 +214,15 @@ def test_it_becomes_one_draft_order_and_holds_no_stock(client, admin_headers, db
     _refused(client.post(f"{CHATS}/{chat['id']}/dismiss", headers=admin_headers), "already handled")
 
 
+def test_the_customers_note_is_kept_apart_from_the_goods(client, admin_headers, key):
+    chat = _received(client, key, admin_headers, note=" ฝากไว้ที่ป้อม รปภ. ")
+    assert (chat["note"], chat["message"], chat["guesses"]) == ("ฝากไว้ที่ป้อม รปภ.", "สวัสดีครับ", [])
+    assert _received(client, key, admin_headers, note=" ")["note"] is None
+    assert _received(client, key, admin_headers)["note"] is None
+    assert _hand_in(client, key, note="ก" * 1001).status_code == 422
+    assert _hand_in(client, key, message=None, note="ฝากป้อม").status_code == 422  # a note alone orders nothing
+
+
 def test_set_aside_and_back(client, admin_headers, warehouse_headers, db_session, key):
     chat = _received(client, key, admin_headers, message="ราคาเท่าไหร่ครับ", sender_name="คุณบี")
     url = f"{CHATS}/{chat['id']}"
@@ -265,4 +274,20 @@ def test_migration_and_the_way_back(migration_engine):  # noqa: F811
         connection.execute(text("DELETE FROM chat_orders"))
     _move(migration_engine, "z01a00000001", command.downgrade)
     assert _objects(migration_engine) == before
+
+
+def test_a_kept_note_stops_the_way_back(migration_engine):  # noqa: F811
     _move(migration_engine, "za1a00000001")
+    before = _objects(migration_engine)
+    with migration_engine.begin() as connection:
+        connection.execute(text("INSERT INTO chat_orders (channel, message_id, source, message) "
+                                "VALUES ('LINE', '1', 'n8n', 'x')"))
+    _move(migration_engine, "zb1a00000001")
+    with migration_engine.begin() as connection:
+        connection.execute(text("UPDATE chat_orders SET note = 'ฝากที่ป้อม'"))
+    with pytest.raises(RuntimeError, match="notes of chat orders are kept"):
+        _move(migration_engine, "za1a00000001", command.downgrade)
+    with migration_engine.begin() as connection:
+        connection.execute(text("UPDATE chat_orders SET note = NULL"))
+    _move(migration_engine, "za1a00000001", command.downgrade)
+    assert _objects(migration_engine) == before
