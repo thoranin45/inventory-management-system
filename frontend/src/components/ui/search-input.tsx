@@ -6,7 +6,11 @@ import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
-/** Debounced search box. Local text state; commits `value` after `delay` ms. */
+/**
+ * Debounced search box. Local text state; commits `value` after `delay` ms, or
+ * at once when the box is left: a search that reached the address after a
+ * result was clicked would cancel the page that is being opened.
+ */
 export function SearchInput({
   value,
   onCommit,
@@ -45,7 +49,16 @@ export function SearchInput({
           const v = e.currentTarget.value;
           setText(v);
           if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => onCommit(v), delay);
+          timer.current = setTimeout(() => {
+            timer.current = null;
+            onCommit(v);
+          }, delay);
+        }}
+        onBlur={(e) => {
+          if (!timer.current) return;
+          clearTimeout(timer.current);
+          timer.current = null;
+          onCommit(e.currentTarget.value);
         }}
         placeholder={placeholder ?? t("common.searchPlaceholder")}
         aria-label={ariaLabel ?? t("common.search")}
