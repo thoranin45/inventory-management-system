@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/schemas/products";
 import { useUploadProductImage } from "@/lib/query/products";
 import { useT } from "@/lib/i18n/client";
+import { imageSrc } from "@/lib/product-image";
 import { formMessageText, masterDataErrorText } from "@/lib/master-data-copy";
 
 /** Minimal shape both ProductRow and ProductDetail satisfy. */
@@ -20,18 +21,6 @@ interface ImageProduct {
   id: number;
   product_name: string;
   image_url: string | null | undefined;
-}
-
-/**
- * The backend stores `image_url` as `/uploads/products/product_<id>.<ext>`
- * (server root, outside /api/v1). We render it through the BFF passthrough so
- * the browser never talks to FastAPI directly.
- */
-function imageSrc(imageUrl: string | null | undefined): string | null {
-  if (!imageUrl) return null;
-  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
-  const m = /uploads\/products\/([A-Za-z0-9._-]+)$/.exec(imageUrl);
-  return m ? `/api/bff/uploads/products/${m[1]}` : null;
 }
 
 export function ProductImagePanel({

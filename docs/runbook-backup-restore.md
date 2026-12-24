@@ -68,6 +68,18 @@ The production stack's volumes are named `inventory-prod-*`
 
 The production database has no host port. `docs/deployment.md` ("Backups")
 shows how to dump it from inside the `db` container.
+
+On a Windows host, `scripts/windows/nightly-backup.ps1` does this every night: the
+database dump and the uploaded pictures (`uploads_*_nightly.tgz`), each checked by
+SHA-256, copied to a second folder and thinned out. Its header says how to install it.
+The task runs only while the user is signed in and the computer is awake, so look at
+`backup-log.txt` now and then. To put the pictures back:
+
+```bash
+docker cp uploads_<stamp>_nightly.tgz inventory-prod-api:/tmp/uploads.tgz
+docker exec inventory-prod-api tar -C /app -xzf /tmp/uploads.tgz
+```
+
 Files attached to documents are inside the database, so the dump holds them and
 grows with them (see `docs/attachments.md`).
 

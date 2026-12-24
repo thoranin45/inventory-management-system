@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ScanBarcode } from "lucide-react";
+import { ChevronLeft, CirclePause, ScanBarcode, Store, Trash2 } from "lucide-react";
 import { flushSync } from "react-dom";
 
 import { UserMenu } from "@/components/shell/user-menu";
@@ -36,6 +36,7 @@ import { BillTable } from "./bill-table";
 import { CustomerDialog } from "./customer-dialog";
 import { baht, CARD, isUnsure, PRESS, refusal } from "./parts";
 import { PayPanel, type PayButton } from "./pay-panel";
+import { ProductThumb } from "./product-thumb";
 import { SaleDone, type Printing } from "./sale-done";
 import { ScanField } from "./scan-field";
 
@@ -239,17 +240,25 @@ export function CounterView() {
 
   return (
     <div className="wc-counter bg-[var(--bg)] text-[1rem] leading-[1.45]">
-      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 max-[767.98px]:px-4">
+      {/* one height, with or without bills put aside */}
+      <header className="flex h-[3.75rem] flex-none items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-5 max-[767.98px]:px-4">
         {isAdmin(user.role) ? (
-          <Link href="/dashboard" aria-label={t("counter.backToApp")} className={cn(PRESS, "grid h-11 w-11 place-items-center")}>
-            <ChevronLeft aria-hidden className="h-5 w-5" />
+          <Link
+            href="/dashboard"
+            aria-label={t("counter.backToApp")}
+            className="grid h-11 w-11 flex-none place-items-center rounded-[var(--r-md)] text-[var(--muted)] transition-colors duration-200 hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+          >
+            <ChevronLeft aria-hidden className="h-6 w-6" />
           </Link>
         ) : null}
-        <h1 className="text-[1.25rem] font-semibold">{t("counter.title")}</h1>
+        <span aria-hidden className="grid h-10 w-10 flex-none place-items-center rounded-[var(--r-md)] bg-[var(--accent-subtle)] text-[var(--accent)]">
+          <Store className="h-[1.375rem] w-[1.375rem]" />
+        </span>
+        <h1 className="flex-none text-[1.25rem] font-semibold">{t("counter.title")}</h1>
         <span className="flex-1" />
         {parked.length ? (
-          <div role="group" aria-label={t("counter.parked")} className="wc-view-in flex flex-wrap items-center gap-2">
-            <span className="text-[0.9375rem] text-[var(--muted)]">{t("counter.parked")}</span>
+          <div role="group" aria-label={t("counter.parked")} className="wc-view-in wc-scrollbar-none flex min-w-0 items-center gap-2 overflow-x-auto px-1">
+            <span className="flex-none text-[0.9375rem] text-[var(--muted)] max-[767.98px]:sr-only">{t("counter.parked")}</span>
             {parked.map((b) => (
               <button
                 key={b.id}
@@ -257,7 +266,7 @@ export function CounterView() {
                 disabled={sell.isPending}
                 className={cn(
                   PRESS,
-                  "tnum h-11 px-3.5 text-[0.9375rem]",
+                  "tnum h-10 flex-none whitespace-nowrap px-3.5 text-[0.9375rem]",
                   b.unsure ? "bg-[var(--warning-subtle)] text-[var(--warning)]" : "bg-[var(--accent-subtle)] text-[var(--accent)]",
                 )}
                 onClick={() => reopen(b)}
@@ -267,7 +276,7 @@ export function CounterView() {
             ))}
           </div>
         ) : null}
-        <div className="[&>button>span:last-child]:text-[0.9375rem]">
+        <div className="flex-none [&>button>span:last-child]:text-[0.9375rem]">
           <UserMenu />
         </div>
       </header>
@@ -275,13 +284,10 @@ export function CounterView() {
       {done ? (
         <SaleDone key={done.sale.id} sale={done.sale} printing={done.printing} onPrint={() => void printReceipt(done.sale)} onNext={next} />
       ) : (
-        <main className="flex min-h-0 flex-1 flex-wrap items-stretch gap-4 px-6 pb-6 pt-4 max-[767.98px]:px-4">
-          <section aria-label={t("counter.goods")} className="flex min-h-0 min-w-[min(100%,20rem)] flex-[2.2_1_36rem] flex-col gap-4 min-[1024px]:h-full">
-            <fieldset disabled={locked} className="flex min-w-0 flex-none flex-col gap-2">
-              <ScanField inputRef={scanRef} text={text} onText={(v) => { setText(v); setNotice(""); }} onLookup={(s) => void lookUp(s)} onPick={add} />
-              <p role="status" className={cn("text-[var(--danger)]", !notice && "sr-only")}>
-                {notice}
-              </p>
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 min-[1024px]:grid-cols-[minmax(0,1fr)_clamp(22rem,34%,36rem)] min-[1024px]:grid-rows-[minmax(0,1fr)] min-[1024px]:px-5">
+          <section aria-label={t("counter.goods")} className="flex min-h-0 min-w-0 flex-col gap-3">
+            <fieldset disabled={locked} className="min-w-0 flex-none">
+              <ScanField inputRef={scanRef} text={text} notice={notice} onText={(v) => { setText(v); setNotice(""); }} onLookup={(s) => void lookUp(s)} onPick={add} />
             </fieldset>
 
             {start.isError ? (
@@ -290,21 +296,26 @@ export function CounterView() {
               <div
                 role="group"
                 aria-label={t("counter.quick")}
-                className="grid flex-none grid-cols-[repeat(auto-fit,minmax(min(9rem,45%),1fr))] gap-2.5"
+                className="grid flex-none grid-cols-2 gap-2.5 min-[640px]:grid-cols-3"
               >
                 {loadingQuick
-                  ? Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden className={cn(CARD, "wc-skeleton-in min-h-[4.75rem]")} />)
+                  ? Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden className={cn(CARD, "wc-skeleton-in h-16")} />)
                   : start.data?.quick.map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         disabled={locked}
-                        className={cn(PRESS, "flex min-h-[4.75rem] flex-col justify-between gap-1 border-[var(--border)] px-3 py-2.5 text-left")}
+                        className={cn(
+                          PRESS,
+                          "flex h-16 min-w-0 items-center gap-3 border-[var(--border)] px-2.5 text-left shadow-[var(--counter-shadow)] transition-[background-color,border-color,transform] active:scale-[0.98]",
+                        )}
                         onClick={() => add(p, null)}
                       >
-                        <span className="line-clamp-2 text-[0.9375rem] leading-[1.3]">{p.name}</span>
-                        <span className="tnum text-[0.875rem] font-normal text-[var(--muted)]">
-                          {p.price ? baht(p.price) : ""} / {p.unit_name}
+                        <ProductThumb url={p.image_url} className="h-11 w-11" />
+                        <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] leading-[1.3]">{p.name}</span>
+                        <span className="tnum flex-none text-right leading-[1.25] max-[767.98px]:hidden">
+                          <span className="block font-semibold text-[var(--accent)]">{p.price ? baht(p.price) : ""}</span>
+                          <span className="block text-[0.875rem] font-normal text-[var(--muted)]">/ {p.unit_name}</span>
                         </span>
                       </button>
                     ))}
@@ -315,7 +326,7 @@ export function CounterView() {
               {bill.lines.length ? (
                 <>
                   <fieldset disabled={locked} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    <div ref={listRef} className="@container min-h-0 flex-1 overflow-y-auto">
+                    <div ref={listRef} className="wc-counter-list wc-counter-bill @container min-h-0 flex-1 overflow-y-auto">
                       <BillTable
                         bill={bill}
                         act={{
@@ -328,27 +339,31 @@ export function CounterView() {
                       />
                     </div>
                   </fieldset>
-                  <div className="flex flex-none flex-wrap gap-2.5 border-t border-[var(--border)] px-5 py-3.5">
-                    <button type="button" disabled={sell.isPending} className={cn(PRESS, "h-11 px-4")} onClick={park}>
+                  <div className="flex flex-none flex-wrap justify-between gap-2.5 border-t border-[var(--border)] px-4 py-2.5">
+                    <button type="button" disabled={sell.isPending} className={cn(PRESS, "flex h-11 items-center gap-2 px-4")} onClick={park}>
+                      <CirclePause aria-hidden className="h-5 w-5 text-[var(--muted)]" />
                       {t("counter.park")}
                     </button>
                     <button
                       type="button"
                       disabled={locked}
-                      className={cn(PRESS, "h-11 border-transparent bg-transparent px-4 text-[var(--danger)]")}
+                      className={cn(PRESS, "flex h-11 items-center gap-2 border-transparent bg-transparent px-4 text-[var(--danger)] hover:border-transparent hover:bg-[var(--danger-subtle)]")}
                       onClick={() => {
                         update((s) => ({ ...s, bill: newBill() }));
                         setProblem([]);
                         toScan();
                       }}
                     >
+                      <Trash2 aria-hidden className="h-5 w-5" />
                       {t("counter.clear")}
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="wc-view-in flex min-h-64 flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-                  <ScanBarcode aria-hidden strokeWidth={1.25} className="h-16 w-16 text-[var(--faint)]" />
+                  <span aria-hidden className="mb-2 grid h-24 w-24 place-items-center rounded-[var(--r-full)] bg-[var(--accent-subtle)] text-[var(--accent)]">
+                    <ScanBarcode strokeWidth={1.5} className="h-12 w-12" />
+                  </span>
                   <p className="text-[1.25rem] font-semibold">{t("counter.emptyTitle")}</p>
                   <p className="text-[var(--muted)]">{t("counter.emptyBody")}</p>
                 </div>

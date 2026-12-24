@@ -1,6 +1,7 @@
 """Keys that let another program hand in chat orders (``POST /public/chat-orders``), and nothing else."""
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -14,6 +15,8 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import ApiKey, AuditLog, User
 
 PREFIX = "ims_"
+# People paste this by hand: spaces too many, or "Bearer" twice, still say which key it is.
+KEY_HEADER = re.compile(rf"(?:bearer\s+)+({PREFIX}\S+)", re.IGNORECASE)
 
 
 def _hash(key: str) -> str:
@@ -60,10 +63,8 @@ def _audit(db: Session, user: User, action: str, key: ApiKey) -> None:
 
 def key_of_request(db: Session, authorization: str | None) -> ApiKey:
     """The key of an ``Authorization: Bearer ims_...`` header, or 401."""
-    scheme, _, secret = (authorization or "").partition(" ")
-    key = None
-    if scheme.lower() == "bearer" and secret.startswith(PREFIX):
-        key = db.execute(select(ApiKey).where(ApiKey.key_hash == _hash(secret.strip()))).scalar_one_or_none()
+    header = KEY_HEADER.fullmatch((authorization or "").strip())
+    key = header and db.execute(select(ApiKey).where(ApiKey.key_hash == _hash(header[1]))).scalar_one_or_none()
     if key is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid API key", headers={"WWW-Authenticate": "Bearer"})
     return key

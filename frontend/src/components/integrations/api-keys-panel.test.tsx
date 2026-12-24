@@ -37,10 +37,11 @@ describe("ApiKeysPanel", () => {
     state.create.mockResolvedValue({ ...KEY, key: "ims_secret" });
     await user.click(make);
     expect(state.create).toHaveBeenCalledWith({ name: "LINE shop" });
-    expect(await screen.findByLabelText("Key")).toHaveValue("ims_secret");
+    // the whole value of the header, ready to paste
+    expect(await screen.findByLabelText("Value of the Authorization header")).toHaveValue("Bearer ims_secret");
     expect(screen.getByText(/The key is shown this once/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I have copied it" }));
-    await waitFor(() => expect(screen.queryByDisplayValue("ims_secret")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByDisplayValue("Bearer ims_secret")).not.toBeInTheDocument());
   });
 
   it("deletes a key only after a second look", async () => {

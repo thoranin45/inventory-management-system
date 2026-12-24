@@ -358,7 +358,8 @@ key. A key can hand in chat orders and nothing else. Deleting it stops it at onc
 
 In n8n this is one **HTTP Request** node: method POST, the address above, a *Header Auth*
 credential (name `Authorization`, value `Bearer ims_...`) and the JSON body. Turn on *Retry On
-Fail*.
+Fail*. IMS shows a new key as that whole value, ready to paste. Extra spaces, or `Bearer` twice,
+do no harm.
 
 ### What IMS fills in, and what it leaves empty
 

@@ -69,6 +69,9 @@ def test_only_a_key_hands_in_and_a_key_does_nothing_else(client, admin_headers, 
         response = client.post(HAND_IN, headers=headers, json=body)
         assert response.status_code == 401, headers.keys()
         assert response.headers["www-authenticate"] == "Bearer"
+    for pasted in (f"Bearer   {key['key']}  ", f"bearer Bearer {key['key']}"):
+        assert client.post(HAND_IN, headers={"Authorization": pasted}, json={**body, "message_id": uuid4().hex}
+                           ).status_code == 201, "a key pasted by hand"
     as_key = {"Authorization": f"Bearer {key['key']}"}
     for method, path in (("GET", CHATS), ("GET", f"{API}/products"), ("GET", f"{API}/customers"),
                          ("GET", f"{API}/sales-orders"), ("POST", f"{API}/sales-orders/"), ("GET", KEYS)):

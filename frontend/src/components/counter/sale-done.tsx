@@ -19,7 +19,7 @@ function Receipt({ sale }: { sale: CounterSale }) {
   const t = useT();
   const file = useQuery({ queryKey: queryKeys.counter.receipt(sale.id), queryFn: () => counterReceipt(sale.id), staleTime: Infinity });
   return (
-    <section aria-label={t("counter.receipt")} className={cn(CARD, "wc-view-in flex max-h-full w-[min(100%,30rem)] flex-none flex-col overflow-y-auto bg-[var(--surface-sunken)]")}>
+    <section aria-label={t("counter.receipt")} className={cn(CARD, "wc-counter-list flex max-h-full w-[min(100%,30rem)] flex-none flex-col overflow-y-auto bg-[var(--surface-sunken)] min-[1024px]:w-[30rem]")}>
       {file.isError ? (
         <ErrorState error={file.error} onRetry={() => void file.refetch()} className="m-4" />
       ) : file.data ? (
@@ -45,12 +45,16 @@ export function SaleDone({
 }) {
   const t = useT();
   const [shown, setShown] = React.useState(false);
+  /** once fetched it stays, so that putting it away is as smooth as taking it out */
+  const [asked, setAsked] = React.useState(false);
   const cash = sale.cash_change !== null && sale.cash_received !== null;
   return (
-    <main className="wc-view-in flex min-h-0 flex-1 flex-wrap items-center justify-center gap-8 overflow-y-auto px-6 py-8">
-      <section className={cn(CARD, "flex w-[min(100%,36rem)] flex-none flex-col gap-6 p-10 max-[767.98px]:p-6")}>
+    <main className="wc-view-in flex min-h-0 flex-1 justify-center overflow-y-auto p-4 [align-items:safe_center] max-[1023.98px]:flex-col max-[1023.98px]:justify-start max-[1023.98px]:gap-4">
+      <section className={cn(CARD, "flex w-[min(100%,36rem)] flex-none flex-col gap-5 p-8 max-[767.98px]:p-5")}>
         <h2 className="flex items-center gap-3 text-[1.375rem] font-semibold text-[var(--success)]" role="status">
-          <CircleCheck aria-hidden className="h-8 w-8 flex-none" />
+          <span aria-hidden className="wc-counter-pop grid h-12 w-12 flex-none place-items-center rounded-[var(--r-full)] bg-[var(--success-subtle)]">
+            <CircleCheck className="h-8 w-8" />
+          </span>
           {t("counter.done")}
         </h2>
         {sale.repeated ? (
@@ -59,16 +63,16 @@ export function SaleDone({
             {sale.differs ? t("counter.doneDiffers") : t("counter.doneRepeated")}
           </p>
         ) : null}
-        <div>
-          <div className="text-[1.125rem] text-[var(--muted)]">{cash ? t("counter.giveChange") : t("counter.transferTaken")}</div>
-          <div data-testid="counter-done-amount" className="tnum text-[5.5rem] font-bold leading-[1.05] tracking-[-0.025em] max-[767.98px]:text-[4rem]">
+        <div className="wc-counter-total rounded-[var(--r-lg)] px-6 py-4">
+          <div className="text-[1.125rem] font-medium">{cash ? t("counter.giveChange") : t("counter.transferTaken")}</div>
+          <div data-testid="counter-done-amount" className="tnum text-right text-[5.5rem] font-bold leading-[1.1] tracking-[-0.025em] max-[767.98px]:text-[4rem]">
             {baht(cash ? (sale.cash_change ?? "0") : sale.amount_due)}
           </div>
-          <div className="tnum mt-1.5 text-[var(--muted)]">
+          <div className="tnum mt-1 text-right text-white/85">
             {cash ? t("counter.receivedFrom", { cash: baht(sale.cash_received ?? "0"), total: baht(sale.amount_due) }) : t("counter.noChange")}
           </div>
         </div>
-        <ul className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-4 text-[var(--muted)]">
+        <ul className="flex flex-col gap-1.5 text-[var(--muted)]">
           <li>{t("counter.factStock")}</li>
           <li>{t("counter.factDocuments", { invoice: sale.invoice_number, receipt: sale.receipt_number })}</li>
           {sale.in_ledger ? <li>{t("counter.factLedger")}</li> : null}
@@ -83,7 +87,7 @@ export function SaleDone({
               F9
             </kbd>
           </button>
-          <button type="button" className={cn(PRESS, "min-h-[3.25rem]")} aria-expanded={shown} onClick={() => setShown((s) => !s)}>
+          <button type="button" className={cn(PRESS, "min-h-[3.25rem]")} aria-expanded={shown} onClick={() => { setAsked(true); setShown((s) => !s); }}>
             {shown ? t("counter.hideReceipt") : t("counter.showReceipt")}
           </button>
           <button type="button" className={cn(PRESS, "flex min-h-[3.25rem] items-center justify-center gap-2")} disabled={printing === "getting"} onClick={onPrint}>
@@ -92,7 +96,20 @@ export function SaleDone({
           </button>
         </div>
       </section>
-      {shown ? <Receipt sale={sale} /> : null}
+      {/* it slides out from beside the box, and the box makes room at the same pace */}
+      {asked ? (
+        <div
+          inert={!shown}
+          className={cn(
+            "wc-counter-receipt max-h-full overflow-hidden max-[1023.98px]:w-full max-[1023.98px]:justify-center min-[1024px]:h-full min-[1024px]:items-center",
+            shown ? "flex min-[1024px]:w-[32rem]" : "flex opacity-0 max-[1023.98px]:hidden min-[1024px]:w-0",
+          )}
+        >
+          <div className="flex max-h-full justify-center max-[1023.98px]:w-full min-[1024px]:pl-8">
+            <Receipt sale={sale} />
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

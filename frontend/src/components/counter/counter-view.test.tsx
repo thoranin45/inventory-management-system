@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -19,7 +19,7 @@ vi.mock("@/lib/api/browser", () => ({
 
 import { CounterView } from "./counter-view";
 
-const TEA = { id: 2, sku: "TEA", name: "Thai tea", unit_name: "bag", price: "150.00", available: "9.000", units: [] };
+const TEA = { id: 2, sku: "TEA", name: "Thai tea", unit_name: "bag", image_url: "/uploads/products/product_2.png", price: "150.00", available: "9.000", units: [] };
 const CUP = {
   id: 1, sku: "CUP", name: "Paper cup", unit_name: "pack", price: "55.00", available: "86.000",
   units: [{ unit_id: 3, unit_name: "carton", factor: "20.000", price: "1000.00" }],
@@ -134,6 +134,27 @@ describe("CounterView", () => {
     await user.clear(scan());
     await user.type(scan(), "tea{Enter}");
     await waitFor(() => expect(rows()).toEqual(["1 Thai tea"]));
+  });
+
+  it("keeps its shape: the reason of a bad scan is inside the field, the notes are there before the goods", async () => {
+    const user = open();
+    for (const note of ["Exact", "100", "500", "1,000"]) expect(screen.getByRole("button", { name: note })).toBeDisabled();
+    await shoot(user, "999999");
+    expect(screen.getByText("Not found: 999999").closest("form")).toBe(scan().closest("form"));
+    await user.type(scan(), "x");
+    expect(screen.queryByText("Not found: 999999")).toBeNull();
+  });
+
+  it("shows the product's picture, and a box when there is none", async () => {
+    const user = open();
+    const quick = await screen.findByRole("button", { name: /Thai tea/ });
+    const picture = quick.querySelector("img");
+    expect(picture).toHaveAttribute("src", "/api/bff/uploads/products/product_2.png");
+    fireEvent.error(picture as HTMLImageElement);
+    expect(quick.querySelector("img")).toBeNull();
+    expect(quick.querySelector("svg")).not.toBeNull();
+    await shoot(user, "2000000090015"); // the cup has no picture
+    expect(screen.getAllByRole("row")[1].querySelector("img")).toBeNull();
   });
 
   it("chooses from the list with the arrow keys", async () => {
