@@ -178,6 +178,14 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) => ["chat-orders", "list", params] as const,
     detail: (id: number) => ["chat-orders", "detail", id] as const,
   },
+  /** Selling at the counter. */
+  counter: {
+    start: ["counter", "start"] as const,
+    products: (search: string) => ["counter", "products", search] as const,
+    customers: (search: string) => ["counter", "customers", search] as const,
+    qr: (amount: string) => ["counter", "qr", amount] as const,
+    receipt: (saleId: number) => ["counter", "receipt", saleId] as const,
+  },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {
     all: ["integrations"] as const,

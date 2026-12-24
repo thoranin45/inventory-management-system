@@ -489,6 +489,21 @@ html[data-env-banner] .min-h-dvh {
   top: var(--env-banner-h);
 }
 
+/* ---------- the counter (app/(counter)) ----------
+   One screen without the sidebar (Owner's mock-up, 2026-12-23). From 1024 px it
+   is as tall as the window, so the pay button is always in sight and a long bill
+   scrolls inside its own box. Its text sizes: wide-screen.css. */
+.wc-counter {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--env-banner-h));
+}
+@media (min-width: 1024px) {
+  .wc-counter {
+    height: calc(100dvh - var(--env-banner-h));
+  }
+}
+
 /* UI pack 3c (board 20): the document beside its drawer. Positioned against the
    drawer (its containing block), so it slides in and out with it: from the
    window's left edge to the drawer on wide screens, over everything when opened

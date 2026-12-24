@@ -56,6 +56,15 @@ describe("UserMenu (G2, closes UI-QA G11)", () => {
     expect(screen.getByText("Warehouse")).toBeInTheDocument();
   });
 
+  it("a cashier is called one, and has no Users page", async () => {
+    session.user.role = "CASHIER";
+    render(<UserMenu />);
+    await openMenu();
+    expect(screen.getByText("Cashier")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Users" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Change password" })).toBeInTheDocument();
+  });
+
   it("Sign out signs out", async () => {
     render(<UserMenu />);
     const user = await openMenu();

@@ -366,7 +366,7 @@ function PhotoPage({ blob, zoom, label }: { blob: Blob; zoom: number; label: str
   );
 }
 
-function PdfPages({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {
+export function PdfPages({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {
   const t = useT();
   const box = React.useRef<HTMLDivElement>(null);
   const width = useBoxWidth(box);
