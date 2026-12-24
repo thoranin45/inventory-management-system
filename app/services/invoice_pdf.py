@@ -199,7 +199,10 @@ def render_adjustment_pdf(note: AdjustmentNote, invoice: Invoice, receipt_number
     rows = [[_p("#", s["bold"]), _p("รายการ / Description", s["bold"]), _p("จำนวน / Qty", s["right"]),
              _p("ลดต่อหน่วย / Reduction per unit", s["right"]), _p("จำนวนเงิน / Amount", s["right"])]]
     for item in note.items:
-        rows.append([_p(item.line_no, s["body"]), _p(item.description, s["body"]), quantity_cell(item, s["right"], s["right_small"]),
+        description = [_p(item.description, s["body"])]
+        if item.discount_amount:
+            description.append(_p(f"หักส่วนลดตอนขาย / Less discount given {_money(item.discount_amount)}", s["small"]))
+        rows.append([_p(item.line_no, s["body"]), description, quantity_cell(item, s["right"], s["right_small"]),
                      _p(_money(item.unit_price), s["right"]), _p(_money(item.line_total), s["right"])])
     lines = Table(rows, colWidths=[10 * mm, 78 * mm, 28 * mm, 32 * mm, 32 * mm], repeatRows=1)
     lines.setStyle(_LINE_STYLE)

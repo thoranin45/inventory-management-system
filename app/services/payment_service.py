@@ -46,6 +46,8 @@ from app.models import (
     AuditLog,
     BillingNote,
     BillingNoteItem,
+    CounterRefund,
+    CounterSale,
     Customer,
     DocumentAttachment,
     Invoice,
@@ -276,6 +278,9 @@ def void_receipt_service(db: Session, receipt_id: int, reason: str, user: User) 
         receipt = _lock(db, PaymentReceipt, receipt_id, "Receipt")
         if receipt.status != "ISSUED":
             _error(f"Receipt is {receipt.status}; only an issued receipt can be voided")
+        if db.scalar(select(CounterRefund.id).join(CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
+                     .where(CounterSale.payment_receipt_id == receipt.id).limit(1)) is not None:
+            _error("Money was given back at the counter for this sale; its receipt can't be voided")
         receipt.status = "VOID"
         receipt.void_reason = reason
         receipt.voided_at = func.now()
