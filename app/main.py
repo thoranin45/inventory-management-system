@@ -54,6 +54,7 @@ from app.routers.payment_router import billing_router, receipt_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.health_router import router as health_router
 from app.routers.chat_order_router import public_router as chat_order_public_router, router as chat_order_router
+from app.routers.counter_sale_router import router as counter_sale_router
 from app.routers.integration_router import router as integration_router
 from app.routers.line_router import router as line_router
 from app.routers.system_router import router as system_router
@@ -330,6 +331,7 @@ app.include_router(integration_router, prefix=API_V1_PREFIX)
 app.include_router(line_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_public_router, prefix=API_V1_PREFIX)
+app.include_router(counter_sale_router, prefix=API_V1_PREFIX)
 
 app.include_router(
     stock_router,

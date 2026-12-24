@@ -471,6 +471,7 @@ def ship_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
         _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+        gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
     return _result(order)
 
 
@@ -486,23 +487,31 @@ def ship_in_one_step_service(db: Session, sales_order_repo: SalesOrderRepository
     """
     with UnitOfWork(db):
         order = _get_required_sales_order_for_update(sales_order_repo, sales_order_id)
-        _require_state(order, "DRAFT", "CONFIRMED")
-        if order.status == "DRAFT":
-            _confirm(db, sales_order_repo, balance_repo, order, current_user)
-            db.flush()  # the allocations are read back below
-        now = datetime.now(timezone.utc)
-        for a in _allocations(sales_order_repo, order, sales_order_repo.get_order_items(order.id)):
-            a.picked_quantity = a.packed_quantity = a.quantity
-        order.picked_at = order.packed_at = now
-        order.picked_by_user_id = order.packed_by_user_id = current_user.id
-        order.status = "READY_TO_SHIP"
-        _audit(db, order, current_user, "SKIP_PICK_AND_PACK", "CONFIRMED", "All quantities taken as picked and packed.")
-        _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+        ship_at_once(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+        gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
     return _result(order)
 
 
+def ship_at_once(db, sales_order_repo, balance_repo, movement_repo, order, current_user) -> None:
+    """Confirm if needed, skip picking and packing, ship. The caller owns the transaction and the order
+    row lock, and posts the shipment to the ledger last."""
+    _require_state(order, "DRAFT", "CONFIRMED")
+    if order.status == "DRAFT":
+        _confirm(db, sales_order_repo, balance_repo, order, current_user)
+        db.flush()  # the allocations are read back below
+    now = datetime.now(timezone.utc)
+    for a in _allocations(sales_order_repo, order, sales_order_repo.get_order_items(order.id)):
+        a.picked_quantity = a.packed_quantity = a.quantity
+    order.picked_at = order.packed_at = now
+    order.picked_by_user_id = order.packed_by_user_id = current_user.id
+    order.status = "READY_TO_SHIP"
+    _audit(db, order, current_user, "SKIP_PICK_AND_PACK", "CONFIRMED", "All quantities taken as picked and packed.")
+    _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user)
+
+
 def _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user) -> None:
-    """Take the goods out of stock. The caller owns the transaction and the order row lock."""
+    """Take the goods out of stock. The caller owns the transaction and the order row lock, and posts
+    the shipment to the ledger last."""
     _require_state(order, "READY_TO_SHIP")
     items = sales_order_repo.get_order_items(order.id)
     balance_repo.lock_inventory([i.product_id for i in items])
@@ -540,7 +549,6 @@ def _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user
     order.status = "SHIPPED"
     _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
     outbox_service.emit_sales_order(db, "sales_order.shipped", order)
-    gl_document_posting.document_recorded(db, "SHIPMENT", order.id, current_user)
 
 
 def cancel_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
@@ -670,7 +678,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
     workers = sales_order_repo.usernames([worker_id]) if worker_id is not None else {}
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
-            "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
+            "prices_include_vat": order.prices_include_vat, "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
             "customer_name": customer.customer_name if customer is not None else None,
             **{name: getattr(order, name) for name in DETAIL_LABELS},
             "payment": _payments().payment_view(sales_order_repo.db, order),

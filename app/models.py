@@ -877,6 +877,7 @@ class Customer(Base):
         # I2 (l01a00000001): the LINE user who linked this customer.
         CheckConstraint("line_user_id ~ '^U[0-9a-f]{32}$'", name="ck_customers_line_user_id_format"),
         Index("ix_customers_line_user_id", "line_user_id"),
+        Index("uq_customers_walk_in", "is_walk_in", unique=True, postgresql_where=text("is_walk_in")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -899,6 +900,8 @@ class Customer(Base):
     line_user_id = Column(String(33), nullable=True)
     line_linked_at = Column(DateTime(timezone=True), nullable=True)
     line_unfollowed_at = Column(DateTime(timezone=True), nullable=True)
+    # zc1a00000001: the one customer who stands for everybody who buys at the counter without giving a name.
+    is_walk_in = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     @property
     def line_status(self) -> str:
@@ -999,6 +1002,9 @@ class SalesOrder(Base):
     paid_method = Column(String(16))
     paid_marked_at = Column(DateTime(timezone=True))
     paid_marked_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_sales_orders_paid_marked_by"))
+    # zc1a00000001: whether the line prices include VAT. NULL: as the company profile says.
+    # A counter sale is TRUE; its total_amount is still in the company's way, so orders can be added up.
+    prices_include_vat = Column(Boolean)
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -3347,3 +3353,41 @@ class ChatOrder(Base):
     sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_chat_orders_sales_order"), nullable=True)
     handled_at = Column(DateTime(timezone=True), nullable=True)
     handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_chat_orders_handled_by"), nullable=True)
+
+
+class CounterSale(Base):
+    """zc1a00000001: one sale at the counter, made in one step.
+
+    The goods, the invoice and the money are in the documents it points to. Kept
+    here is what those have no room for: who sold it, the cash handed over and
+    the change, and the client's own id of the bill, so that a repeated request
+    never sells twice.
+    """
+
+    __tablename__ = "counter_sales"
+    __table_args__ = (
+        UniqueConstraint("client_request_id", name="uq_counter_sales_client_request_id"),
+        UniqueConstraint("sales_order_id", name="uq_counter_sales_sales_order"),
+        UniqueConstraint("invoice_id", name="uq_counter_sales_invoice"),
+        UniqueConstraint("payment_receipt_id", name="uq_counter_sales_payment_receipt"),
+        CheckConstraint("amount_due > 0", name="ck_counter_sales_amount_due_positive"),
+        CheckConstraint(
+            "(cash_received IS NULL AND cash_change IS NULL) OR "
+            "(cash_received IS NOT NULL AND cash_change IS NOT NULL AND cash_change >= 0 "
+            "AND cash_received - cash_change = amount_due)",
+            name="ck_counter_sales_cash"),
+        Index("ix_counter_sales_sold_by_sold_at", "sold_by_user_id", "sold_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    client_request_id = Column(String(64), nullable=False)
+    request_fingerprint = Column(String(64), nullable=False)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_counter_sales_sales_order"), nullable=False)
+    invoice_id = Column(Integer, ForeignKey("invoices.id", name="fk_counter_sales_invoice"), nullable=False)
+    payment_receipt_id = Column(Integer, ForeignKey("payment_receipts.id", name="fk_counter_sales_payment_receipt"),
+                                nullable=False)
+    amount_due = Column(Numeric(14, 2), nullable=False)
+    cash_received = Column(Numeric(14, 2), nullable=True)  # both empty unless paid in cash
+    cash_change = Column(Numeric(14, 2), nullable=True)
+    sold_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sold_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_sales_sold_by"), nullable=False)

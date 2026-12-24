@@ -20,6 +20,7 @@ from app.models import (
     AdjustmentNote,
     BillingNote,
     CompanyProfile,
+    CounterSale,
     Customer,
     Invoice,
     PaymentReceipt,
@@ -105,7 +106,9 @@ def receipt_slip(db: Session, receipt: PaymentReceipt) -> bytes:
     invoices = {i.id: i for i in db.execute(select(Invoice).where(Invoice.id.in_(ids))).scalars()} if ids else {}
     sold = {item.product_id for invoice in invoices.values() for item in invoice.items} - {None}
     products = {p.id: p for p in db.execute(select(Product).where(Product.id.in_(sold))).scalars()} if sold else {}
-    return render_receipt_slip(receipt, invoices, products, logo=get_company_logo_png(db))
+    sale = db.execute(select(CounterSale).where(CounterSale.payment_receipt_id == receipt.id)).scalar_one_or_none()
+    return render_receipt_slip(receipt, invoices, products, logo=get_company_logo_png(db),
+                               cash=(sale.cash_received, sale.cash_change) if sale and sale.cash_received else None)
 
 
 def billing_pdf(db: Session, note: BillingNote, parties: tuple[dict, dict] | None = None) -> bytes:

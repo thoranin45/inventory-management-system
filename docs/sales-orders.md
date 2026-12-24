@@ -38,6 +38,11 @@ An address that was only the customer's own is taken fresh from the customer.
 An order a customer wrote on LINE or Facebook becomes a draft from the **Chat orders** page, after
 a person has checked it: see "Orders from a chat" in [integrations.md](integrations.md).
 
+## At the counter
+
+A sale at the shop counter is an order too (channel `STORE`), but sold, shipped, invoiced and
+paid in one step and with prices that include VAT: see [counter-sales.md](counter-sales.md).
+
 ## Details
 
 | Field | Who | When | Where it is seen |

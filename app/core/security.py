@@ -72,8 +72,15 @@ def create_access_token(
     )
 
 
+CASHIER = "CASHIER"
+
+
+def _role(user: User) -> str:
+    return str(getattr(user, "role", None) or "").upper()
+
+
 def validate_user_role(user: User) -> None:
-    if str(user.role).upper() not in {"ADMIN", "WAREHOUSE"}:
+    if _role(user) not in {"ADMIN", "WAREHOUSE", CASHIER}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account role is not authorized",
@@ -156,6 +163,19 @@ def _user_from_token(
     return user
 
 
+def _user_with_own_password(token: str, db: Session, request: Request | None) -> User:
+    """The signed-in user, refused until a password set by an admin (``must_change_password``) is changed."""
+    user = _user_from_token(token, db, request)
+
+    if getattr(user, "must_change_password", False) is True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PASSWORD_CHANGE_REQUIRED,
+        )
+
+    return user
+
+
 def get_current_user(
     token: Annotated[
         str,
@@ -167,19 +187,43 @@ def get_current_user(
     ],
     request: Request = None,
 ) -> User:
-    """The signed-in user, for every route.
+    """The signed-in user, for every route except two kinds.
 
-    A user whose password was set by an admin (``must_change_password``) is
-    refused here until they choose their own. Only ``GET /auth/me`` and
-    ``POST /auth/change-password`` use
-    ``get_current_user_allow_password_change`` instead.
+    A cashier is refused here, so a route is closed to them unless it says
+    otherwise: only the counter sale routes do, with ``get_counter_user``.
+    ``GET /auth/me`` and ``POST /auth/change-password`` use
+    ``get_current_user_allow_password_change``, which also lets in a user who
+    must still change a password set by an admin.
     """
-    user = _user_from_token(token, db, request)
+    user = _user_with_own_password(token, db, request)
 
-    if getattr(user, "must_change_password", False) is True:
+    if _role(user) == CASHIER:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=PASSWORD_CHANGE_REQUIRED,
+            detail="A cashier account can only sell at the counter",
+        )
+
+    return user
+
+
+def get_counter_user(
+    token: Annotated[
+        str,
+        Depends(oauth2_scheme),
+    ],
+    db: Annotated[
+        Session,
+        Depends(get_db),
+    ],
+    request: Request = None,
+) -> User:
+    """Who may sell at the counter: a cashier or an admin."""
+    user = _user_with_own_password(token, db, request)
+
+    if _role(user) not in {"ADMIN", CASHIER}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cashier permission required",
         )
 
     return user

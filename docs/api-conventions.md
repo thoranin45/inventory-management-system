@@ -18,7 +18,8 @@ the root.
 - Authorization reloads the database user on every request. Disabling an
   account (`users.is_active = false`) or changing its role takes effect
   immediately, including for tokens already issued.
-- Roles: `ADMIN` (full), `WAREHOUSE` (operational). A disabled or
+- Roles: `ADMIN` (full), `WAREHOUSE` (operational), `CASHIER` (only
+  `/api/v1/counter-sales`, see [counter-sales.md](counter-sales.md)). A disabled or
   unknown-role account gets `403`.
 
 ### Passwords and sessions

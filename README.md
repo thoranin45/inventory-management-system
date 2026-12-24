@@ -5,7 +5,7 @@ Backend inventory management system built with FastAPI.
 ## Features
 
 - JWT authentication (HS256, `iat`/`exp`, 12h default), role-based access
-  (`ADMIN` / `WAREHOUSE`), disable-able accounts (`users.is_active`)
+  (`ADMIN` / `WAREHOUSE` / `CASHIER`), disable-able accounts (`users.is_active`)
 - Product / category / supplier / customer management
 - Stock in / out (FIFO / FEFO), batch & expiry tracking, authoritative
   stock balances
