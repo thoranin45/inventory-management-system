@@ -94,7 +94,7 @@ function Sales({ admin, onPrint }: { admin: boolean; onPrint: (saleId: number) =
         </ul>
         {shown ? (
           <div className="wc-view-in flex min-h-0 flex-none justify-center">
-            <ReceiptPaper key={shown.id} saleId={shown.id} number={shown.receipt_number} className="w-[min(100%,26rem)] min-[1024px]:w-[max(26rem,380px)]" />
+            <ReceiptPaper key={shown.id} saleId={shown.id} number={shown.receipt_number} className="w-[min(100%,28rem)] min-[1024px]:w-[max(28rem,380px)]" />
           </div>
         ) : null}
       </div>
