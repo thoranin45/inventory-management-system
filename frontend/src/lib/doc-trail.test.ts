@@ -6,6 +6,7 @@ import { arriveAt, documentHref, followTrail, resetTrail, startFrom, startTrail,
 const ORDER: TrailStop = { kind: "SALES_ORDER", id: 122, number: "SO-000122" };
 const INVOICE: TrailStop = { kind: "INVOICE", id: 9, number: "INV-2026-0122" };
 const RECEIPT: TrailStop = { kind: "PAYMENT_RECEIPT", id: 4, number: "RC-2026-0112" };
+const BILL: TrailStop = { kind: "SUPPLIER_BILL", id: 9, number: "BL-2026-0009" };
 const NOTE: TrailStop = { kind: "BILLING_NOTE", id: 2, number: "BN-2026-0002" };
 
 const trailOf = (stop: TrailStop) => renderHook(() => useDocTrail(stop)).result.current;
@@ -48,7 +49,7 @@ describe("the trail of documents", () => {
     startTrail("SALES_ORDER");
     arriveAt(ORDER, "/sales/122");
     goTo(INVOICE);
-    arriveAt(RECEIPT, "/payment-receipts?open=4"); // typed in, or from the menu
+    arriveAt(RECEIPT, "/payment-receipts/4"); // typed in, or from the menu
     expect(trailOf(RECEIPT)).toMatchObject({ list: null, stops: [RECEIPT] });
     startTrail("INVOICE");
     arriveAt(INVOICE, "/invoices");
@@ -58,9 +59,9 @@ describe("the trail of documents", () => {
   it("is found again by address: Reload and the browser's Back", () => {
     startTrail("SALES_ORDER");
     arriveAt(ORDER, "/sales/122");
-    goTo(INVOICE, "/invoices?open=9");
+    goTo(INVOICE, "/invoices/9");
     resetTrail(); // the page was loaded again
-    arriveAt(INVOICE, "/invoices?open=9");
+    arriveAt(INVOICE, "/invoices/9");
     expect(numbers(INVOICE)).toEqual(["SO-000122", "INV-2026-0122"]);
     arriveAt(ORDER, "/sales/122"); // Back
     expect(numbers(ORDER)).toEqual(["SO-000122"]);
@@ -68,10 +69,10 @@ describe("the trail of documents", () => {
   });
 
   it("takes a list that a link opened a panel on without that panel", () => {
-    window.history.replaceState(null, "", "/invoices?q=mae&open=9");
-    startTrail("INVOICE");
-    arriveAt(INVOICE, "/invoices");
-    expect(trailOf(INVOICE).list?.href).toBe("/invoices?q=mae");
+    window.history.replaceState(null, "", "/supplier-bills?q=mae&open=9");
+    startTrail("SUPPLIER_BILL");
+    arriveAt(BILL, "/supplier-bills");
+    expect(trailOf(BILL).list?.href).toBe("/supplier-bills?q=mae");
   });
 
   it("keeps the list, not the documents, when the next one of the list is opened", () => {
@@ -104,15 +105,22 @@ describe("the trail of documents", () => {
 });
 
 describe("where a step leads", () => {
-  it("orders have a page; the finance documents open beside their list", () => {
+  it("orders and the documents of the sales side have a page; bills and vouchers open beside their list", () => {
     expect(documentHref("SALES_ORDER", 5)).toBe("/sales/5");
     expect(documentHref("PURCHASE_ORDER", 5)).toBe("/purchase-orders/5");
+    expect(documentHref("QUOTATION", 5)).toBe("/quotations/5");
+    expect(documentHref("INVOICE", 5)).toBe("/invoices/5");
+    expect(documentHref("ADJUSTMENT_NOTE", 5)).toBe("/adjustment-notes/5");
+    expect(documentHref("BILLING_NOTE", 5)).toBe("/billing-notes/5");
+    expect(documentHref("PAYMENT_RECEIPT", 5)).toBe("/payment-receipts/5");
     expect(documentHref("SUPPLIER_BILL", 5)).toBe("/supplier-bills?open=5");
+    expect(documentHref("PAYMENT_VOUCHER", 5)).toBe("/payment-vouchers?open=5");
   });
 
-  it("back to a document of the list itself keeps the list's filters", () => {
-    expect(stopHref(INVOICE, { href: "/invoices?q=mae", kind: "INVOICE", ids: [] })).toBe("/invoices?q=mae&open=9");
-    expect(stopHref(INVOICE, { href: "/sales?q=mae", kind: "SALES_ORDER", ids: [] })).toBe("/invoices?open=9");
+  it("back to a panel of the list itself keeps the list's filters", () => {
+    expect(stopHref(BILL, { href: "/supplier-bills?q=mae", kind: "SUPPLIER_BILL", ids: [] })).toBe("/supplier-bills?q=mae&open=9");
+    expect(stopHref(BILL, { href: "/purchase-orders?q=mae", kind: "PURCHASE_ORDER", ids: [] })).toBe("/supplier-bills?open=9");
+    expect(stopHref(INVOICE, { href: "/invoices?q=mae", kind: "INVOICE", ids: [] })).toBe("/invoices/9");
     expect(stopHref(ORDER, { href: "/sales?q=mae", kind: "SALES_ORDER", ids: [] })).toBe("/sales/122");
   });
 });

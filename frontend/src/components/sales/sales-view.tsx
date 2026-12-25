@@ -10,7 +10,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
-import { useOpenOrder } from "@/components/document-page/doc-trail";
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatProgressPercent, soPackingComplete, soPickingComplete } from "@/lib/format-percent";
@@ -59,7 +59,7 @@ export function SalesView() {
     return clientOnly ? items.filter((r) => r.attention_reason != null) : items;
   }, [data, clientOnly]);
 
-  const openOrder = useOpenOrder("SALES_ORDER");
+  const openOrder = useOpenDocument("SALES_ORDER");
   const [formOpen, setFormOpen] = React.useState(false);
 
   const customerName = (r: SalesOrderRow) => r.customer_name ?? (r.customer_id != null ? t("sales.customerRef", { id: r.customer_id }) : "—");

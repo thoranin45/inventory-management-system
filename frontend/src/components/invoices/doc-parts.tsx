@@ -42,12 +42,15 @@ export function Field({
   error,
   children,
   htmlFor,
+  labelHidden = false,
 }: {
   label: string;
   hint?: string;
   error?: string;
   children: React.ReactNode;
   htmlFor?: string;
+  /** what is around it says it already: the label is for screen readers only */
+  labelHidden?: boolean;
 }) {
   const copy = useOrderCopy();
   const notes = (
@@ -61,7 +64,7 @@ export function Field({
   if (htmlFor) {
     return (
       <div className="flex flex-col gap-1">
-        <label htmlFor={htmlFor} className="text-[12px] font-semibold text-[var(--muted)]">
+        <label htmlFor={htmlFor} className={labelHidden ? "sr-only" : "text-[12px] font-semibold text-[var(--muted)]"}>
           {label}
         </label>
         {children}
@@ -129,7 +132,7 @@ type ConfirmProps = {
   onConfirm: (reason: string) => void;
 };
 
-/** Mounted only while open, so the reason starts empty every time. */
+/** Gone once the dialog has closed, so the reason starts empty every time. */
 function ConfirmBody({ button, danger, needsReason, reasonLabel, busy, error, onConfirm }: Omit<ConfirmProps, "open" | "onOpenChange" | "title" | "body">) {
   const t = useT();
   const [reason, setReason] = React.useState("");
@@ -161,15 +164,23 @@ function ConfirmBody({ button, danger, needsReason, reasonLabel, busy, error, on
   );
 }
 
+/** Left as it is once it is answered: while it fades out it still says what it asked. */
+const Question = React.memo(
+  function Question({ title, body, ...rest }: Omit<ConfirmProps, "onOpenChange">) {
+    return (
+      <DialogContent title={title} description={body}>
+        <ConfirmBody {...rest} />
+      </DialogContent>
+    );
+  },
+  (_, next) => !next.open,
+);
+
 /** One confirm dialog for issue / void (with a required reason) / delete. */
-export function ConfirmAction({ open, onOpenChange, title, body, ...rest }: ConfirmProps) {
+export function ConfirmAction({ onOpenChange, ...question }: ConfirmProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open ? (
-        <DialogContent title={title} description={body}>
-          <ConfirmBody {...rest} />
-        </DialogContent>
-      ) : null}
+    <Dialog open={question.open} onOpenChange={onOpenChange}>
+      <Question {...question} />
     </Dialog>
   );
 }

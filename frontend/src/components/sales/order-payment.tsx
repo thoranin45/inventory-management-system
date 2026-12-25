@@ -23,7 +23,7 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useClearOrderPaid, useMarkOrderPaid } from "@/lib/query/sales";
 import { cn } from "@/lib/utils";
-import { Row, Section } from "./detail-parts";
+import { Row, Section } from "@/components/document-page/parts";
 import { detailInputCls, Labelled, SaveDialog } from "./order-details";
 
 /**

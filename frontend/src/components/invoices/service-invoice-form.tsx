@@ -18,6 +18,7 @@ import {
   type ServiceInvoiceForm,
 } from "@/lib/api/schemas/invoices";
 import { sumDecimals } from "@/lib/decimal";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useT } from "@/lib/i18n/client";
 import { useCreateServiceInvoice } from "@/lib/query/invoices";
 import { ChargeLines, chargePreview, newCharge } from "./charge-lines";
@@ -90,11 +91,12 @@ export function ServiceInvoiceDrawer({ open, onOpenChange, onSaved }: {
   onSaved: (invoice: InvoiceDetail) => void;
 }) {
   const t = useT();
+  const shown = useLinger(open);
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={t("invoices.serviceTitle")}>
-        {/* mounted only while open, so every invoice starts empty */}
-        {open ? <ServiceForm onClose={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {/* another one each time, so every invoice starts empty */}
+        {shown ? <ServiceForm key={shown} onClose={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

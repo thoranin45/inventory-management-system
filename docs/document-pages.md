@@ -1,0 +1,59 @@
+# The page of a document
+
+Seven documents have a page of their own: where it is, what to do next, the documents it belongs
+with, and who did what. A row of its list opens it.
+
+| | Page | Who |
+| --- | --- | --- |
+| Sales order, purchase order | `/sales/{id}`, `/purchase-orders/{id}` | admin, warehouse |
+| Quotation, invoice, adjustment note | `/quotations/{id}`, `/invoices/{id}`, `/adjustment-notes/{id}` | admin |
+| Billing note, receipt | `/billing-notes/{id}`, `/payment-receipts/{id}` | admin |
+
+Supplier bills and payment vouchers still open in a panel beside their list, or over the page of
+the purchase order. Links from before the pages (`/invoices?open=5`) lead to them.
+
+## What is on it
+
+- **Trail.** The list and the documents opened on the way, at most the last three; older ones
+  fold into "…". Going back to one cuts the trail there. It is kept per browser tab
+  (`lib/doc-trail.ts`) and holds only the kind, id and number of each document. These
+  pages have no breadcrumb in the top bar.
+- **Status line.** The steps of the document, each with who and when. Picking, packing and ready
+  are one step ("packing the goods") here; the statuses in the database are unchanged. "Paid" on
+  an invoice and "collected" on a billing note are no statuses either: they follow from the
+  receipts. A receipt is made in one go, so it has no steps.
+- **Next step.** One main button and a sentence (`components/*/next-step.ts`). Everything else
+  is under "More"; what can't be done now stays there and says why. The role decides what is
+  offered, and the API checks it again.
+- **Linked documents.** What it was made from and what was made from it, shown once they exist,
+  with number and state.
+- **History.** Newest four, the rest folded, with notes for the team.
+- The page waits for the history and the links before it shows anything, so nothing is pushed
+  down when they come.
+
+An invoice draft is edited on its page. The other forms are still panels.
+
+**Taking a payment** is a box in the middle of the screen. From an invoice or a billing note it
+starts from what is owed, stays on that page and offers the receipt; from the list of receipts
+the customer is chosen first, and it ends on the receipt. Tax withheld, the customer's other
+invoices and notes are folded away until they are needed.
+
+## Endpoints
+
+| | Who | |
+| --- | --- | --- |
+| `GET /api/v1/documents/{type}/{id}/trail` | admin; warehouse for the two orders | history and linked documents |
+| `POST /api/v1/documents/{type}/{id}/notes` | the same | adds a note, 1 to 500 characters |
+
+`type` is `SALES_ORDER`, `PURCHASE_ORDER`, `QUOTATION`, `INVOICE`, `ADJUSTMENT_NOTE`,
+`BILLING_NOTE` or `PAYMENT_RECEIPT`.
+
+- **Nothing new is stored.** The history is the audit log of that document, so documents from
+  before this page have theirs too. At most 200 rows are returned.
+- It has the document's own steps and those of what was made from it. What it was made from is one
+  press away and keeps its own.
+- A note is an audit row (`ADD_NOTE`), so it can't be changed or removed.
+- Single scans are left out: they stay on the audit page.
+- On an order the finance documents, their steps and the attached files are for an admin only.
+- A sales order tells the warehouse when something is wrong with it through `attention_reason`;
+  a purchase order carries `supplier_name`, because the warehouse can't list suppliers.

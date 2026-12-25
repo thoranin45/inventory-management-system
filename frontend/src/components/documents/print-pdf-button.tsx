@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/client";
 import { usePrintPdf } from "@/lib/pdf/print";
 
 /** Straight to the browser's print dialog, at the paper size the PDF has. */
-export function PrintPdfButton({ path, label, failed }: { path: string; label: string; failed: string }) {
+export function PrintPdfButton({ path, label, failed, className }: { path: string; label: string; failed: string; className?: string }) {
   const t = useT();
   const print = usePrintPdf();
   const file = useMutation({
@@ -21,7 +21,7 @@ export function PrintPdfButton({ path, label, failed }: { path: string; label: s
     onError: (error) => toast.error(failed, { description: isApiError(error) ? error.userMessage : t("sales.somethingWrong") }),
   });
   return (
-    <Button variant="secondary" disabled={file.isPending} onClick={() => file.mutate()}>
+    <Button variant="secondary" className={className} disabled={file.isPending} onClick={() => file.mutate()}>
       {file.isPending ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Printer aria-hidden className="h-4 w-4" />}
       {label}
     </Button>

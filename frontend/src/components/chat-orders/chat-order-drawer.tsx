@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { OrderForm } from "@/components/sales/sales-order-form";
 import { ChannelChip } from "@/components/sales/ship-to-fields";
-import { Row, Section } from "@/components/sales/detail-parts";
+import { Row, Section } from "@/components/document-page/parts";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { ErrorState, LoadingState } from "@/components/ui/states";

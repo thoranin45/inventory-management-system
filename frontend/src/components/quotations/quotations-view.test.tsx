@@ -3,11 +3,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { resetTrail } from "@/lib/doc-trail";
+
+const push = vi.fn();
 const replace = vi.fn();
 let role = "admin";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, push: replace }),
+  useRouter: () => ({ replace, push }),
   usePathname: () => "/quotations",
   useSearchParams: () => new URLSearchParams(""),
 }));
@@ -32,12 +35,16 @@ const detail = (over: Record<string, unknown> = {}) => ({
 
 let current = detail();
 const listQuery = { data: { items: [row, draftRow], pagination: { page: 1, page_size: 20, total_items: 2, total_pages: 1 } }, isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn() };
-const actionMut = { mutate: vi.fn(), isPending: false, isError: false, error: undefined };
-const deleteMut = { mutate: vi.fn(), isPending: false, isError: false, error: undefined };
+const actionMut = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false, error: undefined };
+const deleteMut = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false, error: undefined };
 const saveMut = { mutate: vi.fn(), isPending: false, isError: false, error: undefined };
 const openPdf = vi.fn();
 
-// UI pack 3c: the drawer previews its PDF beside it; the pane has its own suite, so here only which documents it gets
+vi.mock("@/lib/query/document-trail", () => ({
+  useDocumentTrail: () => ({ data: { links: [], history: [] }, isLoading: false, isError: false }),
+  useAddNote: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+// UI pack 3c: the page shows its PDF when asked to; the pane has its own suite, so here only which documents it gets
 vi.mock("@/components/documents/doc-preview", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/documents/doc-preview")>()),
   DocPreview: ({ docs }: { docs: { key: string; label: string; path: string }[] }) => (
@@ -59,22 +66,33 @@ vi.mock("@/lib/query/quotations", () => ({
 vi.mock("@/lib/query/sales", () => ({ useCustomerSearch: () => ({ data: [], isFetching: false }) }));
 vi.mock("@/lib/query/hooks", () => ({ useGlobalSearch: () => ({ data: undefined, isFetching: false }) }));
 
+import { QuotationPage } from "./quotation-page";
 import { QuotationsView } from "./quotations-view";
 
-function renderView() {
+function renderView(view = <QuotationsView />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <QuotationsView />
+      {view}
     </QueryClientProvider>,
   );
 }
 
+/** What the page keeps under "More". */
+async function menuEntry(name: string | RegExp) {
+  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  return within(await screen.findByRole("menu")).getByRole("menuitem", { name });
+}
+
 beforeEach(() => {
+  resetTrail();
+  push.mockReset();
+  replace.mockReset();
   role = "admin";
   current = detail();
   actionMut.mutate.mockReset();
-  deleteMut.mutate.mockReset();
+  actionMut.mutateAsync.mockReset().mockResolvedValue({ quotation_number: "QT-2026-0007", sales_order_number: "SO-000063" });
+  deleteMut.mutateAsync.mockReset().mockResolvedValue(undefined);
   saveMut.mutate.mockReset();
   openPdf.mockReset().mockResolvedValue({ opened: true });
 });
@@ -96,71 +114,94 @@ describe("QuotationsView", () => {
     expect(screen.queryByText("QT-2026-0007")).not.toBeInTheDocument();
   });
 
-  it("issued quotation: accept, reject, revise, PDF and void with a required reason", async () => {
+  it("a row opens the page of the quotation", async () => {
     renderView();
-    await userEvent.click(screen.getByText("QT-2026-0007"));
-    const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).getByText("SKU-7 น้ำดื่ม")).toBeInTheDocument();
-    expect(within(drawer).getByText(/Not a tax invoice/)).toBeInTheDocument();
-    expect(within(drawer).queryByRole("button", { name: "Create sales order" })).not.toBeInTheDocument();
-    expect(within(drawer).queryByRole("button", { name: "Edit draft" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("Draft #6"));
+    expect(push).toHaveBeenCalledWith("/quotations/6");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
 
-    const preview = within(drawer).getByRole("list", { name: "Preview documents" });
+describe("QuotationPage", () => {
+  it("issued quotation: accept, reject, revise, PDF and void with a required reason", async () => {
+    renderView(<QuotationPage id={5} />);
+    expect(screen.getByText("SKU-7 น้ำดื่ม")).toBeInTheDocument();
+    expect(screen.getByText(/Not a tax invoice/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Customer accepted" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Customer rejected" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create sales order" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit draft" })).not.toBeInTheDocument();
+
+    const preview = screen.getByRole("list", { name: "Preview documents" });
     expect(within(preview).getAllByRole("listitem").map((li) => [li.textContent, li.getAttribute("data-path")])).toEqual([
       ["Quotation QT-2026-0007", "/api/bff/quotations/5/pdf"],
     ]);
 
-    await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
+    const entry = await menuEntry("Void");
+    expect(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Revise" })).toBeInTheDocument();
+    await userEvent.click(entry);
     const confirm = await screen.findByRole("dialog", { name: /Void QT-2026-0007/ });
     const go = within(confirm).getByRole("button", { name: "Void" });
     expect(go).toBeDisabled();
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ลูกค้ายกเลิก");
     await userEvent.click(go);
-    expect(actionMut.mutate).toHaveBeenCalledWith({ id: 5, action: "void", reason: "ลูกค้ายกเลิก" }, expect.anything());
+    expect(actionMut.mutateAsync).toHaveBeenCalledWith({ id: 5, action: "void", reason: "ลูกค้ายกเลิก" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("expired quotation cannot be accepted and says why", async () => {
     current = detail({ is_expired: true });
-    renderView();
-    await userEvent.click(screen.getByText("QT-2026-0007"));
-    const drawer = await screen.findByRole("dialog");
-    expect(within(drawer).getByText(/Expired on 27\/12\/2026/)).toBeInTheDocument();
-    expect(within(drawer).queryByRole("button", { name: "Customer accepted" })).not.toBeInTheDocument();
-    expect(within(drawer).getByRole("button", { name: "Revise" })).toBeInTheDocument();
+    renderView(<QuotationPage id={5} />);
+    expect(screen.getByText(/It expired on 27\/12\/2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Customer accepted" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revise" })).toBeInTheDocument();
   });
 
   it("accepted quotation converts to a sales order after confirmation", async () => {
     current = detail({ status: "ACCEPTED" });
-    renderView();
-    await userEvent.click(screen.getByText("QT-2026-0007"));
-    const drawer = await screen.findByRole("dialog");
-    await userEvent.click(within(drawer).getByRole("button", { name: "Create sales order" }));
+    renderView(<QuotationPage id={5} />);
+    await userEvent.click(screen.getByRole("button", { name: "Create sales order" }));
     const confirm = await screen.findByRole("dialog", { name: /Create a sales order from QT-2026-0007/ });
     await userEvent.click(within(confirm).getByRole("button", { name: "Create sales order" }));
-    expect(actionMut.mutate).toHaveBeenCalledWith({ id: 5, action: "convert", reason: undefined }, expect.anything());
+    expect(actionMut.mutateAsync).toHaveBeenCalledWith({ id: 5, action: "convert", reason: undefined });
+  });
+
+  it("a converted quotation leads to its sales order", () => {
+    current = detail({ status: "CONVERTED", sales_order_id: 63, sales_order_number: "SO-000063" });
+    renderView(<QuotationPage id={5} />);
+    expect(screen.getByRole("link", { name: "Go to SO-000063" })).toHaveAttribute("href", "/sales/63");
+  });
+
+  it("revising a declined quotation opens the new draft, and then its page", async () => {
+    current = detail({ status: "REJECTED" });
+    const revision = detail({ id: 8, status: "DRAFT", quotation_number: null, valid_until: null });
+    actionMut.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (d: unknown) => void }) => opts.onSuccess(revision));
+    saveMut.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (d: unknown) => void }) => opts.onSuccess(revision));
+    renderView(<QuotationPage id={5} />);
+    await userEvent.click(screen.getByRole("button", { name: "Revise" }));
+    const form = await screen.findByRole("dialog", { name: "Edit draft #8" });
+    expect(push).not.toHaveBeenCalled();
+    await userEvent.click(within(form).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/quotations/8"));
   });
 
   it("draft: previews with a draft label, and issuing asks first", async () => {
     current = detail({ ...draftRow, status: "DRAFT", quotation_number: null, valid_until: null, notes: null });
-    renderView();
-    await userEvent.click(screen.getByText("Draft #6"));
-    const drawer = await screen.findByRole("dialog");
+    renderView(<QuotationPage id={6} />);
     // UI pack 3c: a draft previews too (the PDF carries a DRAFT mark)
-    expect(within(within(drawer).getByRole("list", { name: "Preview documents" })).getByText("Quotation draft")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Preview documents" })).getByText("Quotation draft")).toBeInTheDocument();
 
-    await userEvent.click(within(drawer).getByRole("button", { name: "Issue" }));
+    await userEvent.click(screen.getByRole("button", { name: "Issue" }));
     const confirm = await screen.findByRole("dialog", { name: /Issue Draft #6/ });
     await userEvent.click(within(confirm).getByRole("button", { name: "Issue" }));
-    expect(actionMut.mutate).toHaveBeenCalledWith({ id: 6, action: "issue", reason: undefined }, expect.anything());
+    expect(actionMut.mutateAsync).toHaveBeenCalledWith({ id: 6, action: "issue", reason: undefined });
   });
 
   it("draft form previews totals with half-up rounding and sends a full replacement", async () => {
     current = detail({ ...draftRow, status: "DRAFT", quotation_number: null, valid_until: null, notes: null });
-    renderView();
-    await userEvent.click(screen.getByText("Draft #6"));
-    let drawer = await screen.findByRole("dialog");
-    await userEvent.click(within(drawer).getByRole("button", { name: "Edit draft" }));
-    drawer = await screen.findByRole("dialog", { name: "Edit draft #6" });
+    renderView(<QuotationPage id={6} />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+    const drawer = await screen.findByRole("dialog", { name: "Edit draft #6" });
     const preview = within(drawer).getByRole("region", { name: "Total (preview)" });
     expect(preview).toHaveTextContent("761.26");          // 11.26 (1.125 x 10.01 half up) + 750.00
 

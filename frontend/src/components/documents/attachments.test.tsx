@@ -143,7 +143,7 @@ describe("AttachmentsSection", () => {
     const rows = await screen.findAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Transfer slip, SCB · 00111222233344ABCD12");
     expect(rows[0]).toHaveTextContent("Possibly entered twice. This slip is also on JV-2026-0008, RC-2026-0009");
-    expect(within(rows[0]).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/journal?open=8", "/payment-receipts?open=9"]);
+    expect(within(rows[0]).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/journal?open=8", "/payment-receipts/9"]);
     expect(rows[1]).toHaveTextContent("Transfer slip, bank code 088 · NEWBANK1");
     expect(within(rows[1]).queryByRole("link")).not.toBeInTheDocument();
   });

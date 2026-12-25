@@ -21,6 +21,7 @@ import {
 } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useDocumentEmails, useEmailDefaults, useSendDocumentEmail, useSendTestEmail } from "@/lib/query/integrations";
@@ -43,10 +44,18 @@ export function EmailDocumentButton({ kind, docId }: { kind: DocumentKind; docId
         <Mail aria-hidden className="h-4 w-4" />
         {t("integrations.emailButton")}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open ? <DocumentEmailDialog kind={kind} docId={docId} onClose={() => setOpen(false)} /> : null}
-      </Dialog>
+      <EmailDocument kind={kind} docId={docId} open={open} onOpenChange={setOpen} />
     </>
+  );
+}
+
+/** The dialog alone, where something else opens it. */
+export function EmailDocument({ kind, docId, open, onOpenChange }: { kind: DocumentKind; docId: number; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const shown = useLinger(open);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {shown ? <DocumentEmailDialog key={shown} kind={kind} docId={docId} onClose={() => onOpenChange(false)} /> : null}
+    </Dialog>
   );
 }
 

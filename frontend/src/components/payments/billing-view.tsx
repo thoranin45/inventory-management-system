@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -12,8 +12,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
-import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
-import { startTrail } from "@/lib/doc-trail";
+import { useFinanceDrawers } from "@/components/invoices/finance-drawers";
 import { BILLING_FILTER_TABS, type BillingRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -34,7 +33,6 @@ export function BillingView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -53,8 +51,8 @@ export function BillingView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useBillingNotes(query, admin);
-  const { openBilling, openBillingForm, drawers } = useFinanceDrawers();
-  useOpenFromUrl(admin ? sp.get("open") : null, openBilling);
+  const { openBillingForm, drawers } = useFinanceDrawers();
+  const openBilling = useOpenDocument("BILLING_NOTE");
 
   if (!admin) {
     return (
@@ -118,10 +116,7 @@ export function BillingView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("BILLING_NOTE");
-          openBilling(r.id);
-        }}
+        onRowActivate={(r) => openBilling(r.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

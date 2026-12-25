@@ -218,7 +218,7 @@ describe("Accounting reports", () => {
   it("lists VAT documents, and says when the ledger holds something else", () => {
     nav.search = "tab=vat";
     const { unmount } = render(<AccountingReportsView />);
-    expect(screen.getByRole("link", { name: "INV-2027-0005" })).toHaveAttribute("href", "/invoices?open=5");
+    expect(screen.getByRole("link", { name: "INV-2027-0005" })).toHaveAttribute("href", "/invoices/5");
     expect(screen.getAllByText("Voided later").length).toBeGreaterThan(0);
     expect(screen.getByText("VAT to pay")).toBeInTheDocument();
     expect(screen.getByText(/2 supplier bills with ฿14.00 VAT are not listed/)).toBeInTheDocument();

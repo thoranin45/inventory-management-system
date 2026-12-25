@@ -46,9 +46,9 @@ export const REASON_LABEL: Record<Suggestion["reasons"][number], MessageKey> = {
   SAME_DAY: "bank.reasonDay",
 };
 
-const PAGE: Record<MatchKind, string> = { RECEIPT: "/payment-receipts", VOUCHER: "/payment-vouchers", ENTRY: "/journal" };
+const PAGE: Record<MatchKind, string> = { RECEIPT: "/payment-receipts/", VOUCHER: "/payment-vouchers?open=", ENTRY: "/journal?open=" };
 /** Where the document can be read. */
-export const documentHref = (kind: MatchKind, id: number) => `${PAGE[kind]}?open=${id}`;
+export const documentHref = (kind: MatchKind, id: number) => PAGE[kind] + id;
 
 /** "RC-2026-0012", a billing note's number, or the numbers of the unpaid documents. */
 export function suggestionNumber(t: T, item: Suggestion): string {

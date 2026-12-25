@@ -147,6 +147,9 @@ const FORM_FIXED: Record<string, MessageKey> = {
   "Enter an amount like 10.50": "invoices.errDiscount",
   "The discount is larger than the line amount": "invoices.errDiscountOver",
   "Enter 0 to 365 days": "invoices.errCreditDays",
+  // adjustment notes
+  "Choose a line": "adjustments.chooseLine",
+  "The same invoice line appears more than once": "adjustments.errSameLineTwice",
 };
 const FIELD: Record<string, MessageKey> = {
   Quantity: "orders.fieldQuantity",

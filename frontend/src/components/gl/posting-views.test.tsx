@@ -144,7 +144,7 @@ describe("posting text", () => {
   it("names a voided document from before the start date and links to its page", () => {
     expect(sourceLabel(t, "INVOICE_VOID")).toBe("Invoice (void)");
     expect(sourceLabel(t, "SOMETHING_NEW")).toBe("SOMETHING_NEW");
-    expect(sourceHref("INVOICE_VOID", 5, "INV-1")).toBe("/invoices?open=5");
+    expect(sourceHref("INVOICE_VOID", 5, "INV-1")).toBe("/invoices/5");
     expect(sourceHref("SHIPMENT", 5, "SO-000005")).toBe("/sales?search=SO-000005");
     expect(sourceHref("STOCK_IN", 5, "SKU")).toBeNull();
   });
@@ -245,7 +245,7 @@ describe("journal", () => {
 
   it("lists entries, filters by document and opens one with both sides", async () => {
     render(<JournalView />);
-    expect(screen.getByRole("link", { name: "INV-2026-0005" })).toHaveAttribute("href", "/invoices?open=5");
+    expect(screen.getByRole("link", { name: "INV-2026-0005" })).toHaveAttribute("href", "/invoices/5");
     await userEvent.click(screen.getByRole("combobox", { name: "Source" }));
     await userEvent.click(screen.getByRole("option", { name: "Supplier bill" }));
     expect(state.journalQuery).toMatchObject({ source_type: "SUPPLIER_BILL" });

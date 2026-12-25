@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -14,7 +14,6 @@ import { EmptyState } from "@/components/ui/states";
 import { DueIn, PaidProgress } from "@/components/ui/due-cells";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { startTrail } from "@/lib/doc-trail";
 import { isZero, subtractDecimals } from "@/lib/decimal";
 import { INVOICE_FILTER_TABS, type InvoiceRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
@@ -24,7 +23,7 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useInvoices } from "@/lib/query/invoices";
 import { FinanceStatusBadge } from "./doc-parts";
-import { useFinanceDrawers, useOpenFromUrl } from "./finance-drawers";
+import { useFinanceDrawers } from "./finance-drawers";
 import { CashFlowCard, RevenueCard } from "./revenue-card";
 
 const TAB_LABEL: Record<(typeof INVOICE_FILTER_TABS)[number], MessageKey> = {
@@ -42,7 +41,6 @@ export function InvoicesView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -62,8 +60,8 @@ export function InvoicesView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useInvoices(query, admin);
-  const { openInvoice, openServiceForm, openPayment, drawers } = useFinanceDrawers();
-  useOpenFromUrl(admin ? sp.get("open") : null, openInvoice);
+  const { openServiceForm, openPayment, drawers } = useFinanceDrawers();
+  const openInvoice = useOpenDocument("INVOICE");
 
   if (!admin) {
     return (
@@ -184,10 +182,7 @@ export function InvoicesView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("INVOICE");
-          openInvoice(r.id);
-        }}
+        onRowActivate={(r) => openInvoice(r.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

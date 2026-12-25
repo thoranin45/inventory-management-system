@@ -1,12 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, BookOpen, PackageCheck } from "lucide-react";
 
 import { PanelHostProvider } from "@/components/document-page/doc-trail";
-import { OrderPage, StatusCard, type MenuEntry } from "@/components/document-page/frame";
+import { DocumentPage, OpenDocument, StatusCard, StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type GoodsColumn } from "@/components/document-page/goods-table";
 import { DocumentHistory } from "@/components/document-page/history";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -17,15 +16,13 @@ import { EmailDocumentButton } from "@/components/integrations/document-email";
 import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { usePayablesDrawers } from "@/components/payables/payables-drawers";
 import { useSession } from "@/components/session-provider";
-import { Button } from "@/components/ui/button";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
-import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { canEmail } from "@/lib/api/schemas/integrations";
 import type { PurchaseOrderDetail } from "@/lib/api/schemas/purchase-orders";
 import { isAdmin } from "@/lib/auth/permissions";
 import { compareDecimals, sumDecimals } from "@/lib/decimal";
-import { followTrail, type TrailStop } from "@/lib/doc-trail";
+import type { TrailStop } from "@/lib/doc-trail";
 import { formatProgressPercent } from "@/lib/format-percent";
 import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -45,16 +42,10 @@ const RECEIVING = ["CONFIRMED", "PARTIALLY_RECEIVED"];
 
 /** `/purchase-orders/{id}`: a purchase order on one page. */
 export function PurchaseOrderPage({ id }: { id: number }) {
-  const t = useT();
-  const query = usePurchaseOrder(id);
-  if (query.data) return <Loaded key={id} order={query.data} />;
   return (
-    <div className="flex flex-col gap-4">
-      <Link href="/purchase-orders" className="self-start text-[13px] font-medium text-[var(--accent)] underline-offset-2 hover:underline">
-        {t("nav.purchaseOrders")}
-      </Link>
-      {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : <LoadingState label={t("docPage.loading")} />}
-    </div>
+    <OpenDocument kind="PURCHASE_ORDER" id={id} query={usePurchaseOrder(id)}>
+      {(order) => <Loaded order={order} />}
+    </OpenDocument>
   );
 }
 
@@ -77,7 +68,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
 
   const next = nextPurchaseStep(status, links, role);
   const about = next.invoice;
-  const step: Record<PurchaseStep, { label: string; run?: () => void; href?: string }> = {
+  const actions: Record<PurchaseStep, StepAction> = {
     confirm: { label: t("sales.confirmOrder"), run: () => setDialog("confirm") },
     receive: { label: t("docPage.receiveGoods"), href: `/purchase-orders/${order.id}/receive` },
     recordBill: {
@@ -86,14 +77,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
         order.supplier_id !== null &&
         payables.openBillForm(null, { supplierId: order.supplier_id, supplierName: order.supplier_name ?? null, purchaseOrderId: order.id }),
     },
-    openBill: {
-      label: t("docPage.openBill"),
-      run: () => {
-        if (!about) return;
-        followTrail();
-        payables.openBill(about.id);
-      },
-    },
+    openBill: { label: t("docPage.openBill"), stop: about },
     pay: {
       label: t("docPage.payBill"),
       run: () =>
@@ -102,20 +86,6 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
         payables.openPay({ supplierId: order.supplier_id, supplierName: order.supplier_name ?? null, billId: about.id }),
     },
   };
-  const button = (name: PurchaseStep, main: boolean) => {
-    const { label, run, href } = step[name];
-    const look = { variant: main ? ("primary" as const) : ("secondary" as const), className: "h-10" };
-    return href ? (
-      <Button asChild {...look}>
-        <Link href={href}>{label}</Link>
-      </Button>
-    ) : (
-      <Button {...look} onClick={run}>
-        {label}
-      </Button>
-    );
-  };
-
   const menu: MenuEntry[] = [
     // receipts carry the order's number
     ...(["PARTIALLY_RECEIVED", "RECEIVED"].includes(status) && order.po_number
@@ -138,7 +108,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
     <>
       <OnPage>
         <PanelHostProvider value={payables.host}>
-          <OrderPage
+          <DocumentPage
             stop={stop}
             covered={payables.isOpen}
             kindLabel={t("po.purchaseOrder")}
@@ -185,10 +155,10 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
                 })}
                 // the bill comes next, or its payment: no button before the documents are known
                 buttons={
-                  <>
-                    {next.other && trail.data ? button(next.other, false) : null}
-                    {next.main && (trail.data || !admin || status !== "RECEIVED") ? button(next.main, true) : null}
-                  </>
+                  <StepButtons
+                    next={{ main: trail.data || !admin || status !== "RECEIVED" ? next.main : undefined, other: trail.data ? next.other : undefined }}
+                    actions={actions}
+                  />
                 }
                 menu={menu}
               />
@@ -196,7 +166,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
             history={<DocumentHistory kind="PURCHASE_ORDER" id={order.id} />}
           >
             <Goods order={order} status={status} />
-          </OrderPage>
+          </DocumentPage>
         </PanelHostProvider>
       </OnPage>
       {payables.drawers}

@@ -10,7 +10,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
-import { useOpenOrder } from "@/components/document-page/doc-trail";
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatProgressPercent, poReceivingComplete } from "@/lib/format-percent";
@@ -49,7 +49,7 @@ export function PurchaseOrdersView() {
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = usePurchaseOrders(query);
   const rows = React.useMemo(() => data?.items ?? [], [data]);
 
-  const openOrder = useOpenOrder("PURCHASE_ORDER");
+  const openOrder = useOpenDocument("PURCHASE_ORDER");
   const [createOpen, setCreateOpen] = React.useState(false);
 
   const received = (r: PurchaseOrderRow) => formatProgressPercent(r.receiving_pct, poReceivingComplete(r.status));

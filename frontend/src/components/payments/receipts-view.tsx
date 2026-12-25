@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
-import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
-import { startTrail } from "@/lib/doc-trail";
+import { useFinanceDrawers } from "@/components/invoices/finance-drawers";
 import { RECEIPT_FILTER_TABS, type ReceiptRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -35,7 +34,6 @@ export function ReceiptsView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -54,8 +52,8 @@ export function ReceiptsView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useReceipts(query, admin);
-  const { openReceipt, openPayment, drawers } = useFinanceDrawers();
-  useOpenFromUrl(admin ? sp.get("open") : null, openReceipt);
+  const { openPayment, drawers } = useFinanceDrawers();
+  const openReceipt = useOpenDocument("PAYMENT_RECEIPT");
 
   if (!admin) {
     return (
@@ -123,10 +121,7 @@ export function ReceiptsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("PAYMENT_RECEIPT");
-          openReceipt(r.id);
-        }}
+        onRowActivate={(r) => openReceipt(r.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

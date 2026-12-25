@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Copy, Link2, Link2Off, MessageCircle, Send } from "lucide-react";
+import { Copy, Link2, Link2Off, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import {
@@ -34,26 +35,19 @@ import { cn } from "@/lib/utils";
 import { errorOf, FormAlert, MessageStatus, type FormError } from "./parts";
 
 /**
- * I2: "LINE" on an issued customer document. The server queues one message
+ * I2: an issued customer document, through LINE. The server queues one message
  * (outbox); the dispatcher sends the details and a link to the PDF to the
  * customer's LINE chat (LINE cannot carry a PDF file), or only builds it on
  * UAT (OUTBOUND_MODE=simulate). Admins only, like every finance action.
  */
-export function LineDocumentButton({ kind, docId }: { kind: LineKind; docId: number }) {
-  const { t } = useI18n();
+export function LineDocument({ kind, docId, open, onOpenChange }: { kind: LineKind; docId: number; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useSession();
-  const [open, setOpen] = React.useState(false);
+  const shown = useLinger(open);
   if (!isAdmin(user.role)) return null;
   return (
-    <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        <MessageCircle aria-hidden className="h-4 w-4" />
-        {t("integrations.lineButton")}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open ? <LineDocumentDialog kind={kind} docId={docId} onClose={() => setOpen(false)} /> : null}
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {shown ? <LineDocumentDialog key={shown} kind={kind} docId={docId} onClose={() => onOpenChange(false)} /> : null}
+    </Dialog>
   );
 }
 

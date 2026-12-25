@@ -79,7 +79,7 @@ describe("PaymentSection", () => {
 
   it("once the invoice is settled there is nothing left to mark", () => {
     show({ state: "RECORDED", receipts: [{ id: 9, receipt_number: "RC-2026-0009" }] }, { status: "SHIPPED" });
-    expect(screen.getByRole("link", { name: "RC-2026-0009" })).toHaveAttribute("href", "/payment-receipts?open=9");
+    expect(screen.getByRole("link", { name: "RC-2026-0009" })).toHaveAttribute("href", "/payment-receipts/9");
     expect(screen.queryByRole("button")).toBeNull();
   });
 

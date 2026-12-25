@@ -24,6 +24,7 @@ import {
 import { toFormUnit } from "@/lib/api/schemas/units";
 import { sumDecimals } from "@/lib/decimal";
 import { thaiDateHint } from "@/lib/business-date";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { formMessage, saveErrorMessage } from "@/lib/order-copy";
 import { useGlobalSearch } from "@/lib/query/hooks";
@@ -399,11 +400,11 @@ export function QuotationFormDrawer({
   onSaved: (d: QuotationDetail) => void;
 }) {
   const t = useT();
+  const shown = useLinger(open);
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={draft ? t("quotations.editTitle", { id: draft.id }) : t("quotations.newTitle")}>
-        {/* keyed so reopening for another draft starts from that draft */}
-        {open ? <DraftForm key={draft?.id ?? "new"} draft={draft} onClose={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {shown ? <DraftForm key={shown} draft={draft} onClose={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 
-import type { DocKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind, PageKind } from "@/lib/api/schemas/document-trail";
 import {
   documentHref,
   followTrail,
@@ -27,7 +27,7 @@ import { KIND_LABEL } from "./kinds";
 
 /** The page or list that the panels are over: what it can show without leaving its address. */
 export interface PanelHost {
-  /** the order whose page it is; null on a list */
+  /** the document whose page it is; null on a list */
   page: TrailStop | null;
   /** shows the document in a panel here; false: it has to be gone to */
   open: (stop: Pick<TrailStop, "kind" | "id">) => boolean;
@@ -196,7 +196,7 @@ export function useNeighbours(stop: TrailStop | null) {
 }
 
 /** For a list whose rows open a page: notes the list, then goes there. */
-export function useOpenOrder(kind: "SALES_ORDER" | "PURCHASE_ORDER") {
+export function useOpenDocument(kind: PageKind) {
   const router = useRouter();
   return (id: number, rows: { id: number }[] = []) => {
     startTrail(kind, rows);

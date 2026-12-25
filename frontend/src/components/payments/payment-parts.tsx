@@ -73,7 +73,7 @@ export function CustomerPicker({ id, value, onPick, error }: {
 
 /** Issued invoices of one customer that still have a balance, oldest due first (max 100). */
 export function useOpenInvoices(customerId: number | null) {
-  return useInvoices(
+  const query = useInvoices(
     {
       page: 1,
       page_size: 100,
@@ -84,4 +84,6 @@ export function useOpenInvoices(customerId: number | null) {
     },
     customerId !== null,
   );
+  // while those of another customer are fetched, the list still holds the ones before: never to be paid here
+  return { ...query, data: query.isPlaceholderData ? undefined : query.data, isLoading: query.isLoading || query.isPlaceholderData };
 }

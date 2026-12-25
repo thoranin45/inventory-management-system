@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
@@ -10,7 +10,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { startTrail } from "@/lib/doc-trail";
 import { ADJUSTMENT_FILTER_TABS, type AdjustmentRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -19,7 +18,6 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useAdjustments } from "@/lib/query/invoices";
 import { FinanceStatusBadge } from "./doc-parts";
-import { useFinanceDrawers, useOpenFromUrl } from "./finance-drawers";
 
 const TAB_LABEL: Record<(typeof ADJUSTMENT_FILTER_TABS)[number], MessageKey> = {
   all: "orders.tabAll",
@@ -33,7 +31,6 @@ export function AdjustmentsView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -52,8 +49,7 @@ export function AdjustmentsView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useAdjustments(query, admin);
-  const { openNote, drawers } = useFinanceDrawers();
-  useOpenFromUrl(admin ? sp.get("open") : null, openNote);
+  const openNote = useOpenDocument("ADJUSTMENT_NOTE");
 
   if (!admin) {
     return (
@@ -123,10 +119,7 @@ export function AdjustmentsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("ADJUSTMENT_NOTE");
-          openNote(r.id);
-        }}
+        onRowActivate={(r) => openNote(r.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -161,7 +154,6 @@ export function AdjustmentsView() {
           ),
         })}
       />
-      {drawers}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import { useSession } from "@/components/session-provider";
-import { useOpenOrder } from "@/components/document-page/doc-trail";
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { ChannelChip } from "@/components/sales/ship-to-fields";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
@@ -35,7 +35,7 @@ export function ChatOrdersView() {
   );
   const [chatId, setChatId] = React.useState<number | null>(null);
   const [open, setOpen] = React.useState(false);
-  const openOrder = useOpenOrder("SALES_ORDER");
+  const openOrder = useOpenDocument("SALES_ORDER");
 
   if (!admin) {
     return (

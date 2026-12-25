@@ -1,3 +1,4 @@
+import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,7 +69,7 @@ vi.mock("@/lib/query/integrations", () => ({
 }));
 
 import { CustomerLinePanel } from "./customer-line";
-import { LineDocumentButton, LineSettingsPanel } from "./line-document";
+import { LineDocument, LineSettingsPanel } from "./line-document";
 
 beforeEach(() => {
   me.role = "ADMIN";
@@ -86,18 +87,23 @@ beforeEach(() => {
   for (const m of [sendMut, revokeMut, codeMut, unlinkMut]) m.mutateAsync.mockReset().mockResolvedValue({ id: 1 });
 });
 
+/** As a document page opens it: closing is up to the page. */
+function OpenLineDocument() {
+  const [open, setOpen] = React.useState(true);
+  return <LineDocument kind="invoice" docId={7} open={open} onOpenChange={setOpen} />;
+}
+
 async function openDialog() {
   const user = userEvent.setup();
-  render(<LineDocumentButton kind="invoice" docId={7} />);
-  await user.click(screen.getByRole("button", { name: "LINE" }));
+  render(<OpenLineDocument />);
   return { user, dialog: await screen.findByRole("dialog", { name: "Send INV-2026-000012 through LINE" }) };
 }
 
-describe("LineDocumentButton", () => {
+describe("LineDocument", () => {
   it("is not offered to warehouse staff", () => {
     me.role = "WAREHOUSE";
-    render(<LineDocumentButton kind="invoice" docId={7} />);
-    expect(screen.queryByRole("button", { name: "LINE" })).toBeNull();
+    render(<OpenLineDocument />);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows what the customer will see and sends the note (test system)", async () => {

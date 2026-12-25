@@ -11,5 +11,6 @@ import { useT } from "@/lib/i18n/client";
 export function QuotationStatusBadge({ status, isExpired }: { status: string; isExpired: boolean }) {
   const t = useT();
   if (isExpired) return <StatusBadge status="EXPIRED" label={t("status.EXPIRED")} tone="warning" />;
-  return <StatusBadge status={status.toUpperCase()} />;
+  // the customer said no: "Rejected" is the word for a request that was not approved here
+  return <StatusBadge status={status.toUpperCase()} label={status.toUpperCase() === "REJECTED" ? t("docPage.quoteRejected") : undefined} />;
 }

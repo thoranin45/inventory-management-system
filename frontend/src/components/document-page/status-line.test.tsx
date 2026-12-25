@@ -52,6 +52,31 @@ describe("stepStates", () => {
   });
 });
 
+describe("StatusLine: a document that ended early", () => {
+  const PAPER: Step[] = [
+    { key: "draft", statuses: ["DRAFT"], label: "status.DRAFT" },
+    { key: "issued", statuses: ["ISSUED"], label: "status.ISSUED" },
+    { key: "accepted", statuses: ["ACCEPTED"], label: "quotations.accept" },
+  ];
+
+  it.each([
+    ["VOID", "Void"],
+    ["REJECTED", "Declined"],
+  ])("%s says who and when, and keeps the steps it had reached", (status, said) => {
+    const history = [moved(status, "mae"), moved("ISSUED", "nok"), CREATED];
+    expect(stepStates(PAPER, status, history).map((s) => [s.state, s.skipped])).toEqual([["done", false], ["done", false], ["ahead", false]]);
+    render(<StatusLine steps={PAPER} status={status} history={history} label="Steps" />);
+    expect(screen.getByText(said).parentElement).toHaveTextContent(/mae · /);
+    expect(screen.queryByText("Done")).toBeNull();
+  });
+
+  it("a voided receipt of the document is not its own end", () => {
+    const other = event({ to_status: "VOID", username: "x", document: { kind: "PAYMENT_RECEIPT", id: 9, number: "RC-1" } });
+    render(<StatusLine steps={PAPER} status="VOID" history={[other, moved("VOID", "mae"), CREATED]} label="Steps" />);
+    expect(screen.getByText("Void").parentElement).toHaveTextContent(/mae · /);
+  });
+});
+
 describe("StatusLine", () => {
   const show = (status: string, history: HistoryEvent[] = []) => render(<StatusLine steps={STEPS} status={status} history={history} label="Steps" />);
 
