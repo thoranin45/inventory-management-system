@@ -12,7 +12,7 @@ Rules (one place, so every document rounds the same way):
   is the sum of the lines.
 """
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Iterable
 
 CENT = Decimal("0.01")
@@ -123,3 +123,22 @@ def document_totals(
         vat_amount = round_money(net * rate / _HUNDRED)
         grand_total = net + vat_amount
     return DocumentTotals(subtotal, discount_total, vat_base, vat_amount, grand_total)
+
+
+def share_discount(amounts: list[Decimal], discount) -> list[Decimal]:
+    """Split a discount on a whole document among its lines, in proportion to what each comes to.
+
+    The shares are whole cents, add up to the discount exactly and are never more than their line.
+    Cents left over go to the lines that lost most by rounding down; between equals, the first.
+    """
+    off, total = money(discount), sum(amounts, Decimal("0.00"))
+    if off > total:
+        raise ValueError("the discount is larger than the document")
+    if not off:
+        return [Decimal("0.00") for _ in amounts]
+    exact = [off * amount / total for amount in amounts]
+    shares = [part.quantize(CENT, rounding=ROUND_DOWN) for part in exact]
+    left = int((off - sum(shares)) / CENT)
+    for index in sorted(range(len(amounts)), key=lambda i: shares[i] - exact[i])[:left]:
+        shares[index] += CENT
+    return shares

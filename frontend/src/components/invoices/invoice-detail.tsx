@@ -23,7 +23,7 @@ import {
 } from "@/lib/api/schemas/invoices";
 import { sumDecimals } from "@/lib/decimal";
 import { costIncomplete, type CostSummary } from "@/lib/api/schemas/costing";
-import { formatDocDate, formatMoney } from "@/lib/format";
+import { businessDayAndTime, formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import {
   useDeleteInvoiceDraft,
@@ -221,7 +221,9 @@ function InvoiceActions({ invoice, onEdit, onAdjust, onRecordPayment, onDeleted 
         {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("invoices.void")}</Button> : null}
         {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("invoices.delete")}</Button> : null}
       </div>
-      {invoice.status === "ISSUED" && hasIssuedReceipt ? (
+      {invoice.refunds?.length ? (
+        <p className="text-[12px] text-[var(--muted)]">{t("invoices.voidBlockedByRefund")}</p>
+      ) : invoice.status === "ISSUED" && hasIssuedReceipt ? (
         <p className="text-[12px] text-[var(--muted)]">{t("invoices.voidBlockedByReceipt")}</p>
       ) : invoice.status === "ISSUED" && hasIssuedAdjustment ? (
         <p className="text-[12px] text-[var(--muted)]">{t("invoices.voidBlocked")}</p>
@@ -400,6 +402,12 @@ function DetailBody({ id, onAdjust, onOpenAdjustment, onRecordPayment, onOpenRec
                   </Row>
                 ))
               )}
+              {(inv.refunds ?? []).map((r) => (
+                <Row key={`refund-${r.id}`} label={`${formatDocDate(businessDayAndTime(r.refunded_at)?.day, locale)} · ${methodLabel(t, r.method)}`}>
+                  {t("invoices.refunded", { number: r.adjustment_number })}{" "}
+                  <span className="whitespace-nowrap">−<MoneyDisplay value={r.amount} /></span>
+                </Row>
+              ))}
             </Section>
           ) : null}
 

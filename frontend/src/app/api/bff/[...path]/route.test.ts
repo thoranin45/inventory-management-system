@@ -338,11 +338,13 @@ describe("BFF allow-list", () => {
   });
 
   it("allows the counter's own calls and nothing next to them", () => {
-    for (const read of ["start", "products", "basket", "customers", "payment-qr", "recent", "7/receipt"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
-    expect(isAllowed("POST", "counter-sales")).toBe(true);
-    expect(isAllowed("PUT", "counter-sales/quick")).toBe(true);
-    for (const path of ["counter-sales", "counter-sales/7", "counter-sales/receipt", "counter-sales/quick"]) expect(isAllowed("GET", path)).toBe(false);
-    for (const method of ["PUT", "PATCH", "DELETE"]) expect(isAllowed(method, "counter-sales/7")).toBe(false);
+    for (const read of ["start", "products", "basket", "customers", "payment-qr", "recent", "sale", "7/receipt", "refunds/7/slip"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
+    for (const path of ["counter-sales", "counter-sales/approvals", "counter-sales/7/refunds", "counter-shifts", "counter-shifts/mine/cash", "counter-shifts/7/close"]) expect(isAllowed("POST", path)).toBe(true);
+    for (const path of ["counter-sales/quick", "counter-sales/settings"]) expect(isAllowed("PUT", path)).toBe(true);
+    for (const path of ["counter-shifts", "counter-shifts/7"]) expect(isAllowed("GET", path)).toBe(true);
+    for (const path of ["counter-sales/7", "counter-sales/refunds", "counter-sales/refunds/7/refunds", "counter-shifts/7", "counter-shifts/mine"]) expect(isAllowed("POST", path)).toBe(false);
+    for (const path of ["counter-sales", "counter-sales/7", "counter-sales/receipt", "counter-sales/quick", "counter-sales/7/refunds", "counter-sales/approvals"]) expect(isAllowed("GET", path)).toBe(false);
+    for (const method of ["PUT", "PATCH", "DELETE"]) for (const path of ["counter-sales/7", "counter-shifts/7", "counter-sales/refunds/7"]) expect(isAllowed(method, path)).toBe(false);
   });
 
   it("allows the F5 accounting pack reads only", () => {

@@ -11,7 +11,7 @@ import { MAX_QUICK, type CounterProduct } from "@/lib/api/schemas/counter-sales"
 import { useT } from "@/lib/i18n/client";
 import { useChooseQuick, useCounterProducts } from "@/lib/query/counter-sales";
 import { cn } from "@/lib/utils";
-import { baht, DIALOG, PRESS, TALL_DIALOG } from "./parts";
+import { baht, DIALOG, GO_PRESS, PRESS, TALL_DIALOG } from "./parts";
 import { ProductThumb } from "./product-thumb";
 
 const SMALL =
@@ -142,7 +142,7 @@ function Editor({ start, chosen, onDone }: { start: CounterProduct[]; chosen: bo
         <button
           type="button"
           disabled={save.isPending || !list.length}
-          className="min-h-11 rounded-[var(--r-md)] bg-[var(--primary)] px-6 font-semibold text-[var(--primary-fg)] transition-[filter,opacity] duration-200 hover:brightness-[1.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:opacity-50"
+          className={GO_PRESS}
           onClick={() => send(list)}
         >
           {save.isPending ? t("counter.selling") : t("counter.quickSave")}

@@ -337,11 +337,13 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
   { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen)$/ },
   // Selling at the counter: all a cashier can call, next to /auth. Admins sell here too.
-  { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr|recent)$/ },
-  { method: "POST", pattern: /^counter-sales$/ },
-  { method: "GET", pattern: /^counter-sales\/\d+\/receipt$/ },
-  // the product buttons of the counter page: admin (backend-enforced)
-  { method: "PUT", pattern: /^counter-sales\/quick$/ },
+  { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr|recent|sale)$/ },
+  { method: "POST", pattern: /^counter-sales(\/approvals|\/\d+\/refunds)?$/ },
+  { method: "GET", pattern: /^counter-sales\/(\d+\/receipt|refunds\/\d+\/slip)$/ },
+  { method: "POST", pattern: /^counter-shifts(\/mine\/cash|\/\d+\/close)?$/ },
+  // the product buttons and the discount limit of the counter page, everybody's shifts: admin (backend-enforced)
+  { method: "PUT", pattern: /^counter-sales\/(quick|settings)$/ },
+  { method: "GET", pattern: /^counter-shifts(\/\d+)?$/ },
   // I1: email a document (PDF attached), its history, a test email
   { method: "GET", pattern: /^integrations\/email\/defaults$/ },
   { method: "GET", pattern: /^integrations\/email\/messages$/ },

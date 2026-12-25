@@ -17,7 +17,7 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { attentionMessage } from "@/lib/order-copy";
 import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
 import { SHIP_TO_EDITABLE_STATUSES, type SalesMutationResult, type SalesOrderDetail, type SalesOrderRow } from "@/lib/api/schemas/sales";
-import { sumDecimals } from "@/lib/decimal";
+import { isZero, sumDecimals } from "@/lib/decimal";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Row, Section } from "./detail-parts";
@@ -73,6 +73,11 @@ function Lines({ detail, name }: { detail: SalesOrderDetail; name: (productId: n
               <span>
                 @ <MoneyDisplay value={it.unit_price} className="font-medium text-[var(--foreground)]" />
               </span>
+              {it.discount_amount && !isZero(it.discount_amount) ? (
+                <span>
+                  {t("invoices.discount")} <MoneyDisplay value={it.discount_amount} className="font-medium text-[var(--foreground)]" />
+                </span>
+              ) : null}
               <span>
                 = <MoneyDisplay value={it.total_price} className="font-medium text-[var(--foreground)]" />
               </span>

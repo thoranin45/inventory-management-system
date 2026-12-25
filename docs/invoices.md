@@ -40,6 +40,8 @@ Delivery and service lines are numbered after the product lines.
   PromptPay work the same for every kind of line.
 - A return receipt only ever covers product lines. To take back a delivery or service
   charge, write an adjustment note by hand.
+- An invoice of a counter sale can have discounts on its product lines, and money given back at
+  the counter (`refunds`), which counts as not paid. See [counter-sales.md](counter-sales.md).
 - `sales_order_id` is `null` on an invoice without an order, also in the
   `invoice.issued` and `invoice.voided` webhooks.
 

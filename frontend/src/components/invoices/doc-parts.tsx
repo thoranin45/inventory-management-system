@@ -18,7 +18,7 @@ import { formMessage } from "@/lib/order-copy";
 export const inputCls =
   "min-h-11 w-full rounded-[var(--r-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[16px] tabular-nums outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--focus)] min-[768px]:text-[13px]";
 
-export function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border)] py-[7px] text-[13px] last:border-b-0">
       <span className="flex-none text-[var(--muted)]">{label}</span>

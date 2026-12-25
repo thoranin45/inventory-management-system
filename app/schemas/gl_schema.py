@@ -117,8 +117,8 @@ class QuickEntryInput(BaseModel):
 
 # ---------------------------------------------------------------- GL1: posting documents
 
-GlSourceType = Literal["INVOICE", "ADJUSTMENT_NOTE", "PAYMENT_RECEIPT", "GOODS_RECEIPT", "SUPPLIER_BILL",
-                       "PAYMENT_VOUCHER", "SHIPMENT", "SALES_RETURN", "STOCK_ADJUSTMENT", "STOCK_IN", "STOCK_OUT",
+GlSourceType = Literal["INVOICE", "ADJUSTMENT_NOTE", "PAYMENT_RECEIPT", "COUNTER_REFUND", "GOODS_RECEIPT",
+                       "SUPPLIER_BILL", "PAYMENT_VOUCHER", "SHIPMENT", "SALES_RETURN", "STOCK_ADJUSTMENT", "STOCK_IN", "STOCK_OUT",
                        "OPENING_STOCK"]
 JournalSourceType = Literal[GlSourceType, "MANUAL", "OPENING_BALANCE"]
 

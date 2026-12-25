@@ -63,9 +63,11 @@ def test_the_mark_is_kept_corrected_and_taken_off_without_touching_the_books(cli
 
 
 @pytest.mark.parametrize("wrong", [{"amount": "0"}, {"amount": "-5"}, {"amount": "1.005"}, {"method": "BARTER"},
-                                   {"paid_on": (business_today() + timedelta(days=1)).isoformat()}, {"note": "x"}])
+                                   {"paid_on": "tomorrow"}, {"note": "x"}])
 def test_bad_marks_are_refused(client, admin_headers, make_order, wrong):  # noqa: F811
     order = make_order("DRAFT")
+    if wrong.get("paid_on") == "tomorrow":  # counted now: a long run can pass midnight after it was collected
+        wrong = {"paid_on": (business_today() + timedelta(days=1)).isoformat()}
     assert _mark(client, admin_headers, order.id, **wrong).status_code == 422
     assert _payment(client, admin_headers, order.id)["paid"] is None
 

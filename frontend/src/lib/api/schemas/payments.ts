@@ -44,6 +44,8 @@ export const receiptDetailSchema = receiptRowSchema.extend({
   customer_snapshot: snapshotSchema.nullish(),
   seller_snapshot: snapshotSchema.nullish(),
   void_reason: z.string().nullish(),
+  /** money was given back at the counter: it can't be voided */
+  refunded: z.boolean().optional(),
   voided_at: z.string().nullish(),
   allocations: z.array(
     z.object({

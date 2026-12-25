@@ -30,6 +30,9 @@ audit row):
   PAID) is computed from it. An invoice with an ISSUED receipt cannot be
   voided (void the receipt first), and an adjustment can't push the balance
   below zero.
+- ze1a: money given back at the counter (``counter_refunds``) counts as not
+  paid any more. A refund comes with the adjustment note of the goods that
+  came back, so the balance of the sale stays zero (counter_refund_service).
 
 Adjustment notes (not a VAT credit note) lower an ISSUED invoice:
 
@@ -61,6 +64,8 @@ from app.models import (
     AdjustmentNoteItem,
     AuditLog,
     CompanyProfile,
+    CounterRefund,
+    CounterSale,
     Customer,
     Invoice,
     InvoiceItem,
@@ -193,11 +198,18 @@ def _paid_query():
     )
 
 
+def _refunded_query():
+    """Sum of the money given back at the counter; add a WHERE on the invoice (CounterSale.invoice_id)."""
+    return select(func.coalesce(func.sum(CounterRefund.amount), 0)).join(
+        CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
+
+
 def paid_total(db: Session, invoice_id: int, exclude_receipt_id: int | None = None) -> Decimal:
     query = _paid_query().where(PaymentReceiptAllocation.invoice_id == invoice_id)
     if exclude_receipt_id is not None:
         query = query.where(PaymentReceipt.id != exclude_receipt_id)
-    return Decimal(db.execute(query).scalar_one()).quantize(Decimal("0.01"))
+    refunded = db.execute(_refunded_query().where(CounterSale.invoice_id == invoice_id)).scalar_one()
+    return Decimal(db.execute(query).scalar_one() - refunded).quantize(Decimal("0.01"))
 
 
 def invoice_balance(db: Session, invoice: Invoice) -> Decimal:
@@ -205,14 +217,15 @@ def invoice_balance(db: Session, invoice: Invoice) -> Decimal:
 
 
 def balance_expression():
-    """SQL: an invoice's balance (grand total - issued adjustments - issued receipts)."""
+    """SQL: an invoice's balance (grand total - issued adjustments - issued receipts + refunds)."""
     adjusted = (
         select(func.coalesce(func.sum(AdjustmentNote.grand_total), 0))
         .where(AdjustmentNote.invoice_id == Invoice.id, AdjustmentNote.status == "ISSUED")
         .correlate(Invoice).scalar_subquery()
     )
     paid = _paid_query().where(PaymentReceiptAllocation.invoice_id == Invoice.id).correlate(Invoice).scalar_subquery()
-    return Invoice.grand_total - adjusted - paid
+    refunded = _refunded_query().where(CounterSale.invoice_id == Invoice.id).correlate(Invoice).scalar_subquery()
+    return Invoice.grand_total - adjusted - paid + refunded
 
 
 def payment_status(invoice: Invoice, paid: Decimal, balance: Decimal) -> str | None:
@@ -373,7 +386,14 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
         .where(PaymentReceiptAllocation.invoice_id == invoice.id)
         .order_by(PaymentReceipt.id)
     ).all()
-    paid = sum((a.amount + a.wht_amount for r, a in payments if r.status == "ISSUED"), ZERO)
+    refunds = db.execute(
+        select(CounterRefund, AdjustmentNote.adjustment_number)
+        .join(CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
+        .join(AdjustmentNote, AdjustmentNote.id == CounterRefund.adjustment_note_id)
+        .where(CounterSale.invoice_id == invoice.id).order_by(CounterRefund.id)
+    ).all()
+    paid = (sum((a.amount + a.wht_amount for r, a in payments if r.status == "ISSUED"), ZERO)
+            - sum((refund.amount for refund, _ in refunds), ZERO))
     today = _today()
     costing = cost_service.invoice_cost_summary(db, invoice)
     return phase8_json({
@@ -419,6 +439,11 @@ def invoice_detail(db: Session, invoice: Invoice) -> dict:
             {"id": r.id, "receipt_number": r.receipt_number, "status": r.status, "received_date": r.received_date,
              "method": r.method, "amount": a.amount, "wht_amount": a.wht_amount}
             for r, a in payments
+        ],
+        "refunds": [
+            {"id": r.id, "adjustment_number": number, "refunded_at": r.refunded_at, "method": r.method,
+             "amount": r.amount}
+            for r, number in refunds
         ],
     })
 
@@ -487,9 +512,14 @@ def list_invoices_service(db: Session, params: ListParams, customer_id: int | No
         .where(PaymentReceiptAllocation.invoice_id.in_(invoice_ids), PaymentReceipt.status == "ISSUED")
         .group_by(PaymentReceiptAllocation.invoice_id)
     ).all()) if invoice_ids else {}
+    refunded = dict(db.execute(
+        select(CounterSale.invoice_id, func.sum(CounterRefund.amount))
+        .join(CounterRefund, CounterRefund.counter_sale_id == CounterSale.id)
+        .where(CounterSale.invoice_id.in_(invoice_ids)).group_by(CounterSale.invoice_id)
+    ).all()) if invoice_ids else {}
     rows = [_invoice_summary(i, names.get(i.customer_id), orders.get(i.sales_order_id),
                              Decimal(adjusted.get(i.id, ZERO)).quantize(Decimal("0.01")), today,
-                             Decimal(paid.get(i.id, ZERO)).quantize(Decimal("0.01")))
+                             Decimal(paid.get(i.id, ZERO) - refunded.get(i.id, ZERO)).quantize(Decimal("0.01")))
             for i in items]
     return paginated_body(rows, total, params, "Invoices retrieved")
 
@@ -523,8 +553,8 @@ def add_draft_from_order(db: Session, order: SalesOrder, user: User) -> Invoice:
             f"Product {line.product_id}",
             quantity=line.quantity,
             unit_price=line.unit_price,
-            discount_amount=ZERO,
-            line_total=line_amount(line.quantity, line.unit_price, factor=line.unit_factor),
+            discount_amount=line.discount_amount,
+            line_total=line_amount(line.quantity, line.unit_price, line.discount_amount, line.unit_factor),
             **product_unit_service.unit_of(line),
         ))
     _apply_invoice_totals(db, invoice)
@@ -713,6 +743,13 @@ def revenue_summary_service(db: Session, year: int | None = None) -> dict:
         .where(PaymentReceipt.status == "ISSUED", PaymentReceipt.received_date >= start,
                PaymentReceipt.received_date < end)
     ).scalar_one())
+    # Given back at the counter: that money was not received after all. Its note has the same business day.
+    refunded = Decimal(db.execute(
+        select(func.coalesce(func.sum(CounterRefund.amount), 0))
+        .join(AdjustmentNote, AdjustmentNote.id == CounterRefund.adjustment_note_id)
+        .where(AdjustmentNote.issue_date >= start, AdjustmentNote.issue_date < end)
+    ).scalar_one())
+    received, cash_in = received - refunded, cash_in - refunded
     cash_out = Decimal(db.execute(
         select(func.coalesce(func.sum(PaymentVoucher.amount_total), 0))
         .where(PaymentVoucher.status == "ISSUED", PaymentVoucher.paid_date >= start, PaymentVoucher.paid_date < end)
@@ -758,6 +795,11 @@ def _note_summary(note: AdjustmentNote, invoice_number: str | None, customer_nam
     }
 
 
+def note_is_paid_back(db: Session, note_id: int) -> bool:
+    """Its money was given back at the counter, so the note stays."""
+    return db.scalar(select(CounterRefund.id).where(CounterRefund.adjustment_note_id == note_id)) is not None
+
+
 def note_detail(db: Session, note: AdjustmentNote) -> dict:
     invoice = db.get(Invoice, note.invoice_id)
     customer = db.get(Customer, invoice.customer_id) if invoice else None
@@ -776,28 +818,30 @@ def note_detail(db: Session, note: AdjustmentNote) -> dict:
         "vat_base": note.vat_base,
         "vat_amount": note.vat_amount,
         "void_reason": note.void_reason,
+        "refunded": note_is_paid_back(db, note.id),
         "issued_at": note.issued_at,
         "voided_at": note.voided_at,
         "items": [
             {"id": i.id, "line_no": i.line_no, "invoice_item_id": i.invoice_item_id, "description": i.description,
-             "quantity": i.quantity, "unit_price": i.unit_price, "line_total": i.line_total,
-             **product_unit_service.unit_of(i)}
+             "quantity": i.quantity, "unit_price": i.unit_price, "discount_amount": i.discount_amount,
+             "line_total": i.line_total, **product_unit_service.unit_of(i)}
             for i in note.items
         ],
     })
 
 
 def _apply_note_totals(note: AdjustmentNote, invoice: Invoice) -> None:
-    totals = document_totals((Line(i.quantity, i.unit_price, factor=i.unit_factor) for i in note.items),
+    totals = document_totals((Line(i.quantity, i.unit_price, i.discount_amount, i.unit_factor) for i in note.items),
                              **_vat_from_snapshot(invoice.seller_snapshot))
-    note.subtotal = totals.subtotal
+    note.subtotal = totals.subtotal - totals.discount_total  # what the lines add up to
     note.vat_base = totals.vat_base
     note.vat_amount = totals.vat_amount
     note.grand_total = totals.grand_total
 
 
-def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
-    """Every limit an adjustment must respect, given the ISSUED adjustments other than this one."""
+def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice, *, paid_back: bool = False) -> None:
+    """Every limit an adjustment must respect, given the ISSUED adjustments other than this one.
+    ``paid_back``: its money is given back in the same step, so a paid invoice is no obstacle."""
     exclude = note.id
     items = {item.id: item for item in invoice.items}
     taken = _adjusted_amounts(db, invoice.id, exclude)
@@ -826,8 +870,8 @@ def _check_limits(db: Session, note: AdjustmentNote, invoice: Invoice) -> None:
             _invalid(f"Line {line.line_no}: the adjustment is larger than what is left of the invoice line")
     if note.grand_total > invoice.grand_total - _issued_adjusted_total(db, invoice.id, exclude):
         _invalid("Adjustments would be larger than the invoice total")
-    if note.grand_total > invoice.grand_total - _issued_adjusted_total(db, invoice.id, exclude) \
-            - paid_total(db, invoice.id):
+    if not paid_back and note.grand_total > invoice.grand_total \
+            - _issued_adjusted_total(db, invoice.id, exclude) - paid_total(db, invoice.id):
         _invalid("The adjustment is larger than the unpaid balance; void a receipt first")
 
 
@@ -844,7 +888,7 @@ def _replace_note_lines(db: Session, note: AdjustmentNote, invoice: Invoice, dat
         description = (line.description or "").strip() or item.description
         note.items.append(AdjustmentNoteItem(
             line_no=number, invoice_item_id=item.id, description=description[:300],
-            quantity=line.quantity, unit_price=line.unit_price,
+            quantity=line.quantity, unit_price=line.unit_price, discount_amount=ZERO,
             line_total=line_amount(line.quantity, line.unit_price, factor=item.unit_factor),
             **product_unit_service.unit_of(item),  # a reduction per carton, for goods sold by the carton
         ))
@@ -942,24 +986,47 @@ def delete_note_service(db: Session, note_id: int, user: User) -> dict:
     return {"id": note_id, "deleted": True}
 
 
+def _issue_note(db: Session, note: AdjustmentNote, invoice: Invoice, user: User, *, paid_back: bool = False) -> None:
+    """Number and freeze a draft. The caller owns the transaction and both row locks, and posts it last."""
+    _apply_note_totals(note, invoice)
+    _check_limits(db, note, invoice, paid_back=paid_back)  # again, now under the invoice lock
+    today = _today()
+    note.adjustment_number = allocate_number(db, ADJUSTMENT_DOC, today)
+    note.status = "ISSUED"
+    note.issue_date = today
+    note.seller_snapshot = quotation_service._seller_snapshot(db)
+    note.customer_snapshot = invoice.customer_snapshot
+    note.issued_at = func.now()
+    note.issued_by_user_id = user.id
+    note.updated_at = func.now()
+    _note_audit(db, note, user, "ISSUE_ADJUSTMENT_NOTE", f"Invoice {invoice.invoice_number}, total {note.grand_total}")
+
+
+def add_refund_note(db: Session, invoice: Invoice, receipt: SalesReturnReceipt,
+                    back: list[tuple[InvoiceItem, Decimal, Decimal]], reason: str, user: User) -> AdjustmentNote:
+    """An issued note for goods that came back and are paid back now: (invoice line, quantity, amount) each.
+    The caller owns the transaction, holds the invoice's lock and posts the note to the ledger last."""
+    note = AdjustmentNote(status="DRAFT", invoice_id=invoice.id, sales_return_receipt_id=receipt.id, reason=reason,
+                          created_by_user_id=user.id)
+    for number, (item, quantity, amount) in enumerate(back, start=1):
+        gross = line_amount(quantity, item.unit_price, factor=item.unit_factor)
+        note.items.append(AdjustmentNoteItem(
+            line_no=number, invoice_item_id=item.id, description=item.description[:300], quantity=quantity,
+            unit_price=item.unit_price, discount_amount=gross - amount, line_total=amount,
+            **product_unit_service.unit_of(item)))
+    db.add(note)
+    db.flush()
+    _issue_note(db, note, invoice, user, paid_back=True)
+    db.flush()
+    return note
+
+
 def issue_note_service(db: Session, note_id: int, user: User) -> dict:
     with UnitOfWork(db):
         note, invoice = _locked_note_with_invoice(db, note_id)
         _require(note, "DRAFT", kind="Adjustment note")
         _require(invoice, "ISSUED", kind="Invoice")
-        _apply_note_totals(note, invoice)
-        _check_limits(db, note, invoice)  # again, now under the invoice lock
-        today = _today()
-        note.adjustment_number = allocate_number(db, ADJUSTMENT_DOC, today)
-        note.status = "ISSUED"
-        note.issue_date = today
-        note.seller_snapshot = quotation_service._seller_snapshot(db)
-        note.customer_snapshot = invoice.customer_snapshot
-        note.issued_at = func.now()
-        note.issued_by_user_id = user.id
-        note.updated_at = func.now()
-        _note_audit(db, note, user, "ISSUE_ADJUSTMENT_NOTE",
-                    f"Invoice {invoice.invoice_number}, total {note.grand_total}")
+        _issue_note(db, note, invoice, user)
         gl_document_posting.document_recorded(db, "ADJUSTMENT_NOTE", note.id, user)
     db.refresh(note)
     return note_detail(db, note)
@@ -969,6 +1036,8 @@ def void_note_service(db: Session, note_id: int, reason: str, user: User) -> dic
     with UnitOfWork(db):
         note, _invoice = _locked_note_with_invoice(db, note_id)
         _require(note, "ISSUED", kind="Adjustment note")
+        if note_is_paid_back(db, note.id):
+            _error("Money was given back at the counter with this note; it can't be voided")
         note.status = "VOID"
         note.void_reason = reason
         note.voided_at = func.now()

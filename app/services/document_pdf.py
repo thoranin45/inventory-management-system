@@ -20,9 +20,11 @@ from app.models import (
     AdjustmentNote,
     BillingNote,
     CompanyProfile,
+    CounterRefund,
     CounterSale,
     Customer,
     Invoice,
+    InvoiceItem,
     PaymentReceipt,
     PaymentVoucher,
     Product,
@@ -40,7 +42,7 @@ from app.services.payables_pdf import render_voucher_pdf
 from app.services.payment_pdf import render_billing_pdf, render_receipt_pdf
 from app.services.promptpay import PromptPayRequest, request_for
 from app.services.quotation_pdf import render_quotation_pdf
-from app.services.receipt_slip_pdf import render_receipt_slip
+from app.services.receipt_slip_pdf import render_receipt_slip, render_refund_slip
 
 
 def promptpay_for(db: Session, amount: Decimal | None) -> PromptPayRequest | None:
@@ -108,7 +110,21 @@ def receipt_slip(db: Session, receipt: PaymentReceipt) -> bytes:
     products = {p.id: p for p in db.execute(select(Product).where(Product.id.in_(sold))).scalars()} if sold else {}
     sale = db.execute(select(CounterSale).where(CounterSale.payment_receipt_id == receipt.id)).scalar_one_or_none()
     return render_receipt_slip(receipt, invoices, products, logo=get_company_logo_png(db),
-                               cash=(sale.cash_received, sale.cash_change) if sale and sale.cash_received else None)
+                               cash=(sale.cash_received, sale.cash_change) if sale and sale.cash_received else None,
+                               shares=[Decimal(share) for share in sale.bill_discount_shares]
+                               if sale and sale.bill_discount_shares else None)
+
+
+def refund_slip(db: Session, refund: CounterRefund) -> tuple[bytes, str]:
+    """The 80 mm slip of a refund, and its number."""
+    note = db.get(AdjustmentNote, refund.adjustment_note_id)
+    number = db.scalar(select(PaymentReceipt.receipt_number)
+                       .join(CounterSale, CounterSale.payment_receipt_id == PaymentReceipt.id)
+                       .where(CounterSale.id == refund.counter_sale_id))
+    products = dict(db.execute(select(InvoiceItem.id, Product).join(Product, Product.id == InvoiceItem.product_id)
+                               .where(InvoiceItem.id.in_([i.invoice_item_id for i in note.items]))).all())
+    return (render_refund_slip(note, number, refund.method, products, logo=get_company_logo_png(db)),
+            note.adjustment_number)
 
 
 def billing_pdf(db: Session, note: BillingNote, parties: tuple[dict, dict] | None = None) -> bytes:
