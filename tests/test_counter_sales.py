@@ -28,12 +28,14 @@ from app.models import (
     User,
 )
 from app.services import counter_sale_service, receipt_slip_pdf
+from tests.test_general_ledger import empty_ledger  # noqa: F401 - runs by itself: the ledger starts empty
 from tests.test_general_ledger_migration import _move, _objects
 from tests.test_gl_document_posting import ledger, posting  # noqa: F401
 from tests.test_migrations import migration_engine  # noqa: F401
 from tests.test_stock import _create_batch, _product_payload
 
 API = "/api/v1/counter-sales"
+SHIFTS = "/api/v1/counter-shifts"
 PROMPTPAY = "0812345678"  # a made-up number
 
 
@@ -47,7 +49,16 @@ def _cashier(client, db):
     name = f"till-{uuid4().hex[:8]}"
     db.add(User(username=name, password_hash=hash_password("Password123!"), role="CASHIER", is_active=True))
     db.commit()
-    return _sign_in(client, name, "Password123!")
+    headers = _sign_in(client, name, "Password123!")
+    _open_shift(client, headers)
+    return headers
+
+
+def _open_shift(client, headers, cash="0"):
+    """The admin of the tests may have one open from another test."""
+    answer = client.post("/api/v1/counter-shifts", json={"opening_cash": cash}, headers=headers)
+    assert answer.status_code in (201, 409), answer.text
+    return answer.json().get("data")
 
 
 @pytest.fixture
@@ -418,7 +429,8 @@ def test_the_last_sales_can_be_printed_again(client, admin_headers, cashier, db_
     assert (mine[1]["receipt_number"], mine[1]["amount_due"], mine[1]["cash_change"]) == (
         cash["receipt_number"], "30.00", "70.00")
     assert (mine[0]["payment_method"], mine[0]["cash_change"]) == ("TRANSFER", None)
-    assert set(mine[0]) == {"id", "receipt_number", "payment_method", "voided", "amount_due", "cash_change", "sold_at", "sold_by"}
+    assert set(mine[0]) == {"id", "receipt_number", "payment_method", "voided", "amount_due", "cash_change", "sold_at", "sold_by",
+                            "refunded"}
     assert [s["id"] for s in recent(other)] == [theirs["id"]]
     assert [s["id"] for s in recent(admin_headers)][:3] == [theirs["id"], transfer["id"], cash["id"]]
 
@@ -492,6 +504,9 @@ OPEN_TO_A_CASHIER = {
     ("GET", f"{API}/start"), ("GET", f"{API}/products"), ("GET", f"{API}/basket"),
     ("GET", f"{API}/customers"), ("GET", f"{API}/payment-qr"), ("GET", f"{API}/recent"),
     ("POST", API), ("GET", API + "/{sale_id}/receipt"),
+    ("POST", f"{API}/approvals"), ("GET", f"{API}/sale"), ("POST", API + "/{sale_id}/refunds"),
+    ("GET", API + "/refunds/{refund_id}/slip"),
+    ("POST", SHIFTS), ("GET", f"{SHIFTS}/mine"), ("POST", f"{SHIFTS}/mine/cash"), ("POST", SHIFTS + "/{shift_id}/close"),
 }
 
 
@@ -564,4 +579,33 @@ def test_migration_of_the_buttons_and_the_way_back(migration_engine):  # noqa: F
         connection.execute(text("INSERT INTO products (id, sku, product_name, stock_qty) VALUES (1, 'A', 'Tea', 0)"))
         connection.execute(text("INSERT INTO counter_quick_products (product_id, position) VALUES (1, 1)"))
     _move(migration_engine, "zc1a00000001", command.downgrade)
+    assert _objects(migration_engine) == before
+
+
+def test_migration_of_the_shifts_and_the_way_back(migration_engine):  # noqa: F811
+    _move(migration_engine, "zd1a00000001")
+    before = _objects(migration_engine)
+    with migration_engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (id, username, password_hash, role, is_active) "
+                                "VALUES (1, 'till', 'x', 'CASHIER', true)"))
+        connection.execute(text("INSERT INTO sales_orders (id, so_number, status, total_amount) VALUES (1, 'SO-1', 'DRAFT', 1)"))
+        connection.execute(text("INSERT INTO products (id, sku, product_name, stock_qty) VALUES (1, 'A', 'Tea', 0)"))
+        connection.execute(text("INSERT INTO sales_order_items (sales_order_id, product_id, quantity, unit_price, total_price)"
+                                " VALUES (1, 1, 1, 1, 1)"))
+    _move(migration_engine, "ze1a00000001")
+    with migration_engine.begin() as connection:
+        assert connection.execute(text("SELECT discount_amount FROM sales_order_items")).scalar() == 0
+        connection.execute(text("INSERT INTO counter_shifts (user_id, opening_cash) VALUES (1, 100)"))
+    for broken, constraint in (
+            ("INSERT INTO counter_shifts (user_id, opening_cash) VALUES (1, 5)", "uq_counter_shifts_open"),
+            ("UPDATE counter_shifts SET closed_at = now()", "ck_counter_shifts_closed_whole"),
+            ("INSERT INTO counter_settings (id, cashier_discount_percent) VALUES (2, 5)", "ck_counter_settings_single_row"),
+            ("INSERT INTO counter_settings (id, cashier_discount_percent) VALUES (1, 101)", "ck_counter_settings_discount_range")):
+        with pytest.raises(Exception, match=constraint), migration_engine.begin() as connection:
+            connection.execute(text(broken))
+    with pytest.raises(Exception, match="restore a backup"):  # a shift is kept
+        _move(migration_engine, "zd1a00000001", command.downgrade)
+    with migration_engine.begin() as connection:
+        connection.execute(text("DELETE FROM counter_shifts"))
+    _move(migration_engine, "zd1a00000001", command.downgrade)
     assert _objects(migration_engine) == before

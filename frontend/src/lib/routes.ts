@@ -62,6 +62,7 @@ const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
   [/^\/stock-adjustments$/, "stock-adjustments"],
   [/^\/stock-adjustments\/new$/, "stock-adjustments", "routes.newRequest"],
   [/^\/counter$/, "counter"],
+  [/^\/counter-shifts$/, "counter-shifts"],
   [/^\/chat-orders$/, "chat-orders"],
   [/^\/sales$/, "sales"],
   [/^\/sales\/[^/]+$/, "sales", OWN_TRAIL],
@@ -111,7 +112,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 export const REGISTERED_ROUTE_EXAMPLES = [
   "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/warehouses", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments", "/stock-adjustments/new",
-  "/counter", "/sales", "/sales/7", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders", "/purchase-orders/7",
+  "/counter", "/counter-shifts", "/sales", "/sales/7", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders", "/purchase-orders/7",
   "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",
   ...Object.keys(REPORT_LEAF).map((slug) => `/reports/${slug}`),
 ];

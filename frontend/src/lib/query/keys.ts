@@ -189,6 +189,13 @@ export const queryKeys = {
     customers: (search: string) => ["counter", "customers", search] as const,
     qr: (amount: string) => ["counter", "qr", amount] as const,
     receipt: (saleId: number) => ["counter", "receipt", saleId] as const,
+    refundable: (receipt: string) => ["counter", "refundable", receipt] as const,
+  },
+  /** The shifts of everybody at the counter (Admin only). */
+  counterShifts: {
+    all: ["counter-shifts"] as const,
+    list: (query: Record<string, unknown>) => ["counter-shifts", "list", query] as const,
+    detail: (id: number) => ["counter-shifts", "detail", id] as const,
   },
   /** I0: webhooks and the outbound message log (Admin only). */
   integrations: {

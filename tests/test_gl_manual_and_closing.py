@@ -205,7 +205,7 @@ def _from_documents(start) -> dict:
     totals = defaultdict(Decimal)
     with TestingSessionLocal() as db:
         for source_type in ("INVOICE", "ADJUSTMENT_NOTE", "PAYMENT_RECEIPT", "GOODS_RECEIPT", "SUPPLIER_BILL",
-                            "PAYMENT_VOUCHER"):
+                            "PAYMENT_VOUCHER", "COUNTER_REFUND"):
             for source_id in db.execute(select(SOURCES[source_type].model.id).where(
                     _in_force(source_type, start))).scalars():
                 for line in gl_document_lines.build(db, source_type, source_id).lines.result():

@@ -22,6 +22,7 @@ from app.core.pagination import phase8_json
 from app.models import (
     AdjustmentNote,
     CompanyProfile,
+    CounterRefund,
     Customer,
     Invoice,
     PaymentReceipt,
@@ -129,6 +130,8 @@ def collect(db: Session, date_from: date, date_to: date) -> dict:
     voucher_bill_ids = {a.supplier_bill_id for v in vouchers for a in v.allocations}
     bill_rows = {b.id: b for b in db.execute(select(SupplierBill).where(
         SupplierBill.id.in_(voucher_bill_ids))).scalars()} if voucher_bill_ids else {}
+    paid_back = dict(db.execute(select(CounterRefund.adjustment_note_id, CounterRefund.amount).where(
+        CounterRefund.adjustment_note_id.in_([n.id for n in notes]))).all()) if notes else {}
     note_customers = {n.id: _name(n.customer_snapshot, None) for n in notes}
 
     sheets = {
@@ -142,7 +145,8 @@ def collect(db: Session, date_from: date, date_to: date) -> dict:
         "adjustments": [{
             "number": n.adjustment_number, "date": n.issue_date, "invoice": invoice_numbers.get(n.invoice_id),
             "party": note_customers.get(n.id), "reason": n.reason, "vat": Decimal(n.vat_amount),
-            "total": Decimal(n.grand_total), "status": n.status, "void_reason": n.void_reason,
+            "total": Decimal(n.grand_total), "cash": Decimal(paid_back.get(n.id, 0)), "status": n.status,
+            "void_reason": n.void_reason,
         } for n in notes],
         "receipts": [{
             "number": r.receipt_number, "date": r.received_date,
@@ -292,8 +296,8 @@ SHEETS: list[tuple[str, str, str, list[Col]]] = [
         Col("number", "Number", "เลขที่"), Col("date", "Issue date", "วันที่", "date"),
         Col("invoice", "Invoice", "ใบแจ้งหนี้"), Col("party", "Customer", "ลูกค้า"),
         Col("reason", "Reason", "เหตุผล"), Col("vat", "VAT", "ภาษีมูลค่าเพิ่ม", "money"),
-        Col("total", "Amount", "จำนวนเงิน", "money"), Col("status", "Status", "สถานะ"),
-        Col("void_reason", "Void reason", "เหตุผลที่ยกเลิก")]),
+        Col("total", "Amount", "จำนวนเงิน", "money"), Col("cash", "Paid back", "คืนเงินแล้ว", "money"),
+        Col("status", "Status", "สถานะ"), Col("void_reason", "Void reason", "เหตุผลที่ยกเลิก")]),
     ("receipts", "Receipts", "ใบเสร็จรับเงิน", [
         Col("number", "Number", "เลขที่"), Col("date", "Received on", "วันที่รับ", "date"),
         Col("party", "Customer", "ลูกค้า"), Col("tax_id", "Tax ID", "เลขผู้เสียภาษี"),

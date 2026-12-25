@@ -10,6 +10,7 @@ from the posting rules later. Every amount comes from the document itself
                                                                  delivery income, output VAT
     ADJUSTMENT_NOTE    sales reduction, output VAT               trade receivable
     PAYMENT_RECEIPT    cash / bank / cheque, WHT receivable      trade receivable (per invoice)
+    COUNTER_REFUND     trade receivable                          cash / bank
     GOODS_RECEIPT      inventory at the PO price                 goods not invoiced
     SUPPLIER_BILL      goods not invoiced at the PO price,       trade payable
                        other lines (each can name its own
@@ -41,6 +42,7 @@ from app.core.money import round_money
 from app.models import (
     AdjustmentNote,
     CompanyProfile,
+    CounterRefund,
     Customer,
     InventoryMovement,
     Invoice,
@@ -167,6 +169,18 @@ def _payment_receipt(db: Session, source_id: int) -> Built:
     for allocation in receipt.allocations:
         built.lines.credit("TRADE_RECEIVABLE", allocation.amount + allocation.wht_amount,
                            note=numbers[allocation.invoice_id], customer_id=receipt.customer_id)
+    return built
+
+
+def _counter_refund(db: Session, source_id: int) -> Built:
+    """Money given back at the counter. What the invoice loses is in its adjustment note."""
+    refund = db.get(CounterRefund, source_id)
+    note = db.get(AdjustmentNote, refund.adjustment_note_id)
+    invoice = db.get(Invoice, note.invoice_id)
+    built = Built(_day(refund.refunded_at), note.adjustment_number,
+                  _name(note.customer_snapshot, db.get(Customer, invoice.customer_id).customer_name))
+    built.lines.debit("TRADE_RECEIVABLE", refund.amount, note=invoice.invoice_number, customer_id=invoice.customer_id)
+    built.lines.credit(RECEIVED_INTO[refund.method], refund.amount)
     return built
 
 
@@ -391,6 +405,8 @@ SOURCES: dict[str, Source] = {
                               AdjustmentNote.status == "ISSUED", voidable=True),
     "PAYMENT_RECEIPT": Source(_payment_receipt, PaymentReceipt, PaymentReceipt.received_date,
                               PaymentReceipt.status == "ISSUED", voidable=True),
+    "COUNTER_REFUND": Source(_counter_refund, CounterRefund, _sql_day(CounterRefund.refunded_at),
+                             CounterRefund.id.is_not(None)),
     "PAYMENT_VOUCHER": Source(_payment_voucher, PaymentVoucher, PaymentVoucher.paid_date,
                               PaymentVoucher.status == "ISSUED", voidable=True),
     "STOCK_ADJUSTMENT": Source(_stock_adjustment, StockAdjustmentRequest,

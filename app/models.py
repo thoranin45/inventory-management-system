@@ -1035,6 +1035,7 @@ class SalesOrderItem(LineUnitMixin, Base):
             "quantity > 0",
             name="ck_sales_order_items_quantity_positive",
         ),
+        CheckConstraint("discount_amount >= 0", name="ck_sales_order_items_discount_nonnegative"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -1054,7 +1055,9 @@ class SalesOrderItem(LineUnitMixin, Base):
     nullable=False,
     )
     unit_price = Column(Numeric(10, 2))
-    total_price = Column(Numeric(10, 2))
+    # ze1a00000001: taken off this line at the counter; its share of a discount on the whole bill is in it
+    discount_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    total_price = Column(Numeric(10, 2))  # what is left to pay for the line
 
 class SalesOrderBatchAllocation(Base):
     __tablename__ = "sales_order_batch_allocations"
@@ -2439,6 +2442,7 @@ class AdjustmentNoteItem(LineUnitMixin, Base):
         CheckConstraint("line_no >= 1", name="ck_adjustment_note_items_line_no_positive"),
         CheckConstraint("quantity > 0", name="ck_adjustment_note_items_quantity_positive"),
         CheckConstraint("unit_price > 0", name="ck_adjustment_note_items_unit_price_positive"),
+        CheckConstraint("discount_amount >= 0", name="ck_adjustment_note_items_discount_nonnegative"),
         CheckConstraint("line_total >= 0", name="ck_adjustment_note_items_line_total_nonnegative"),
     )
 
@@ -2452,6 +2456,8 @@ class AdjustmentNoteItem(LineUnitMixin, Base):
     description = Column(String(300), nullable=False)
     quantity = Column(Numeric(18, 3), nullable=False)
     unit_price = Column(Numeric(14, 2), nullable=False)
+    # ze1a00000001: goods sold at a discount come back at what was paid for them
+    discount_amount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
     line_total = Column(Numeric(14, 2), nullable=False)
 
 
@@ -3376,7 +3382,9 @@ class CounterSale(Base):
             "(cash_received IS NOT NULL AND cash_change IS NOT NULL AND cash_change >= 0 "
             "AND cash_received - cash_change = amount_due)",
             name="ck_counter_sales_cash"),
+        CheckConstraint("bill_discount >= 0", name="ck_counter_sales_bill_discount_nonnegative"),
         Index("ix_counter_sales_sold_by_sold_at", "sold_by_user_id", "sold_at"),
+        Index("ix_counter_sales_shift_id", "shift_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -3391,6 +3399,13 @@ class CounterSale(Base):
     cash_change = Column(Numeric(14, 2), nullable=True)
     sold_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     sold_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_sales_sold_by"), nullable=False)
+    # ze1a00000001. No shift: a sale from before there were shifts.
+    shift_id = Column(Integer, ForeignKey("counter_shifts.id", name="fk_counter_sales_shift"), nullable=True)
+    # The discount on the whole bill, and how much of it is in the discount of each line (in line order).
+    bill_discount = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    bill_discount_shares = Column(JSONB(none_as_null=True), nullable=True)
+    discount_approved_by_user_id = Column(
+        Integer, ForeignKey("users.id", name="fk_counter_sales_discount_approved_by"), nullable=True)
 
 
 class CounterQuickProduct(Base):
@@ -3404,3 +3419,102 @@ class CounterQuickProduct(Base):
     product_id = Column(Integer, ForeignKey("products.id", name="fk_counter_quick_products_product"), primary_key=True,
                         autoincrement=False)
     position = Column(Integer, nullable=False)
+
+
+class CounterShift(Base):
+    """ze1a00000001: one person at the till, from the change put in the drawer to the count at the end.
+
+    Sales, refunds and cash put in or taken out point to it. While it is open
+    everything is added up from those. Closing keeps the figures of that moment,
+    so a document voided later changes no count that was already signed off.
+    """
+
+    __tablename__ = "counter_shifts"
+    __table_args__ = (
+        CheckConstraint("opening_cash >= 0", name="ck_counter_shifts_opening_nonnegative"),
+        CheckConstraint("counted_cash IS NULL OR counted_cash >= 0", name="ck_counter_shifts_counted_nonnegative"),
+        CheckConstraint(
+            "(closed_at IS NULL) = (closed_by_user_id IS NULL) AND (closed_at IS NULL) = (counted_cash IS NULL) "
+            "AND (closed_at IS NULL) = (expected_cash IS NULL) AND (closed_at IS NULL) = (figures IS NULL)",
+            name="ck_counter_shifts_closed_whole"),
+        Index("uq_counter_shifts_open", "user_id", unique=True, postgresql_where=text("closed_at IS NULL")),
+        Index("ix_counter_shifts_opened_at", "opened_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_shifts_user"), nullable=False)
+    opened_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    opening_cash = Column(Numeric(14, 2), nullable=False)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
+    closed_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_shifts_closed_by"), nullable=True)
+    counted_cash = Column(Numeric(14, 2), nullable=True)
+    expected_cash = Column(Numeric(14, 2), nullable=True)
+    figures = Column(JSONB(none_as_null=True), nullable=True)
+    note = Column(String(300), nullable=True)
+
+
+class CounterCashMove(Base):
+    """ze1a00000001: cash put in the drawer (above zero) or taken out of it (below), for no sale."""
+
+    __tablename__ = "counter_cash_moves"
+    __table_args__ = (
+        UniqueConstraint("client_request_id", name="uq_counter_cash_moves_client_request_id"),
+        CheckConstraint("amount <> 0", name="ck_counter_cash_moves_amount_not_zero"),
+        Index("ix_counter_cash_moves_shift_id", "shift_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    client_request_id = Column(String(64), nullable=False)
+    shift_id = Column(Integer, ForeignKey("counter_shifts.id", name="fk_counter_cash_moves_shift"), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    reason = Column(String(200), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class CounterRefund(Base):
+    """ze1a00000001: money given back at the counter for goods that came back.
+
+    The goods are in the return receipt, what the invoice loses in the
+    adjustment note; this is the money. The receipt of the sale stays as it is.
+    An invoice counts as paid by its receipts less its refunds.
+    """
+
+    __tablename__ = "counter_refunds"
+    __table_args__ = (
+        UniqueConstraint("client_request_id", name="uq_counter_refunds_client_request_id"),
+        UniqueConstraint("adjustment_note_id", name="uq_counter_refunds_adjustment_note"),
+        UniqueConstraint("sales_return_receipt_id", name="uq_counter_refunds_return_receipt"),
+        CheckConstraint("amount > 0", name="ck_counter_refunds_amount_positive"),
+        CheckConstraint("method ~ '^(CASH|TRANSFER)$'", name="ck_counter_refunds_method"),
+        Index("ix_counter_refunds_counter_sale_id", "counter_sale_id"),
+        Index("ix_counter_refunds_shift_id", "shift_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    client_request_id = Column(String(64), nullable=False)
+    request_fingerprint = Column(String(64), nullable=False)
+    counter_sale_id = Column(Integer, ForeignKey("counter_sales.id", name="fk_counter_refunds_sale"), nullable=False)
+    sales_return_receipt_id = Column(
+        Integer, ForeignKey("sales_return_receipts.id", name="fk_counter_refunds_return_receipt"), nullable=False)
+    adjustment_note_id = Column(
+        Integer, ForeignKey("adjustment_notes.id", name="fk_counter_refunds_adjustment_note"), nullable=False)
+    shift_id = Column(Integer, ForeignKey("counter_shifts.id", name="fk_counter_refunds_shift"), nullable=False)
+    method = Column(String(16), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    refunded_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    refunded_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_refunds_refunded_by"), nullable=False)
+    approved_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_counter_refunds_approved_by"), nullable=False)
+
+
+class CounterSettings(Base):
+    """ze1a00000001: one row (id = 1). No row: a cashier gives no discount alone."""
+
+    __tablename__ = "counter_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_counter_settings_single_row"),
+        CheckConstraint("cashier_discount_percent >= 0 AND cashier_discount_percent <= 100",
+                        name="ck_counter_settings_discount_range"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    cashier_discount_percent = Column(Numeric(5, 2), nullable=False)

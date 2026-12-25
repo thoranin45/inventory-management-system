@@ -30,7 +30,7 @@ import { isApiError } from "@/lib/api/errors";
 import type { LinkedDocument } from "@/lib/api/schemas/document-trail";
 import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail } from "@/lib/api/schemas/sales";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
-import { compareDecimals, sumDecimals } from "@/lib/decimal";
+import { compareDecimals, isZero, sumDecimals } from "@/lib/decimal";
 import { followTrail, type TrailStop } from "@/lib/doc-trail";
 import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -332,6 +332,12 @@ function Goods({
             <>
               <span className="mono">{product.sku}</span>
               {lots.length > 0 ? <span> · {t("docPage.lots", { lots: [...new Set(lots)].join(", ") })}</span> : null}
+              {item.discount_amount && !isZero(item.discount_amount) ? (
+                <span>
+                  {" · "}
+                  {t("invoices.discount")} <MoneyDisplay value={item.discount_amount} />
+                </span>
+              ) : null}
             </>
           ),
           ordered: <UnitQuantity value={item.quantity} unit={item} />,

@@ -12,6 +12,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { LineQuantityPrice } from "@/components/orders/unit-quantity";
 import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
 import { adjustmentActions, type AdjustmentDetail } from "@/lib/api/schemas/invoices";
+import { isZero } from "@/lib/decimal";
 import { formatDocDate, shortReceiptRef } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useAdjustment, useAdjustmentAction, useDeleteAdjustmentDraft } from "@/lib/query/invoices";
@@ -76,7 +77,8 @@ function NoteActions({ note, onEdit, onDeleted }: { note: AdjustmentDetail; onEd
       />
       {canEmail("adjustment_note", note.status) ? <EmailDocumentButton kind="adjustment_note" docId={note.id} /> : null}
       {canSendLine("adjustment_note", note.status) ? <LineDocumentButton kind="adjustment_note" docId={note.id} /> : null}
-      {allowed.void ? <Button variant="danger" onClick={() => setPending("void")}>{t("adjustments.void")}</Button> : null}
+      {allowed.void && !note.refunded ? <Button variant="danger" onClick={() => setPending("void")}>{t("adjustments.void")}</Button> : null}
+      {allowed.void && note.refunded ? <p className="text-[12px] text-[var(--muted)]">{t("invoices.voidBlockedByRefund")}</p> : null}
       {allowed.remove ? <Button variant="danger" onClick={() => setPending("delete")}>{t("adjustments.delete")}</Button> : null}
       <ConfirmAction
         open={pending !== null}
@@ -146,6 +148,9 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
             <div className="flex items-baseline justify-between gap-3 text-[var(--muted)]">
               <span>
                 <LineQuantityPrice item={item} />
+                {item.discount_amount && !isZero(item.discount_amount) ? (
+                  <> − <MoneyDisplay value={item.discount_amount} /></>
+                ) : null}
               </span>
               <MoneyDisplay value={item.line_total} className="font-semibold text-[var(--foreground)]" />
             </div>

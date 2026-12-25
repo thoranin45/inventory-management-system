@@ -11,8 +11,12 @@ reports and the ledger treat it like any other sale. What differs:
 - One request id is one bill. A request sent again, after a lost answer, gets the
   sale that was made the first time.
 - Who doesn't give a name is the walk-in customer, one row made at the first sale.
+- Nobody sells without an open shift (counter_shift_service).
+- Discounts are in baht, on a line or on the whole bill. The discount on the bill is shared
+  among the lines, so every line of the order and the invoice says what was paid for it.
+  A cashier gives up to a percentage the admin chose; above it an admin approves.
 
-Locks, in the order the rest of the app takes them: request id, products and
+Locks, in the order the rest of the app takes them: request id, shift, products and
 balances, invoice number, receipt number, JV number (gl_document_posting: last).
 """
 import hashlib
@@ -27,12 +31,13 @@ from sqlalchemy.orm import Session
 
 from app.core import batch_eligibility
 from app.core.exceptions import AppException
-from app.core.money import Line, document_totals, round_money
+from app.core.money import Line, document_totals, line_amount, round_money, share_discount
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
     AuditLog,
     CompanyProfile,
     CounterQuickProduct,
+    CounterRefund,
     CounterSale,
     Customer,
     GlPosting,
@@ -51,6 +56,8 @@ from app.schemas.counter_sale_schema import CounterSaleInput
 from app.schemas.payment_schema import AllocationInput, PaymentReceiptInput
 from app.schemas.sales_order_schema import SalesOrderCreate
 from app.services import (
+    counter_approval,
+    counter_shift_service,
     document_pdf,
     gl_document_posting,
     invoice_service,
@@ -152,12 +159,24 @@ def choose_quick_products_service(db: Session, product_ids: list[int], user: Use
     return _quick_products(db)
 
 
-def start_service(db: Session) -> dict:
+def save_settings_service(db: Session, percent: Decimal, user: User) -> dict:
+    """How much of a bill a cashier may take off without asking."""
+    with UnitOfWork(db):
+        before = counter_approval.cashier_percent(db)
+        counter_approval.set_cashier_percent(db, percent)
+        db.add(AuditLog(username=user.username, action="COUNTER_SETTINGS", table_name="counter_settings", record_id=1,
+                        description=f"Cashier discount limit: {before}% -> {percent}%"))
+    return {"cashier_discount_percent": counter_approval.cashier_percent(db)}
+
+
+def start_service(db: Session, user: User) -> dict:
     """What the page needs before the first sale."""
     vat = _vat(db)
     profile = db.get(CompanyProfile, PROFILE_ID)
     return {"vat_rate": vat["vat_rate"] if vat["vat_registered"] else None,
             "promptpay": bool(profile is not None and profile.promptpay_id),
+            "shift": counter_shift_service.my_shift(db, user),
+            "cashier_discount_percent": counter_approval.cashier_percent(db),
             "walk_in_name": db.scalar(select(Customer.customer_name).where(Customer.is_walk_in)) or WALK_IN_NAME,
             **_quick_products(db)}
 
@@ -211,14 +230,24 @@ def _priced_lines(db: Session, data: CounterSaleInput) -> list[dict]:
         price = _price(product, unit["unit_factor"], own)
         if price is None:
             _error(f"{product.product_name} has no price yet")
+        amount = line_amount(line.quantity, price, factor=unit["unit_factor"])
+        if line.discount_amount > amount:
+            _error(f"{product.product_name}: the discount is more than its price {amount}")
         lines.append({"product_id": product.id, "quantity": line.quantity, "unit_id": line.unit_id,
-                      "unit_factor": line.unit_factor, "unit_price": price, "factor": unit["unit_factor"]})
+                      "unit_factor": line.unit_factor, "unit_price": price, "factor": unit["unit_factor"],
+                      "amount": amount, "discount": line.discount_amount})
     return lines
 
 
 def _fingerprint(data: CounterSaleInput) -> str:
-    body = json.dumps(data.model_dump(mode="json", exclude={"client_request_id"}), sort_keys=True)
-    return hashlib.sha256(body.encode()).hexdigest()
+    bill = data.model_dump(mode="json", exclude={"client_request_id", "approval"})
+    # No discount is left out: a bill sent before there were discounts is still the same bill.
+    if not data.bill_discount:
+        del bill["bill_discount"]
+    for line, sent in zip(data.items, bill["items"]):
+        if not line.discount_amount:
+            del sent["discount_amount"]
+    return hashlib.sha256(json.dumps(bill, sort_keys=True).encode()).hexdigest()
 
 
 def sell_service(db: Session, data: CounterSaleInput, user: User) -> dict:
@@ -236,14 +265,32 @@ def sell_service(db: Session, data: CounterSaleInput, user: User) -> dict:
     return {**_view(db, sale), "repeated": repeated, "differs": sale.request_fingerprint != fingerprint}
 
 
+def _discount_approver(db: Session, data: CounterSaleInput, lines: list[dict], user: User) -> int | None:
+    """Who answers for a discount above what a cashier gives alone; None when there is nothing to answer for."""
+    discount = sum((line["discount"] for line in lines), data.bill_discount)
+    allowed = counter_approval.cashier_allowance(counter_approval.cashier_percent(db), [line["amount"] for line in lines])
+    if is_admin(user) or discount <= allowed:
+        return None
+    return counter_approval.approver(db, counter_approval.Matter(counter_approval.DISCOUNT, data.client_request_id),
+                                     discount, user, data.approval)
+
+
 def _sell(db: Session, data: CounterSaleInput, fingerprint: str, user: User) -> CounterSale:
+    shift = counter_shift_service.working_shift(db, user)
     # Before anything is written: a new order line holds its product row a little, and two tills that both
     # do and then ask for the whole row would wait for each other for ever.
     balance_repo = StockBalanceRepository(db)
     balance_repo.lock_inventory([line.product_id for line in data.items])
     lines = _priced_lines(db, data)
+    to_pay = [line["amount"] - line["discount"] for line in lines]
+    if data.bill_discount > sum(to_pay):
+        _error(f"The discount is more than the bill: {sum(to_pay)}")
+    approver = _discount_approver(db, data, lines, user)
+    shares = share_discount(to_pay, data.bill_discount)
+    discounts = [line["discount"] + share for line, share in zip(lines, shares)]
     company_vat, vat = quotation_service._vat_settings(db), _vat(db)
-    totals = document_totals((Line(line["quantity"], line["unit_price"], factor=line["factor"]) for line in lines), **vat)
+    totals = document_totals((Line(line["quantity"], line["unit_price"], off, line["factor"])
+                              for line, off in zip(lines, discounts)), **vat)
     if totals.grand_total != data.expected_total:
         _error(f"The prices have changed: this bill is now {totals.grand_total}, not {data.expected_total}")
     customer = _walk_in_customer(db) if data.customer_id is None else db.get(Customer, data.customer_id)
@@ -253,8 +300,9 @@ def _sell(db: Session, data: CounterSaleInput, fingerprint: str, user: User) -> 
     order_repo = SalesOrderRepository(db)
     order = sales_order_service.add_draft(db, order_repo, SalesOrderCreate(
         customer_id=customer.id, sales_channel="STORE",
-        items=[{name: value for name, value in line.items() if name != "factor"} for line in lines]),
-        user, detail="Counter sale.")
+        items=[{name: line[name] for name in ("product_id", "quantity", "unit_id", "unit_factor", "unit_price")}
+               for line in lines]),
+        user, detail="Counter sale.", discounts=discounts)
     order.prices_include_vat = True
     # Orders are added up in reports: this one counts the way the company's other orders do.
     order.total_amount = totals.grand_total if company_vat["prices_include_vat"] else totals.vat_base
@@ -274,11 +322,17 @@ def _sell(db: Session, data: CounterSaleInput, fingerprint: str, user: User) -> 
     sale = CounterSale(
         client_request_id=data.client_request_id, request_fingerprint=fingerprint, sales_order_id=order.id,
         invoice_id=invoice.id, payment_receipt_id=receipt.id, amount_due=invoice.grand_total, cash_received=cash,
-        cash_change=None if cash is None else cash - invoice.grand_total, sold_by_user_id=user.id)
+        cash_change=None if cash is None else cash - invoice.grand_total, sold_by_user_id=user.id, shift_id=shift.id,
+        bill_discount=data.bill_discount, bill_discount_shares=[str(s) for s in shares] if data.bill_discount else None,
+        discount_approved_by_user_id=approver)
     db.add(sale)
     db.flush()
     db.refresh(sale)  # the amounts as they are kept: 500.00, not the 500 that was sent
     paid = "transfer" if cash is None else f"cash {cash}, change {sale.cash_change}"
+    if invoice.discount_total:
+        paid += f", discount {invoice.discount_total}"
+    if approver is not None:
+        paid += f" approved by {db.get(User, approver).username}"
     db.add(AuditLog(username=user.username, action="COUNTER_SALE", table_name="counter_sales", record_id=sale.id,
                     description=f"{order.so_number}, {invoice.invoice_number}, {receipt.receipt_number}: "
                                 f"{sale.amount_due}, {paid}"))
@@ -288,7 +342,7 @@ def _sell(db: Session, data: CounterSaleInput, fingerprint: str, user: User) -> 
 
 
 def _view(db: Session, sale: CounterSale) -> dict:
-    receipt = db.get(PaymentReceipt, sale.payment_receipt_id)
+    receipt, invoice = db.get(PaymentReceipt, sale.payment_receipt_id), db.get(Invoice, sale.invoice_id)
     posted = db.scalar(select(func.count()).select_from(GlPosting).where(
         GlPosting.status == "POSTED",
         or_((GlPosting.source_type == "INVOICE") & (GlPosting.source_id == sale.invoice_id),
@@ -296,24 +350,29 @@ def _view(db: Session, sale: CounterSale) -> dict:
     return {
         "id": sale.id, "sales_order_id": sale.sales_order_id,
         "so_number": db.scalar(select(SalesOrder.so_number).where(SalesOrder.id == sale.sales_order_id)),
-        "invoice_number": db.scalar(select(Invoice.invoice_number).where(Invoice.id == sale.invoice_id)),
+        "invoice_number": invoice.invoice_number,
         "receipt_number": receipt.receipt_number, "payment_method": receipt.method,
-        "amount_due": sale.amount_due, "cash_received": sale.cash_received, "cash_change": sale.cash_change,
+        "amount_due": sale.amount_due, "discount_total": invoice.discount_total,
+        "cash_received": sale.cash_received, "cash_change": sale.cash_change,
         "sold_at": sale.sold_at, "in_ledger": posted == 2,
     }
 
 
 def recent_sales_service(db: Session, user: User) -> list[dict]:
     """The last sales, newest first: a cashier's own, for an admin everybody's."""
-    query = (select(CounterSale, PaymentReceipt.receipt_number, PaymentReceipt.method, PaymentReceipt.status, User.username)
+    refunded = (select(func.coalesce(func.sum(CounterRefund.amount), 0))
+                .where(CounterRefund.counter_sale_id == CounterSale.id).correlate(CounterSale).scalar_subquery())
+    query = (select(CounterSale, PaymentReceipt.receipt_number, PaymentReceipt.method, PaymentReceipt.status,
+                    User.username, refunded)
              .join(PaymentReceipt, PaymentReceipt.id == CounterSale.payment_receipt_id)
              .join(User, User.id == CounterSale.sold_by_user_id))
     if not is_admin(user):
         query = query.where(CounterSale.sold_by_user_id == user.id)
     rows = db.execute(query.order_by(CounterSale.sold_at.desc(), CounterSale.id.desc()).limit(RECENT_SALES))
     return [{"id": sale.id, "receipt_number": number, "payment_method": method, "voided": state == "VOID",
-             "amount_due": sale.amount_due, "cash_change": sale.cash_change, "sold_at": sale.sold_at, "sold_by": seller}
-            for sale, number, method, state, seller in rows]
+             "amount_due": sale.amount_due, "cash_change": sale.cash_change, "sold_at": sale.sold_at, "sold_by": seller,
+             "refunded": Decimal(back).quantize(Decimal("0.01"))}
+            for sale, number, method, state, seller, back in rows]
 
 
 def receipt_slip_service(db: Session, sale_id: int, user: User) -> tuple[bytes, str]:

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/errors";
 
-const api = vi.hoisted(() => ({ role: "ADMIN", get: vi.fn(), sell: vi.fn(), choose: vi.fn(), receipt: vi.fn(), print: vi.fn(), push: vi.fn() }));
+const api = vi.hoisted(() => ({ role: "ADMIN", get: vi.fn(), sell: vi.fn(), post: vi.fn(), choose: vi.fn(), receipt: vi.fn(), print: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: api.push }) }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { id: 5, username: "till", role: api.role } }) }));
 vi.mock("@/components/shell/user-menu", () => ({ UserMenu: () => <div>account</div> }));
@@ -13,9 +13,11 @@ vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => api.print }));
 vi.mock("@/lib/api/binary", () => ({ bffBinary: async (path: string) => ({ blob: await api.receipt(path) }) }));
 vi.mock("@/components/documents/doc-preview", () => ({ PdfPages: ({ label }: { label: string }) => <div>pages of {label}</div> }));
 vi.mock("@/lib/api/browser", () => ({
-  bffJson: async (path: string, _schema: unknown, init: { method?: string; query?: Record<string, string>; json?: unknown } = {}) => ({
-    data: await (init.method === "POST" ? api.sell(init.json) : init.method === "PUT" ? api.choose(init.json) : api.get(path.replace("/api/bff/counter-sales/", ""), init.query ?? {})),
-  }),
+  bffJson: async (path: string, _schema: unknown, init: { method?: string; query?: Record<string, string>; json?: unknown } = {}) => {
+    const what = path.replace("/api/bff/", "").replace("counter-sales/", "");
+    if (init.method === "POST") return { data: await (what === "counter-sales" ? api.sell(init.json) : api.post(what, init.json)) };
+    return { data: await (init.method === "PUT" ? api.choose(init.json) : api.get(what, init.query ?? {})) };
+  },
 }));
 
 import { CounterView } from "./counter-view";
@@ -37,10 +39,25 @@ const SOLD = {
   cash_received: "500.00", cash_change: "350.00", in_ledger: true, repeated: false, differs: false,
 };
 
+const SHIFT = { id: 4, opened_at: "2026-12-24T01:00:00+00:00", opening_cash: "500.00", cash_moves: [] as { id: number; amount: string; reason: string; created_at: string }[] };
+const START = { vat_rate: "7.00", promptpay: true, walk_in_name: "Walk-in", quick: [TEA], quick_chosen: false, shift: SHIFT as typeof SHIFT | null, cashier_discount_percent: "0.00" };
 const RECENT = [
-  { id: 31, receipt_number: "RC-9", payment_method: "CASH", amount_due: "150.00", cash_change: "350.00", sold_at: "2026-12-24T07:30:00+00:00", sold_by: "till", voided: false },
-  { id: 30, receipt_number: "RC-8", payment_method: "TRANSFER", amount_due: "55.00", cash_change: null, sold_at: "2026-12-24T07:20:00+00:00", sold_by: "other", voided: true },
+  { id: 31, receipt_number: "RC-9", payment_method: "CASH", amount_due: "150.00", cash_change: "350.00", sold_at: "2026-12-24T07:30:00+00:00", sold_by: "till", voided: false, refunded: "0.00" },
+  { id: 30, receipt_number: "RC-8", payment_method: "TRANSFER", amount_due: "55.00", cash_change: null, sold_at: "2026-12-24T07:20:00+00:00", sold_by: "other", voided: true, refunded: "0.00" },
 ];
+const CLOSED = {
+  id: 4, username: "till", opened_at: SHIFT.opened_at, opening_cash: "500.00", closed_at: "2026-12-24T11:00:00+00:00", closed_by: "till", counted_cash: "500.00",
+  expected_cash: "500.00", difference: "0.00", note: null, cash_sales: "0.00", transfer_sales: "0.00", discounts: "0.00", cash_sales_count: 0, transfer_sales_count: 0,
+  voided_count: 0, cash_refunds: "0.00", transfer_refunds: "0.00", refund_count: 0, cash_in: "0.00", cash_out: "0.00",
+};
+const SALE = {
+  id: 31, receipt_number: "RC-9", sold_at: "2026-12-24T07:30:00+00:00", sold_by: "till", payment_method: "CASH", amount_due: "270.00", voided: false, customer_name: null,
+  lines: [{
+    invoice_item_id: 71, description: "TEA Thai tea", quantity: "2.000", unit_price: "150.0000", discount_amount: "30.00", line_total: "270.00", unit_name: "bag",
+    unit_factor: "1.000", base_unit_name: "bag", returned_quantity: "0.000", taken_amount: "0.00", left_quantity: "2.000",
+  }],
+  refunds: [],
+};
 /** The browser's own Back, on the page's own entry. */
 const pressBack = () =>
   act(async () => {
@@ -73,7 +90,7 @@ beforeEach(() => {
   window.history.pushState(null, "", "/counter"); // a page of its own for each test
   api.role = "ADMIN";
   api.get.mockImplementation(async (what: string, query: Record<string, string>) => {
-    if (what === "start") return { vat_rate: "7.00", promptpay: true, walk_in_name: "Walk-in", quick: [TEA], quick_chosen: false };
+    if (what === "start") return START;
     if (what === "recent") return RECENT;
     if (what === "products") return CODES[query.search] ?? { scanned: false, unit_id: null, products: [] };
     if (what === "basket") return [TEA, CUP];
@@ -410,7 +427,7 @@ describe("CounterView", () => {
 
   it("more than six products make a second page of buttons, out of reach until it is shown", async () => {
     const many = Array.from({ length: 8 }, (_, i) => ({ ...TEA, id: 10 + i, name: `Tea ${i + 1}` }));
-    api.get.mockImplementation(async () => ({ vat_rate: null, promptpay: false, walk_in_name: "Walk-in", quick: many, quick_chosen: true }));
+    api.get.mockImplementation(async () => ({ ...START, vat_rate: null, promptpay: false, quick: many, quick_chosen: true }));
     api.role = "CASHIER";
     const user = open();
     const page = async (name: string) => (await screen.findByText(name)).closest("[inert]");
@@ -421,5 +438,208 @@ describe("CounterView", () => {
     expect(await page("Tea 7")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Product buttons, page 2 of 2. Next page" }));
     expect(await page("Tea 1")).toBeNull();
+  });
+
+  it("sells nothing before the change in the drawer is counted, and keeps the bill that waits behind it", async () => {
+    let shift: typeof SHIFT | null = null;
+    api.get.mockImplementation(async (what: string, query: Record<string, string>) => (what === "start" ? { ...START, shift } : CODES[query.search]));
+    api.post.mockImplementation(async (what: string, body: { opening_cash: string }) => {
+      expect([what, body]).toEqual(["counter-shifts", { opening_cash: "1700.00" }]);
+      return (shift = { ...SHIFT, opening_cash: body.opening_cash });
+    });
+    const user = open();
+    expect(await screen.findByRole("heading", { name: "Open a shift before selling" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "My shift" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open the shift" })).toBeDisabled();
+    await user.type(screen.getByLabelText("1000 baht, how many"), "1");
+    await user.type(screen.getByLabelText("100 baht, how many"), "7");
+    expect(screen.getByLabelText("Change in the drawer")).toHaveValue("1700.00");
+    await user.click(screen.getByRole("button", { name: "Open the shift" }));
+    await shoot(user, "2000000000121");
+    expect(rows()).toEqual(["1 Thai tea"]);
+
+    // an admin closed it meanwhile: the bill is still there when the next shift is open
+    shift = null;
+    api.sell.mockRejectedValueOnce(new ApiError({ status: 409, message: "Open a shift first" }));
+    await user.click(screen.getByRole("button", { name: "Exact" }));
+    await user.keyboard("{F9}");
+    await user.type(await screen.findByLabelText("Change in the drawer"), "1700");
+    await user.click(screen.getByRole("button", { name: "Open the shift" }));
+    await waitFor(() => expect(rows()).toEqual(["1 Thai tea"]));
+  });
+
+  it("writes down cash that is no sale, once, also when the first answer was lost", async () => {
+    api.post.mockRejectedValueOnce(new ApiError({ kind: "network" })).mockResolvedValueOnce({
+      ...SHIFT, cash_moves: [{ id: 1, amount: "-40.00", reason: "ice", created_at: "2026-12-24T03:00:00+00:00" }],
+    });
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "My shift" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Opened 08:00 with 500.00 baht of change")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Take out" }));
+    await user.type(dialog.getByLabelText("Amount"), "40");
+    await user.type(dialog.getByLabelText("What for"), "ice");
+    await user.click(dialog.getByRole("button", { name: "Write it down" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("never written down twice");
+    await user.click(dialog.getByRole("button", { name: "Write it down" }));
+    expect(await dialog.findByText("−40.00")).toBeInTheDocument();
+    expect(api.post.mock.calls[0]).toEqual(["counter-shifts/mine/cash", { client_request_id: expect.any(String), direction: "OUT", amount: "40.00", reason: "ice" }]);
+    expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0]);
+    expect(dialog.getByLabelText("Amount")).toHaveValue("");
+  });
+
+  it("closes the shift after asking, and only then says what should have been there", async () => {
+    api.post.mockResolvedValue({ ...CLOSED, difference: "-110.00", counted_cash: "1700.00", expected_cash: "1810.00" });
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "My shift" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "My shift" }));
+    expect(dialog.getByRole("button", { name: "Close the shift" })).toBeDisabled();
+    expect(dialog.queryByText("Should be there")).toBeNull();
+    await user.type(dialog.getByLabelText("Counted in the drawer"), "1700");
+    await user.click(dialog.getByRole("button", { name: "Close the shift" }));
+    const ask = within(await screen.findByRole("dialog", { name: "Close with 1,700.00 baht?" }));
+    expect(api.post).not.toHaveBeenCalled();
+    await user.click(ask.getByRole("button", { name: "Close the shift" }));
+    expect(await screen.findByTestId("shift-result")).toHaveTextContent("Short110.00");
+    expect(api.post).toHaveBeenCalledExactlyOnceWith("counter-shifts/4/close", { counted_cash: "1700.00" });
+    expect(screen.getByText("Should be there").nextSibling).toHaveTextContent("1,810.00");
+  });
+
+  it("a shift is not closed while a bill may be sold already", async () => {
+    api.sell.mockRejectedValueOnce(new ApiError({ kind: "network" }));
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "Exact" }));
+    await user.keyboard("{F9}");
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "My shift" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Counted in the drawer"), "500");
+    expect(dialog.getByText(/Press “Send again” on it/)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Close the shift" })).toBeDisabled();
+  });
+
+  it("an admin gives a discount without asking anybody", async () => {
+    const user = open();
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "Give a discount on Thai tea" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Discount on Thai tea" }));
+    await user.click(dialog.getByRole("button", { name: "10%" }));
+    expect(dialog.getByTestId("discount-after")).toHaveTextContent("135.00");
+    await user.click(dialog.getByRole("button", { name: "Use the discount" }));
+    await waitFor(() => expect(total()).toBe("135.00"));
+    await user.click(screen.getByRole("button", { name: "Exact" }));
+    await user.keyboard("{F9}");
+    await screen.findByTestId("counter-done-amount");
+    expect(api.sell.mock.calls[0][0]).toMatchObject({ items: [{ product_id: 2, quantity: "1", discount_amount: "15.00" }], expected_total: "135.00" });
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("above the limit of a cashier an admin approves first: no QR before that, and a wrong password is not kept", async () => {
+    api.role = "CASHIER";
+    api.get.mockImplementation(async (what: string, query: Record<string, string>) =>
+      what === "start" ? { ...START, cashier_discount_percent: "10.00" }
+        : what === "payment-qr" ? { amount: query.amount, payee: null, promptpay_id_display: "x", modules: ["1"] }
+          : what === "basket" ? [TEA] : CODES[query.search]);
+    const user = open();
+    const take = async (baht: string) => {
+      await user.click(screen.getByRole("button", { name: /^Discount on the bill/ }));
+      const dialog = within(await screen.findByRole("dialog", { name: "Discount on the bill" }));
+      expect(dialog.getByText(/take off 10% of the bill \(15.00 baht\)/)).toBeInTheDocument();
+      await user.clear(dialog.getByLabelText("Baht"));
+      await user.type(dialog.getByLabelText("Baht"), `${baht}{Enter}`);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    };
+    await shoot(user, "2000000000121");
+    await user.click(screen.getByRole("button", { name: "PromptPay QR" }));
+    await take("15");
+    expect(await screen.findByRole("img", { name: "PromptPay QR for 135.00 baht" })).toBeInTheDocument();
+    await take("30");
+    expect(screen.getByText("The QR shows here once the discount is approved")).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith("payment-qr", { amount: "120.00" });
+
+    api.post.mockRejectedValueOnce(new ApiError({ status: 403, message: "The admin's name or password is wrong" })).mockResolvedValueOnce({ approval: "note-1", approved_by: "boss" });
+    await user.keyboard("{F9}");
+    const dialog = within(await screen.findByRole("dialog", { name: "An admin approves" }));
+    await user.type(dialog.getByLabelText("Admin's username"), "boss");
+    await user.type(dialog.getByLabelText("Password"), "wrong{Enter}");
+    expect(await dialog.findByRole("alert")).toHaveTextContent("The name or the password is wrong");
+    expect(dialog.getByLabelText("Password")).toHaveValue("");
+    await user.type(dialog.getByLabelText("Password"), "right{Enter}");
+    expect(await screen.findByRole("img", { name: "PromptPay QR for 120.00 baht" })).toBeInTheDocument();
+    expect(api.sell).not.toHaveBeenCalled(); // the money comes first
+    await user.click(screen.getByRole("button", { name: "Money is in, print the receipt" }));
+    await screen.findByTestId("counter-done-amount");
+    const sold = api.sell.mock.calls[0][0];
+    expect(sold).toMatchObject({ bill_discount: "30.00", approval: "note-1", expected_total: "120.00" });
+    expect(api.post.mock.calls[1]).toEqual(["approvals", { purpose: "DISCOUNT", client_request_id: sold.client_request_id, amount: "30.00", username: "boss", password: "right" }]);
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("right");
+  });
+
+  it("takes goods back by the last figures of the receipt; a lost answer is sent again as it was", async () => {
+    api.role = "CASHIER";
+    const lookups: string[] = [];
+    api.get.mockImplementation(async (what: string, query: Record<string, string>) => {
+      if (what === "sale") return lookups.push(query.receipt) && SALE;
+      return what === "start" ? START : [];
+    });
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "Refund" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Receipt number"), "9{Enter}");
+    await dialog.findByText("RC-9");
+    expect(lookups).toEqual([expect.stringMatching(/^RC-20\d\d-0009$/)]);
+    expect(dialog.getByRole("button", { name: "Choose what comes back" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "One more of TEA Thai tea" }));
+    expect(dialog.getByTestId("refund-total")).toHaveTextContent("135.00");
+    await user.clear(dialog.getByLabelText("How much of TEA Thai tea comes back"));
+    await user.type(dialog.getByLabelText("How much of TEA Thai tea comes back"), "3");
+    expect(dialog.getByRole("button", { name: "More than can come back" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "The whole bill" }));
+    expect(dialog.getByTestId("refund-total")).toHaveTextContent("270.00");
+    expect(dialog.getByRole("button", { name: "Give a reason" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Faulty goods" }));
+
+    api.post.mockResolvedValueOnce({ approval: "note-2", approved_by: "boss" }).mockRejectedValueOnce(new ApiError({ kind: "network" })).mockResolvedValueOnce({
+      id: 6, number: "ADJ-6", amount: "270.00", method: "CASH", refunded_at: "2026-12-24T08:00:00+00:00", repeated: true, differs: false,
+    });
+    await user.click(dialog.getByRole("button", { name: "Next: an admin approves" }));
+    await user.type(await dialog.findByLabelText("Admin's username"), "boss");
+    await user.type(dialog.getByLabelText("Password"), "right{Enter}");
+    expect(await dialog.findByRole("alert")).toHaveTextContent("never given back twice");
+    expect(dialog.getByRole("button", { name: "The whole bill" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Send again" }));
+    expect(await dialog.findByTestId("refund-done-amount")).toHaveTextContent("270.00");
+    const [approval, first, second] = api.post.mock.calls;
+    expect(first).toEqual(["31/refunds", {
+      client_request_id: expect.any(String), items: [{ invoice_item_id: 71, quantity: "2" }], expected_amount: "270.00", method: "CASH", reason: "Faulty goods", approval: "note-2",
+    }]);
+    expect(second).toEqual(first);
+    expect(approval).toEqual(["approvals", { purpose: "REFUND", client_request_id: first[1].client_request_id, sale_id: 31, amount: "270.00", username: "boss", password: "right" }]);
+    await waitFor(() => expect(api.print).toHaveBeenCalledTimes(1));
+    expect(api.receipt).toHaveBeenCalledExactlyOnceWith("/api/bff/counter-sales/refunds/6/slip");
+  });
+
+  it("an admin takes goods back from the last bills without an approval; a bill that changed is read again", async () => {
+    let left = "2.000";
+    const before = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (what: string, query: Record<string, string>) =>
+      what === "sale" ? { ...SALE, lines: [{ ...SALE.lines[0], left_quantity: left, returned_quantity: left === "2.000" ? "0.000" : "1.000", taken_amount: left === "2.000" ? "0.00" : "135.00" }] } : before(what, query));
+    api.post.mockImplementationOnce(async () => {
+      left = "1.000";
+      throw new ApiError({ status: 409, message: "TEA Thai tea: only 1.000 can still come back" });
+    });
+    const user = open();
+    await user.click(await screen.findByRole("button", { name: "Last bills" }));
+    await user.click(await screen.findByRole("button", { name: "Take goods of RC-9 back" }));
+    expect(screen.queryByRole("button", { name: "Take goods of RC-8 back" })).toBeNull(); // voided
+    const dialog = within(await screen.findByRole("dialog", { name: "Take goods back" }));
+    await user.click(await dialog.findByRole("button", { name: "All of TEA Thai tea" }));
+    await user.click(dialog.getByRole("button", { name: "Wrong item sold" }));
+    await user.click(dialog.getByRole("button", { name: "Give back 270.00 baht" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("TEA Thai tea: less can come back than that");
+    expect(await dialog.findByText(/can still return 1 bag/)).toBeInTheDocument();
+    expect(api.post.mock.calls[0][1]).not.toHaveProperty("approval");
   });
 });

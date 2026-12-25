@@ -23,6 +23,7 @@ import {
   Boxes,
   ClipboardCheck,
   ClipboardList,
+  Coins,
   Ellipsis,
   Factory,
   FileText,
@@ -72,7 +73,7 @@ export const NAV_GROUP_ORDER: Record<NavGroupKey, string[]> = {
   overview: ["dashboard"],
   tasks: ["stock-in", "stock-out", "picking", "packing", "shipping"],
   inventory: ["products", "categories", "units", "brands", "stock", "warehouses", "transfers", "stock-adjustments", "inventory-ledger"],
-  sales: ["counter", "customers", "chat-orders", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
+  sales: ["counter", "counter-shifts", "customers", "chat-orders", "quotations", "sales", "invoices", "billing", "receipts", "adjustments", "ar-aging"],
   purchasing: ["suppliers", "purchase-orders", "supplier-bills", "payment-vouchers", "ap-aging"],
   reports: ["reports", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit"],
   settings: ["company-profile", "accounting-setup", "users", "imports", "integrations"],
@@ -109,6 +110,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "stock-adjustments", labelKey: "nav.stockAdjustments", href: "/stock-adjustments", icon: ClipboardList, group: "inventory" },
   // The counter has a screen of its own, without the sidebar. A cashier sees only that one.
   { key: "counter", labelKey: "nav.counter", href: "/counter", icon: ScanBarcode, group: "sales", adminOnly: true },
+  { key: "counter-shifts", labelKey: "nav.counterShifts", href: "/counter-shifts", icon: Coins, group: "sales", adminOnly: true },
   { key: "chat-orders", labelKey: "nav.chatOrders", href: "/chat-orders", icon: MessageSquareText, group: "sales", adminOnly: true },
   { key: "sales", labelKey: "nav.sales", href: "/sales", icon: ShoppingCart, group: "sales" },
   // F1b: finance is Admin-only (Owner, 26 Nov); the backend refuses every quotation call from other roles.

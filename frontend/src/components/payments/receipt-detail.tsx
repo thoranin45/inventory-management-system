@@ -66,7 +66,8 @@ function ReceiptActions({ receipt }: { receipt: ReceiptDetail }) {
       <PrintPdfButton path={slipPath(receipt.id)} label={t("payments.printSlip")} failed={t("payments.slipFailed")} />
       {canEmail("payment_receipt", receipt.status) ? <EmailDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
       {canSendLine("payment_receipt", receipt.status) ? <LineDocumentButton kind="payment_receipt" docId={receipt.id} /> : null}
-      {allowed.void ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
+      {allowed.void && !receipt.refunded ? <Button variant="danger" onClick={() => setConfirming(true)}>{t("payments.void")}</Button> : null}
+      {allowed.void && receipt.refunded ? <p className="text-[12px] text-[var(--muted)]">{t("invoices.voidBlockedByRefund")}</p> : null}
       <ConfirmAction
         open={confirming}
         onOpenChange={setConfirming}

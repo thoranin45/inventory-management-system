@@ -170,6 +170,14 @@ describe("SalesOrderPage: what the order says", () => {
     expect(screen.getAllByText("1.000").length).toBeGreaterThan(0);
   });
 
+  it("a discount given at the counter is on its line, an order without one says nothing", () => {
+    const { unmount } = show({ items: [{ ...DETAIL.items[0], discount_amount: "50.00", total_price: "1200.00" }] });
+    expect(screen.getByText("฿50.00").parentElement).toHaveTextContent(/Discount/);
+    unmount();
+    show({ items: [{ ...DETAIL.items[0], discount_amount: "0.00" }] });
+    expect(screen.queryByText(/Discount/)).toBeNull();
+  });
+
   it("before picking and after shipping there is no such column", () => {
     const { unmount } = show({ status: "CONFIRMED" });
     expect(screen.queryByRole("columnheader", { name: /Picked|Packed/ })).toBeNull();

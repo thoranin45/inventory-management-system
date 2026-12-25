@@ -149,10 +149,10 @@ def create_sales_order_service(db: Session, sales_order_repo: SalesOrderReposito
 
 
 def add_draft(db: Session, sales_order_repo: SalesOrderRepository, data: SalesOrderCreate, current_user: Any,
-              detail: str = "") -> SalesOrder:
-    """A new draft order. The caller owns the transaction."""
+              detail: str = "", discounts: list[Decimal] | None = None) -> SalesOrder:
+    """A new draft order. The caller owns the transaction. ``discounts``: baht off each line (the counter)."""
     order = SalesOrder(so_number=None, status="DRAFT")
-    _write_draft(sales_order_repo, order, data)
+    _write_draft(sales_order_repo, order, data, discounts)
     _audit(db, order, current_user, "CREATE_SALES_ORDER", detail=detail)
     return order
 
@@ -171,7 +171,7 @@ def update_sales_order_service(db: Session, sales_order_repo: SalesOrderReposito
     return {**_result(order), "total_amount": float(order.total_amount)}
 
 
-def _write_draft(sales_order_repo, order, data: SalesOrderCreate) -> None:
+def _write_draft(sales_order_repo, order, data: SalesOrderCreate, discounts: list[Decimal] | None = None) -> None:
     """The whole draft as asked: customer, ship-to, details and lines. The caller owns the transaction."""
     customer = sales_order_repo.get_customer_by_id(data.customer_id)
     if customer is None:
@@ -185,15 +185,15 @@ def _write_draft(sales_order_repo, order, data: SalesOrderCreate) -> None:
     if order.id is None:
         sales_order_repo.create_sales_order(order)
         order.so_number = f"SO-{order.id:06d}"
-    for line in data.items:
+    for line, off in zip(data.items, discounts or [Decimal("0.00")] * len(data.items), strict=True):
         product = sales_order_repo.get_active_product_by_id(line.product_id)
         if product is None:
             _raise_error(f"Product not found: {line.product_id}", 404)
         unit = product_unit_service.line_unit(product, line.unit_id, line.unit_factor)
-        amount = line_amount(line.quantity, line.unit_price, factor=unit["unit_factor"])
+        amount = line_amount(line.quantity, line.unit_price, off, unit["unit_factor"])
         sales_order_repo.create_sales_order_item(SalesOrderItem(sales_order_id=order.id,
-            product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, total_price=amount,
-            **unit))
+            product_id=line.product_id, quantity=line.quantity, unit_price=line.unit_price, discount_amount=off,
+            total_price=amount, **unit))
         order.total_amount += amount
 
 
@@ -666,7 +666,8 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
     for item in sales_order_repo.get_order_items(order.id):
         allocations = sales_order_repo.get_item_allocations(order.id, item.id)
         items.append({"id": item.id, "sales_order_id": order.id, "product_id": item.product_id,
-                      "quantity": item.quantity, "unit_price": float(item.unit_price), "total_price": float(item.total_price),
+                      "quantity": item.quantity, "unit_price": float(item.unit_price),
+                      "discount_amount": float(item.discount_amount), "total_price": float(item.total_price),
                       **product_unit_service.unit_of(item),
                       "batch_allocations": [{"id": a.id, "batch_id": a.batch_id, "quantity": a.quantity}
                                             for a in allocations if a.batch_id is not None],
@@ -769,304 +770,181 @@ def _return_fingerprint(sales_order_id: int, data: SalesReturnCreate) -> str:
                                      ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def return_sales_order_items_service(
-    db: Session,
-    sales_order_repo: SalesOrderRepository,
-    balance_repo: StockBalanceRepository,
-    movement_repo: InventoryMovementRepository,
-    sales_order_id: int,
-    data: SalesReturnCreate,
-    current_user: Any,
-    operation_key: str,
-) -> dict:
-    """Apply a sales return exactly once per (sales order, Idempotency-Key).
-
-    The sales-order row lock serialises every return of that order, so a
-    concurrent request with the same key waits, then finds the committed
-    receipt and replays it. The receipt is written in the same transaction as
-    the stock mutation: a failed return leaves neither behind.
-    """
-
-    fingerprint = _return_fingerprint(sales_order_id, data)
+def take_back(db: Session, sales_order_repo: SalesOrderRepository, balance_repo: StockBalanceRepository,
+              movement_repo: InventoryMovementRepository, sales_order: SalesOrder, data: SalesReturnCreate,
+              current_user: Any, operation_key: str) -> SalesReturnReceipt:
+    """Put sold goods back where they came from. The caller owns the transaction, holds the order's lock,
+    has checked that the key is new, and posts the return to the ledger last."""
     returned_items = []
 
-    with UnitOfWork(db):
-        sales_order = (
-            _get_required_sales_order_for_update(
-                sales_order_repo=sales_order_repo,
-                sales_order_id=sales_order_id,
+    if sales_order.status not in {"SHIPPED", "COMPLETED"}:
+        _raise_error(
+            message=(
+                "Only completed Sales Order "
+                "can be returned"
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    balance_repo.lock_inventory([item.product_id for item in data.items])
+
+    try:
+        receipt = sales_order_repo.create_return_receipt(SalesReturnReceipt(
+            sales_order_id=sales_order.id, receipt_number="SRR-" + uuid4().hex,
+            operation_key=operation_key, request_fingerprint=_return_fingerprint(sales_order.id, data),
+            returned_by_user_id=current_user.id, response_snapshot={}))
+    except IntegrityError:
+        # Unreachable while the order row lock is held; kept as a backstop so a
+        # key collision is a clean 409, never a generic constraint error.
+        _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
+
+    for return_item in data.items:
+        sold_items = (
+            sales_order_repo
+            .get_order_items_of_product(
+                sales_order_id=sales_order.id,
+                product_id=return_item.product_id,
             )
         )
 
-        existing = sales_order_repo.get_return_receipt(sales_order.id, operation_key)
-        if existing is not None:
-            if existing.request_fingerprint != fingerprint:
-                _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
-            return existing.response_snapshot  # replay: no stock, ledger or audit change
-
-        if sales_order.status not in {"SHIPPED", "COMPLETED"}:
+        if not sold_items:
             _raise_error(
                 message=(
-                    "Only completed Sales Order "
-                    "can be returned"
+                    f"Product "
+                    f"{return_item.product_id} "
+                    "not found in this sales order"
+                ),
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        previously_returned = (
+            sales_order_repo.get_returned_quantity(
+                so_number=sales_order.so_number,
+                product_id=return_item.product_id,
+            )
+        )
+
+        remaining_returnable = (
+            sum(sold.quantity for sold in sold_items)
+            - previously_returned
+        )
+
+        if (
+            return_item.quantity
+            > remaining_returnable
+        ):
+            _raise_error(
+                message=(
+                    "Return quantity exceeds "
+                    "remaining returnable quantity "
+                    f"for product "
+                    f"{return_item.product_id}. "
+                    f"Remaining: "
+                    f"{remaining_returnable}"
                 ),
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        balance_repo.lock_inventory([item.product_id for item in data.items])
+        product = (
+            sales_order_repo.get_product_by_id_for_update(
+                return_item.product_id
+            )
+        )
 
-        try:
-            receipt = sales_order_repo.create_return_receipt(SalesReturnReceipt(
-                sales_order_id=sales_order.id, receipt_number="SRR-" + uuid4().hex,
-                operation_key=operation_key, request_fingerprint=fingerprint,
-                returned_by_user_id=current_user.id, response_snapshot={}))
-        except IntegrityError:
-            # Unreachable while the order row lock is held; kept as a backstop so a
-            # key collision is a clean 409, never a generic constraint error.
-            _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
-
-        for return_item in data.items:
-            sold_items = (
-                sales_order_repo
-                .get_order_items_of_product(
-                    sales_order_id=sales_order.id,
-                    product_id=return_item.product_id,
-                )
+        if product is None:
+            _raise_error(
+                message="Product not found",
+                status_code=status.HTTP_404_NOT_FOUND,
             )
 
-            if not sold_items:
-                _raise_error(
-                    message=(
-                        f"Product "
-                        f"{return_item.product_id} "
-                        "not found in this sales order"
-                    ),
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                )
+        # =================================================
+        # Batch product
+        # =================================================
+        if product.track_batch:
+            allocations = []
 
-            previously_returned = (
-                sales_order_repo.get_returned_quantity(
-                    so_number=sales_order.so_number,
-                    product_id=return_item.product_id,
-                )
-            )
-
-            remaining_returnable = (
-                sum(sold.quantity for sold in sold_items)
-                - previously_returned
-            )
-
-            if (
-                return_item.quantity
-                > remaining_returnable
-            ):
-                _raise_error(
-                    message=(
-                        "Return quantity exceeds "
-                        "remaining returnable quantity "
-                        f"for product "
-                        f"{return_item.product_id}. "
-                        f"Remaining: "
-                        f"{remaining_returnable}"
-                    ),
-                    status_code=status.HTTP_409_CONFLICT,
-                )
-
-            product = (
-                sales_order_repo.get_product_by_id_for_update(
-                    return_item.product_id
-                )
-            )
-
-            if product is None:
-                _raise_error(
-                    message="Product not found",
-                    status_code=status.HTTP_404_NOT_FOUND,
-                )
-
-            # =================================================
-            # Batch product
-            # =================================================
-            if product.track_batch:
-                allocations = []
-
-                for sold_item in sold_items:
-                    rows = (
-                        sales_order_repo
-                        .get_item_allocations(
-                            sales_order_id=sales_order.id,
-                            sales_order_item_id=sold_item.id,
-                        )
-                    )
-
-                    _validate_allocations(
-                        allocations=rows,
-                        expected_quantity=sold_item.quantity,
+            for sold_item in sold_items:
+                rows = (
+                    sales_order_repo
+                    .get_item_allocations(
+                        sales_order_id=sales_order.id,
                         sales_order_item_id=sold_item.id,
                     )
-
-                    allocations += [(sold_item, a) for a in rows]
-
-                remaining_previous = (
-                    previously_returned
                 )
 
-                remaining_return = (
-                    return_item.quantity
+                _validate_allocations(
+                    allocations=rows,
+                    expected_quantity=sold_item.quantity,
+                    sales_order_item_id=sold_item.id,
                 )
 
-                for sold_item, allocation in allocations:
-                    allocation_quantity = (
-                        allocation.quantity
-                    )
+                allocations += [(sold_item, a) for a in rows]
 
-                    if (
-                        remaining_previous
-                        >= allocation_quantity
-                    ):
-                        remaining_previous -= (
-                            allocation_quantity
-                        )
-                        continue
+            remaining_previous = (
+                previously_returned
+            )
 
-                    already_returned_in_allocation = (
-                        remaining_previous
-                    )
+            remaining_return = (
+                return_item.quantity
+            )
 
-                    remaining_previous = Decimal("0")
+            for sold_item, allocation in allocations:
+                allocation_quantity = (
+                    allocation.quantity
+                )
 
-                    available_to_restore = (
+                if (
+                    remaining_previous
+                    >= allocation_quantity
+                ):
+                    remaining_previous -= (
                         allocation_quantity
-                        - already_returned_in_allocation
                     )
+                    continue
 
-                    quantity_to_restore = min(
-                        available_to_restore,
-                        remaining_return,
+                already_returned_in_allocation = (
+                    remaining_previous
+                )
+
+                remaining_previous = Decimal("0")
+
+                available_to_restore = (
+                    allocation_quantity
+                    - already_returned_in_allocation
+                )
+
+                quantity_to_restore = min(
+                    available_to_restore,
+                    remaining_return,
+                )
+
+                if quantity_to_restore <= 0:
+                    continue
+
+                batch = (
+                    sales_order_repo
+                    .get_batch_by_id_for_update(
+                        allocation.batch_id
                     )
+                )
 
-                    if quantity_to_restore <= 0:
-                        continue
-
-                    batch = (
-                        sales_order_repo
-                        .get_batch_by_id_for_update(
-                            allocation.batch_id
-                        )
-                    )
-
-                    if batch is None:
-                        _raise_error(
-                            message=(
-                                "Allocated batch not found: "
-                                f"{allocation.batch_id}"
-                            ),
-                            status_code=(
-                                status.HTTP_404_NOT_FOUND
-                            ),
-                        )
-
-                    balance = _return_source(db, balance_repo, sales_order_repo, sales_order, sold_item, allocation)
-
-                    if balance is None:
-                        _raise_error(
-                            message=(
-                                "Stock balance not found"
-                            ),
-                            status_code=(
-                                status.HTTP_404_NOT_FOUND
-                            ),
-                        )
-
-                    balance_before = (
-                        balance.on_hand_qty
-                    )
-
-                    balance.on_hand_qty += (
-                        quantity_to_restore
-                    )
-
-                    movement = InventoryMovement(
-                        product_id=(
-                            return_item.product_id
-                        ),
-                        batch_id=batch.id,
-                        warehouse_id=(
-                            balance.warehouse_id
-                        ),
-                        location_id=(
-                            balance.location_id
-                        ),
-                        movement_type=(
-                            "SALES_RETURN"
-                        ),
-                        quantity=(
-                            quantity_to_restore
-                        ),
-                        balance_before=(
-                            balance_before
-                        ),
-                        balance_after=(
-                            balance.on_hand_qty
-                        ),
-                        reference_type=(
-                            "SALES_ORDER"
-                        ),
-                        reference_id=(
-                            sales_order.id
-                        ),
-                        reference_number=(
-                            sales_order.so_number
-                        ),
-                        remark=(
-                            f"Return from "
-                            f"{sales_order.so_number}. "
-                            f"Reason: "
-                            f"{return_item.reason}"
-                        ),
-                        created_by_user_id=(
-                            current_user.id
-                        ),
-                    )
-
-                    movement_repo.create(
-                        movement
-                    )
-
-                    remaining_return -= (
-                        quantity_to_restore
-                    )
-
-                    if remaining_return <= 0:
-                        break
-
-                if remaining_return > 0:
+                if batch is None:
                     _raise_error(
                         message=(
-                            "Return quantity exceeds "
-                            "available batch allocation"
+                            "Allocated batch not found: "
+                            f"{allocation.batch_id}"
                         ),
                         status_code=(
-                            status.HTTP_409_CONFLICT
+                            status.HTTP_404_NOT_FOUND
                         ),
                     )
 
-            # =================================================
-            # Non-batch product
-            # =================================================
-            else:
-                sources = [_return_source(db, balance_repo, sales_order_repo, sales_order, sold)
-                           for sold in sold_items]
-                balance = sources[0]  # goods without lots are kept in one place
-
-                if any(source is not balance for source in sources):
-                    _raise_error("Ambiguous non-batch return source")
+                balance = _return_source(db, balance_repo, sales_order_repo, sales_order, sold_item, allocation)
 
                 if balance is None:
                     _raise_error(
                         message=(
-                            "Stock balance not found "
-                            f"for product {product.id}"
+                            "Stock balance not found"
                         ),
                         status_code=(
                             status.HTTP_404_NOT_FOUND
@@ -1078,14 +956,14 @@ def return_sales_order_items_service(
                 )
 
                 balance.on_hand_qty += (
-                    return_item.quantity
+                    quantity_to_restore
                 )
 
                 movement = InventoryMovement(
                     product_id=(
                         return_item.product_id
                     ),
-                    batch_id=None,
+                    batch_id=batch.id,
                     warehouse_id=(
                         balance.warehouse_id
                     ),
@@ -1096,7 +974,7 @@ def return_sales_order_items_service(
                         "SALES_RETURN"
                     ),
                     quantity=(
-                        return_item.quantity
+                        quantity_to_restore
                     ),
                     balance_before=(
                         balance_before
@@ -1128,16 +1006,85 @@ def return_sales_order_items_service(
                     movement
                 )
 
-            # =================================================
-            # Stock transaction
-            # =================================================
-            transaction = StockTransaction(
-                product_id=return_item.product_id,
-                transaction_type=(
-                    TX_SALE_RETURN
+                remaining_return -= (
+                    quantity_to_restore
+                )
+
+                if remaining_return <= 0:
+                    break
+
+            if remaining_return > 0:
+                _raise_error(
+                    message=(
+                        "Return quantity exceeds "
+                        "available batch allocation"
+                    ),
+                    status_code=(
+                        status.HTTP_409_CONFLICT
+                    ),
+                )
+
+        # =================================================
+        # Non-batch product
+        # =================================================
+        else:
+            sources = [_return_source(db, balance_repo, sales_order_repo, sales_order, sold)
+                       for sold in sold_items]
+            balance = sources[0]  # goods without lots are kept in one place
+
+            if any(source is not balance for source in sources):
+                _raise_error("Ambiguous non-batch return source")
+
+            if balance is None:
+                _raise_error(
+                    message=(
+                        "Stock balance not found "
+                        f"for product {product.id}"
+                    ),
+                    status_code=(
+                        status.HTTP_404_NOT_FOUND
+                    ),
+                )
+
+            balance_before = (
+                balance.on_hand_qty
+            )
+
+            balance.on_hand_qty += (
+                return_item.quantity
+            )
+
+            movement = InventoryMovement(
+                product_id=(
+                    return_item.product_id
+                ),
+                batch_id=None,
+                warehouse_id=(
+                    balance.warehouse_id
+                ),
+                location_id=(
+                    balance.location_id
+                ),
+                movement_type=(
+                    "SALES_RETURN"
                 ),
                 quantity=(
                     return_item.quantity
+                ),
+                balance_before=(
+                    balance_before
+                ),
+                balance_after=(
+                    balance.on_hand_qty
+                ),
+                reference_type=(
+                    "SALES_ORDER"
+                ),
+                reference_id=(
+                    sales_order.id
+                ),
+                reference_number=(
+                    sales_order.so_number
                 ),
                 remark=(
                     f"Return from "
@@ -1145,58 +1092,124 @@ def return_sales_order_items_service(
                     f"Reason: "
                     f"{return_item.reason}"
                 ),
+                created_by_user_id=(
+                    current_user.id
+                ),
             )
 
-            sales_order_repo.create_stock_transaction(
-                transaction
+            movement_repo.create(
+                movement
             )
 
-            balance_repo.sync_aggregates(product.id, current_user.username)
-
-            returned_items.append(
-                {
-                    "product_id": (
-                        return_item.product_id
-                    ),
-                    "returned_quantity": (
-                        return_item.quantity
-                    ),
-                    "previously_returned": (
-                        previously_returned
-                    ),
-                    "total_returned": (
-                        previously_returned
-                        + return_item.quantity
-                    ),
-                    "remaining_returnable": (
-                        remaining_returnable
-                        - return_item.quantity
-                    ),
-                }
-            )
-
-        audit = AuditLog(
-            username=current_user.username,
-            action="SALES_RETURN",
-            table_name="sales_orders",
-            record_id=sales_order.id,
-            description=(
-                f"Return items from "
-                f"{sales_order.so_number}; "
-                f"Receipt: {receipt.receipt_number}"
+        # =================================================
+        # Stock transaction
+        # =================================================
+        transaction = StockTransaction(
+            product_id=return_item.product_id,
+            transaction_type=(
+                TX_SALE_RETURN
+            ),
+            quantity=(
+                return_item.quantity
+            ),
+            remark=(
+                f"Return from "
+                f"{sales_order.so_number}. "
+                f"Reason: "
+                f"{return_item.reason}"
             ),
         )
 
-        db.add(audit)
+        sales_order_repo.create_stock_transaction(
+            transaction
+        )
 
-        # The snapshot is the final, already-encoded response body, so a replay
-        # returns exactly what the first call returned.
-        result = encode_quantities({
-            "sales_order_id": sales_order.id,
-            "so_number": sales_order.so_number,
-            "returned_items": returned_items,
-        })
-        receipt.response_snapshot = result
+        balance_repo.sync_aggregates(product.id, current_user.username)
+
+        returned_items.append(
+            {
+                "product_id": (
+                    return_item.product_id
+                ),
+                "returned_quantity": (
+                    return_item.quantity
+                ),
+                "previously_returned": (
+                    previously_returned
+                ),
+                "total_returned": (
+                    previously_returned
+                    + return_item.quantity
+                ),
+                "remaining_returnable": (
+                    remaining_returnable
+                    - return_item.quantity
+                ),
+            }
+        )
+
+    audit = AuditLog(
+        username=current_user.username,
+        action="SALES_RETURN",
+        table_name="sales_orders",
+        record_id=sales_order.id,
+        description=(
+            f"Return items from "
+            f"{sales_order.so_number}; "
+            f"Receipt: {receipt.receipt_number}"
+        ),
+    )
+
+    db.add(audit)
+
+    # The snapshot is the final, already-encoded response body, so a replay
+    # returns exactly what the first call returned.
+    result = encode_quantities({
+        "sales_order_id": sales_order.id,
+        "so_number": sales_order.so_number,
+        "returned_items": returned_items,
+    })
+    receipt.response_snapshot = result
+    return receipt
+
+
+def return_sales_order_items_service(
+    db: Session,
+    sales_order_repo: SalesOrderRepository,
+    balance_repo: StockBalanceRepository,
+    movement_repo: InventoryMovementRepository,
+    sales_order_id: int,
+    data: SalesReturnCreate,
+    current_user: Any,
+    operation_key: str,
+) -> dict:
+    """Apply a sales return exactly once per (sales order, Idempotency-Key).
+
+    The sales-order row lock serialises every return of that order, so a
+    concurrent request with the same key waits, then finds the committed
+    receipt and replays it. The receipt is written in the same transaction as
+    the stock mutation: a failed return leaves neither behind.
+    """
+
+    fingerprint = _return_fingerprint(sales_order_id, data)
+
+    with UnitOfWork(db):
+        sales_order = (
+            _get_required_sales_order_for_update(
+                sales_order_repo=sales_order_repo,
+                sales_order_id=sales_order_id,
+            )
+        )
+
+        existing = sales_order_repo.get_return_receipt(sales_order.id, operation_key)
+        if existing is not None:
+            if existing.request_fingerprint != fingerprint:
+                _raise_error(IDEMPOTENCY_CONFLICT, status.HTTP_409_CONFLICT)
+            return existing.response_snapshot  # replay: no stock, ledger or audit change
+
+        receipt = take_back(db, sales_order_repo, balance_repo, movement_repo, sales_order, data, current_user,
+                            operation_key)
         gl_document_posting.document_recorded(db, "SALES_RETURN", receipt.id, current_user)
+        result = receipt.response_snapshot
 
     return result

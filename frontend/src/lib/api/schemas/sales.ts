@@ -208,6 +208,8 @@ export const salesOrderItemSchema = z.object({
   product_id: z.number(),
   quantity: numeric,
   unit_price: numeric,
+  /** taken off at the counter; orders made in the office have none */
+  discount_amount: numeric.optional(),
   total_price: numeric,
   ...lineUnitFields,
   batch_allocations: z

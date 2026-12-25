@@ -14,6 +14,9 @@ of the document preview. API: `GET /api/v1/payment-receipts/{id}/pdf?paper=80mm`
 - A sum that says the same as the total is left out.
 - A receipt for **one** invoice lists the goods. A receipt for several invoices
   lists the invoices, like the A4 one.
+- A discount is shown on its line ("ลด 15.00"), and one on the whole bill above the total.
+- A [refund at the counter](counter-sales.md#giving-money-back) prints a slip of its own
+  (ใบคืนสินค้าและคืนเงิน), which the customer signs.
 - It always says "not a tax invoice", also for a VAT company. It is **not** an
   abbreviated tax invoice (ใบกำกับภาษีอย่างย่อ); that needs the accountant first.
 - The page is as tall as its content, so the printer cuts once after it.

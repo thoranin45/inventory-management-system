@@ -25,6 +25,8 @@ from app.core.exceptions import AppException
 from app.core.pagination import phase8_json
 from app.models import (
     AdjustmentNote,
+    CounterRefund,
+    CounterSale,
     Customer,
     GlPosting,
     GlPostingSettings,
@@ -75,7 +77,10 @@ def _receivables(db: Session, start: date):
         .join(Invoice, Invoice.id == AdjustmentNote.invoice_id).where(_in_force("ADJUSTMENT_NOTE", start)),
         select(PaymentReceipt.customer_id, -(PaymentReceiptAllocation.amount + PaymentReceiptAllocation.wht_amount))
         .join(PaymentReceiptAllocation, PaymentReceiptAllocation.payment_receipt_id == PaymentReceipt.id)
-        .where(_in_force("PAYMENT_RECEIPT", start)))
+        .where(_in_force("PAYMENT_RECEIPT", start)),
+        select(Invoice.customer_id, CounterRefund.amount)
+        .join(CounterSale, CounterSale.id == CounterRefund.counter_sale_id)
+        .join(Invoice, Invoice.id == CounterSale.invoice_id).where(_in_force("COUNTER_REFUND", start)))
 
 
 def _payables(db: Session, start: date):

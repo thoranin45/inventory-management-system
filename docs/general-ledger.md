@@ -62,6 +62,7 @@ Amounts come from the saved document. Rule names are in `gl_rules.py`.
 |---|---|---|---|
 | Invoice issued | Issue date | Trade receivables | Sales, service income, delivery income, output VAT |
 | Adjustment note issued | Issue date | Sales returns and discounts, output VAT | Trade receivables |
+| Refund at the counter | Day given back | Trade receivables | Cash or bank |
 | Receipt | Date received | Cash, bank, cheque or other; tax withheld by customers | Trade receivables, per invoice |
 | Goods received from a PO | Day received | Inventory at the PO price | Goods received, not billed yet |
 | Supplier bill issued | Bill date | Goods received, not billed yet (at the PO price); other lines, each to its own expense category (see [payables](payables.md)); input VAT | Trade payables |

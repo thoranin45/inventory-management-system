@@ -29,6 +29,8 @@ export function sourceHref(sourceType: string, sourceId: number | null, document
       return `/invoices?open=${sourceId}`;
     case "ADJUSTMENT_NOTE":
       return `/adjustment-notes?open=${sourceId}`;
+    case "COUNTER_REFUND": // it is named after its adjustment note
+      return `/adjustment-notes${search}`;
     case "PAYMENT_RECEIPT":
       return `/payment-receipts?open=${sourceId}`;
     case "SUPPLIER_BILL":
