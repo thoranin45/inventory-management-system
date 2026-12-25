@@ -4,15 +4,18 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { errorText, Field, inputCls } from "@/components/invoices/doc-parts";
+import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { ErrorState, LoadingState } from "@/components/ui/states";
+import { PageHeader } from "@/components/ui/page-header";
+import { Panel, PanelBody } from "@/components/ui/panel";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { isAdmin } from "@/lib/auth/permissions";
 import { typedMoney } from "@/lib/counter-bill";
 import { compareDecimals } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { useCounterStart, useSaveCounterSettings } from "@/lib/query/counter-sales";
 
-function Form({ start, onDone }: { start: string; onDone: () => void }) {
+function Form({ start }: { start: string }) {
   const t = useT();
   const save = useSaveCounterSettings();
   const [value, setValue] = React.useState(String(Number(start)));
@@ -26,15 +29,16 @@ function Form({ start, onDone }: { start: string; onDone: () => void }) {
         if (!ready || percent === null) return;
         save.mutate(percent, {
           onSuccess: (saved) => {
-            toast.success(t("counterShifts.limitSaved", { percent: Number(saved.cashier_discount_percent) }));
-            onDone();
+            const now = Number(saved.cashier_discount_percent);
+            setValue(String(now));
+            toast.success(t("counterShifts.limitSaved", { percent: now }));
           },
         });
       }}
     >
+      <p className="text-[13px] text-[var(--muted)]">{t("counterShifts.limitBody")}</p>
       <Field label={t("counterShifts.limitField")}>
         <input
-          autoFocus
           inputMode="decimal"
           autoComplete="off"
           className={inputCls}
@@ -58,22 +62,29 @@ function Form({ start, onDone }: { start: string; onDone: () => void }) {
   );
 }
 
-function Loaded({ onDone }: { onDone: () => void }) {
+function Loaded() {
   const t = useT();
   const start = useCounterStart();
   if (start.isError) return <ErrorState error={start.error} onRetry={() => void start.refetch()} />;
   if (!start.data) return <LoadingState label={t("common.loading")} />;
-  return <Form start={start.data.cashier_discount_percent} onDone={onDone} />;
+  return (
+    <Panel className="wc-view-in max-w-[560px]">
+      <PanelBody>
+        <Form start={start.data.cashier_discount_percent} />
+      </PanelBody>
+    </Panel>
+  );
 }
 
 /** How much a cashier takes off a bill before an admin has to say yes. */
-export function DiscountLimitDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function DiscountLimitView() {
   const t = useT();
+  const { user } = useSession();
+  const admin = isAdmin(user.role);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t("counterShifts.limitTitle")} description={t("counterShifts.limitBody")}>
-        <Loaded onDone={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
+    <div className="flex flex-col gap-5">
+      <PageHeader title={t("nav.discountLimit")} />
+      {admin ? <Loaded /> : <EmptyState title={t("invoices.adminsOnlyTitle")} message={t("settings.adminsOnlyBody")} />}
+    </div>
   );
 }

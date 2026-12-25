@@ -33,7 +33,7 @@ describe("CreateProductDrawer", () => {
     expect(screen.getByLabelText(/unit price/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Search units")).toBeInTheDocument();
     expect(screen.getByLabelText("Search brands")).toBeInTheDocument();
-    expect(screen.getByText(/No brands yet\. Add one under Brands/)).toBeInTheDocument();
+    expect(screen.getByText(/No brands yet\. Add one under Settings > Brands/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/shelf.life/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/safety stock/i)).not.toBeInTheDocument();
     // UI pack 1: the API refuses any non-zero opening stock on create, so the

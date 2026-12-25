@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
@@ -10,7 +9,6 @@ import { moneyAccounts } from "@/components/gl/money/quick-entry-model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
 import type { BankAccount } from "@/lib/api/schemas/bank";
 import { useI18n } from "@/lib/i18n/client";
@@ -19,7 +17,7 @@ import { useGlAccounts } from "@/lib/query/gl";
 import { cn } from "@/lib/utils";
 import { bankError } from "./bank-copy";
 
-function AccountForm({ account, onDone, onCancel }: { account: BankAccount | null; onDone: () => void; onCancel: () => void }) {
+function AccountForm({ account, onDone }: { account: BankAccount | null; onDone: () => void }) {
   const { t, locale } = useI18n();
   const chart = useGlAccounts();
   const save = useSaveBankAccount();
@@ -100,7 +98,7 @@ function AccountForm({ account, onDone, onCancel }: { account: BankAccount | nul
       {account ? <Switch checked={active} onCheckedChange={setActive} label={t("bank.accountOn")} description={t("bank.accountOnHint")} /> : null}
       <FormAlert error={formError} />
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {t("gl.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={save.isPending}>
@@ -111,52 +109,14 @@ function AccountForm({ account, onDone, onCancel }: { account: BankAccount | nul
   );
 }
 
-function Accounts({ accounts, onClose }: { accounts: BankAccount[]; onClose: () => void }) {
+/** One of our own bank accounts, new or changed: a name to tell it apart, and where its money is in the chart of accounts. */
+export function BankAccountDialog({ open, account, onClose }: { open: boolean; account: BankAccount | null; onClose: () => void }) {
   const { t } = useI18n();
-  // With no account yet there is only one thing to do here.
-  const [editing, setEditing] = React.useState<BankAccount | "new" | null>(accounts.length === 0 ? "new" : null);
-  if (editing) {
-    const first = accounts.length === 0;
-    return (
-      <DialogContent title={t(editing === "new" ? "bank.addAccount" : "bank.editAccount")}>
-        <AccountForm account={editing === "new" ? null : editing} onDone={first ? onClose : () => setEditing(null)} onCancel={first ? onClose : () => setEditing(null)} />
-      </DialogContent>
-    );
-  }
-  return (
-    <DialogContent title={t("bank.accounts")} description={t("bank.accountsLede")}>
-      <ul className="flex flex-col gap-2">
-        {accounts.map((account) => (
-          <li key={account.id} className="flex items-center gap-3 rounded-[var(--r-md)] border border-[var(--border)] px-3 py-2 text-[13px]">
-            <span className="min-w-0 flex-1">
-              <span className="font-medium [overflow-wrap:anywhere]">{account.name}</span>
-              {account.number_tail ? <span className="mono ml-2 text-[var(--muted)]">…{account.number_tail}</span> : null}
-              <span className="block text-[12px] text-[var(--muted)]">
-                {account.gl_account_code ? t("bank.postsTo", { code: account.gl_account_code }) : t("bank.postsToNone")}
-              </span>
-            </span>
-            {account.is_active ? null : <StatusBadge tone="neutral" label={t("bank.off")} />}
-            <Button size="icon" variant="ghost" aria-label={t("money.editOf", { name: account.name })} onClick={() => setEditing(account)}>
-              <Pencil aria-hidden className="h-4 w-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <div>
-        <Button onClick={() => setEditing("new")}>
-          <Plus aria-hidden className="h-4 w-4" />
-          {t("bank.addAccount")}
-        </Button>
-      </div>
-    </DialogContent>
-  );
-}
-
-/** Our own bank accounts: a name to tell them apart, and where their money is in the chart of accounts. */
-export function BankAccountsDialog({ open, accounts, onClose }: { open: boolean; accounts: BankAccount[]; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      {open ? <Accounts accounts={accounts} onClose={onClose} /> : null}
+      <DialogContent title={t(account ? "bank.editAccount" : "bank.addAccount")}>
+        <AccountForm account={account} onDone={onClose} />
+      </DialogContent>
     </Dialog>
   );
 }

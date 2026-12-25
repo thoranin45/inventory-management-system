@@ -10,7 +10,8 @@ the only input is a file that an admin downloaded.
 ## Importing a file
 
 1. Add the company's bank account once: a name, the last 3 or 4 digits if you
-   like, and its account in the chart of accounts.
+   like, and its account in the chart of accounts. Later changes are made under
+   **Settings → Bank accounts** (`/settings/bank-accounts`).
 2. Download the statement as **Excel (.xlsx) or CSV** from the bank and choose
    it. PDF and old `.xls` files are refused with a hint.
 3. Check the sample. The columns are found by their names; *Change columns*

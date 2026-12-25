@@ -774,6 +774,22 @@ html[data-env-banner] .min-h-dvh {
   opacity: 1;
   transform: none;
 }
+/* the main and the settings menu take each other's place: settings comes from the
+   right, where its arrow points, and the main menu back from the left */
+@media (prefers-reduced-motion: no-preference) {
+  .wc-nav-menu[data-moved] {
+    animation: wc-nav-menu-in 280ms var(--ease-out-soft);
+  }
+}
+.wc-nav-menu[data-menu="main"] {
+  --nav-from: -16px;
+}
+@keyframes wc-nav-menu-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--nav-from, 16px));
+  }
+}
 /* the narrow menu's group panel slides in from the icon */
 .wc-nav-flyout[data-state="open"] {
   animation: wc-nav-fly-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);

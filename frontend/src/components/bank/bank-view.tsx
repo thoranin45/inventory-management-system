@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileUp, Landmark, Settings2, Wand2 } from "lucide-react";
+import { FileUp, Landmark, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { QuickEntryForm } from "@/components/gl/money/quick-entry-form";
@@ -27,7 +27,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
 import { useAutoMatch, useBankAccounts, useBankTransactions } from "@/lib/query/bank";
 import { useGlAccounts, useQuickEntries } from "@/lib/query/gl";
-import { BankAccountsDialog } from "./accounts-dialog";
+import { BankAccountDialog } from "./account-dialog";
 import { bankError, shortClock, suggestionNumber } from "./bank-copy";
 import { SignedMoney } from "./parts";
 import { TransactionDrawer, type RecordKind } from "./transaction-drawer";
@@ -114,7 +114,7 @@ function EntryDrawer({ transaction, open, account, onClose }: {
 
 type OpenDrawer = "transaction" | "receipt" | "voucher" | "entry" | null;
 
-function Transactions({ accounts, openAccounts }: { accounts: BankAccount[]; openAccounts: () => void }) {
+function Transactions({ accounts }: { accounts: BankAccount[] }) {
   const { t, locale } = useI18n();
   const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({ sortOrder: "desc", filter: "OPEN", filterKey: "status" });
@@ -253,16 +253,10 @@ function Transactions({ accounts, openAccounts }: { accounts: BankAccount[]; ope
           ariaLabel={t("bank.searchLabel")}
           className="max-w-[280px]"
         />
-        <span className="ml-auto flex flex-wrap gap-2">
-          <Button disabled={autoMatch.isPending} onClick={() => void matchAll()}>
-            <Wand2 aria-hidden className="h-4 w-4" />
-            {t(autoMatch.isPending ? "bank.autoRunning" : "bank.auto")}
-          </Button>
-          <Button onClick={openAccounts}>
-            <Settings2 aria-hidden className="h-4 w-4" />
-            {t("bank.accounts")}
-          </Button>
-        </span>
+        <Button className="ml-auto" disabled={autoMatch.isPending} onClick={() => void matchAll()}>
+          <Wand2 aria-hidden className="h-4 w-4" />
+          {t(autoMatch.isPending ? "bank.autoRunning" : "bank.auto")}
+        </Button>
       </div>
       <DataTable<BankTransaction>
         columns={columns}
@@ -336,7 +330,7 @@ export function BankView() {
   const { user } = useSession();
   const admin = isAdmin(user.role);
   const { data: accounts, error, isLoading, refetch } = useBankAccounts(admin);
-  const [settings, setSettings] = React.useState(false);
+  const [adding, setAdding] = React.useState(false);
   const used = accounts?.some((a) => a.transaction_count > 0) ?? false;
   const importLink = (
     <Button asChild variant="primary">
@@ -360,30 +354,22 @@ export function BankView() {
           title={t("bank.noAccountTitle")}
           message={t("bank.noAccountBody")}
           action={
-            <Button variant="primary" onClick={() => setSettings(true)}>
+            <Button variant="primary" onClick={() => setAdding(true)}>
               <Landmark aria-hidden className="h-4 w-4" />
               {t("bank.addAccount")}
             </Button>
           }
         />
       ) : used ? (
-        <Transactions accounts={accounts} openAccounts={() => setSettings(true)} />
+        <Transactions accounts={accounts} />
       ) : (
         <EmptyState
           title={t("bank.noFileTitle")}
           message={t("bank.noFileBody")}
-          action={
-            <span className="flex flex-wrap justify-center gap-2">
-              {importLink}
-              <Button onClick={() => setSettings(true)}>
-                <Settings2 aria-hidden className="h-4 w-4" />
-                {t("bank.accounts")}
-              </Button>
-            </span>
-          }
+          action={importLink}
         />
       )}
-      {accounts ? <BankAccountsDialog open={settings} accounts={accounts} onClose={() => setSettings(false)} /> : null}
+      <BankAccountDialog open={adding} account={null} onClose={() => setAdding(false)} />
     </div>
   );
 }

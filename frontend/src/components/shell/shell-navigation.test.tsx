@@ -54,7 +54,20 @@ describe("iPad icon rail", () => {
     const nav = within(rail());
     expect(nav.queryByRole("link", { name: "Approvals" })).toBeNull();
     expect(nav.queryByRole("link", { name: "Audit" })).toBeNull();
-    expect(nav.getByRole("link", { name: "Reports" })).toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(nav.getByRole("link", { name: "All reports" })).toBeInTheDocument();
+  });
+
+  it("has the settings menu too, with the way back", async () => {
+    pathname = "/units";
+    renderShell();
+    const nav = within(rail());
+    expect(nav.getByRole("link", { name: "Units" })).toHaveAttribute("aria-current", "page");
+    expect(nav.queryByRole("link", { name: "Dashboard" })).toBeNull();
+    await userEvent.click(nav.getByRole("button", { name: "Back to the main menu" }));
+    expect(nav.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(nav.queryByRole("link", { name: "Units" })).toBeNull();
+    expect(nav.getByRole("link", { name: "Settings" })).toHaveFocus();
   });
 
   it("the expand item opens the full labelled menu (focus moves in, Esc returns focus)", async () => {
@@ -98,6 +111,9 @@ describe("phone bottom bar and More sheet", () => {
     expect(within(sheet).getByRole("region", { name: "Sales" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Customers" })).toHaveAttribute("href", "/customers");
     expect(within(sheet).getByRole("link", { name: "Stock In" })).toHaveAttribute("aria-current", "page");
+    // the settings are one row, not twelve more tiles
+    expect(within(sheet).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(sheet).queryByRole("link", { name: "Units" })).toBeNull();
     // focus trap: tabbing many times never leaves the sheet
     for (let i = 0; i < 30; i += 1) {
       await user.tab();
@@ -113,6 +129,7 @@ describe("phone bottom bar and More sheet", () => {
     renderShell();
     await userEvent.click(screen.getByRole("button", { name: "More navigation" }));
     const sheet = await screen.findByRole("dialog", { name: "More navigation" });
+    expect(within(sheet).queryByRole("link", { name: "Settings" })).toBeNull();
     expect(within(sheet).queryByRole("link", { name: "Approvals" })).toBeNull();
     expect(within(sheet).queryByRole("link", { name: "Audit" })).toBeNull();
   });
@@ -138,6 +155,18 @@ describe("Breadcrumbs", () => {
     expect(within(crumbs).getByRole("link", { name: "Purchase Orders" })).toHaveAttribute("href", "/purchase-orders");
     expect(within(crumbs).getByText("Receive")).toHaveAttribute("aria-current", "page");
     expect(crumbs.textContent).not.toContain("7"); // ids are never displayed
+  });
+
+  it("leads from a setting to the list of settings, which is a page of its own", () => {
+    pathname = "/units";
+    const { rerender } = render(<Breadcrumbs />);
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(crumbs).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(crumbs).getByText("Units")).toHaveAttribute("aria-current", "page");
+    pathname = "/settings";
+    rerender(<Breadcrumbs />);
+    expect(within(crumbs).queryByRole("link")).toBeNull();
+    expect(within(crumbs).getByText("Settings")).toHaveAttribute("aria-current", "page");
   });
 
   it("leaves an order's page to its own trail of documents", () => {

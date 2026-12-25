@@ -2,7 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { BOTTOM_NAV, NAV_ITEMS, isBottomNavActive, isNavActive, visibleNavItems } from "./nav";
+import { BOTTOM_NAV, NAV_ITEMS, isBottomNavActive, isNavActive, menuOf, visibleNavItems } from "./nav";
 import { REGISTERED_ROUTE_EXAMPLES, resolveRoute } from "./routes";
 
 /** Every page under app/(app), with dynamic segments filled in. */
@@ -38,6 +38,11 @@ describe("route registry (breadcrumbs)", () => {
       expect(trail.group).toBe(n.group);
       expect(trail.leaf).toBeUndefined();
     }
+  });
+
+  it("the list of settings is above the settings groups", () => {
+    expect(resolveRoute("/settings")).toMatchObject({ group: null, page: { key: "settings", href: "/settings" } });
+    expect(resolveRoute("/settings/unknown")).toBeNull();
   });
 
   it("nested routes add a leaf under their parent page", () => {
@@ -87,8 +92,14 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("bank");
     expect(wh).not.toContain("counter");
     expect(wh).not.toContain("counter-shifts");
-    // 26 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end, I6 bank transactions, orders from a chat, the counter and its shifts)
-    expect(wh).toHaveLength(NAV_ITEMS.length - 26);
+    for (const key of ["categories", "units", "brands", "warehouses", "discount-limit", "bank-accounts"]) expect(wh).not.toContain(key);
+    // 32 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end, I6 bank transactions, orders from a chat, the counter and its shifts; the settings menu took in four lists and gained the discount limit and the bank accounts)
+    expect(wh).toHaveLength(NAV_ITEMS.length - 32);
+  });
+
+  it("knows which of the two menus a page is in", () => {
+    for (const path of ["/settings", "/settings/bank-accounts", "/units", "/warehouses/3", "/audit"]) expect(menuOf(path), path).toBe("settings");
+    for (const path of ["/", "/dashboard", "/bank", "/bank/import", "/counter-shifts", "/products", "/somewhere"]) expect(menuOf(path), path).toBe("main");
   });
 
   it("active matching is segment-aware", () => {

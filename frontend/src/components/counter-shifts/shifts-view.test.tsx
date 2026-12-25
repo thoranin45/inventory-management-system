@@ -46,8 +46,7 @@ beforeEach(() => {
     if (what === "GET counter-shifts") return { items: [OPEN, SHIFT], pagination: { page: 1, page_size: 20, total_items: 2, total_pages: 1 } };
     if (what === "GET counter-shifts/4") return { ...SHIFT, ...MORE };
     if (what === "GET counter-shifts/5") return { ...OPEN, ...MORE };
-    if (what === "GET counter-sales/start") return { cashier_discount_percent: "5.00" };
-    return { ...SHIFT, cashier_discount_percent: "7.50" };
+    return SHIFT;
   });
 });
 
@@ -85,20 +84,6 @@ describe("ShiftsView", () => {
     await user.click(screen.getByRole("button", { name: "Close the shift" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Close with 1,810.00 baht?" })).getByRole("button", { name: "Close the shift" }));
     await waitFor(() => expect(api.call).toHaveBeenCalledWith("POST counter-shifts/5/close", { counted_cash: "1810.00" }));
-  });
-
-  it("changes how much a cashier takes off alone, at most everything", async () => {
-    const user = open();
-    await user.click(screen.getByRole("button", { name: "Discount limit" }));
-    const field = await screen.findByLabelText("Percent of the bill");
-    expect(field).toHaveValue("5");
-    await user.clear(field);
-    await user.type(field, "101");
-    expect(screen.getByRole("button", { name: "Save the limit" })).toBeDisabled();
-    await user.clear(field);
-    await user.type(field, "7.5{Enter}");
-    await waitFor(() => expect(api.call).toHaveBeenCalledWith("PUT counter-sales/settings", { cashier_discount_percent: "7.50" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("is for admins", () => {
