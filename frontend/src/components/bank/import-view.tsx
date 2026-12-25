@@ -20,7 +20,7 @@ import { formatBusinessDateTime, formatCount, formatDocDate, formatMoney } from 
 import { useI18n } from "@/lib/i18n/client";
 import { useBankAccounts, useBankStatements, useImportStatement, usePreviewStatement, useRemoveStatement } from "@/lib/query/bank";
 import { cn } from "@/lib/utils";
-import { BankAccountsDialog } from "./accounts-dialog";
+import { BankAccountDialog } from "./account-dialog";
 import { bankError, fileProblemText, rowProblemText, shortClock } from "./bank-copy";
 import { completeLayout, EMPTY_LAYOUT, LayoutForm, type LayoutDraft } from "./layout-form";
 
@@ -373,16 +373,23 @@ export function StatementImportView() {
           title={t("bank.noAccountTitle")}
           message={t("bank.noAccountBody")}
           action={
-            <Button variant="primary" onClick={() => setAdding(true)}>
-              <Landmark aria-hidden className="h-4 w-4" />
-              {t("bank.addAccount")}
-            </Button>
+            data.length > 0 ? (
+              // there are accounts, all turned off: they are turned on where they are kept
+              <Button asChild variant="primary">
+                <Link href="/settings/bank-accounts">{t("nav.bankAccounts")}</Link>
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                <Landmark aria-hidden className="h-4 w-4" />
+                {t("bank.addAccount")}
+              </Button>
+            )
           }
         />
       ) : (
         <ImportSteps accounts={active} />
       )}
-      {data ? <BankAccountsDialog open={adding} accounts={data} onClose={() => setAdding(false)} /> : null}
+      <BankAccountDialog open={adding} account={null} onClose={() => setAdding(false)} />
     </div>
   );
 }

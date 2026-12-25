@@ -5,120 +5,201 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
+  ArrowLeft,
   BarChart3,
   ChevronDown,
+  ChevronRight,
   ClipboardCheck,
+  HandCoins,
+  Landmark,
   Layers,
   ShoppingCart,
-  SlidersHorizontal,
   Truck,
   type LucideIcon,
 } from "lucide-react";
 
-import { NAV_GROUPS, groupNavItems, isNavActive, visibleNavItems, type NavGroupKey, type NavItem } from "@/lib/nav";
+import {
+  NAV_GROUPS,
+  SETTINGS_GROUPS,
+  SETTINGS_HOME,
+  groupNavItems,
+  isNavActive,
+  menuOf,
+  visibleNavItems,
+  type MainGroupKey,
+  type NavItem,
+} from "@/lib/nav";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useSession } from "@/components/session-provider";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { SidebarSearch } from "./sidebar-search";
+import { opensElsewhere, useNavMenu } from "./use-nav-menu";
 
-/** Group icons (the design canvas): one per folding group. */
-const GROUP_ICON: Record<Exclude<NavGroupKey, "overview">, LucideIcon> = {
+type FoldingKey = Exclude<MainGroupKey, "overview">;
+
+/** Group icons: one per folding group. */
+const GROUP_ICON: Record<FoldingKey, LucideIcon> = {
+  sales: ShoppingCart,
+  receivables: HandCoins,
+  purchasing: Truck,
   tasks: ClipboardCheck,
   inventory: Layers,
-  sales: ShoppingCart,
-  purchasing: Truck,
+  accounting: Landmark,
   reports: BarChart3,
-  settings: SlidersHorizontal,
 };
 
-type FoldingGroup = { key: Exclude<NavGroupKey, "overview">; label: string; items: NavItem[] };
+type FoldingGroup = { key: FoldingKey; label: string; items: NavItem[] };
 
 /**
- * Sidebar (UI pack 2, the Owner's design canvas): Dashboard, then six folding
- * groups. On desktop the same menu narrows to icons when collapsed — the
- * column slides (see .wc-app in globals.css), labels fade, and a group's icon
- * opens its pages in a small panel beside it. On iPad it is the full menu
- * opened from the icon rail, with Search at the top.
+ * Sidebar: Dashboard, seven folding groups, and Settings pinned at the bottom.
+ * Settings puts the settings menu in place of this one, with the way back on
+ * top (the Owner's draft, 2026-12-25). On desktop the same menu narrows to icons
+ * when collapsed — the column slides (see .wc-app in globals.css), labels fade,
+ * and a group's icon opens its pages in a small panel beside it. On iPad it is
+ * the full menu opened from the icon rail, with Search at the top.
  *
- * Folding: the group holding the current page is open, and opens again when
- * you move to a page in a closed group; any group can be opened or closed.
+ * Folding: one group is open at a time, so the menu stays short. It is the
+ * current page's group, and another one once its heading is pressed.
  */
 export function SidebarNav({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const pathname = usePathname();
   const { user } = useSession();
   const t = useT();
-  const items = visibleNavItems(isAdmin(user.role));
+  const admin = isAdmin(user.role);
+  const items = visibleNavItems(admin);
+  const { menu, moved, show, entryRef } = useNavMenu(pathname, admin);
   // The sidebar renders twice (persistent column + slide-over); unique ids
   // keep each group's aria-labelledby pointing at its own heading.
   const idPrefix = React.useId();
 
   const dashboard = items.find((n) => n.group === "overview");
   const groups: FoldingGroup[] = NAV_GROUPS.filter((g) => g.key !== "overview")
-    .map((g) => ({ key: g.key as FoldingGroup["key"], label: t(g.labelKey), items: groupNavItems(items, g.key) }))
+    .map((g) => ({ key: g.key as FoldingKey, label: t(g.labelKey), items: groupNavItems(items, g) }))
     .filter((g) => g.items.length > 0);
   const currentGroup = groups.find((g) => g.items.some((n) => isNavActive(pathname, n.href)))?.key ?? null;
 
-  const [open, setOpen] = React.useState<Set<string>>(() => new Set(["tasks", ...(currentGroup ? [currentGroup] : [])]));
+  // today's tasks are open until the first page of another group
+  const [open, setOpen] = React.useState<string | null>(currentGroup ?? "tasks");
   // moving to a page in a closed group opens it — adjust state during render
   // (React's "info from previous renders" pattern; no effect needed)
   const [seenGroup, setSeenGroup] = React.useState(currentGroup);
   if (currentGroup !== seenGroup) {
     setSeenGroup(currentGroup);
-    if (currentGroup && !open.has(currentGroup)) setOpen(new Set(open).add(currentGroup));
+    if (currentGroup) setOpen(currentGroup);
   }
-  const toggle = (key: string) => {
-    const next = new Set(open);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setOpen(next);
-  };
 
   const [fly, setFly] = React.useState<string | null>(null);
   if (!collapsed && fly !== null) setFly(null);
 
   return (
-    <nav
-      aria-label={t("nav.primary")}
-      data-collapsed={collapsed || undefined}
-      className="wc-nav flex h-full flex-col gap-[2px] overflow-y-auto overflow-x-hidden p-[10px_8px]"
-    >
-      {/* Search (visible only < 1200px via CSS, never in the narrow menu) */}
-      {collapsed ? null : (
-        <div className="min-[1200px]:hidden">
-          <SidebarSearch className="mb-[10px]" />
-          <div className="wc-section-label px-[10px] pb-[6px] pt-[4px]">{t("nav.menu")}</div>
+    <nav aria-label={t("nav.primary")} data-collapsed={collapsed || undefined} className="wc-nav @container h-full overflow-hidden">
+      <div key={menu} data-menu={menu} data-moved={moved || undefined} className="wc-nav-menu flex h-full flex-col">
+        {menu === "settings" ? (
+          <div className="flex-none px-2 pt-[10px]">
+            <button
+              ref={entryRef}
+              type="button"
+              title={collapsed ? t("nav.backToMain") : undefined}
+              onClick={() => show("main")}
+              className={cn(ROW, "text-left text-[var(--accent)] hover:bg-[var(--surface-sunken)]")}
+            >
+              <ArrowLeft aria-hidden className="h-4 w-4 flex-none" />
+              <span className="wc-nav-label truncate">{t("nav.backToMain")}</span>
+            </button>
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-[10px] pl-2 [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin]">
+          {/* In a low window opening a group brings a scrollbar, and the arrows must not
+              move aside for it: the rows are as wide as the menu, not as what the
+              scrollbar leaves of it. What it covers is cut off, not scrolled to. */}
+          <div className="overflow-x-clip">
+            <div className="flex w-[calc(100cqw-16px)] flex-col gap-[2px]">
+              {/* Search (visible only < 1200px via CSS, never in the narrow menu) */}
+              {collapsed || menu === "settings" ? null : (
+                <div className="min-[1200px]:hidden">
+                  <SidebarSearch className="mb-[10px]" />
+                  <div className="wc-section-label px-[10px] pb-[6px] pt-[4px]">{t("nav.menu")}</div>
+                </div>
+              )}
+
+              {menu === "settings" ? (
+                <>
+                  <NavLink item={SETTINGS_HOME} label={t(SETTINGS_HOME.labelKey)} active={pathname === SETTINGS_HOME.href} look="heading" onNavigate={onNavigate} />
+                  {SETTINGS_GROUPS.map((g) => {
+                    const headingId = `${idPrefix}-nav-${g.key}`;
+                    return (
+                      <div key={g.key} role="group" aria-labelledby={headingId} className="flex flex-col gap-[1px] pt-[10px]">
+                        <div id={headingId} className="wc-nav-label whitespace-nowrap px-4 pb-[4px] text-[12px] font-medium text-[var(--muted)]">
+                          {t(g.labelKey)}
+                        </div>
+                        {groupNavItems(items, g).map((n) => (
+                          <NavLink key={n.key} item={n} label={t(n.labelKey)} active={isNavActive(pathname, n.href)} look="setting" onNavigate={onNavigate} />
+                        ))}
+                      </div>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  {dashboard ? (
+                    <NavLink item={dashboard} label={t(dashboard.labelKey)} active={isNavActive(pathname, dashboard.href)} look="heading" onNavigate={onNavigate} />
+                  ) : null}
+                  {groups.map((g) => (
+                    <NavGroup
+                      key={g.key}
+                      group={g}
+                      headingId={`${idPrefix}-nav-${g.key}`}
+                      pathname={pathname}
+                      collapsed={collapsed}
+                      open={!collapsed && open === g.key}
+                      onToggle={() => setOpen(open === g.key ? null : g.key)}
+                      flyOpen={collapsed && fly === g.key}
+                      // a closing panel only clears itself: when another group's icon is
+                      // clicked, the old panel's dismissal must not close the new one
+                      onFly={(next) => setFly((cur) => (next ? g.key : cur === g.key ? null : cur))}
+                      current={currentGroup === g.key}
+                      labelOf={(n) => t(n.labelKey)}
+                      onNavigate={() => {
+                        setFly(null);
+                        onNavigate?.();
+                      }}
+                    />
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
         </div>
-      )}
 
-      {dashboard ? (
-        <NavLink item={dashboard} label={t(dashboard.labelKey)} active={isNavActive(pathname, dashboard.href)} top onNavigate={onNavigate} />
-      ) : null}
-
-      {groups.map((g) => (
-        <NavGroup
-          key={g.key}
-          group={g}
-          headingId={`${idPrefix}-nav-${g.key}`}
-          pathname={pathname}
-          collapsed={collapsed}
-          open={!collapsed && open.has(g.key)}
-          onToggle={() => toggle(g.key)}
-          flyOpen={collapsed && fly === g.key}
-          // a closing panel only clears itself: when another group's icon is
-          // clicked, the old panel's dismissal must not close the new one
-          onFly={(next) => setFly((cur) => (next ? g.key : cur === g.key ? null : cur))}
-          current={currentGroup === g.key}
-          labelOf={(n) => t(n.labelKey)}
-          onNavigate={() => {
-            setFly(null);
-            onNavigate?.();
-          }}
-        />
-      ))}
+        {admin && menu === "main" ? (
+          <div className="flex-none border-t border-[var(--border)] p-2">
+            <Link
+              ref={entryRef}
+              href={SETTINGS_HOME.href}
+              title={collapsed ? t(SETTINGS_HOME.labelKey) : undefined}
+              onClick={(e) => {
+                if (opensElsewhere(e)) return;
+                show("settings");
+                onNavigate?.();
+              }}
+              className={cn(ROW, "text-[var(--foreground)] hover:bg-[var(--surface-sunken)]", menuOf(pathname) === "settings" && "bg-[var(--surface-sunken)]")}
+            >
+              <SETTINGS_HOME.icon aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+              <span className="wc-nav-label min-w-0 flex-1 truncate">{t(SETTINGS_HOME.labelKey)}</span>
+              <ChevronRight aria-hidden className="wc-nav-label h-[14px] w-[14px] flex-none text-[var(--muted)]" />
+            </Link>
+          </div>
+        ) : null}
+      </div>
     </nav>
   );
 }
+
+/** A row that leads from one menu to the other. */
+const ROW =
+  "flex h-[38px] w-full flex-none items-center gap-[10px] whitespace-nowrap rounded-[var(--r-sm)] pl-4 pr-[10px] text-[13.5px] font-semibold transition-colors duration-[var(--dur-1)] max-[1023.98px]:h-11 max-[1023.98px]:text-[14px]";
 
 function NavGroup({
   group,
@@ -233,14 +314,14 @@ function NavLink({
   item,
   label,
   active,
-  top,
+  look,
   onNavigate,
 }: {
-  item: NavItem;
+  item: Pick<NavItem, "href" | "icon">;
   label: string;
   active: boolean;
-  /** a top-level link (Dashboard): icon + label like a group heading */
-  top?: boolean;
+  /** a link that is in no folding group has an icon: like a group's heading, or a little lower for a setting */
+  look?: "heading" | "setting";
   onNavigate?: () => void;
 }) {
   return (
@@ -251,16 +332,17 @@ function NavLink({
       title={label}
       className={cn(
         "relative flex w-full flex-none items-center gap-[10px] whitespace-nowrap rounded-[var(--r-sm)] transition-colors duration-[var(--dur-1)] max-[1023.98px]:h-11 max-[1023.98px]:text-[14px]",
-        top ? "h-[38px] pl-4 text-[13.5px] font-medium" : "h-[34px] pl-[42px] pr-[10px] text-[13px]",
+        look ? "pl-4 pr-[10px]" : "pl-[42px] pr-[10px]",
+        look === "heading" ? "h-[38px] text-[13.5px] font-medium" : "h-[34px] text-[13px]",
         active
           ? "bg-[var(--accent-subtle)] font-semibold text-[var(--foreground)]"
           : "text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)]",
       )}
     >
-      {active && !top ? (
+      {active && !look ? (
         <span aria-hidden className="absolute inset-y-[9px] left-[23px] w-[3px] rounded-[2px] bg-[var(--accent)]" />
       ) : null}
-      {top ? <item.icon aria-hidden className={cn("h-4 w-4 flex-none", active && "text-[var(--accent)]")} /> : null}
+      {look ? <item.icon aria-hidden className={cn("h-4 w-4 flex-none", active && "text-[var(--accent)]")} /> : null}
       <span className="wc-nav-label truncate">{label}</span>
     </Link>
   );

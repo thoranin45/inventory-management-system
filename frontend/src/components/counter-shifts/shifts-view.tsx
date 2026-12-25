@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { useSession } from "@/components/session-provider";
-import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,7 +16,6 @@ import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
 import { useShifts } from "@/lib/query/counter-sales";
-import { DiscountLimitDialog } from "./discount-limit-dialog";
 import { ShiftDrawer } from "./shift-drawer";
 import { ShiftStatus } from "./shift-status";
 
@@ -41,7 +39,6 @@ export function ShiftsView() {
   );
   const [shown, setShown] = React.useState<number | null>(null);
   const [open, setOpen] = React.useState(false);
-  const [limit, setLimit] = React.useState(false);
 
   if (!admin)
     return (
@@ -68,7 +65,6 @@ export function ShiftsView() {
       <PageHeader
         title={t("counterShifts.title")}
         subtitle={data ? t("counterShifts.subtitle", { n: data.pagination.total_items }) : t("counterShifts.loading")}
-        actions={<Button onClick={() => setLimit(true)}>{t("counterShifts.limit")}</Button>}
       />
       <div className="flex flex-wrap items-center gap-3">
         <FilterStrip
@@ -119,7 +115,6 @@ export function ShiftsView() {
         })}
       />
       <ShiftDrawer id={shown} open={open} onOpenChange={setOpen} />
-      <DiscountLimitDialog open={limit} onOpenChange={setLimit} />
     </div>
   );
 }

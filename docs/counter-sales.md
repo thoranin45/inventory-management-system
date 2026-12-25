@@ -83,8 +83,8 @@ the server gets only baht. The bill discount is spread over the lines in proport
 amounts, so VAT, the invoice, a return and the ledger all see the price really paid. A line may
 be free, a whole bill may not.
 
-A cashier can take off a percentage of the bill alone: `PUT /counter-sales/settings`, set on the
-Counter shifts page, **0 until an admin sets it**. Above it an admin types their own name and
+A cashier can take off a percentage of the bill alone: `PUT /counter-sales/settings`, set under
+**Settings → Cashier discount limit** (`/settings/discount-limit`), **0 until an admin sets it**. Above it an admin types their own name and
 password on the cashier's screen:
 
 - `POST /counter-sales/approvals` answers with a signed note for this bill, this cashier and at

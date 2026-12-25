@@ -1,5 +1,5 @@
 import type { MessageKey } from "@/lib/i18n/translate";
-import { NAV_ITEMS, type NavGroupKey, type NavItem } from "@/lib/nav";
+import { NAV_ITEMS, SETTINGS_HOME, type NavGroupKey, type NavItem } from "@/lib/nav";
 
 /**
  * Central route registry for breadcrumbs (Concept B R2). Each app route maps
@@ -8,8 +8,9 @@ import { NAV_ITEMS, type NavGroupKey, type NavItem } from "@/lib/nav";
  * linked parent page. Purely presentational — never fetches data.
  */
 export interface RouteTrail {
-  group: NavGroupKey;
-  page: NavItem;
+  /** null for the list of settings, which is above the settings groups */
+  group: NavGroupKey | null;
+  page: Omit<NavItem, "group">;
   /** set for detail/sub routes: the page above becomes a link */
   leaf?: MessageKey;
   /** the page shows its own way back to the list, document by document */
@@ -51,6 +52,8 @@ const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
   [/^\/bank\/import$/, "bank", "routes.bankImport"],
   [/^\/month-end$/, "month-end"],
   [/^\/accounting-reports$/, "accounting-reports"],
+  [/^\/settings\/discount-limit$/, "discount-limit"],
+  [/^\/settings\/bank-accounts$/, "bank-accounts"],
   [/^\/users$/, "users"],
   [/^\/imports$/, "imports"],
   [/^\/integrations$/, "integrations"],
@@ -95,6 +98,7 @@ const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
 /** Trail for a pathname, or null for routes outside the registry. */
 export function resolveRoute(pathname: string): RouteTrail | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === SETTINGS_HOME.href) return { group: null, page: SETTINGS_HOME };
   for (const [pattern, navKey, leaf] of RULES) {
     const match = path.match(pattern);
     if (!match) continue;
@@ -110,7 +114,7 @@ export function resolveRoute(pathname: string): RouteTrail | null {
 
 /** Every concrete route the registry covers (used by tests). */
 export const REGISTERED_ROUTE_EXAMPLES = [
-  "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/stock", "/warehouses", "/inventory/ledger",
+  "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/settings", "/settings/discount-limit", "/settings/bank-accounts", "/stock", "/warehouses", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments", "/stock-adjustments/new",
   "/counter", "/counter-shifts", "/sales", "/sales/7", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders", "/purchase-orders/7",
   "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",
