@@ -1,4 +1,4 @@
-"""The history of an order, the documents made from it, and notes for the team (/api/v1/documents)."""
+"""The history of a document, the ones it is linked to, and notes for the team (/api/v1/documents)."""
 from decimal import Decimal
 from uuid import uuid4
 
@@ -7,13 +7,17 @@ import pytest
 from app.models import AuditLog
 from tests import test_invoices as invoices
 from tests import test_payables as payables
+from tests import test_payments as payments
+from tests import test_quotations as quotations
 from tests import test_sales_order as sales
 from tests.test_invoices import customer, make_order  # noqa: F401
 from tests.test_payables import supplier  # noqa: F401
+from tests.test_quotations import products  # noqa: F401
 from tests.test_sales_order_fulfillment import action, advance, fulfillment  # noqa: F401
 from tests.test_stock import _create_product
 
 API = "/api/v1/documents"
+FINANCE = ("QUOTATION", "INVOICE", "ADJUSTMENT_NOTE", "BILLING_NOTE", "PAYMENT_RECEIPT")
 
 
 def _trail(client, headers, kind, document_id) -> dict:
@@ -163,11 +167,11 @@ def test_attached_files_are_in_the_history_of_an_admin_only(client, admin_header
 
 
 def test_unknown_documents_and_visitors(client, admin_headers):
-    for kind in ("SALES_ORDER", "PURCHASE_ORDER"):
+    for kind in ("SALES_ORDER", "PURCHASE_ORDER", *FINANCE):
         assert client.get(f"{API}/{kind}/999999999/trail", headers=admin_headers).status_code == 404
         assert client.post(f"{API}/{kind}/999999999/notes", headers=admin_headers,
                            json={"text": "x"}).status_code == 404
-    assert client.get(f"{API}/INVOICE/1/trail", headers=admin_headers).status_code == 422
+    assert client.get(f"{API}/COUNTER_SALE/1/trail", headers=admin_headers).status_code == 422
     assert client.get(f"{API}/SALES_ORDER/1/trail").status_code == 401
 
 
@@ -177,3 +181,109 @@ def test_a_draft_tells_who_made_it(client, admin_headers, admin_user):
                                       product["id"], quantity="1.000", unit_price=1)
     trail = _trail(client, admin_headers, "SALES_ORDER", order["sales_order_id"])
     assert [(e["action"], e["username"]) for e in trail["history"]] == [("CREATE_SALES_ORDER", admin_user.username)]
+
+
+# ================================================================ the finance documents
+
+
+def _links(trail) -> list[tuple]:
+    return [(link["kind"], link["number"]) for link in trail["links"]]
+
+
+def test_a_quotation_leads_to_its_order_and_to_the_one_that_replaced_it(client, admin_headers, admin_user, customer,  # noqa: F811
+                                                                       products):  # noqa: F811
+    first = quotations._issued(client, admin_headers, customer, products)
+    draft = quotations._act(client, admin_headers, first["id"], "revise").json()["data"]
+    # the first one was voided by it, and each names the other
+    trail = _trail(client, admin_headers, "QUOTATION", first["id"])
+    assert _steps(trail) == [("ISSUE_QUOTATION", "DRAFT", "ISSUED"), ("VOID_QUOTATION", "ISSUED", "VOID")]
+    assert [(link["id"], link["number"], link["status"]) for link in trail["links"]] == [(draft["id"], None, "DRAFT")]
+
+    for step in ("issue", "accept", "convert"):
+        moved = quotations._act(client, admin_headers, draft["id"], step)
+        assert moved.status_code in (200, 201), moved.text
+    second = moved.json()["data"]
+    trail = _trail(client, admin_headers, "QUOTATION", second["id"])
+    assert _links(trail) == [("QUOTATION", first["quotation_number"]), ("SALES_ORDER", second["sales_order_number"])]
+    assert _steps(trail) == [("ISSUE_QUOTATION", "DRAFT", "ISSUED"), ("ACCEPT_QUOTATION", "ISSUED", "ACCEPTED"),
+                             ("CONVERT_QUOTATION", "ACCEPTED", "CONVERTED")]
+    assert {e["username"] for e in trail["history"]} == {admin_user.username}
+    # the steps of the order and of the first quotation are told on their own pages
+    assert all(e["document"] is None for e in trail["history"])
+
+
+def test_an_invoice_with_everything_that_came_out_of_it(client, admin_headers, make_order, customer):  # noqa: F811
+    order = make_order()
+    invoice = invoices._issued(client, admin_headers, order)
+    assert _links(_trail(client, admin_headers, "INVOICE", invoice["id"])) == [("SALES_ORDER", order.so_number)]
+
+    note = client.post(invoices.ADJ, headers=admin_headers,
+                       json=invoices._note(invoice, [(invoice["items"][1]["id"], "3", "20.00")])).json()["data"]
+    note = invoices._act(client, admin_headers, invoices.ADJ, note["id"], "issue").json()["data"]
+    billing = client.post(payments.BN, headers=admin_headers,
+                          json={"customer_id": customer.id, "invoice_ids": [invoice["id"]]}).json()["data"]
+    billing = client.post(f"{payments.BN}/{billing['id']}/issue", headers=admin_headers).json()["data"]
+    receipt = payments._paid(client, admin_headers, customer.id, [(invoice["id"], "701.26")])
+
+    trail = _trail(client, admin_headers, "INVOICE", invoice["id"])
+    assert _links(trail) == [("SALES_ORDER", order.so_number), ("ADJUSTMENT_NOTE", note["adjustment_number"]),
+                             ("BILLING_NOTE", billing["billing_number"]), ("PAYMENT_RECEIPT", receipt["receipt_number"])]
+    assert _steps(trail) == [("ISSUE_INVOICE", "DRAFT", "ISSUED")]
+    told = [(e["action"], e["document"] and e["document"]["number"]) for e in reversed(trail["history"])]
+    assert told == [("CREATE_INVOICE", None), ("ISSUE_INVOICE", None),
+                    ("CREATE_ADJUSTMENT_NOTE", note["adjustment_number"]),
+                    ("ISSUE_ADJUSTMENT_NOTE", note["adjustment_number"]),
+                    ("CREATE_BILLING_NOTE", billing["billing_number"]),
+                    ("ISSUE_BILLING_NOTE", billing["billing_number"]), ("CREATE_RECEIPT", receipt["receipt_number"])]
+
+    # each of the others leads back, with what the invoice still owes
+    trail = _trail(client, admin_headers, "ADJUSTMENT_NOTE", note["id"])
+    assert _links(trail) == [("SALES_ORDER", order.so_number), ("INVOICE", invoice["invoice_number"])]
+    assert (trail["links"][1]["payment_status"], trail["links"][1]["balance"]) == ("PAID", "0.00")
+    assert _steps(trail) == [("ISSUE_ADJUSTMENT_NOTE", "DRAFT", "ISSUED")]
+    assert all(e["document"] is None for e in trail["history"])
+
+
+def test_a_receipt_was_never_a_draft(client, admin_headers, make_order, customer):  # noqa: F811
+    first, second = (invoices._issued(client, admin_headers, make_order()) for _ in range(2))
+    receipt = payments._paid(client, admin_headers, customer.id, [(first["id"], "61.26"), (second["id"], "761.26")])
+    trail = _trail(client, admin_headers, "PAYMENT_RECEIPT", receipt["id"])
+    assert _links(trail) == [("INVOICE", first["invoice_number"]), ("INVOICE", second["invoice_number"])]
+    assert [link["payment_status"] for link in trail["links"]] == ["PARTIAL", "PAID"]
+    assert [(e["action"], e["from_status"], e["to_status"]) for e in trail["history"]] == [("CREATE_RECEIPT", None, None)]
+
+    voided = client.post(f"{payments.RC}/{receipt['id']}/void", headers=admin_headers, json={"reason": "ผิดใบ"})
+    assert voided.status_code == 200, voided.text
+    assert _steps(_trail(client, admin_headers, "PAYMENT_RECEIPT", receipt["id"])) == [("VOID_RECEIPT", "ISSUED", "VOID")]
+
+
+def test_a_billing_note_shows_what_was_received_since(client, admin_headers, make_order, customer):  # noqa: F811
+    invoice = invoices._issued(client, admin_headers, make_order())
+    payments._paid(client, admin_headers, customer.id, [(invoice["id"], "61.26")])  # before the note: not collected by it
+    note = client.post(payments.BN, headers=admin_headers,
+                       json={"customer_id": customer.id, "invoice_ids": [invoice["id"]]}).json()["data"]
+    assert client.post(f"{payments.BN}/{note['id']}/issue", headers=admin_headers).status_code == 200
+    assert _trail(client, admin_headers, "BILLING_NOTE", note["id"])["links"] == []
+
+    receipt = payments._paid(client, admin_headers, customer.id, [(invoice["id"], "700.00")])
+    trail = _trail(client, admin_headers, "BILLING_NOTE", note["id"])
+    assert _links(trail) == [("PAYMENT_RECEIPT", receipt["receipt_number"])]
+    assert _steps(trail) == [("ISSUE_BILLING_NOTE", "DRAFT", "ISSUED")]
+    assert trail["history"][0]["document"]["number"] == receipt["receipt_number"]
+
+
+def test_finance_documents_are_for_an_admin_only(client, admin_headers, warehouse_headers, make_order):  # noqa: F811
+    invoice = invoices._issued(client, admin_headers, make_order())
+    for kind in FINANCE:  # the same answer whether it exists or not
+        for method, tail, body in (("get", "trail", {}), ("post", "notes", {"json": {"text": "x"}})):
+            for document_id in (invoice["id"], 999999999):
+                refused = getattr(client, method)(f"{API}/{kind}/{document_id}/{tail}", headers=warehouse_headers, **body)
+                assert refused.status_code == 403, (kind, method)
+
+    url = f"{API}/INVOICE/{invoice['id']}/notes"
+    assert client.post(url, headers=admin_headers, json={"text": "ลูกค้าขอเลื่อนจ่าย"}).status_code == 201
+    note = _trail(client, admin_headers, "INVOICE", invoice["id"])["history"][0]
+    assert (note["action"], note["detail"], note["to_status"]) == ("ADD_NOTE", "ลูกค้าขอเลื่อนจ่าย", None)
+    # and it is on the order's page as well, under the invoice's number
+    on_order = _trail(client, admin_headers, "SALES_ORDER", invoice["sales_order_id"])["history"][0]
+    assert (on_order["action"], on_order["document"]["number"]) == ("ADD_NOTE", invoice["invoice_number"])
