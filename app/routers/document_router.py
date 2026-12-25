@@ -1,4 +1,4 @@
-"""/api/v1/documents: the history of an order, the documents made from it, and notes for the team."""
+"""/api/v1/documents: the history of a document, the ones it is linked to, and notes for the team."""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path

@@ -24,6 +24,7 @@ import {
 import { businessToday, thaiDateHint } from "@/lib/business-date";
 import { sumDecimals } from "@/lib/decimal";
 import { formatDocDate } from "@/lib/format";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useSaveBillingDraft } from "@/lib/query/payments";
 import { CustomerPicker, useOpenInvoices } from "./payment-parts";
@@ -166,11 +167,12 @@ export function BillingFormDrawer({ open, onOpenChange, draft, onSaved }: {
   onSaved: (note: BillingDetail) => void;
 }) {
   const t = useT();
+  const shown = useLinger(open);
   const title = draft ? t("billing.editTitle", { id: draft.id }) : t("billing.newTitle");
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={title}>
-        {open ? <FormBody draft={draft} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
+        {shown ? <FormBody key={shown} draft={draft} onCancel={() => onOpenChange(false)} onSaved={onSaved} /> : null}
       </DrawerContent>
     </Drawer>
   );

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Banknote, ClipboardList, FileMinus, FileText, ReceiptText } from "lucide-react";
+import { Banknote, ClipboardList, FileMinus, FileText, ReceiptText, ShoppingCart } from "lucide-react";
 
 import type { DocKind, LinkedDocument } from "@/lib/api/schemas/document-trail";
 import { useT } from "@/lib/i18n/client";
@@ -12,7 +12,9 @@ import { KIND_LABEL, linkedNumber, linkedState, type Tone } from "./kinds";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
-const ICON: Partial<Record<DocKind, Icon>> = {
+const ICON: Record<DocKind, Icon> = {
+  SALES_ORDER: ShoppingCart,
+  PURCHASE_ORDER: ShoppingCart,
   QUOTATION: FileText,
   INVOICE: ReceiptText,
   ADJUSTMENT_NOTE: FileMinus,
@@ -47,7 +49,7 @@ function TileText({ icon: Icon, label, number, state, tone = "plain" }: { icon: 
   );
 }
 
-/** The documents made from the order: each appears once it exists, with its number and where it stands. */
+/** The documents this one was made from, or that were made from it: each with its number and where it stands. */
 export function LinkedDocuments({ links, children }: { links: readonly LinkedDocument[]; children?: React.ReactNode }) {
   const t = useT();
   return (
@@ -56,7 +58,7 @@ export function LinkedDocuments({ links, children }: { links: readonly LinkedDoc
         const { text, tone } = linkedState(t, link);
         return (
           <DocLink key={`${link.kind}-${link.id}`} stop={link} className={TILE}>
-            <TileText icon={ICON[link.kind] ?? FileText} label={t(KIND_LABEL[link.kind])} number={linkedNumber(t, link)} state={text} tone={tone} />
+            <TileText icon={ICON[link.kind]} label={t(KIND_LABEL[link.kind])} number={linkedNumber(t, link)} state={text} tone={tone} />
           </DocLink>
         );
       })}
@@ -67,7 +69,7 @@ export function LinkedDocuments({ links, children }: { links: readonly LinkedDoc
 
 type Tile = React.ComponentProps<typeof TileText>;
 
-/** A place of work on the order that is not a document: picking, packing, receiving. */
+/** A place of work on an order that is not a document: picking, packing, receiving. */
 export function LinkedPlace({ href, ...text }: { href: string } & Tile) {
   return (
     <Link href={href} className={TILE}>

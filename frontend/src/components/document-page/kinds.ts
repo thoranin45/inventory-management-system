@@ -19,6 +19,13 @@ export type Tone = "good" | "wait" | "bad" | "plain";
 
 const STATUS: Record<string, [MessageKey, Tone]> = {
   DRAFT: ["status.DRAFT", "wait"],
+  CONFIRMED: ["status.CONFIRMED", "wait"],
+  PICKING: ["status.PICKING", "wait"],
+  PACKING: ["status.PACKING", "wait"],
+  READY_TO_SHIP: ["status.READY_TO_SHIP", "wait"],
+  SHIPPED: ["status.SHIPPED", "good"],
+  COMPLETED: ["status.COMPLETED", "good"],
+  CANCELLED: ["status.CANCELLED", "plain"],
   VOID: ["status.VOID", "plain"],
   REJECTED: ["docPage.quoteRejected", "plain"],
   EXPIRED: ["status.EXPIRED", "plain"],

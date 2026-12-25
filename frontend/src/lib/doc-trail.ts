@@ -11,8 +11,9 @@ import type { DocKind } from "@/lib/api/schemas/document-trail";
  *
  *  - Opening a document from a list starts the trail; a link inside a document
  *    adds to it; a document that is already in it is gone back to, never added twice.
- *  - An order has a page. The finance documents open in a panel over the page or
- *    list they were opened from, so closing the panel is going back too.
+ *  - A document has a page. Those of the purchase side (bills, vouchers) open in
+ *    a panel over the page or list they were opened from, so closing it is going
+ *    back too.
  *  - The trail is kept for each address of this tab, so Reload and the browser's
  *    Back show the one that belongs there.
  */
@@ -51,8 +52,8 @@ const LIST_PATH: Record<DocKind, string> = {
 };
 export const listPath = (kind: DocKind) => LIST_PATH[kind];
 
-/** The orders have a page of their own; the other documents open beside their list. */
-const hasPage = (kind: DocKind) => kind === "SALES_ORDER" || kind === "PURCHASE_ORDER";
+/** Supplier bills and payment vouchers still open beside their list; every other document has a page. */
+const hasPage = (kind: DocKind) => kind !== "SUPPLIER_BILL" && kind !== "PAYMENT_VOUCHER";
 export const documentHref = (kind: DocKind, id: number) => (hasPage(kind) ? `${LIST_PATH[kind]}/${id}` : `${LIST_PATH[kind]}?open=${id}`);
 
 const EMPTY: Trail = { list: null, stops: [], at: -1 };

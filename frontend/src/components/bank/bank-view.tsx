@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { QuickEntryForm } from "@/components/gl/money/quick-entry-form";
 import { moneyAccounts } from "@/components/gl/money/quick-entry-model";
-import { ReceiptFormDrawer } from "@/components/payments/receipt-form";
+import { PaymentDialog } from "@/components/payments/receipt-form";
 import { VoucherFormDrawer } from "@/components/payables/voucher-form";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
@@ -305,10 +305,10 @@ function Transactions({ accounts }: { accounts: BankAccount[] }) {
         })}
       />
       <TransactionDrawer id={current?.id ?? null} open={open === "transaction"} onClose={close} onRecord={record} />
-      <ReceiptFormDrawer
+      <PaymentDialog
         open={open === "receipt"}
         onOpenChange={close}
-        preset={suggestion?.party_id ? { customerId: suggestion.party_id, customerName: suggestion.party_name, invoiceId: null } : null}
+        preset={suggestion?.party_id ? { customerId: suggestion.party_id, customerName: suggestion.party_name, invoiceIds: [] } : null}
         bank={money ? { money, invoiceIds: documentIds } : null}
         onSaved={close}
       />

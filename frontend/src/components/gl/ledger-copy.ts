@@ -26,13 +26,13 @@ export function sourceHref(sourceType: string, sourceId: number | null, document
   const search = documentNumber ? `?search=${encodeURIComponent(documentNumber)}` : "";
   switch (sourceType.replace(VOID, "")) {
     case "INVOICE":
-      return `/invoices?open=${sourceId}`;
+      return `/invoices/${sourceId}`;
     case "ADJUSTMENT_NOTE":
-      return `/adjustment-notes?open=${sourceId}`;
+      return `/adjustment-notes/${sourceId}`;
     case "COUNTER_REFUND": // it is named after its adjustment note
       return `/adjustment-notes${search}`;
     case "PAYMENT_RECEIPT":
-      return `/payment-receipts?open=${sourceId}`;
+      return `/payment-receipts/${sourceId}`;
     case "SUPPLIER_BILL":
       return `/supplier-bills?open=${sourceId}`;
     case "PAYMENT_VOUCHER":

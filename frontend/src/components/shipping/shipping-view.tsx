@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { useOpenOrder } from "@/components/document-page/doc-trail";
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -43,7 +43,7 @@ export function ShippingView() {
   const pg = data?.pagination;
   const total = pg?.total_items ?? rows.length;
 
-  const openOrder = useOpenOrder("SALES_ORDER");
+  const openOrder = useOpenDocument("SALES_ORDER");
 
   const packed = (r: SalesOrderRow) => formatProgressPercent(r.packed_pct, soPackingComplete(r.status));
 

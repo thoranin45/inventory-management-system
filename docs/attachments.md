@@ -15,9 +15,9 @@ The entry of a document takes no files of its own: attach them to the document.
 
 ## Using it
 
-- **In the document's drawer**, or on the page of an order, under *Attached files*: drop files, choose them,
-  or take a photo (phones and tablets). A file opens beside the drawer, like the
-  document's own PDF, and one document is shown at a time.
+- **On the page of an order or a receipt**, or in the drawer of a document that has no page, under
+  *Attached files*: drop files, choose them, or take a photo (phones and tablets). A file
+  opens like the document's own PDF, and one document is shown at a time.
 - **Money in and out** has the same field in its form. The entry is saved first;
   when a file is refused, the page says so and the entry stands.
 - **A stock adjustment request** offers *Attach a photo or file* right after it

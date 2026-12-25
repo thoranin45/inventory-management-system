@@ -8,7 +8,7 @@ import { useStatusLabel } from "@/components/orders/status-label";
 import { Button } from "@/components/ui/button";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import { NOTE_MAX, type HistoryEvent, type OrderKind } from "@/lib/api/schemas/document-trail";
+import { NOTE_MAX, type HistoryEvent, type PageKind } from "@/lib/api/schemas/document-trail";
 import { auditActionText } from "@/lib/audit-copy";
 import { historyDetail } from "@/lib/document-history";
 import { plainNumber } from "@/lib/api/schemas/units";
@@ -24,7 +24,7 @@ import { linkedNumber } from "./kinds";
 const NEWEST = 4;
 
 /** Who did what, newest first, with a box to write a note for the team. */
-export function DocumentHistory({ kind, id }: { kind: OrderKind; id: number }) {
+export function DocumentHistory({ kind, id }: { kind: PageKind; id: number }) {
   const t = useT();
   const trail = useDocumentTrail(kind, id);
   const [all, setAll] = React.useState(false);
@@ -41,7 +41,7 @@ export function DocumentHistory({ kind, id }: { kind: OrderKind; id: number }) {
       {trail.isError ? <ErrorState error={trail.error} onRetry={() => void trail.refetch()} compact /> : null}
       <ul className="flex flex-col gap-4">
         {(all ? events : events.slice(0, NEWEST)).map((event) => (
-          <Entry key={event.id} event={event} />
+          <Entry key={event.id} event={event} of={kind} />
         ))}
       </ul>
       {older > 0 ? (
@@ -53,9 +53,10 @@ export function DocumentHistory({ kind, id }: { kind: OrderKind; id: number }) {
   );
 }
 
-function Entry({ event }: { event: HistoryEvent }) {
+function Entry({ event, of }: { event: HistoryEvent; of: PageKind }) {
   const { t, locale } = useI18n();
-  const status = useStatusLabel();
+  const statusLabel = useStatusLabel();
+  const status = (code: string) => (of === "QUOTATION" && code === "REJECTED" ? t("docPage.quoteRejected") : statusLabel(code));
   const detail = historyDetail(event, locale);
   const note = event.action === "ADD_NOTE";
   return (
@@ -118,7 +119,7 @@ function Entry({ event }: { event: HistoryEvent }) {
   );
 }
 
-function NoteBox({ kind, id }: { kind: OrderKind; id: number }) {
+function NoteBox({ kind, id }: { kind: PageKind; id: number }) {
   const t = useT();
   const fieldId = React.useId();
   const add = useAddNote(kind, id);

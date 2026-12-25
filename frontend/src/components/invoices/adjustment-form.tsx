@@ -27,6 +27,7 @@ import { unitsOfLine } from "@/lib/api/schemas/units";
 import { businessDayOf } from "@/lib/business-date";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { formatDocDate, formatMoney, formatQty, shortReceiptRef } from "@/lib/format";
+import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useInvoice, useSaveAdjustmentDraft } from "@/lib/query/invoices";
 import { errorText, Field, inputCls } from "./doc-parts";
@@ -332,12 +333,13 @@ export function AdjustmentFormDrawer({
   onSaved: (note: AdjustmentDetail) => void;
 }) {
   const t = useT();
+  const shown = useLinger(open);
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent title={draft ? t("adjustments.editTitle", { id: draft.id }) : t("adjustments.newTitle")}>
-        {open && invoiceId !== null ? (
+        {shown && invoiceId !== null ? (
           <FormBody
-            key={`${invoiceId}-${draft?.id ?? "new"}`}
+            key={shown}
             invoiceId={invoiceId}
             draft={draft}
             onClose={() => onOpenChange(false)}

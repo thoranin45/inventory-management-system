@@ -49,16 +49,14 @@ vi.mock("@/lib/query/sales", () => ({
 vi.mock("@/lib/query/invoices", () => ({ useCreateInvoiceFromOrder: () => createInvoice }));
 let links: LinkedDocument[] = [];
 let history: HistoryEvent[] = [];
-let trailLoaded = true;
+let trailFailed = false;
 vi.mock("@/lib/query/document-trail", () => ({
-  useDocumentTrail: () => ({ data: trailLoaded ? { links, history } : undefined, isLoading: !trailLoaded, isError: false }),
+  useDocumentTrail: () => ({ data: trailFailed ? undefined : { links, history }, isLoading: false, isError: trailFailed, error: new Error("down"), refetch: vi.fn() }),
   useAddNote: () => addNote,
 }));
-// the panels, forms and papers have their own suites: here only what the page tells them
-const finance = vi.hoisted(() => ({ openInvoice: vi.fn(), openPayment: vi.fn(), open: vi.fn(() => true), isOpen: false }));
-vi.mock("@/components/invoices/finance-drawers", () => ({
-  useFinanceDrawers: (page: unknown) => ({ ...finance, host: { page, open: finance.open, close: vi.fn() }, drawers: null }),
-}));
+// the payment box, forms and papers have their own suites: here only what the page tells them
+const finance = vi.hoisted(() => ({ goTo: vi.fn(), openPayment: vi.fn() }));
+vi.mock("@/components/invoices/finance-drawers", () => ({ useFinanceDrawers: () => ({ ...finance, drawers: null }) }));
 vi.mock("./order-payment", () => ({ PaymentSection: ({ role }: { role: string }) => <div data-testid="payment" data-role={role} /> }));
 vi.mock("@/components/documents/attachments", () => ({ AttachmentsSection: () => <div data-testid="files" /> }));
 vi.mock("./return-form", () => ({ ReturnDrawer: ({ open }: { open: boolean }) => (open ? <div data-testid="return" /> : null) }));
@@ -128,10 +126,10 @@ const choose = async (name: string) => {
 
 beforeEach(() => {
   for (const m of all) Object.assign(m, mutation());
-  for (const f of [push, replace, toast.success, toast.error, finance.openInvoice, finance.openPayment, finance.open, form]) f.mockClear();
+  for (const f of [push, replace, toast.success, toast.error, finance.goTo, finance.openPayment, form]) f.mockClear();
   links = [];
   history = [];
-  trailLoaded = true;
+  trailFailed = false;
   failed = undefined;
   resetTrail();
   window.sessionStorage.clear();
@@ -291,13 +289,12 @@ describe("SalesOrderPage: the next step", () => {
 });
 
 describe("SalesOrderPage: the money after shipping", () => {
-  it("makes the invoice (or finds the one there is) and opens it here", async () => {
+  it("makes the invoice (or finds the one there is) and goes to it", async () => {
     createInvoice.mutate.mockImplementation((_id, { onSuccess }) => onSuccess({ id: 5, invoice_created: false }));
     show({ status: "SHIPPED" });
     await userEvent.click(screen.getByRole("button", { name: "Create invoice" }));
     expect(createInvoice.mutate).toHaveBeenCalledWith(7, expect.anything());
-    expect(finance.openInvoice).toHaveBeenCalledWith(5);
-    expect(push).not.toHaveBeenCalled();
+    expect(finance.goTo).toHaveBeenCalledWith("INVOICE", 5);
   });
 
   it("records the payment of the invoice that is owed", async () => {
@@ -305,11 +302,11 @@ describe("SalesOrderPage: the money after shipping", () => {
     show({ status: "SHIPPED" });
     expect(screen.getByText("The customer owes ฿1,337.50 on INV-2026-0004, due 17/01/2027.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Receive payment" }));
-    expect(finance.openPayment).toHaveBeenCalledWith({ customerId: 3, customerName: "Acme Foods", invoiceId: 12 });
+    expect(finance.openPayment).toHaveBeenCalledWith({ customerId: 3, customerName: "Acme Foods", invoiceIds: [12] });
   });
 
-  it("offers nothing before it knows which documents there are", () => {
-    trailLoaded = false;
+  it("offers nothing when it could not learn which documents there are", () => {
+    trailFailed = true;
     show({ status: "SHIPPED" });
     for (const name of ["Create invoice", "Complete order"]) expect(button(name)).toBeNull();
   });
@@ -322,20 +319,17 @@ describe("SalesOrderPage: the money after shipping", () => {
 });
 
 describe("SalesOrderPage: linked documents", () => {
-  it("each shows its number and where it stands, and opens over this page", async () => {
+  it("each shows its number and where it stands, and leads to its page", () => {
     links = [invoice(), { ...invoice({ kind: "PAYMENT_RECEIPT", id: 4, number: "RC-2026-0009", amount: "100.00", balance: null, payment_status: null }) }];
     show({ status: "SHIPPED" });
-    const place = within(screen.getByRole("region", { name: "Documents made from this order" }));
+    const place = within(screen.getByRole("region", { name: "Documents it belongs with" }));
     expect(place.getByRole("link", { name: /INV-2026-0004/ })).toHaveTextContent("Unpaid ฿1,337.50");
-    const receipt = place.getByRole("link", { name: /RC-2026-0009/ });
-    expect(receipt).toHaveAttribute("href", "/payment-receipts?open=4"); // for a new tab
-    await userEvent.click(receipt);
-    expect(finance.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "PAYMENT_RECEIPT", id: 4 }));
+    expect(place.getByRole("link", { name: /RC-2026-0009/ })).toHaveAttribute("href", "/payment-receipts/4");
   });
 
   it("nothing is there before it exists", () => {
     show({ status: "DRAFT" });
-    expect(screen.getByRole("region", { name: "Documents made from this order" })).toBeEmptyDOMElement();
+    expect(screen.getByRole("region", { name: "Documents it belongs with" })).toBeEmptyDOMElement();
   });
 
   it("the packing slip and the label, once it is packed", async () => {
@@ -512,8 +506,7 @@ describe("SalesOrderPage: history and notes", () => {
     expect(items).toHaveLength(4);
     expect(items[0]).toHaveTextContent("Deliver before 2 pm");
     expect(items[2]).toHaveTextContent(/nok.*Packing.*Shipped/);
-    await userEvent.click(panel.getByRole("link", { name: "INV-2026-0004" }));
-    expect(finance.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "INVOICE", id: 12 }));
+    expect(panel.getByRole("link", { name: "INV-2026-0004" })).toHaveAttribute("href", "/invoices/12");
     await userEvent.click(panel.getByRole("button", { name: "Show 2 more" }));
     expect(panel.getAllByRole("listitem")).toHaveLength(6);
   });
@@ -548,7 +541,7 @@ describe("SalesOrderPage: the way here", () => {
     show();
     expect(trail().getByRole("link", { name: "Sales" })).toHaveAttribute("href", "/sales");
     expect(trail().getByText("SO-000007")).toHaveAttribute("aria-current", "page");
-    expect(button("Next order in the list")).toBeNull();
+    expect(button("Next one in the list")).toBeNull();
   });
 
   it("from the list: back to it as it was, and to the orders beside this one", async () => {
@@ -558,8 +551,8 @@ describe("SalesOrderPage: the way here", () => {
     show();
     expect(trail().getByRole("link", { name: "Sales" })).toHaveAttribute("href", "/sales?q=mae");
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
-    expect(button("Next order in the list")).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Previous order in the list" }));
+    expect(button("Next one in the list")).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Previous one in the list" }));
     expect(replace).toHaveBeenCalledWith("/sales/8");
   });
 
@@ -574,10 +567,7 @@ describe("SalesOrderPage: the way here", () => {
     show();
     expect(trail().getAllByRole("listitem").map((i) => i.textContent)).toEqual(["Sales", "…", "RC-2", "ADJ-3", "SO-000007"]);
     await userEvent.click(trail().getByRole("button", { name: "1 earlier documents" }));
-    // it was on another page, so it is gone to, not opened here
     const first = screen.getByRole("menuitem", { name: /INV-1/ });
-    expect(first).toHaveAttribute("href", "/invoices?open=1");
-    await userEvent.click(first);
-    expect(finance.open).not.toHaveBeenCalled();
+    expect(first).toHaveAttribute("href", "/invoices/1");
   });
 });

@@ -13,7 +13,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
-import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
+import { useOpenFromUrl } from "@/lib/hooks/use-open-from-url";
 import { methodLabel } from "@/components/payments/payment-parts";
 import { startTrail } from "@/lib/doc-trail";
 import { VOUCHER_FILTER_TABS, type VoucherRow } from "@/lib/api/schemas/payables";

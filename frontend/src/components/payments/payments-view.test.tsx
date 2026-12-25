@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-let search = "";
+import { resetTrail } from "@/lib/doc-trail";
+
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push }),
   usePathname: () => "/invoices",
-  useSearchParams: () => new URLSearchParams(search),
+  useSearchParams: () => new URLSearchParams(""),
 }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role: "admin" } }) }));
 
@@ -30,14 +32,16 @@ const invDetail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 let invoice = invDetail();
+let billing: object | undefined;
 const page = <T,>(items: T[]) => ({
   data: { items, pagination: { page: 1, page_size: 20, total_items: items.length, total_pages: 1 } },
   isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn(),
 });
-const mut = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: undefined });
+const mut = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false, error: undefined });
 const recordMut = mut();
 const voidMut = mut();
 const saveBillingMut = mut();
+const billingMut = mut();
 const exportRun = vi.fn();
 
 vi.mock("@/lib/query/invoices", () => ({
@@ -55,6 +59,10 @@ vi.mock("@/lib/query/invoices", () => ({
   openAdjustmentPdf: vi.fn(),
 }));
 
+vi.mock("@/lib/query/document-trail", () => ({
+  useDocumentTrail: () => ({ data: { links: [], history: [] }, isLoading: false, isError: false }),
+  useAddNote: () => mut(),
+}));
 const receipt = {
   id: 9, receipt_number: "RC-2026-0001", status: "ISSUED", customer_id: 3, customer_name: "ร้านลูกค้าดี",
   received_date: "2026-11-27", method: "TRANSFER", reference: "KBANK 1", amount_total: "693.00", wht_total: "7.00",
@@ -74,10 +82,10 @@ vi.mock("@/lib/query/payments", () => ({
   useVoidReceipt: () => voidMut,
   openReceiptPdf: vi.fn(),
   useBillingNotes: () => page([]),
-  useBillingNote: () => ({ data: undefined, isLoading: true }),
+  useBillingNote: () => ({ data: billing, isLoading: billing === undefined, isError: false }),
   useSaveBillingDraft: () => saveBillingMut,
   useDeleteBillingDraft: () => mut(),
-  useBillingAction: () => mut(),
+  useBillingAction: () => billingMut,
   openBillingPdf: vi.fn(),
   useArAging: () => ({
     data: {
@@ -94,18 +102,21 @@ vi.mock("@/lib/query/payments", () => ({
 vi.mock("@/lib/query/sales", () => ({
   useCustomerSearch: () => ({ data: [{ id: 3, customer_name: "ร้านลูกค้าดี", phone: null, email: null }], isFetching: false }),
 }));
+const toastSuccess = vi.fn();
 const toastError = vi.fn();
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) } }));
+vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) } }));
 const binary = vi.fn();
 vi.mock("@/lib/api/binary", () => ({ bffBinary: (path: string) => binary(path) }));
 const printPdf = vi.fn();
 vi.mock("@/lib/pdf/print", () => ({ usePrintPdf: () => printPdf }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
-import { InvoicesView } from "@/components/invoices/invoices-view";
+import { InvoicePage } from "@/components/invoices/invoice-page";
 import { LanguageProvider } from "@/lib/i18n/client";
 import { ArAgingView } from "./ar-aging-view";
+import { BillingPage } from "./billing-page";
 import { BillingView } from "./billing-view";
+import { ReceiptPage } from "./receipt-page";
 import { ReceiptsView } from "./receipts-view";
 
 function wrap(ui: React.ReactNode) {
@@ -113,29 +124,53 @@ function wrap(ui: React.ReactNode) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
+/** The box, from the blue button of the invoice's page. */
+async function payFromInvoice() {
+  wrap(<InvoicePage id={5} />);
+  await userEvent.click(screen.getByRole("button", { name: "Receive payment" }));
+  return screen.findByRole("dialog", { name: "Record payment" });
+}
+
+/** A part of the box that is folded away until it is needed. */
+async function unfold(form: HTMLElement, name: string | RegExp) {
+  const button = within(form).getByRole("button", { name });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
+async function voidFromMenu() {
+  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  return within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Void/ });
+}
+
 beforeEach(() => {
+  resetTrail();
   openInvoices = [invRow, invRow2];
-  search = "";
   invoice = invDetail();
-  for (const m of [recordMut, voidMut, saveBillingMut]) m.mutate.mockReset();
+  billing = undefined;
+  for (const m of [recordMut, voidMut, saveBillingMut, billingMut]) {
+    m.mutate.mockReset();
+    m.mutateAsync.mockReset();
+  }
+  push.mockReset();
+  toastSuccess.mockReset();
+  toastError.mockReset();
   exportRun.mockReset();
 });
 
 describe("record payment", () => {
   it("from an invoice: prefills its balance, takes WHT and sends one keyed receipt", async () => {
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    expect(within(detail).getByText("Unpaid")).toBeInTheDocument();
-    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
-
-    const form = await screen.findByRole("dialog", { name: "Record payment" });
-    const amounts = within(form).getAllByLabelText("Amount received");
-    expect(amounts[0]).toHaveValue("700.00");
-    expect(amounts[1]).toHaveValue("");
-    await userEvent.clear(amounts[0]);
-    await userEvent.type(amounts[0], "693");
-    await userEvent.type(within(form).getAllByLabelText(/^Withholding tax/)[0], "7");
+    const form = await payFromInvoice();
+    expect(screen.getByText("Unpaid")).toBeInTheDocument();
+    const amount = within(form).getByLabelText("Amount received");
+    expect(amount).toHaveValue("700.00");
+    // the customer's other invoice is there, but nothing is put on it
+    expect(within(form).getByLabelText("Amount received for INV-2026-0002")).toHaveValue("");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "693");
+    await unfold(form, "The customer withheld tax");
+    await userEvent.type(within(form).getByLabelText("Withholding tax"), "7");
     await userEvent.type(within(form).getByLabelText("WHT certificate number"), "W-1");
     expect(within(form).getByRole("region", { name: "Total (preview)" })).toHaveTextContent("700.00");
     await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
@@ -150,14 +185,11 @@ describe("record payment", () => {
   });
 
   it("X3: works out the tax from the amount before VAT, only on the invoices being paid", async () => {
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
-    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    const form = await payFromInvoice();
+    await unfold(form, "The customer withheld tax");
     expect(within(form).getAllByRole("group", { name: /^Work out withholding tax/ })).toHaveLength(1);
     await userEvent.click(within(form).getByRole("button", { name: "3% services" }));
-    expect(within(form).getAllByLabelText("Amount received")[0]).toHaveValue("680.37");
+    expect(within(form).getByLabelText("Amount received")).toHaveValue("680.37");
     expect(within(form).getByText("3% of ฿654.21 (before VAT)")).toBeInTheDocument();
     await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
     await waitFor(() => expect(recordMut.mutate).toHaveBeenCalledTimes(1));
@@ -165,12 +197,9 @@ describe("record payment", () => {
   });
 
   it("refuses more than the balance before calling the server", async () => {
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
-    const form = await screen.findByRole("dialog", { name: "Record payment" });
-    await userEvent.type(within(form).getAllByLabelText("Amount received")[1], "300");
+    const form = await payFromInvoice();
+    await unfold(form, "Pay other invoices of this customer too (1)");
+    await userEvent.type(within(form).getByLabelText("Amount received for INV-2026-0002"), "300");
     await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
     expect(await within(form).findByText("More than the balance")).toBeInTheDocument();
     expect(recordMut.mutate).not.toHaveBeenCalled();
@@ -178,16 +207,56 @@ describe("record payment", () => {
 
   it("starts from what the order was marked with, and says so", async () => {
     openInvoices = [invRow2, { ...invRow, order_paid: { amount: "650.00", paid_on: "2026-11-20", method: "CASH" } }]; // an older one is open too
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    await userEvent.click(within(detail).getByRole("button", { name: "Record payment" }));
-    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    const form = await payFromInvoice();
     expect(within(form).getByText(/SO-000063 was marked as paid: ฿650.00 on/)).toBeInTheDocument();
-    expect(within(form).getAllByLabelText("Amount received")[0]).toHaveValue("650.00");
+    expect(within(form).getByLabelText("Amount received")).toHaveValue("650.00");
+    expect(within(form).getByRole("radio", { name: "Cash" })).toBeChecked();
     await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
     await waitFor(() => expect(recordMut.mutate).toHaveBeenCalled());
     expect(recordMut.mutate.mock.calls[0][0]).toMatchObject({ received_date: "2026-11-20", method: "CASH", allocations: [{ invoice_id: 5, amount: "650.00" }] });
+  });
+
+  it("stays on the invoice's page once it is recorded, and offers the receipt", async () => {
+    recordMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (r: unknown) => void }) => opts.onSuccess(receipt));
+    const form = await payFromInvoice();
+    await userEvent.click(within(form).getByRole("radio", { name: "Cash" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(recordMut.mutate.mock.calls[0][0]).toMatchObject({ method: "CASH", allocations: [{ invoice_id: 5, amount: "700.00" }] });
+    expect(push).not.toHaveBeenCalled();
+
+    const [said, { action }] = toastSuccess.mock.calls[0];
+    expect(said).toBe("Recorded RC-2026-0001");
+    expect(action.label).toBe("Open the receipt");
+    act(() => action.onClick());
+    expect(push).toHaveBeenCalledWith("/payment-receipts/9");
+  });
+
+  it("from the list: the customer first, then their one unpaid invoice is filled in; it ends on the receipt", async () => {
+    openInvoices = [invRow];
+    recordMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (r: unknown) => void }) => opts.onSuccess(receipt));
+    wrap(<ReceiptsView />);
+    await userEvent.click(screen.getByRole("button", { name: "Record payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(within(form).queryByLabelText("Amount received")).toBeNull();
+    await userEvent.type(within(form).getByRole("combobox"), "ร้าน");
+    await userEvent.click(within(await screen.findByRole("option", { name: /ร้านลูกค้าดี/ })).getByRole("button"));
+    expect(within(form).getByLabelText("Amount received")).toHaveValue("700.00");
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/payment-receipts/9"));
+  });
+
+  it("with several unpaid invoices and none asked for, nothing is filled in", async () => {
+    wrap(<ReceiptsView />);
+    await userEvent.click(screen.getByRole("button", { name: "Record payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    await userEvent.type(within(form).getByRole("combobox"), "ร้าน");
+    await userEvent.click(within(await screen.findByRole("option", { name: /ร้านลูกค้าดี/ })).getByRole("button"));
+    expect(within(form).getByLabelText("Amount received for INV-2026-0001")).toHaveValue("");
+    expect(within(form).getByLabelText("Amount received for INV-2026-0002")).toHaveValue("");
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    expect(await within(form).findByText("Enter an amount for at least one invoice.")).toBeInTheDocument();
+    expect(recordMut.mutate).not.toHaveBeenCalled();
   });
 
   it("an invoice with an issued receipt cannot be voided and lists the payment", async () => {
@@ -196,13 +265,13 @@ describe("record payment", () => {
       payments: [{ id: 9, receipt_number: "RC-2026-0001", status: "ISSUED", received_date: "2026-11-27",
         method: "TRANSFER", amount: "693.00", wht_amount: "7.00" }],
     });
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    expect(within(detail).queryByRole("button", { name: "Void" })).not.toBeInTheDocument();
-    expect(within(detail).queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
-    expect(within(detail).getByText("Void its receipts first.")).toBeInTheDocument();
-    expect(within(detail).getByText("RC-2026-0001")).toBeInTheDocument();
+    wrap(<InvoicePage id={5} />);
+    expect(screen.queryByRole("button", { name: "Receive payment" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "RC-2026-0001" })).toHaveAttribute("href", "/payment-receipts/9");
+    expect(screen.getByText("Nothing is owed any more. Nothing left to do.")).toBeInTheDocument();
+    const entry = await voidFromMenu();
+    expect(entry).toHaveAttribute("aria-disabled", "true");
+    expect(entry).toHaveTextContent("Void its receipts first.");
   });
 
   it("F4a: an issued invoice shows its cost, profit and a missing-cost warning", async () => {
@@ -211,38 +280,36 @@ describe("record payment", () => {
       cost_summary: { revenue: "700.00", cogs: "400.00", gross_profit: "300.00", margin_percent: "42.86",
         cost_missing_quantity: "1.000", cost_complete: false },
     });
-    search = "open=5";
-    wrap(<InvoicesView />);
-    const detail = await screen.findByRole("dialog", { name: "Invoice" });
-    expect(within(detail).getByText("Cost and profit")).toBeInTheDocument();
-    expect(within(detail).getByText("42.86%")).toBeInTheDocument();
-    expect(within(detail).getByText("Cost ฿400.00 *")).toBeInTheDocument();
-    expect(within(detail).getByText(/1.000 units have no known cost/)).toBeInTheDocument();
+    wrap(<InvoicePage id={5} />);
+    expect(screen.getByText("Cost and profit")).toBeInTheDocument();
+    expect(screen.getByText("42.86%")).toBeInTheDocument();
+    expect(screen.getByText("Cost ฿400.00 *")).toBeInTheDocument();
+    expect(screen.getByText(/1.000 units have no known cost/)).toBeInTheDocument();
   });
 });
 
 describe("receipts, billing notes and AR aging", () => {
   it("voids a receipt with a required reason", async () => {
-    wrap(<ReceiptsView />);
-    await userEvent.click(screen.getByText("RC-2026-0001"));
-    const drawer = await screen.findByRole("dialog", { name: "Receipt" });
-    expect(within(drawer).getByText("Withholding tax (W-1)")).toBeInTheDocument();
-    expect(within(drawer).getByTestId("files")).toHaveTextContent("PAYMENT_RECEIPT 9 ISSUED");
-    await userEvent.click(within(drawer).getByRole("button", { name: "Void" }));
+    voidMut.mutateAsync.mockResolvedValue(receipt);
+    wrap(<ReceiptPage id={9} />);
+    const lines = screen.getByRole("table");
+    expect(within(lines).getByRole("columnheader", { name: "Withholding tax" })).toBeInTheDocument();
+    expect(within(lines).getAllByText("W-1")[0]).toBeInTheDocument();
+    expect(screen.getByTestId("files")).toHaveTextContent("PAYMENT_RECEIPT 9 ISSUED");
+    await userEvent.click(await voidFromMenu());
     const confirm = await screen.findByRole("dialog", { name: /Void RC-2026-0001/ });
     await userEvent.type(within(confirm).getByLabelText(/Reason/), "ผิดใบ");
     await userEvent.click(within(confirm).getByRole("button", { name: "Void" }));
-    expect(voidMut.mutate).toHaveBeenCalledWith({ id: 9, reason: "ผิดใบ" }, expect.anything());
+    expect(voidMut.mutateAsync).toHaveBeenCalledWith({ id: 9, reason: "ผิดใบ" });
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("RC-2026-0001 voided"));
   });
 
   it("I4: prints the 80 mm receipt in one press, and says when it could not", async () => {
     const blob = new Blob(["%PDF"], { type: "application/pdf" });
     binary.mockResolvedValueOnce({ blob, filename: "RC-2026-0001-80mm.pdf", contentType: "application/pdf" });
     printPdf.mockReset();
-    wrap(<ReceiptsView />);
-    await userEvent.click(screen.getByText("RC-2026-0001"));
-    const drawer = await screen.findByRole("dialog", { name: "Receipt" });
-    const button = within(drawer).getByRole("button", { name: "Print 80 mm receipt" });
+    wrap(<ReceiptPage id={9} />);
+    const button = screen.getByRole("button", { name: "Print 80 mm receipt" });
     await userEvent.click(button);
     await waitFor(() => expect(printPdf).toHaveBeenCalledWith(blob));
     expect(binary).toHaveBeenLastCalledWith("/api/bff/payment-receipts/9/pdf?paper=80mm");
@@ -273,6 +340,37 @@ describe("receipts, billing notes and AR aging", () => {
     );
   });
 
+  it("a row of the receipts opens the page of the receipt", async () => {
+    wrap(<ReceiptsView />);
+    await userEvent.click(screen.getByText("RC-2026-0001"));
+    expect(push).toHaveBeenCalledWith("/payment-receipts/9");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a billing note is paid with everything on it that is still owed", async () => {
+    billing = {
+      id: 3, billing_number: "BN-2026-0001", status: "ISSUED", customer_id: 3, customer_name: "ร้านลูกค้าดี", issue_date: "2026-11-27",
+      payment_due_date: "2099-12-31", total_amount: "1050.00", created_at: null, updated_at: null, notes: null, void_reason: null,
+      items: [
+        { id: 1, line_no: 1, invoice_id: 5, invoice_number: "INV-2026-0001", issue_date: "2026-11-27", due_date: "2026-12-27", amount: "700.00", current_balance: "700.00", invoice_status: "ISSUED" },
+        { id: 2, line_no: 2, invoice_id: 6, invoice_number: "INV-2026-0002", issue_date: "2026-11-27", due_date: "2026-12-27", amount: "250.00", current_balance: "250.00", invoice_status: "ISSUED" },
+        { id: 3, line_no: 3, invoice_id: 7, invoice_number: "INV-2026-0003", issue_date: "2026-11-27", due_date: "2026-12-27", amount: "100.00", current_balance: "0.00", invoice_status: "ISSUED" },
+      ],
+    };
+    wrap(<BillingPage id={3} />);
+    expect(screen.getByText(/The customer has ฿950.00 to pay by/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Receive payment" }));
+    const form = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(within(form).getByLabelText("Amount received for INV-2026-0001")).toHaveValue("700.00");
+    expect(within(form).getByLabelText("Amount received for INV-2026-0002")).toHaveValue("250.00");
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue receipt" }));
+    await waitFor(() => expect(recordMut.mutate).toHaveBeenCalled());
+    expect(recordMut.mutate.mock.calls[0][0].allocations).toMatchObject([
+      { invoice_id: 5, amount: "700.00" },
+      { invoice_id: 6, amount: "250.00" },
+    ]);
+  });
+
   it("AR aging shows buckets and exports for the chosen date", async () => {
     wrap(<ArAgingView />);
     const table = screen.getByRole("table");
@@ -287,13 +385,14 @@ describe("UAT U7: the Thai UI shows Buddhist-era dates", () => {
   const wrapThai = (ui: React.ReactNode) =>
     wrap(<LanguageProvider initialLocale="th">{ui}</LanguageProvider>);
 
-  it("in the receipt list and the receipt drawer", async () => {
-    wrapThai(<ReceiptsView />);
+  it("in the receipt list and on the receipt's page", () => {
+    const list = wrapThai(<ReceiptsView />);
     expect(screen.getAllByText("27 พ.ย. 2569").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/27\/11\/2026|2026-11-27/);
-    await userEvent.click(screen.getAllByText("RC-2026-0001")[0]);
-    const drawer = await screen.findByRole("dialog", { name: "ใบเสร็จรับเงิน" });
-    expect(within(drawer).getAllByText("27 พ.ย. 2569").length).toBeGreaterThan(0);
+    list.unmount();
+    wrapThai(<ReceiptPage id={9} />);
+    expect(screen.getAllByText("27 พ.ย. 2569").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/27\/11\/2026|2026-11-27/);
   });
 
   it("in the AR aging caption and the oldest due date", () => {

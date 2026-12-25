@@ -98,6 +98,8 @@ function useIntegrationMutation<Vars, Result>(run: (vars: Vars) => Promise<Resul
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.integrations.all });
       void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
+      // the history of a document says that it was sent
+      void qc.invalidateQueries({ predicate: ({ queryKey }) => queryKey[1] === "trail" });
     },
   });
 }

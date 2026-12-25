@@ -31,6 +31,7 @@ import {
 } from "@/lib/nav";
 import { isAdmin } from "@/lib/auth/permissions";
 import { useSession } from "@/components/session-provider";
+import { Fold } from "@/components/ui/fold";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { SidebarSearch } from "./sidebar-search";
@@ -294,18 +295,15 @@ function NavGroup({
         </Popover.Portal>
       </Popover.Root>
 
-      {/* the folding list: grid rows 0fr <-> 1fr slides it open; while closed
-          (or in the narrow menu) it is inert, so its links are out of the tab
-          order and hidden from assistive technology */}
-      <div id={listId} className="wc-nav-fold" data-open={open || undefined} inert={!open}>
-        <div className="min-h-0 overflow-hidden">
-          <div className="wc-nav-fold-items flex flex-col gap-[1px] pb-1 pt-[1px]">
-            {group.items.map((n) => (
-              <NavLink key={n.key} item={n} label={labelOf(n)} active={isNavActive(pathname, n.href)} onNavigate={onNavigate} />
-            ))}
-          </div>
+      {/* while shut (or in the narrow menu) its links are out of the tab order and
+          hidden from assistive technology */}
+      <Fold open={open} id={listId}>
+        <div className="flex flex-col gap-[1px] pb-1 pt-[1px]">
+          {group.items.map((n) => (
+            <NavLink key={n.key} item={n} label={labelOf(n)} active={isNavActive(pathname, n.href)} onNavigate={onNavigate} />
+          ))}
         </div>
-      </div>
+      </Fold>
     </div>
   );
 }

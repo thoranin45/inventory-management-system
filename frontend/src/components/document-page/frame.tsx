@@ -1,23 +1,28 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { HistoryEvent } from "@/lib/api/schemas/document-trail";
-import type { TrailStop } from "@/lib/doc-trail";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { isApiError } from "@/lib/api/errors";
+import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
+import { listPath, type TrailStop } from "@/lib/doc-trail";
 import { useT } from "@/lib/i18n/client";
+import { useDocumentTrail } from "@/lib/query/document-trail";
+import { resolveRoute } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { DocTrail, useNeighbours } from "./doc-trail";
+import { DocLink, DocTrail, useNeighbours } from "./doc-trail";
 import { StatusLine, type Step } from "./status-line";
 
 /**
- * The page of one order (Owner 2026-12-24): the way here, the number and the
- * amount; the documents made from it; its steps with the one thing to do next;
- * the goods; and at the right who did what.
+ * The page of one document (Owner 2026-12-24 for the orders, 2026-12-25 for the
+ * rest): the way here, the number and the amount; the documents it belongs with;
+ * its steps with the one thing to do next; the lines; and at the right who did what.
  */
-export function OrderPage({
+export function DocumentPage({
   stop,
   covered,
   kindLabel,
@@ -33,7 +38,7 @@ export function OrderPage({
 }: {
   stop: TrailStop;
   /** a panel is open over the page */
-  covered: boolean;
+  covered?: boolean;
   kindLabel: string;
   badge: React.ReactNode;
   party: React.ReactNode;
@@ -49,7 +54,7 @@ export function OrderPage({
 }) {
   return (
     <div className="@container flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <DocTrail stop={stop} covered={covered} />
         <Neighbours stop={stop} />
       </div>
@@ -99,20 +104,103 @@ function Neighbours({ stop }: { stop: TrailStop }) {
   );
 }
 
-/** The steps, and under them what to do next with its button. */
+/**
+ * The page of a document once it is here, together with its history and links, so
+ * that they don't push the rest down when they come. Before that: the way back to
+ * the list, and what is going on.
+ */
+export function OpenDocument<T>({
+  kind,
+  id,
+  query,
+  children,
+}: {
+  kind: PageKind;
+  id: number;
+  query: { data: T | undefined; isError: boolean; error: unknown; refetch: () => unknown };
+  children: (document: T) => React.ReactNode;
+}) {
+  const t = useT();
+  const trail = useDocumentTrail(kind, id);
+  // a draft that was just deleted is gone from the query before the page has closed
+  const [last, setLast] = React.useState(query.data);
+  if (query.data !== undefined && query.data !== last) setLast(query.data);
+  const document = query.data ?? last;
+  if (document !== undefined && !trail.isLoading) return children(document);
+
+  const list = resolveRoute(listPath(kind))?.page.labelKey;
+  return (
+    // nothing is said when it only takes a moment
+    <div className={cn("flex flex-col gap-4", !query.isError && "wc-skeleton-in")}>
+      <Link href={listPath(kind)} className="self-start text-[13px] font-medium text-[var(--accent)] underline-offset-2 hover:underline">
+        {list ? t(list) : t("docPage.toList")}
+      </Link>
+      {!query.isError ? (
+        <LoadingState label={t("docPage.loading")} />
+      ) : isApiError(query.error) && query.error.status === 404 ? (
+        <EmptyState title={t("docPage.notFound")} message={t("docPage.notFoundBody")} />
+      ) : (
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      )}
+    </div>
+  );
+}
+
+/** What a button of the status card does: something here, or the way to where it is done. */
+export interface StepAction {
+  label: string;
+  run?: () => void;
+  href?: string;
+  /** another document, which is added to the trail */
+  stop?: Pick<TrailStop, "kind" | "id">;
+  busy?: boolean;
+}
+
+/** The next step as the blue button, and what else is likely before it. */
+export function StepButtons<S extends string>({ next, actions }: { next: { main?: S; other?: S }; actions: Record<S, StepAction> }) {
+  const button = (step: S | undefined, variant: "primary" | "secondary") => {
+    if (!step) return null;
+    const { label, run, href, stop, busy } = actions[step];
+    const look = { variant, className: "h-10" };
+    return href || stop ? (
+      <Button key={step} asChild {...look}>
+        {stop ? <DocLink stop={stop}>{label}</DocLink> : <Link href={href!}>{label}</Link>}
+      </Button>
+    ) : (
+      <Button key={step} {...look} onClick={run} disabled={busy}>
+        {busy ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
+        {label}
+      </Button>
+    );
+  };
+  return (
+    <>
+      {button(next.other, "secondary")}
+      {button(next.main, "primary")}
+    </>
+  );
+}
+
+/**
+ * The steps, and under them what to do next with its button. A document that is
+ * made in one go has no steps: `caption` then says who made it and when.
+ */
 export function StatusCard({
   steps,
   status,
   history,
   label,
+  caption,
   next,
   buttons,
   menu,
 }: {
-  steps: readonly Step[];
+  steps?: readonly Step[];
   status: string;
   history: readonly HistoryEvent[];
   label: string;
+  /** above the sentence, instead of "Next step" */
+  caption?: React.ReactNode;
   /** what to do now, in one sentence */
   next: string;
   buttons: React.ReactNode;
@@ -121,10 +209,10 @@ export function StatusCard({
   const t = useT();
   return (
     <section aria-label={label} className="rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)]">
-      <StatusLine steps={steps} status={status} history={history} label={label} />
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-[var(--border)] px-5 py-3">
+      {steps ? <StatusLine steps={steps} status={status} history={history} label={label} /> : null}
+      <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3", steps && "border-t border-[var(--border)]")}>
         <div aria-live="polite" className="min-w-0 flex-[1_1_260px]">
-          <div className="text-[12px] text-[var(--muted)]">{t("docPage.nextStep")}</div>
+          <div className="tnum text-[12px] text-[var(--muted)]">{caption ?? t("docPage.nextStep")}</div>
           <div className="text-[15px] font-medium">{next}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2 max-[559.98px]:w-full max-[559.98px]:flex-col-reverse max-[559.98px]:items-stretch">
@@ -141,9 +229,11 @@ export interface MenuEntry {
   icon: React.ComponentType<{ className?: string }>;
   onSelect: () => void;
   danger?: boolean;
+  /** why it can't be done now; the entry stays in its place and says so */
+  blocked?: string;
 }
 
-/** Everything else that can be done with the order. */
+/** Everything else that can be done with the document. */
 export function MoreMenu({ entries }: { entries: MenuEntry[] }) {
   const t = useT();
   if (entries.length === 0) return null;
@@ -162,17 +252,27 @@ export function MoreMenu({ entries }: { entries: MenuEntry[] }) {
           collisionPadding={8}
           className="wc-menu z-[70] min-w-[230px] rounded-[var(--r-md)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-1 shadow-[var(--shadow-lg)]"
         >
-          {entries.map(({ label, icon: Icon, onSelect, danger }) => (
+          {entries.map(({ label, icon: Icon, onSelect, danger, blocked }) => (
             <DropdownMenu.Item
               key={label}
-              onSelect={onSelect}
+              // not `disabled`: the reason has to be reachable by keyboard
+              aria-disabled={blocked ? true : undefined}
+              onSelect={(e) => (blocked ? e.preventDefault() : onSelect())}
               className={cn(
-                "flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-[var(--r-sm)] px-3 text-[13px] outline-none data-[highlighted]:bg-[var(--surface-sunken)] max-[1023.98px]:min-h-11",
-                danger ? "text-[var(--danger)]" : "text-[var(--foreground)]",
+                "flex min-h-10 select-none items-center gap-2 rounded-[var(--r-sm)] px-3 text-[13px] outline-none data-[highlighted]:bg-[var(--surface-sunken)] max-[1023.98px]:min-h-11",
+                blocked ? "cursor-default py-2 text-[var(--muted)]" : "cursor-pointer",
+                blocked ? null : danger ? "text-[var(--danger)]" : "text-[var(--foreground)]",
               )}
             >
               <Icon aria-hidden className="h-4 w-4 flex-none" />
-              {label}
+              {blocked ? (
+                <span className="max-w-[260px]">
+                  {label}
+                  <span className="block text-[12px]">{blocked}</span>
+                </span>
+              ) : (
+                label
+              )}
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>

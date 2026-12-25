@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
-import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -12,15 +11,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
-import { startTrail } from "@/lib/doc-trail";
-import { QUOTATION_FILTER_TABS, type QuotationDetail, type QuotationRow } from "@/lib/api/schemas/quotations";
+import { QUOTATION_FILTER_TABS, type QuotationRow } from "@/lib/api/schemas/quotations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useListParams } from "@/lib/list-params";
 import { useQuotations } from "@/lib/query/quotations";
-import { QuotationDetailDrawer } from "./quotation-detail";
 import { QuotationFormDrawer } from "./quotation-form";
 import { QuotationStatusBadge } from "./quotation-status";
 
@@ -40,7 +37,6 @@ export function QuotationsView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -61,29 +57,8 @@ export function QuotationsView() {
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useQuotations(query, admin);
 
-  const [detailId, setDetailId] = React.useState<number | null>(null);
-  const [detailOpen, setDetailOpen] = React.useState(false);
   const [formOpen, setFormOpen] = React.useState(false);
-  const [editing, setEditing] = React.useState<QuotationDetail | null>(null);
-
-  const openDetail = React.useCallback((id: number) => {
-    setDetailId(id);
-    setDetailOpen(true);
-  }, []);
-  useOpenFromUrl(admin ? sp.get("open") : null, openDetail);
-  const openForm = (draft: QuotationDetail | null) => {
-    setEditing(draft);
-    setDetailOpen(false);
-    setFormOpen(true);
-  };
-  const onSaved = (d: QuotationDetail) => {
-    setFormOpen(false);
-    openDetail(d.id);
-  };
-  const openOther = (id: number, draft?: QuotationDetail) => {
-    if (draft && draft.status === "DRAFT") openForm(draft);
-    else openDetail(id);
-  };
+  const openQuotation = useOpenDocument("QUOTATION");
 
   if (!admin) {
     return (
@@ -137,7 +112,7 @@ export function QuotationsView() {
         title={t("quotations.title")}
         subtitle={data ? t("quotations.listSubtitle", { n: data.pagination.total_items }) : t("quotations.loading")}
         actions={
-          <Button variant="primary" onClick={() => openForm(null)}>
+          <Button variant="primary" onClick={() => setFormOpen(true)}>
             {t("quotations.newQuotation")}
           </Button>
         }
@@ -163,10 +138,7 @@ export function QuotationsView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("QUOTATION");
-          openDetail(r.id);
-        }}
+        onRowActivate={(r) => openQuotation(r.id, rows)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -202,14 +174,15 @@ export function QuotationsView() {
         })}
       />
 
-      <QuotationDetailDrawer
-        id={detailId}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        onEdit={openForm}
-        onOpenOther={openOther}
+      <QuotationFormDrawer
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        draft={null}
+        onSaved={(quotation) => {
+          setFormOpen(false);
+          openQuotation(quotation.id);
+        }}
       />
-      <QuotationFormDrawer open={formOpen} onOpenChange={setFormOpen} draft={editing} onSaved={onSaved} />
     </div>
   );
 }

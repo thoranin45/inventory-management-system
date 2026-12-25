@@ -177,8 +177,8 @@ describe("PurchaseOrderPage: the next step", () => {
   it("then its draft is opened, and an issued one is paid", async () => {
     links = [bill({ status: "DRAFT", number: null, balance: null, payment_status: null })];
     const { unmount } = show("RECEIVED");
-    await userEvent.click(screen.getByRole("button", { name: "Open the draft bill" }));
-    expect(payables.openBill).toHaveBeenCalledWith(5);
+    await userEvent.click(screen.getByRole("link", { name: "Open the draft bill" }));
+    expect(payables.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "SUPPLIER_BILL", id: 5 }));
     unmount();
     links = [bill()];
     show("RECEIVED");
@@ -198,7 +198,7 @@ describe("PurchaseOrderPage: linked documents and email", () => {
   it("a bill opens over this page", async () => {
     links = [bill()];
     show("RECEIVED");
-    const place = within(screen.getByRole("region", { name: "Documents made from this order" }));
+    const place = within(screen.getByRole("region", { name: "Documents it belongs with" }));
     await userEvent.click(place.getByRole("link", { name: /BL-2026-0005/ }));
     expect(payables.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "SUPPLIER_BILL", id: 5 }));
   });

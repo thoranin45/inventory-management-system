@@ -2,22 +2,35 @@
 
 import Link from "next/link";
 
-import { Row, Section } from "@/components/invoices/doc-parts";
+import * as onPage from "@/components/document-page/parts";
+import * as inPanel from "@/components/invoices/doc-parts";
 import type { SourceType } from "@/lib/api/schemas/gl";
 import { useI18n } from "@/lib/i18n/client";
 import { useDocumentPostings } from "@/lib/query/gl";
 import { problemText } from "./ledger-copy";
 
 /**
- * GL1: a document's journal entries, in its drawer. Shows nothing while
+ * GL1: a document's journal entries. Shows nothing while
  * automatic posting is off (and never blocks the document: no loading or
  * error state).
  */
-export function LedgerSection({ type, id, status }: { type: SourceType; id: number; status: string }) {
+export function LedgerSection({
+  type,
+  id,
+  status,
+  card = false,
+}: {
+  type: SourceType;
+  id: number;
+  status: string;
+  /** a card of its own, as the parts of a document's page are */
+  card?: boolean;
+}) {
   const { t, locale } = useI18n();
   const { data } = useDocumentPostings(type, id, status);
   if (!data || data.state === "OFF" || data.state === "NOT_DUE") return null;
 
+  const { Row, Section } = card ? onPage : inPanel;
   const entry = (entryId: number, number: string | null) => (
     <Link href={`/journal?open=${entryId}`} className="mono underline">
       {number}

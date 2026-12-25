@@ -1,13 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Ban, Loader2, MapPin, Package, PackageSearch, Pencil, Printer, Repeat2, Truck, Undo2 } from "lucide-react";
+import { BookOpen, Ban, MapPin, Package, PackageSearch, Pencil, Printer, Repeat2, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PanelHostProvider } from "@/components/document-page/doc-trail";
-import { OrderPage, StatusCard, type MenuEntry } from "@/components/document-page/frame";
+import { DocumentPage, OpenDocument, StatusCard, StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type GoodsColumn } from "@/components/document-page/goods-table";
 import { DocumentHistory } from "@/components/document-page/history";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -23,7 +21,7 @@ import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
-import { Banner, ErrorState, LoadingState } from "@/components/ui/states";
+import { Banner } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrintPreview } from "@/components/work/print-preview";
 import { isApiError } from "@/lib/api/errors";
@@ -38,7 +36,7 @@ import { attentionMessage } from "@/lib/order-copy";
 import { useDocumentTrail } from "@/lib/query/document-trail";
 import { useCreateInvoiceFromOrder } from "@/lib/query/invoices";
 import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
-import { Row, Section } from "./detail-parts";
+import { Row, Section } from "@/components/document-page/parts";
 import { canCancelSale, canReturn, nextSalesStep, type SalesStep } from "./next-step";
 import { DeliveryButton, DetailsButton, OrderNotes, PromisedDate } from "./order-details";
 import { PaymentSection } from "./order-payment";
@@ -59,16 +57,10 @@ const SENT = ["SHIPPED", "COMPLETED"];
 
 /** `/sales/{id}`: a sales order on one page. */
 export function SalesOrderPage({ id }: { id: number }) {
-  const t = useT();
-  const query = useSalesOrder(id);
-  if (query.data) return <Loaded key={id} order={query.data} />;
   return (
-    <div className="flex flex-col gap-4">
-      <Link href="/sales" className="self-start text-[13px] font-medium text-[var(--accent)] underline-offset-2 hover:underline">
-        {t("nav.sales")}
-      </Link>
-      {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : <LoadingState label={t("docPage.loading")} />}
-    </div>
+    <OpenDocument kind="SALES_ORDER" id={id} query={useSalesOrder(id)}>
+      {(order) => <Loaded order={order} />}
+    </OpenDocument>
   );
 }
 
@@ -102,15 +94,11 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
     sku: lookup[pid]?.sku ?? "",
   });
 
-  const openInvoice = (id: number) => {
-    followTrail();
-    finance.openInvoice(id);
-  };
   const makeInvoice = () =>
     createInvoice.mutate(order.id, {
       onSuccess: (invoice) => {
         toast.success(invoice.invoice_created === false ? t("invoices.existsToast") : t("invoices.createdToast"));
-        openInvoice(invoice.id);
+        finance.goTo("INVOICE", invoice.id);
       },
       onError: (error) => {
         const message = isApiError(error) ? error.userMessage : t("sales.somethingWrong");
@@ -120,34 +108,20 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
     });
   const receivePayment = (invoice?: LinkedDocument) => {
     if (order.customer_id === null || !invoice) return;
-    finance.openPayment({ customerId: order.customer_id, customerName: order.customer_name ?? null, invoiceId: invoice.id });
+    finance.openPayment({ customerId: order.customer_id, customerName: order.customer_name ?? null, invoiceIds: [invoice.id] });
   };
 
   const next = nextSalesStep(status, links, role, order.sales_channel);
-  const step: Record<SalesStep, { label: string; run?: () => void; href?: string }> = {
+  const actions: Record<SalesStep, StepAction> = {
     confirm: { label: t("sales.confirmOrder"), run: () => setDialog("confirm") },
     shipNow: { label: t("sales.shipNow"), run: () => setDialog("shipNow") },
     pick: { label: t(status === "CONFIRMED" ? "docPage.startPick" : "docPage.goPick"), href: `/picking/${order.id}` },
     pack: { label: t("docPage.goPack"), href: `/packing/${order.id}` },
     ship: { label: t("sales.shipOrder"), run: () => setDialog("ship") },
-    createInvoice: { label: t("invoices.createFromOrder"), run: makeInvoice },
-    openInvoice: { label: t("docPage.openInvoice"), run: () => next.invoice && openInvoice(next.invoice.id) },
+    createInvoice: { label: t("invoices.createFromOrder"), run: makeInvoice, busy: createInvoice.isPending },
+    openInvoice: { label: t("docPage.openInvoice"), stop: next.invoice },
     receivePayment: { label: t("docPage.receivePayment"), run: () => receivePayment(next.invoice) },
     complete: { label: t("sales.completeOrder"), run: () => setDialog("complete") },
-  };
-  const button = (name: SalesStep, main: boolean) => {
-    const { label, run, href } = step[name];
-    const look = { variant: main ? ("primary" as const) : ("secondary" as const), className: "h-10" };
-    return href ? (
-      <Button key={name} asChild {...look}>
-        <Link href={href}>{label}</Link>
-      </Button>
-    ) : (
-      <Button key={name} {...look} onClick={run} disabled={name === "createInvoice" && createInvoice.isPending}>
-        {name === "createInvoice" && createInvoice.isPending ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : null}
-        {label}
-      </Button>
-    );
   };
 
   const write = (mode: OrderSource["mode"]) => {
@@ -179,10 +153,8 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
   return (
     <>
       <OnPage>
-        <PanelHostProvider value={finance.host}>
-          <OrderPage
+          <DocumentPage
             stop={stop}
-            covered={finance.isOpen}
             kindLabel={t("sales.salesOrder")}
             badge={<StatusBadge status={status} />}
             party={customer}
@@ -225,14 +197,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
                   due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
                 })}
                 // what comes next with the money depends on the documents: no button before they are known
-                buttons={
-                  admin && SENT.includes(status) && !trail.data ? null : (
-                    <>
-                      {next.other ? button(next.other, false) : null}
-                      {next.main ? button(next.main, true) : null}
-                    </>
-                  )
-                }
+                buttons={admin && SENT.includes(status) && !trail.data ? null : <StepButtons next={next} actions={actions} />}
                 menu={menu}
               />
             }
@@ -250,8 +215,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
                 {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
               </div>
             </div>
-          </OrderPage>
-        </PanelHostProvider>
+          </DocumentPage>
       </OnPage>
 
       {finance.drawers}

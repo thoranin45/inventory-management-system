@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Banknote, BookCheck, CalendarClock, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { useOpenFromUrl } from "@/components/invoices/finance-drawers";
+import { useOpenFromUrl } from "@/lib/hooks/use-open-from-url";
 import { useSession } from "@/components/session-provider";
 import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";

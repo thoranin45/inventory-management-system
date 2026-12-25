@@ -22,7 +22,7 @@ vi.mock("@/lib/query/invoices", () => ({
   useInvoices: () => ({ data: { items: [{ id: 5, invoice_number: "INV-2026-0001", balance: "700.00", due_date: "2026-12-31" }] } }),
 }));
 
-import { ReceiptFormDrawer } from "@/components/payments/receipt-form";
+import { PaymentDialog } from "@/components/payments/receipt-form";
 import { VoucherFormDrawer } from "@/components/payables/voucher-form";
 import { ApiError } from "@/lib/api/errors";
 import { FormFiles, useFormFiles } from "./form-files";
@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 function ReceiptForm({ onSaved = vi.fn() }: { onSaved?: () => void }) {
-  return <ReceiptFormDrawer open onOpenChange={vi.fn()} preset={{ customerId: 3, customerName: "Shop", invoiceId: 5 }} onSaved={onSaved} />;
+  return <PaymentDialog open onOpenChange={vi.fn()} preset={{ customerId: 3, customerName: "Shop", invoiceIds: [5] }} onSaved={onSaved} />;
 }
 
 describe("a slip in the receipt form", () => {
@@ -71,7 +71,7 @@ describe("a slip in the receipt form", () => {
     await user.type(screen.getByLabelText("Reference"), "MINE");
     await choose(user, photo("slip.jpg"));
     const link = await within(slips()).findByRole("link", { name: "RC-2026-0007" });
-    expect(link).toHaveAttribute("href", "/payment-receipts?open=7");
+    expect(link).toHaveAttribute("href", "/payment-receipts/7");
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.getByLabelText("Reference")).toHaveValue("MINE");
     // a warning, not a block: one transfer can pay for two things

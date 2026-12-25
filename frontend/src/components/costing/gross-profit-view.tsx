@@ -70,7 +70,7 @@ export function GrossProfitView() {
   const label = (row: ProfitRow) => {
     if (group === "invoice") {
       return (
-        <Link className="mono underline" href={`/invoices?open=${encodeURIComponent(row.key)}`}>
+        <Link className="mono underline" href={`/invoices/${encodeURIComponent(row.key)}`}>
           {row.label ?? `#${row.key}`}
         </Link>
       );

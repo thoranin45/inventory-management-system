@@ -202,7 +202,7 @@ describe("one bank transaction", () => {
     const { user, drawer } = await openDrawer(
       transaction({ status: "MATCHED", matched: { kind: "RECEIPT", id: 9, number: "RC-2026-0001" }, matched_automatically: true, resolved_at: "2026-12-22T01:00:00Z", resolved_by: "owner" }),
     );
-    expect(within(drawer).getByRole("link", { name: "RC-2026-0001" })).toHaveAttribute("href", "/payment-receipts?open=9");
+    expect(within(drawer).getByRole("link", { name: "RC-2026-0001" })).toHaveAttribute("href", "/payment-receipts/9");
     expect(within(drawer).getByText(/^Matched by the system on/)).toBeInTheDocument();
     await user.click(within(drawer).getByRole("button", { name: "Undo match" }));
     expect(run.act).toHaveBeenCalledWith({ id: 21, action: "reopen" });
@@ -215,7 +215,7 @@ describe("recording the document from the transaction", () => {
     await user.click(within(drawer).getByRole("button", { name: "Record receipt INV-2026-0005 and 1 more" }));
     const form = await screen.findByRole("dialog", { name: "Record payment" });
     expect(within(form).getByText(/^For ฿950.00 on the bank account/)).toBeInTheDocument();
-    const [first, second] = within(form).getAllByLabelText("Amount received");
+    const [first, second] = within(form).getAllByLabelText(/^Amount received for INV-/);
     expect([first, second].map((i) => (i as HTMLInputElement).value)).toEqual(["700.00", "250.00"]);
     const save = within(form).getByRole("button", { name: "Record and issue receipt" });
     await user.clear(second);

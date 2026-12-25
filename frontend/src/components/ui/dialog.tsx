@@ -37,7 +37,7 @@ export function DialogContent({
       <Overlay />
       <DialogPrimitive.Content
         className={cn(
-          "wc-dialog fixed left-1/2 top-1/2 z-[90] flex max-h-[calc(100dvh-40px)] w-[min(440px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-y-auto rounded-[var(--r-lg)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-lg)] focus:outline-none",
+          "wc-dialog fixed left-1/2 top-[calc(50%+var(--env-banner-h)/2)] z-[90] flex max-h-[calc(100dvh-40px-var(--env-banner-h))] w-[min(440px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-y-auto [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] rounded-[var(--r-lg)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-lg)] focus:outline-none",
           className,
         )}
         {...props}
