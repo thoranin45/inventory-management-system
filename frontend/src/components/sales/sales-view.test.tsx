@@ -49,6 +49,12 @@ describe("SalesView — list rendering", () => {
     expect(screen.getByText("฿2,330.00")).toBeInTheDocument();
   });
 
+  it("a row opens the order's page", async () => {
+    render(<SalesView />);
+    await userEvent.click(screen.getByText("SO-000002"));
+    expect(replace).toHaveBeenLastCalledWith("/sales/2");
+  });
+
   it("exposes the status tabs without inventing statuses", () => {
     render(<SalesView />);
     const tablist = screen.getByRole("tablist", { name: /status filter/i });

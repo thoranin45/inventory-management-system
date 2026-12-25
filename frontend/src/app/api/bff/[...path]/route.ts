@@ -103,6 +103,10 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^audit-logs$/ },
   { method: "GET", pattern: /^audit-logs\/\d+$/ },
 
+  // the history of an order, the documents made from it, and notes for the team
+  { method: "GET", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER)\/\d+\/trail$/ },
+  { method: "POST", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER)\/\d+\/notes$/ },
+
   // Phase 5 — Purchase Orders + Receiving. Backend enforces role
   // (create/confirm/cancel = admin, list/detail/receive = warehouse+).
   { method: "GET", pattern: /^purchase-orders$/ },

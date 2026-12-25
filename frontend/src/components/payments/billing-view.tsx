@@ -13,6 +13,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
+import { startTrail } from "@/lib/doc-trail";
 import { BILLING_FILTER_TABS, type BillingRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -117,7 +118,10 @@ export function BillingView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openBilling(r.id)}
+        onRowActivate={(r) => {
+          startTrail("BILLING_NOTE");
+          openBilling(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

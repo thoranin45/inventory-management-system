@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
+import { startTrail } from "@/lib/doc-trail";
 import { ADJUSTMENT_FILTER_TABS, type AdjustmentRow } from "@/lib/api/schemas/invoices";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -122,7 +123,10 @@ export function AdjustmentsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openNote(r.id)}
+        onRowActivate={(r) => {
+          startTrail("ADJUSTMENT_NOTE");
+          openNote(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

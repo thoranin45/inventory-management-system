@@ -677,6 +677,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
     customer = sales_order_repo.get_customer_by_id(order.customer_id) if order.customer_id else None
     worker_id = order.fulfillment_claim_user_id
     workers = sales_order_repo.usernames([worker_id]) if worker_id is not None else {}
+    blocked = sales_order_repo.blocked_by_expiry_ids([order.id], batch_eligibility.business_today())
     return {"id": order.id, "so_number": order.so_number, "customer_id": order.customer_id,
             "status": order.status, "total_amount": float(order.total_amount), "created_at": order.created_at,
             "prices_include_vat": order.prices_include_vat, "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
@@ -684,6 +685,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
             **{name: getattr(order, name) for name in DETAIL_LABELS},
             "payment": _payments().payment_view(sales_order_repo.db, order),
             "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
+            "attention_reason": "expired_allocation" if blocked else None,
             "items": items, **{field: getattr(order, field) for field in ("picked_at", "picked_by_user_id",
                 "packed_at", "packed_by_user_id", "shipped_at", "shipped_by_user_id", "shipment_number")}}
 

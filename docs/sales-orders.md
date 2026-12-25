@@ -2,7 +2,7 @@
 
 The status path is in [api-conventions.md](api-conventions.md), picking and packing in
 [picking-packing.md](picking-packing.md), bigger units on a line in
-[units-brands.md](units-brands.md).
+[units-brands.md](units-brands.md), the page of an order in [order-pages.md](order-pages.md).
 
 ## Stock left to sell
 

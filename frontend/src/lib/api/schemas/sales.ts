@@ -244,6 +244,7 @@ export const salesOrderDetailSchema = z.object({
   tracking_number: z.string().nullish(),
   payment: orderPaymentSchema.nullish(),
   fulfillment_holder: fulfillmentHolderSchema.nullish(),
+  attention_reason: z.string().nullish(),
 });
 export type SalesOrderDetail = z.infer<typeof salesOrderDetailSchema>;
 export const salesOrderDetailEnvelope = apiEnvelope(salesOrderDetailSchema);

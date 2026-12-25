@@ -3,6 +3,8 @@
 import * as React from "react";
 import { toast } from "sonner";
 
+import { DocTrail } from "@/components/document-page/doc-trail";
+import { linkedNumber } from "@/components/document-page/kinds";
 import { LedgerSection } from "@/components/gl/ledger-section";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -110,6 +112,7 @@ function DetailBody({ id, onEdit, onOpenInvoice, onDeleted }: {
 
   return (
     <div className="wc-detail flex flex-col gap-5">
+      <DocTrail inPanel stop={{ kind: "ADJUSTMENT_NOTE", id: note.id, number: linkedNumber(t, { id: note.id, number: note.adjustment_number }) }} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="mono text-[16px] font-semibold">{note.adjustment_number ?? t("adjustments.draftRef", { id: note.id })}</div>

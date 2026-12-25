@@ -79,7 +79,18 @@ function FileRow({ file, open, paneId, onToggle, onRemove }: {
  * A file opens beside the drawer like the document's own PDF. Shows nothing
  * for a document that has no files and takes none (it is void or decided).
  */
-export function AttachmentsSection({ type, id, status }: { type: AttachmentDocument; id: number; status: string }) {
+export function AttachmentsSection({
+  type,
+  id,
+  status,
+  card = false,
+}: {
+  type: AttachmentDocument;
+  id: number;
+  status: string;
+  /** a card of its own, as the parts of an order's page are */
+  card?: boolean;
+}) {
   const t = useT();
   const query = useAttachments(type, id, status);
   const attach = useAttachFiles();
@@ -122,8 +133,11 @@ export function AttachmentsSection({ type, id, status }: { type: AttachmentDocum
   };
 
   return (
-    <section aria-label={t("files.title")}>
-      <h3 className="wc-section-label mb-2">
+    <section
+      aria-label={t("files.title")}
+      className={card ? "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] px-5 pb-5 pt-4" : undefined}
+    >
+      <h3 className={card ? "mb-2 text-[14px] font-semibold" : "wc-section-label mb-2"}>
         {t("files.title")}
         {items.length > 0 ? ` (${items.length})` : null}
       </h3>

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Download, EyeOff, FileText, Minus, Plus, Printer, X } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
@@ -84,7 +85,8 @@ export function useDocPane(key: string) {
  * closing the drawer with the document open folds the document away first,
  * then the drawer (CSS in globals.css: `.wc-doc-preview`). A different record
  * in the same drawer starts closed again. Put this where the old "Open PDF"
- * button was: the pane is positioned against the drawer, not its parent.
+ * button was: the pane is positioned against the drawer, not its parent. On a
+ * page (`OnPage`) it covers the right half of the window instead.
  */
 export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
   const t = useT();
@@ -107,22 +109,40 @@ export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
   );
 }
 
-/** The pane of `useDocPane`, beside the drawer or full screen; nothing while it is hidden. */
+const OnPageContext = React.createContext(false);
+/** Around the documents of a page that is not a drawer: they slide over the right half of the window. */
+export function OnPage({ children }: { children: React.ReactNode }) {
+  return <OnPageContext.Provider value={true}>{children}</OnPageContext.Provider>;
+}
+
+/** The pane of `useDocPane`: beside the drawer, over half of a page, or full screen; nothing while it is hidden. */
 export function DocPane({ id, docs, pane }: { id: string; docs: PreviewDoc[]; pane: ReturnType<typeof useDocPane> }) {
   const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
+  const onPage = React.useContext(OnPageContext);
+  const { open, hide } = pane;
+  React.useEffect(() => {
+    if (!onPage || !open) return; // in a drawer, Escape closes the drawer
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) hide();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onPage, open, hide]);
   if (!pane.phase || docs.length === 0) return null;
-  return (
+  const shown = (
     <DocPreviewPane
       id={id}
       docs={docs}
       activeKey={pane.doc}
       onActiveKey={pane.show}
       mode={wide ? "side" : "full"}
+      onPage={onPage}
       closing={pane.phase === "closing"}
       onHide={pane.hide}
       onGone={pane.gone}
     />
   );
+  return onPage ? createPortal(shown, document.body) : shown;
 }
 
 /** Longest closing animation of the pane (globals.css) plus a margin: the pane goes even if no animationend arrives. */
@@ -134,6 +154,7 @@ function DocPreviewPane({
   activeKey,
   onActiveKey,
   mode,
+  onPage,
   closing = false,
   onHide,
   onGone,
@@ -144,6 +165,7 @@ function DocPreviewPane({
   activeKey: string | null;
   onActiveKey: (key: string) => void;
   mode: "side" | "full";
+  onPage: boolean;
   /** Plays the closing animation, then calls onGone (at once when there is no animation, e.g. reduced motion). */
   closing?: boolean;
   onHide: () => void;
@@ -220,6 +242,7 @@ function DocPreviewPane({
       id={paneId}
       className="wc-doc-preview"
       data-mode={mode}
+      data-place={onPage ? "page" : undefined}
       data-state={closing ? "closed" : "open"}
       aria-label={t("preview.region")}
     >

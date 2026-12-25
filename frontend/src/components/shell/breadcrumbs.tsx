@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils";
 /**
  * Concept B breadcrumbs (frozen showroom: section › page in the header).
  * Sub-routes show section › page (link) › current. Shown from iPad up; on
- * phones the app bar has no room and the bottom bar shows the location.
+ * phones the app bar has no room and the bottom bar shows the location. A page
+ * with its own trail of documents has only that one.
  */
 export function Breadcrumbs({ className }: { className?: string }) {
   const pathname = usePathname();
   const t = useT();
   const trail = resolveRoute(pathname);
-  if (!trail) return null;
+  if (!trail || trail.ownTrail) return null;
 
   const groupLabel = t(NAV_GROUPS.find((g) => g.key === trail.group)!.labelKey);
   const pageLabel = t(trail.page.labelKey);

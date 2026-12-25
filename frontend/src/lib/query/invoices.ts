@@ -72,6 +72,7 @@ function useSettle() {
     void qc.invalidateQueries({ queryKey: queryKeys.invoices.all });
     void qc.invalidateQueries({ queryKey: queryKeys.adjustments.all });
     void qc.invalidateQueries({ queryKey: queryKeys.aging.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.sales.all }); // its page shows the documents made from it
     void qc.invalidateQueries({ queryKey: queryKeys.profit.all });
     void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
   };
@@ -176,6 +177,7 @@ function useSettleAdjustment() {
     void qc.invalidateQueries({ queryKey: queryKeys.adjustments.all });
     void qc.invalidateQueries({ queryKey: queryKeys.invoices.all }); // balances change
     void qc.invalidateQueries({ queryKey: queryKeys.aging.all });
+    void qc.invalidateQueries({ queryKey: queryKeys.sales.all }); // its page shows the documents made from it
     void qc.invalidateQueries({ queryKey: queryKeys.profit.all });
     void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
   };

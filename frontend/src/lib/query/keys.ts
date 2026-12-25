@@ -121,6 +121,9 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) => ["purchase-orders", "list", params] as const,
     detail: (id: number | string) => ["purchase-orders", "detail", String(id)] as const,
   },
+  /** Under the orders' own prefix, so whatever refreshes them refreshes their history too. */
+  documentTrail: (kind: "SALES_ORDER" | "PURCHASE_ORDER", id: number) =>
+    [kind === "SALES_ORDER" ? "sales-orders" : "purchase-orders", "trail", String(id)] as const,
   suppliers: {
     all: ["suppliers"] as const,
     list: (params: Record<string, unknown>) => ["suppliers", "list", params] as const,

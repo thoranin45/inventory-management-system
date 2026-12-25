@@ -7,11 +7,11 @@ import { ApiError } from "@/lib/api/errors";
 import { chatOrderDetailSchema, type ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 
 const state = vi.hoisted(() => ({
-  role: "ADMIN", target: vi.fn(), save: vi.fn(), aside: vi.fn(), addCustomer: vi.fn(), query: vi.fn(), chat: null as unknown,
+  role: "ADMIN", push: vi.fn(), target: vi.fn(), save: vi.fn(), aside: vi.fn(), addCustomer: vi.fn(), query: vi.fn(), chat: null as unknown,
 }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role: state.role } }) }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/chat-orders", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/chat-orders", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: state.push, replace: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/query/chat-orders", async (original) => ({
@@ -36,10 +36,6 @@ vi.mock("@/lib/api/browser", () => ({
       ? state.chat
       : { price: "10.00", unit_name: "bottle", units: [{ unit_id: 2, unit_name: "carton", factor: "12.000", sale_price: "100.00", barcode: null }] },
   }),
-}));
-vi.mock("@/components/sales/sales-detail", () => ({
-  rowToOpen: (order: unknown) => order,
-  SalesDetailDrawer: ({ row, open }: { row: { so_number: string } | null; open: boolean }) => (open ? <div data-testid="sales-order">{row?.so_number}</div> : null),
 }));
 
 import { toast } from "sonner";
@@ -100,7 +96,7 @@ describe("ChatOrdersView", () => {
       ship_to: { name: "Khun Mae", phone: "0811111111", address_parts: expect.objectContaining({ line: "1 Rama IV" }), note: null },
     });
     state.save.mock.calls[0][1].onSuccess({ sales_order_id: 40, so_number: "SO-000040", status: "DRAFT" });
-    expect(await screen.findByTestId("sales-order")).toHaveTextContent("SO-000040");
+    expect(state.push).toHaveBeenLastCalledWith("/sales/40");
   });
 
   it("puts an address written in one go into its fields, for the order and for a new customer", async () => {
@@ -180,6 +176,6 @@ describe("ChatOrdersView", () => {
     expect(drawer.queryByRole("button", { name: "Create draft order" })).not.toBeInTheDocument();
     expect(drawer.getByText(/owner/)).toBeInTheDocument();
     await user.click(drawer.getByRole("button", { name: "SO-000040" }));
-    expect(await screen.findByTestId("sales-order")).toHaveTextContent("SO-000040");
+    expect(state.push).toHaveBeenLastCalledWith("/sales/40");
   });
 });

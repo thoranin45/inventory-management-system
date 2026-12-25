@@ -594,6 +594,21 @@ html[data-env-banner] .min-h-dvh {
   z-index: 2;
   border-right: 0;
 }
+/* on a page there is no drawer to stand beside: it covers the right half of the window */
+.wc-doc-preview[data-place="page"] {
+  position: fixed;
+  z-index: 60;
+  top: var(--env-banner-h);
+  right: 0;
+  width: var(--drawer-w);
+  border-left: 1px solid var(--border-strong);
+  border-right: 0;
+  box-shadow: var(--shadow-lg);
+}
+.wc-doc-preview[data-place="page"][data-mode="full"] {
+  width: 100vw;
+  border-left: 0;
+}
 .wc-doc-preview-bar {
   display: flex;
   flex-wrap: wrap;

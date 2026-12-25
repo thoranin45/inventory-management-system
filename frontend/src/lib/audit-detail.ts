@@ -35,7 +35,7 @@ const receipt = (text: string) => text.replace(/\b([A-Z]{3})-([0-9a-f]{8})[0-9a-
 
 const NOUN: Record<string, string> = {
   Product: "สินค้า", Category: "หมวดหมู่", Unit: "หน่วยนับ", Brand: "ยี่ห้อ", warehouse: "คลัง", location: "ตำแหน่งเก็บ",
-  products: "สินค้า", customers: "ลูกค้า", suppliers: "ผู้ขาย", "opening stock": "ยอดยกมา",
+  products: "สินค้า", customers: "ลูกค้า", suppliers: "ผู้จำหน่าย", "opening stock": "ยอดยกมา",
 };
 const VERB: Record<string, string> = { Create: "สร้าง", Update: "แก้ไข", Delete: "ลบ", "Soft Delete": "ปิดใช้งาน", Restore: "เปิดใช้งาน", Confirm: "ยืนยัน", Cancel: "ยกเลิก" };
 const ORDER_DETAIL: Record<string, string> = {
@@ -91,7 +91,7 @@ const RULES: Rule[] = [
   [/^Draft deleted$/, () => "ลบฉบับร่าง"],
   [/^Reason: (.*)$/s, (why) => `เหตุผล: ${why}`],
   [/^Total (\S+?)(?:; due (\S+))?$/, (total, due) => `ยอดรวม ${total}${due ? ` ครบกำหนด ${due}` : ""}`],
-  [/^Supplier (.*); total (\S+)$/s, (name, total) => `ผู้ขาย ${name} ยอดรวม ${total}`],
+  [/^Supplier (.*); total (\S+)$/s, (name, total) => `ผู้จำหน่าย ${name} ยอดรวม ${total}`],
   [/^Invoice (\S+), total (\S+)$/, (no, total) => `ใบแจ้งหนี้ ${no} ยอดรวม ${total}`],
   [/^For invoice (\S+)$/, (no) => `ของใบแจ้งหนี้ ${no}`],
   [/^From sales order (\S+)$/, (no) => `จากใบสั่งขาย ${no}`],

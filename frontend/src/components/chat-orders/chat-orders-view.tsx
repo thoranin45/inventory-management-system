@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 
 import { useSession } from "@/components/session-provider";
-import { rowToOpen, SalesDetailDrawer } from "@/components/sales/sales-detail";
+import { useOpenOrder } from "@/components/document-page/doc-trail";
 import { ChannelChip } from "@/components/sales/ship-to-fields";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
@@ -12,7 +12,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { CHAT_ORDER_STATUSES, chatText, type ChatOrder } from "@/lib/api/schemas/chat-orders";
-import type { SalesOrderRow } from "@/lib/api/schemas/sales";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
@@ -35,8 +34,8 @@ export function ChatOrdersView() {
     admin,
   );
   const [chatId, setChatId] = React.useState<number | null>(null);
-  const [order, setOrder] = React.useState<SalesOrderRow | null>(null);
-  const [open, setOpen] = React.useState<"chat" | "order" | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const openOrder = useOpenOrder("SALES_ORDER");
 
   if (!admin) {
     return (
@@ -81,7 +80,7 @@ export function ChatOrdersView() {
         getRowKey={(row) => String(row.id)}
         onRowActivate={(row) => {
           setChatId(row.id);
-          setOpen("chat");
+          setOpen(true);
         }}
         isLoading={isLoading}
         isFetching={isFetching}
@@ -127,14 +126,10 @@ export function ChatOrdersView() {
       />
       <ChatOrderDrawer
         id={chatId}
-        open={open === "chat"}
-        onOpenChange={(v) => setOpen(v ? "chat" : null)}
-        onOpenOrder={(made) => {
-          setOrder(rowToOpen(made));
-          setOpen("order");
-        }}
+        open={open}
+        onOpenChange={setOpen}
+        onOpenOrder={(made) => openOrder(made.sales_order_id)}
       />
-      <SalesDetailDrawer row={order} open={open === "order"} onOpenChange={(v) => setOpen(v ? "order" : null)} role={user.role} />
     </div>
   );
 }

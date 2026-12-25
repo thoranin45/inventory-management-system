@@ -14,6 +14,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
 import { useFinanceDrawers, useOpenFromUrl } from "@/components/invoices/finance-drawers";
+import { startTrail } from "@/lib/doc-trail";
 import { RECEIPT_FILTER_TABS, type ReceiptRow } from "@/lib/api/schemas/payments";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -122,7 +123,10 @@ export function ReceiptsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => openReceipt(r.id)}
+        onRowActivate={(r) => {
+          startTrail("PAYMENT_RECEIPT");
+          openReceipt(r.id);
+        }}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

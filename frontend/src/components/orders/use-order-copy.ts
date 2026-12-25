@@ -3,7 +3,7 @@
 import { useT } from "@/lib/i18n/client";
 import type { MessageVars } from "@/lib/i18n/translate";
 import { fieldKey, type KeyedMessage, type VerbatimMessage } from "@/lib/order-copy";
-import { useStatusLabel } from "./lifecycle-steps";
+import { useStatusLabel } from "./status-label";
 
 /**
  * Renders an order-copy message (lib/order-copy) in the UI language. `field`

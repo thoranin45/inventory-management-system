@@ -1,0 +1,227 @@
+"""What happened to a document, and which documents came out of it.
+
+For the page of one sales or purchase order: who did what and when, newest
+first, and the quotation, invoice, receipt, bill or voucher made from it, each
+with its state.
+
+- Nothing is stored for this: the history is the audit log, so orders from
+  before this page have theirs too. A note for the team is one more audit row,
+  which is why it can't be changed or removed.
+- One scan is one audit row. They stay on the audit page: here they would bury
+  the steps.
+- Whoever may open the order sees its history. The finance documents and the
+  attached files are for an Admin only, as on their own pages.
+"""
+import re
+from dataclasses import dataclass, field
+from datetime import timedelta
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import status
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.batch_eligibility import business_today
+from app.core.exceptions import AppException
+from app.core.pagination import phase8_json
+from app.core.unit_of_work import UnitOfWork
+from app.models import (
+    AdjustmentNote,
+    AuditLog,
+    BillingNote,
+    BillingNoteItem,
+    Invoice,
+    PaymentReceipt,
+    PaymentReceiptAllocation,
+    PaymentVoucher,
+    PaymentVoucherAllocation,
+    Product,
+    PurchaseOrder,
+    PurchaseOrderReceipt,
+    Quotation,
+    SalesOrder,
+    SalesReturnReceipt,
+    SupplierBill,
+    Unit,
+    User,
+)
+from app.services import invoice_service, payables_service
+from app.services.adjustment_visibility import is_admin
+
+TrailDocument = Literal["SALES_ORDER", "PURCHASE_ORDER"]
+ORDERS = {"SALES_ORDER": (SalesOrder, "Sales Order"), "PURCHASE_ORDER": (PurchaseOrder, "Purchase Order")}
+
+NOTE = "ADD_NOTE"
+MAX_ROWS = 200
+#: one row per scan, or a count that belongs to the picking screen
+SCANS = ("SCAN_PICK", "SCAN_PACK", "COUNT_PICK", "COUNT_PACK", "PICK_UNDO", "PACK_UNDO")
+FILES = ("ATTACH_FILE", "REMOVE_FILE")
+
+# "SO-000001: DRAFT -> CONFIRMED. Lines 2", "draft #7: DRAFT. ...", "Confirm PO-000001: DRAFT -> CONFIRMED"
+_STATUS = re.compile(r"^(?:Confirm )?(?:draft )?\S+: (?:([A-Z_]+) -> )?([A-Z_]+)(?:\.|$)\s*(.*)$", re.DOTALL)
+# "Receive PO-000001; POR-6c6e...; status=RECEIVED", "Return items from SO-000033; Receipt: SRR-3642..."
+_GOODS = re.compile(r"; (?:Receipt: )?((?:POR|SRR)-\w+)(?:; status=([A-Z_]+))?$")
+
+
+@dataclass
+class Linked:
+    """A finance document made from the order."""
+
+    kind: str
+    row: Any
+    number: str | None
+    amount: Decimal
+    state: dict = field(default_factory=dict)
+
+    def view(self) -> dict:
+        return {"kind": self.kind, "id": self.row.id, "number": self.number, "status": self.row.status,
+                "amount": self.amount, "balance": None, "payment_status": None,
+                "is_overdue": False, "due_date": None, **self.state}
+
+
+def _order(db: Session, document_type: str, document_id: int):
+    model, name = ORDERS[document_type]
+    order = db.get(model, document_id)
+    if order is None:
+        raise AppException(message=f"{name} not found", status_code=status.HTTP_404_NOT_FOUND)
+    return order
+
+
+# ================================================================ linked documents
+
+
+def _rows(db: Session, model, *where):
+    return db.execute(select(model).where(*where).order_by(model.id)).scalars().all()
+
+
+def _sales_links(db: Session, order_id: int) -> list[Linked]:
+    today = business_today()
+    links = [Linked("QUOTATION", q, q.quotation_number, q.grand_total)
+             for q in _rows(db, Quotation, Quotation.sales_order_id == order_id)]
+    invoices = _rows(db, Invoice, Invoice.sales_order_id == order_id)
+    for invoice in invoices:
+        paid = invoice_service.paid_total(db, invoice.id)
+        balance = invoice_service.invoice_balance(db, invoice)
+        links.append(Linked("INVOICE", invoice, invoice.invoice_number, invoice.grand_total, {
+            "balance": balance, "payment_status": invoice_service.payment_status(invoice, paid, balance),
+            "is_overdue": invoice_service._is_overdue(invoice, today, balance), "due_date": invoice.due_date}))
+    ids = [invoice.id for invoice in invoices]
+    if not ids:
+        return links
+    billed = select(BillingNoteItem.billing_note_id).where(BillingNoteItem.invoice_id.in_(ids))
+    received = (select(PaymentReceiptAllocation.payment_receipt_id)
+                .where(PaymentReceiptAllocation.invoice_id.in_(ids)))
+    links += [Linked("ADJUSTMENT_NOTE", n, n.adjustment_number, n.grand_total)
+              for n in _rows(db, AdjustmentNote, AdjustmentNote.invoice_id.in_(ids))]
+    links += [Linked("BILLING_NOTE", n, n.billing_number, n.total_amount)
+              for n in _rows(db, BillingNote, BillingNote.id.in_(billed))]
+    links += [Linked("PAYMENT_RECEIPT", r, r.receipt_number, r.amount_total)
+              for r in _rows(db, PaymentReceipt, PaymentReceipt.id.in_(received))]
+    return links
+
+
+def _purchase_links(db: Session, order_id: int) -> list[Linked]:
+    today = business_today()
+    links = []
+    bills = _rows(db, SupplierBill, SupplierBill.purchase_order_id == order_id)
+    for bill in bills:
+        paid = payables_service.bill_paid(db, bill.id)
+        balance = bill.grand_total - paid
+        links.append(Linked("SUPPLIER_BILL", bill, bill.bill_number, bill.grand_total, {
+            "balance": balance, "payment_status": payables_service._payment_status(bill, paid, balance),
+            "is_overdue": payables_service._is_overdue(bill, today, balance), "due_date": bill.due_date}))
+    paid_by = (select(PaymentVoucherAllocation.payment_voucher_id)
+               .where(PaymentVoucherAllocation.supplier_bill_id.in_([bill.id for bill in bills])))
+    if bills:
+        links += [Linked("PAYMENT_VOUCHER", v, v.voucher_number, v.amount_total)
+                  for v in _rows(db, PaymentVoucher, PaymentVoucher.id.in_(paid_by))]
+    return links
+
+
+# ================================================================ history
+
+
+def _goods(db: Session, document_type: str, order_id: int) -> dict[str, list[dict]]:
+    """What came in with each receipt, or came back with each return, by its number."""
+    if document_type == "PURCHASE_ORDER":
+        rows = _rows(db, PurchaseOrderReceipt, PurchaseOrderReceipt.po_id == order_id)
+        lines = {r.receipt_number: [(i["product_id"], i["received_quantity"])
+                                    for i in r.response_snapshot.get("received_items", [])] for r in rows}
+    else:
+        rows = _rows(db, SalesReturnReceipt, SalesReturnReceipt.sales_order_id == order_id)
+        lines = {r.receipt_number: [(i["product_id"], i["returned_quantity"])
+                                    for i in r.response_snapshot.get("returned_items", [])] for r in rows}
+    ids = {product_id for items in lines.values() for product_id, _ in items}
+    if not ids:
+        return {}
+    names = {row.id: (row.product_name, row.name) for row in db.execute(
+        select(Product.id, Product.product_name, Unit.name)
+        .outerjoin(Unit, Unit.id == Product.base_unit_id).where(Product.id.in_(ids)))}
+    return {number: [{"product_name": names[pid][0], "unit_name": names[pid][1],
+                      "quantity": Decimal(str(quantity)).quantize(Decimal("0.001"))}
+                     for pid, quantity in items if pid in names] for number, items in lines.items()}
+
+
+def _read(description: str) -> dict:
+    """The status change and the rest of an audit description, which the services write in a fixed form."""
+    if found := _GOODS.search(description):
+        return {"from_status": None, "to_status": found[2], "detail": "", "receipt_number": found[1]}
+    if description.startswith("Cancel PO-"):
+        return {"from_status": None, "to_status": "CANCELLED", "detail": ""}
+    if found := _STATUS.match(description):
+        return {"from_status": found[1] if found[1] != found[2] else None,
+                "to_status": found[2] if found[1] != found[2] else None, "detail": found[3].strip()}
+    # "SO-000120: attached slip.jpg (84682 bytes, ...)": the page already says which order this is
+    return {"from_status": None, "to_status": None, "detail": re.sub(r"^(?:draft #\d+|\S+-\d+): ", "", description)}
+
+
+def _history(db: Session, document_type: str, order, links: list[Linked], admin: bool) -> list[dict]:
+    tables = {(order.__tablename__, order.id): None}
+    tables |= {(link.row.__tablename__, link.row.id): {"kind": link.kind, "id": link.row.id, "number": link.number}
+               for link in links}
+    # every row is younger than the oldest of these documents, and created_at is indexed
+    # (it has no zone, so a day to spare)
+    born = [row.created_at.replace(tzinfo=None) for row in (order, *(link.row for link in links)) if row.created_at]
+    query = select(AuditLog).where(
+        or_(*(and_(AuditLog.table_name == table, AuditLog.record_id == record_id) for table, record_id in tables)),
+        AuditLog.action.not_in(SCANS if admin else (*SCANS, *FILES)))
+    if born:
+        query = query.where(AuditLog.created_at >= min(born) - timedelta(days=1))
+    rows = db.execute(query.order_by(AuditLog.id.desc()).limit(MAX_ROWS)).scalars().all()
+
+    goods = _goods(db, document_type, order.id)
+    events, last = [], "DRAFT"
+    for row in reversed(rows):
+        text = row.description or ""
+        said = {"from_status": None, "to_status": None, "detail": text} if row.action == NOTE else _read(text)
+        number = said.pop("receipt_number", None)
+        document = tables[row.table_name, row.record_id]
+        # only a change of the order itself: "PICKING." says where it stands, a receipt only where it went
+        if document is not None or said["to_status"] == last:
+            said["from_status"] = said["to_status"] = None
+        elif said["to_status"]:
+            said["from_status"], last = said["from_status"] or last, said["to_status"]
+        events.append({"id": row.id, "at": row.recorded_at_utc or row.created_at, "username": row.username,
+                       "action": row.action, "document": document, **said, "receipt_number": number,
+                       "goods": goods.get(number, [])})
+    return events[::-1]
+
+
+# ================================================================ services
+
+
+def trail_service(db: Session, document_type: str, document_id: int, viewer: User) -> dict:
+    order = _order(db, document_type, document_id)
+    links = []
+    if is_admin(viewer):
+        links = (_sales_links if document_type == "SALES_ORDER" else _purchase_links)(db, order.id)
+    return phase8_json({"links": [link.view() for link in links],
+                        "history": _history(db, document_type, order, links, is_admin(viewer))})
+
+
+def add_note_service(db: Session, document_type: str, document_id: int, text: str, user: User) -> None:
+    with UnitOfWork(db):
+        order = _order(db, document_type, document_id)
+        db.add(AuditLog(username=user.username, action=NOTE, table_name=order.__tablename__, record_id=order.id,
+                        description=text))

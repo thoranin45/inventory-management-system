@@ -10,6 +10,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { MoneyDisplay, QuantityDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
+import { useOpenOrder } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatProgressPercent, poReceivingComplete } from "@/lib/format-percent";
@@ -17,8 +18,7 @@ import { useT } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
 import { filterTabKey } from "@/lib/order-copy";
 import { usePurchaseOrders } from "@/lib/query/purchase-orders";
-import { PO_FILTER_TABS, type PurchaseOrderDetail, type PurchaseOrderRow } from "@/lib/api/schemas/purchase-orders";
-import { PurchaseOrderDetailDrawer } from "./po-detail";
+import { PO_FILTER_TABS, type PurchaseOrderRow } from "@/lib/api/schemas/purchase-orders";
 import { CreatePurchaseOrderDrawer } from "./create-purchase-order";
 
 export function PurchaseOrdersView() {
@@ -49,42 +49,8 @@ export function PurchaseOrdersView() {
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = usePurchaseOrders(query);
   const rows = React.useMemo(() => data?.items ?? [], [data]);
 
-  const [selected, setSelected] = React.useState<PurchaseOrderRow | null>(null);
-  // The drawer shows the live list row once the list has it: a row synthesised
-  // right after a create (no customer/supplier name, zero totals) is replaced
-  // as soon as the refetch lands, and status changes flow in the same way.
-  const liveSelected = React.useMemo(
-    () => (selected ? (rows.find((r) => r.id === selected.id) ?? selected) : null),
-    [rows, selected],
-  );
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const openOrder = useOpenOrder("PURCHASE_ORDER");
   const [createOpen, setCreateOpen] = React.useState(false);
-
-  const openRow = (r: PurchaseOrderRow) => {
-    setSelected(r);
-    setDrawerOpen(true);
-  };
-
-  const onCreated = (d: PurchaseOrderDetail) => {
-    setCreateOpen(false);
-    void refetch();
-    setSelected({
-      id: d.id,
-      po_number: d.po_number,
-      supplier_id: d.supplier_id,
-      supplier_name: null,
-      status: d.status,
-      ordered_quantity: "0",
-      received_quantity: "0",
-      remaining_quantity: "0",
-      receiving_pct: 0,
-      total_amount: d.total_amount,
-      created_at: d.created_at ?? new Date().toISOString(),
-      last_receipt_at: null,
-      receipt_count: 0,
-    });
-    setDrawerOpen(true);
-  };
 
   const received = (r: PurchaseOrderRow) => formatProgressPercent(r.receiving_pct, poReceivingComplete(r.status));
 
@@ -183,7 +149,7 @@ export function PurchaseOrdersView() {
         columns={columns}
         rows={rows}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={openRow}
+        onRowActivate={(r) => openOrder(r.id, rows)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -221,8 +187,16 @@ export function PurchaseOrdersView() {
         })}
       />
 
-      <PurchaseOrderDetailDrawer row={liveSelected} open={drawerOpen} onOpenChange={setDrawerOpen} role={user.role} />
-      {admin ? <CreatePurchaseOrderDrawer open={createOpen} onOpenChange={setCreateOpen} onCreated={onCreated} /> : null}
+      {admin ? (
+        <CreatePurchaseOrderDrawer
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCreated={(made) => {
+            setCreateOpen(false);
+            openOrder(made.id);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

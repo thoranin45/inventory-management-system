@@ -18,9 +18,6 @@ vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; chil
 
 const useSalesOrders = vi.fn();
 vi.mock("@/lib/query/sales", () => ({ useSalesOrders: (...a: unknown[]) => useSalesOrders(...a) }));
-vi.mock("@/components/sales/sales-detail", () => ({
-  SalesDetailDrawer: ({ open }: { open: boolean }) => <div data-testid="detail-drawer" data-open={open} />,
-}));
 
 import { ShippingView } from "./shipping-view";
 
@@ -43,11 +40,11 @@ describe("ShippingView", () => {
     expect(useSalesOrders.mock.calls.at(-1)?.[0].status).toBe("READY_TO_SHIP");
   });
 
-  it("renders a row per ready order and opens the shared detail drawer on click", async () => {
+  it("renders a row per ready order and goes to the order on click", async () => {
     render(<ShippingView />);
     expect(screen.getByText("SO-900")).toBeInTheDocument();
     await userEvent.click(screen.getByText("SO-900"));
-    expect(screen.getByTestId("detail-drawer")).toHaveAttribute("data-open", "true");
+    expect(replace).toHaveBeenLastCalledWith(`/sales/${READY.items[0].id}`);
   });
 
   it("is visible to warehouse AND admin (no invented admin gate)", () => {

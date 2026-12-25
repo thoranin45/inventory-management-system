@@ -48,6 +48,7 @@ from app.routers.payables_router import bill_router, voucher_router
 from app.routers.accounting_pack_router import router as accounting_pack_router
 from app.routers.gl_router import router as gl_router
 from app.routers.attachment_router import router as attachment_router
+from app.routers.document_router import router as document_router
 from app.routers.bank_router import router as bank_router
 from app.routers.data_import_router import router as data_import_router
 from app.routers.payment_router import billing_router, receipt_router
@@ -322,6 +323,8 @@ app.include_router(accounting_pack_router, prefix=API_V1_PREFIX)
 app.include_router(gl_router, prefix=API_V1_PREFIX)
 
 app.include_router(attachment_router, prefix=API_V1_PREFIX)
+
+app.include_router(document_router, prefix=API_V1_PREFIX)
 
 app.include_router(bank_router, prefix=API_V1_PREFIX)
 

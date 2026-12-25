@@ -48,6 +48,12 @@ describe("PurchaseOrdersView", () => {
     expect(screen.getByText("22%")).toBeInTheDocument();
   });
 
+  it("a row opens the order's page", async () => {
+    render(<PurchaseOrdersView />);
+    await userEvent.click(screen.getByText("PO-000001"));
+    expect(replace).toHaveBeenLastCalledWith("/purchase-orders/1");
+  });
+
   it("exposes only real backend status tabs", () => {
     render(<PurchaseOrdersView />);
     const tabs = screen.getByRole("tablist", { name: /status filter/i });
