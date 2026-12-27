@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, Header, Response, status
 from app.core.dependencies import DatabaseSession, SalesOrderRepositoryDependency, require_admin
 from app.core.pagination import ListParams, list_params, phase8_json
 from app.models import ApiKey, User
-from app.schemas.chat_order_schema import ChatOrderReceive
+from app.schemas.chat_order_schema import ChatOrderReceive, ShortStock
 from app.schemas.sales_order_schema import SalesOrderCreate
-from app.services import api_key_service
+from app.services import api_key_service, line_order_service
 from app.services import chat_order_service as service
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/chat-orders", tags=["Chat Orders"])
@@ -47,6 +47,17 @@ def get_chat_order(chat_order_id: int, db: DatabaseSession):
 def order_chat_order(chat_order_id: int, data: SalesOrderCreate, db: DatabaseSession,
                      sales_order_repo: SalesOrderRepositoryDependency, user: User = Depends(require_admin)):
     return _ok("Sales order created", service.create_order_service(db, sales_order_repo, chat_order_id, data, user))
+
+
+@router.get("/{chat_order_id}/line")
+def chat_order_line(chat_order_id: int, db: DatabaseSession):
+    """Whether the customer can be asked in LINE, and what they were asked."""
+    return _ok("LINE messages retrieved", line_order_service.short_news_service(db, chat_order_id))
+
+
+@router.post("/{chat_order_id}/line-short")
+def ask_about_short_stock(chat_order_id: int, data: ShortStock, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Message queued", line_order_service.send_short_service(db, chat_order_id, data, user))
 
 
 @router.post("/{chat_order_id}/dismiss")

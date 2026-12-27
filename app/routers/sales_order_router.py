@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from app.core.dependencies import require_warehouse
 
@@ -18,9 +18,9 @@ from app.core.dependencies import (
     require_admin,
 )
 from app.core.response import success_response
-from app.services import order_payment_service, shipping_papers
+from app.services import line_order_service, order_payment_service, shipping_papers
 from app.services.company_profile_service import sender_block
-from app.core.pagination import ListParams, list_params
+from app.core.pagination import ListParams, list_params, phase8_json
 from app.models import User
 from app.schemas.sales_order_schema import (
     SalesOrderCreate, SalesOrderDelivery, SalesOrderDetails, SalesOrderPaid, CompleteFulfillment, FulfillmentScan,
@@ -238,6 +238,20 @@ def update_delivery(
     """The courier and the tracking number, by whoever hands the parcel over."""
     return success_response("Delivery updated", update_delivery_service(
         db=db, sales_order_repo=sales_order_repo, sales_order_id=sales_order_id, data=data, current_user=current_user))
+
+
+@router.get("/{sales_order_id}/line")
+def order_line_news(sales_order_id: int, db: DatabaseSession):
+    """What the customer was told about this order in LINE, and what can be told now."""
+    return success_response("LINE messages retrieved", phase8_json(line_order_service.order_news_service(db, sales_order_id)))
+
+
+@router.post("/{sales_order_id}/line/{kind}")
+def send_order_line_news(sales_order_id: int, kind: Literal["total", "shipped"], db: DatabaseSession,
+                         user: User = Depends(require_admin)):
+    """Queue one message to the customer. The same words again are not sent twice."""
+    return success_response("Message queued", phase8_json(
+        line_order_service.send_order_news_service(db, sales_order_id, kind, user)))
 
 
 @router.put("/{sales_order_id}/paid")

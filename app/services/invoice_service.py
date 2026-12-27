@@ -89,6 +89,7 @@ DEFAULT_CREDIT_DAYS = 30
 VAT_THRESHOLD = Decimal("1800000.00")  # yearly revenue that requires VAT registration
 VAT_WARNING_SHARE = Decimal("0.80")
 _PROFILE_ID = 1
+DELIVERY_FEE = "ค่าส่ง"  # the line an order's delivery fee becomes
 ZERO = Decimal("0.00")
 
 
@@ -548,6 +549,7 @@ def add_draft_from_order(db: Session, order: SalesOrder, user: User) -> Invoice:
         product = db.get(Product, line.product_id)
         invoice.items.append(InvoiceItem(
             line_no=number,
+            item_type="PRODUCT",
             product_id=line.product_id,
             description=quotation_service._product_label(product)[:300] if product else
             f"Product {line.product_id}",
@@ -557,6 +559,9 @@ def add_draft_from_order(db: Session, order: SalesOrder, user: User) -> Invoice:
             line_total=line_amount(line.quantity, line.unit_price, line.discount_amount, line.unit_factor),
             **product_unit_service.unit_of(line),
         ))
+    if order.delivery_fee is not None:
+        _replace_charges(db, invoice, [ChargeInput(item_type="SHIPPING", description=DELIVERY_FEE,
+                                                   unit_price=order.delivery_fee)])
     _apply_invoice_totals(db, invoice)
     db.flush()
     _invoice_audit(db, invoice, user, "CREATE_INVOICE", f"From sales order {order.so_number}")

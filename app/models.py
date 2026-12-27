@@ -980,6 +980,7 @@ class SalesOrder(Base):
                         "% 5 = 0", name="ck_sales_orders_paid_complete"),
         CheckConstraint("paid_amount > 0", name="ck_sales_orders_paid_amount_positive"),
         CheckConstraint("paid_method ~ '^(CASH|TRANSFER|CHEQUE|OTHER)$'", name="ck_sales_orders_paid_method"),
+        CheckConstraint("delivery_fee > 0", name="ck_sales_orders_delivery_fee_positive"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -1013,6 +1014,9 @@ class SalesOrder(Base):
     # zc1a00000001: whether the line prices include VAT. NULL: as the company profile says.
     # A counter sale is TRUE; its total_amount is still in the company's way, so orders can be added up.
     prices_include_vat = Column(Boolean)
+    # zg1a00000001: what the customer pays for delivery, in the way of the line prices (with or
+    # without VAT). Not in total_amount, which is the goods; the invoice gets it as a line.
+    delivery_fee = Column(Numeric(14, 2))
 
     picked_at = Column(DateTime(timezone=True))
     picked_by_user_id = Column(Integer, ForeignKey("users.id"))
@@ -2811,6 +2815,8 @@ class OutboxMessage(Base):
               postgresql_where=text("status = 'PENDING' OR status = 'SENDING'")),
         Index("ix_outbox_messages_created_at", "created_at"),
         Index("ix_outbox_messages_webhook_endpoint_id", "webhook_endpoint_id"),
+        # zg1a00000001: the same thing told to the same customer is one message
+        Index("uq_outbox_messages_line_event", "event_id", unique=True, postgresql_where=text("channel = 'line'")),
     )
 
     id = Column(BigInteger, primary_key=True)

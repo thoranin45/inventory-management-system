@@ -320,10 +320,22 @@ def handle_webhook(db: Session, body: bytes, signature: str | None) -> dict:
 # ------------------------------------------------------------------ document links
 
 
+def signed_id(purpose: str, record_id: int) -> str:
+    """The secret part of a customer's link: derived from the server key and the id, never stored."""
+    mac = hmac.new(settings.secret_key.encode(), f"{purpose}:{record_id}".encode(), hashlib.sha256).digest()
+    return f"{record_id}-{base64.urlsafe_b64encode(mac).decode().rstrip('=')[:32]}"
+
+
+def id_of(purpose: str, token: str) -> int | None:
+    match = re.fullmatch(r"(\d{1,18})-[A-Za-z0-9_-]{32}", token or "")
+    if match is None:
+        return None
+    record_id = int(match.group(1))
+    return record_id if hmac.compare_digest(signed_id(purpose, record_id).encode(), token.encode()) else None
+
+
 def link_token(link_id: int) -> str:
-    """The secret part of a document link: derived from the server key and the id, never stored."""
-    mac = hmac.new(settings.secret_key.encode(), f"ims-document-link:{link_id}".encode(), hashlib.sha256).digest()
-    return f"{link_id}-{base64.urlsafe_b64encode(mac).decode().rstrip('=')[:32]}"
+    return signed_id("ims-document-link", link_id)
 
 
 def document_url(link_id: int) -> str:
@@ -333,11 +345,7 @@ def document_url(link_id: int) -> str:
 
 
 def _link_id_of(token: str) -> int | None:
-    match = re.fullmatch(r"(\d{1,18})-[A-Za-z0-9_-]{32}", token or "")
-    if match is None:
-        return None
-    link_id = int(match.group(1))
-    return link_id if hmac.compare_digest(link_token(link_id).encode(), token.encode()) else None
+    return id_of("ims-document-link", token)
 
 
 def link_view(link: DocumentLink, now: datetime | None = None) -> dict:

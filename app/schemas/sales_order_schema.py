@@ -114,6 +114,8 @@ class SalesOrderCreate(SalesOrderDetails):
     # C1: omitted -> DIRECT, and the ship-to is copied from the customer.
     sales_channel: SalesChannel = "DIRECT"
     ship_to: ShipTo | None = None
+    delivery_fee: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2,
+                                         description="What the customer pays for delivery")
 
     @model_validator(mode="after")
     def validate_unique_products(self):
