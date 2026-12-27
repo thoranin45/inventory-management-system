@@ -137,6 +137,12 @@ class Settings(BaseSettings):
     # How long a link code (customer sends it to the OA to link) keeps working.
     line_link_code_days: int = Field(default=7, ge=1, le=30)
 
+    # The shop's LINE Login channel: tells which LINE account opened the order page. It must be under
+    # the same provider as the Messaging API channel, or LINE gives the same person another user id.
+    # Without both, the page works as before and nobody is asked to sign in.
+    line_login_channel_id: str | None = None
+    line_login_channel_secret: str | None = Field(default=None, repr=False)
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``
@@ -234,7 +240,7 @@ class Settings(BaseSettings):
         return bool(self.smtp_host and self.email_from)
 
     @field_validator("line_channel_secret", "line_channel_access_token", "line_oa_basic_id", "public_base_url",
-                     mode="before")
+                     "line_login_channel_id", "line_login_channel_secret", mode="before")
     @classmethod
     def _line_blank_is_unset(cls, value):
         if isinstance(value, str):
@@ -264,6 +270,10 @@ class Settings(BaseSettings):
     @property
     def line_configured(self) -> bool:
         return bool(self.line_channel_secret and self.line_channel_access_token)
+
+    @property
+    def line_login_configured(self) -> bool:
+        return bool(self.line_login_channel_id and self.line_login_channel_secret and self.public_base_url)
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -383,6 +393,11 @@ class Settings(BaseSettings):
         if bool(self.line_channel_secret) != bool(self.line_channel_access_token):
             errors.append(
                 "Set both LINE_CHANNEL_SECRET and LINE_CHANNEL_ACCESS_TOKEN, or neither"
+            )
+
+        if bool(self.line_login_channel_id) != bool(self.line_login_channel_secret):
+            errors.append(
+                "Set both LINE_LOGIN_CHANNEL_ID and LINE_LOGIN_CHANNEL_SECRET, or neither"
             )
 
         if errors:

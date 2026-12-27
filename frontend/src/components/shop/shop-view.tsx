@@ -8,26 +8,53 @@ import { bffJson } from "@/lib/api/browser";
 import { catalogueEnvelope } from "@/lib/api/schemas/shop";
 import { useT } from "@/lib/i18n/client";
 import { Cart, CATALOGUE_KEY, Sent } from "./cart";
-import { Again, Goods } from "./goods";
+import { Goods } from "./goods";
+import { MyOrdersView, SIGN_IN, useMyOrders } from "./my-orders";
+import { OrderStatusView } from "./order-status";
 import { BigButton, Top } from "./parts";
 
 /**
- * The order page for customers: goods, cart, sent, and past orders. The step is in the address
- * (`?view=cart`), so the phone's back button works and a menu button can open "order again".
+ * Inside LINE the page signs in by itself, where LINE asks for no password: once a visit, so whoever
+ * says no there is not asked over and over. In any other browser it is a button (MyOrdersView).
+ */
+function useLineSignIn(needed: boolean, view: string | null) {
+  React.useEffect(() => {
+    if (!needed || !/\bLine\//.test(navigator.userAgent)) return;
+    try {
+      if (sessionStorage.getItem(ASKED)) return;
+      sessionStorage.setItem(ASKED, "1");
+    } catch {
+      return; // can't remember having asked
+    }
+    window.location.replace(`${SIGN_IN}?back=${view ?? ""}`);
+  }, [needed, view]);
+}
+const ASKED = "ims_shop_line_asked";
+
+/**
+ * The order page for customers: goods, cart, sent, past orders, and where an order is. The step is in
+ * the address (`?view=cart`), so the phone's back button works and a menu button or a message can open one.
  */
 export function ShopView() {
   const t = useT();
   const router = useRouter();
   const path = usePathname();
-  const view = useSearchParams().get("view");
+  const query = useSearchParams();
+  const view = query.get("view");
+  const order = view === "order" ? (query.get("order") ?? "") : null;
   const catalogue = useQuery({
     queryKey: CATALOGUE_KEY,
+    enabled: order === null,
     queryFn: async ({ signal }) => (await bffJson("/api/public/shop", catalogueEnvelope, { signal })).data,
   });
+  const mine = useMyOrders(catalogue.data?.line_login ?? false).data;
+  useLineSignIn(mine?.signed_in === false && (view === null || view === "cart" || view === "again"), view);
   const go = (to?: "cart" | "again") => router.push(to ? `${path}?view=${to}` : path);
+  const track = (token: string) => router.push(`${path}?view=order&order=${encodeURIComponent(token)}`);
 
   let page: React.ReactNode;
-  if (view === "sent") page = <Sent onShop={() => router.replace(path)} />;
+  if (order !== null) page = <OrderStatusView token={order} onBack={() => go("again")} />;
+  else if (view === "sent") page = <Sent onShop={() => router.replace(path)} onOrder={track} />;
   else if (!catalogue.data)
     page = (
       <>
@@ -39,8 +66,8 @@ export function ShopView() {
       </>
     );
   else if (view === "cart") page = <Cart catalogue={catalogue.data} onBack={() => go()} onSent={() => router.replace(`${path}?view=sent`)} />;
-  else if (view === "again") page = <Again catalogue={catalogue.data} onBack={() => go()} onCart={() => go("cart")} />;
-  else page = <Goods catalogue={catalogue.data} onCart={() => go("cart")} onAgain={() => go("again")} />;
+  else if (view === "again") page = <MyOrdersView catalogue={catalogue.data} onBack={() => go()} onCart={() => go("cart")} onOrder={track} />;
+  else page = <Goods catalogue={catalogue.data} signedIn={mine?.signed_in ?? false} onCart={() => go("cart")} onAgain={() => go("again")} />;
 
   return (
     <div className="wc-shop">

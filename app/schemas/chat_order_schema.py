@@ -51,3 +51,25 @@ class ApiKeyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Annotated[str, BeforeValidator(_clean)] = Field(max_length=100)
+
+
+class ShortLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    position: int = Field(ge=0, lt=50, description="Which line of the chat order, from 0")
+    left: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=3, allow_inf_nan=False,
+                                 description="How many the shop has, in the unit of the line. Empty: not enough, 0: none")
+
+
+class ShortStock(BaseModel):
+    """What to ask the customer about in LINE."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[ShortLine] = Field(min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def _each_once(self):
+        if len({line.position for line in self.lines}) != len(self.lines):
+            raise ValueError("Each line only once")
+        return self

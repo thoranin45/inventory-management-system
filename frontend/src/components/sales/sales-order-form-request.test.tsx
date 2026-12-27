@@ -82,6 +82,27 @@ describe("SalesOrderFormDrawer — request characterization (R5.0)", () => {
     });
   });
 
+  it("adds the delivery fee to the total and sends it; one that is no amount stops the order", async () => {
+    const user = userEvent.setup();
+    render(<SalesOrderFormDrawer open onOpenChange={() => {}} onSaved={() => {}} />);
+    await pickFrom(user, /search customers/i, /Acme Foods/);
+    await pickFrom(user, /search products for line 1/i, /Sea Salt 500g/);
+    await user.type(screen.getByLabelText("Quantity"), "2");
+    await user.type(screen.getByLabelText("Unit price"), "10");
+    const fee = screen.getByLabelText("Delivery fee for the customer");
+    await user.type(fee, "0");
+    await user.click(screen.getByRole("button", { name: /create draft order/i }));
+    expect(await screen.findByText(/Enter a number above 0/)).toBeInTheDocument();
+    await waitFor(() => expect(fee).toHaveFocus());
+    expect(createMutate).not.toHaveBeenCalled();
+    await user.clear(fee);
+    await user.type(fee, "50.5");
+    expect(within(screen.getByRole("region", { name: "Order summary" })).getByText("฿70.50")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /create draft order/i }));
+    await vi.waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+    expect(createMutate.mock.calls[0][0]).toMatchObject({ customer_id: 3, delivery_fee: "50.5" });
+  });
+
   it("C1: a LINE order shipping elsewhere sends its channel and ship-to; the receiver is required", async () => {
     const user = userEvent.setup();
     render(<SalesOrderFormDrawer open onOpenChange={() => {}} onSaved={() => {}} />);

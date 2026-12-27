@@ -37,6 +37,7 @@ export const queryKeys = {
     all: ["sales-orders"] as const,
     list: (params: Record<string, unknown>) => ["sales-orders", "list", params] as const,
     detail: (id: number | string) => ["sales-orders", "detail", String(id)] as const,
+    line: (id: number) => ["sales-orders", "line", id] as const,
     packingSlip: (id: number | string) => ["sales-orders", "packing-slip", String(id)] as const,
     shippingLabel: (id: number | string) => ["sales-orders", "shipping-label", String(id)] as const,
   },
@@ -191,6 +192,7 @@ export const queryKeys = {
     all: ["chat-orders"] as const,
     list: (params: Record<string, unknown>) => ["chat-orders", "list", params] as const,
     detail: (id: number) => ["chat-orders", "detail", id] as const,
+    line: (id: number) => ["chat-orders", "line", id] as const,
   },
   /** Selling at the counter. */
   counter: {
