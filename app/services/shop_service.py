@@ -117,8 +117,9 @@ def _is_same(row: ChatOrder, contact: dict, data: ShopOrderCreate) -> bool:
 
 
 def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None = None) -> dict:
-    """``line_user_id``: the LINE account that signed in on the page, if any. The same key again makes no second order, whatever happened to prices since. ``changed`` tells
-    a customer who edited the cart and sent it again that the shop has the first version."""
+    """``line_user_id``: the LINE account that signed in on the page, if any. The same key again makes no
+    second order, whatever happened to prices since. ``changed`` tells a customer who edited the cart and
+    sent it again that the shop has the first version."""
     message_id = f"shop:{data.order_key}"
     contact = {"sender_name": data.name, "phone": data.phone, "address": data.address,
                "note": " · ".join(filter(None, (PICKUP if data.pickup else None, data.note))) or None}
@@ -127,8 +128,8 @@ def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None =
         if row is None:
             lines = _lines(db, data)
             new_id = db.execute(
-                insert(ChatOrder).values(channel=CHANNEL, message_id=message_id, source=SHOP_SOURCE, sender_id=line_user_id, **contact, lines=lines,
-                                         message=_message(data, lines))
+                insert(ChatOrder).values(channel=CHANNEL, message_id=message_id, source=SHOP_SOURCE,
+                                         sender_id=line_user_id, **contact, lines=lines, message=_message(data, lines))
                 .on_conflict_do_nothing(constraint="uq_chat_orders_message").returning(ChatOrder.id)
             ).scalar_one_or_none()
             row = _received(db, message_id)

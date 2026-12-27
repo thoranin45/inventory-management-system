@@ -6,7 +6,7 @@ import { ChevronLeft, Minus, Package, Plus, Trash2 } from "lucide-react";
 import { isQuantity, type ShopChoice, type ShopProduct } from "@/lib/api/schemas/shop";
 import { plainNumber } from "@/lib/api/schemas/units";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
-import { useT } from "@/lib/i18n/client";
+import { useI18n, useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 const MOST = "999999";
@@ -51,6 +51,21 @@ export function Notice({ tone = "warning", children }: { tone?: "warning" | "dan
       {children}
     </p>
   );
+}
+
+export function Card({ label, heading, children }: { label: string; heading?: boolean; children: React.ReactNode }) {
+  return (
+    <section aria-label={label} className="flex flex-col gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4">
+      {heading ? <h2 className="font-semibold">{label}</h2> : null}
+      {children}
+    </section>
+  );
+}
+
+/** The day an order was sent, in the shop's time. */
+export function useOrderDate() {
+  const { locale } = useI18n();
+  return (at: string) => new Date(at).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok" });
 }
 
 export function Picture({ product, size }: { product: ShopProduct; size: 64 | 88 }) {

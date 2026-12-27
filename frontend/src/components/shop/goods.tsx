@@ -2,15 +2,15 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Plus, RotateCcw } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 
 import { compareDecimals, sumDecimals } from "@/lib/decimal";
 import { isQuantity, lineAmount, priced, sameLine, type Catalogue, type ShopProduct, type Wanted } from "@/lib/api/schemas/shop";
 import { formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import { NOBODY, remember, useShopMemory } from "@/lib/shop-memory";
+import { remember, useShopMemory } from "@/lib/shop-memory";
 import { cn } from "@/lib/utils";
-import { BigButton, Notice, Picture, Stepper, Top, useUnitText } from "./parts";
+import { BigButton, Picture, Stepper, Top, useUnitText } from "./parts";
 
 /** One more of a line that is in the cart already, or a new line. A sum too large to order is left as it was. */
 export function putInCart(cart: Wanted[], added: Wanted[]): Wanted[] {
@@ -76,7 +76,7 @@ function PickSheet({ product, onClose }: { product: ShopProduct; onClose: () => 
   );
 }
 
-export function Goods({ catalogue, onCart, onAgain }: { catalogue: Catalogue; onCart: () => void; onAgain: () => void }) {
+export function Goods({ catalogue, signedIn, onCart, onAgain }: { catalogue: Catalogue; signedIn: boolean; onCart: () => void; onAgain: () => void }) {
   const { t, locale } = useI18n();
   const { cart, past } = useShopMemory();
   const [find, setFind] = React.useState("");
@@ -113,10 +113,10 @@ export function Goods({ catalogue, onCart, onAgain }: { catalogue: Catalogue; on
         </div>
       </Top>
       <main className="flex-1 px-4 pb-4">
-        {past.length ? (
+        {past.length || signedIn ? (
           <BigButton quiet onClick={onAgain}>
-            <RotateCcw aria-hidden className="h-5 w-5" />
-            {t("shop.again")}
+            <ClipboardList aria-hidden className="h-5 w-5" />
+            {t("shop.myOrders")}
           </BigButton>
         ) : null}
         <ul>
@@ -151,68 +151,6 @@ export function Goods({ catalogue, onCart, onAgain }: { catalogue: Catalogue; on
         </div>
       ) : null}
       {picked ? <PickSheet key={picked.id} product={picked} onClose={() => setPicked(null)} /> : null}
-    </>
-  );
-}
-
-/** Past orders this phone remembers. Putting one in the cart takes today's products and prices. */
-export function Again({ catalogue, onBack, onCart }: { catalogue: Catalogue; onBack: () => void; onCart: () => void }) {
-  const { t, locale } = useI18n();
-  const { past } = useShopMemory();
-  const [forgetting, setForgetting] = React.useState(false);
-  return (
-    <>
-      <Top title={t("shop.again")} onBack={onBack} />
-      <main className="flex flex-1 flex-col gap-3 p-4">
-        {past.length === 0 ? <p className="py-8 text-center text-[var(--muted)]">{t("shop.noPast")}</p> : null}
-        {past.map((order) => {
-          const { lines, gone, total } = priced(order.lines, catalogue.products);
-          const date = new Date(order.at).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok" });
-          return (
-            <section key={order.id} aria-label={t("shop.orderNo", { id: order.id })} className="flex flex-col gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="flex justify-between gap-3">
-                <h2 className="text-[16px] font-semibold">{t("shop.orderNo", { id: order.id })}</h2>
-                <span className="text-[14px] text-[var(--muted)]">{date}</span>
-              </div>
-              <ul className="text-[15px]">
-                {lines.map((l) => (
-                  <li key={`${l.product_id} ${l.unit_id}`} className="flex justify-between gap-3">
-                    <span>
-                      {l.product.name} × {l.quantity} {l.choice.unit_name ?? ""}
-                    </span>
-                    <span className="tnum flex-none">{formatMoney(l.amount)}</span>
-                  </li>
-                ))}
-              </ul>
-              {gone ? <Notice>{t("shop.goneN", { n: gone })}</Notice> : null}
-              {lines.length ? (
-                <BigButton
-                  onClick={() => {
-                    remember(({ cart }) => ({ cart: putInCart(cart, lines.map(({ product_id, unit_id, quantity }) => ({ product_id, unit_id, quantity }))) }));
-                    onCart();
-                  }}
-                >
-                  {t("shop.orderAgain")} <span className="tnum">{formatMoney(total)}</span>
-                </BigButton>
-              ) : null}
-            </section>
-          );
-        })}
-        {past.length ? (
-          <>
-            <p className="text-[14px] text-[var(--muted)]">{t("shop.memoryNote")}</p>
-            <BigButton
-              quiet
-              onClick={() => {
-                if (forgetting) remember(() => ({ past: [], contact: NOBODY }));
-                setForgetting(!forgetting);
-              }}
-            >
-              {t(forgetting ? "shop.forgetSure" : "shop.forget")}
-            </BigButton>
-          </>
-        ) : null}
-      </main>
     </>
   );
 }

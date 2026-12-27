@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/api/server", () => ({ rawRequest: vi.fn() }));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }) }));
 
 import { rawRequest } from "@/lib/api/server";
 import { GET as picture } from "./images/[id]/route";
+import { GET as order } from "./orders/[token]/route";
+import { GET as mine } from "./orders/route";
 import { GET, POST } from "./route";
 
 const upstream = vi.mocked(rawRequest);
 const open = (id: string) => picture(new Request(`http://localhost/api/public/shop/images/${id}`), { params: Promise.resolve({ id }) });
 
 beforeEach(() => {
+  jar.clear();
   upstream.mockReset();
 });
 
@@ -33,6 +38,27 @@ describe("/api/public/shop", () => {
     expect(upstream).not.toHaveBeenCalled();
     upstream.mockRejectedValue(new Error("down"));
     expect((await send("{}")).status).toBe(502);
+  });
+
+  it("tells FastAPI which LINE account is ordering, from the cookie alone", async () => {
+    upstream.mockImplementation(async () => new Response("{}"));
+    const send = () => POST(new Request("http://localhost/api/public/shop", { method: "POST", body: "{}", headers: { "x-shop-session": "from-the-browser" } }));
+    await send();
+    await mine();
+    jar.set("ims_shop_line", "Uabc.1700000000.ff");
+    await send();
+    await mine();
+    jar.set("ims_shop_line", "not a header\n");
+    await mine();
+    expect(upstream.mock.calls.map(([, opts]) => opts?.headers)).toEqual([{}, {}, { "x-shop-session": "Uabc.1700000000.ff" }, { "x-shop-session": "Uabc.1700000000.ff" }, {}]);
+  });
+
+  it("opens one order by its link only", async () => {
+    upstream.mockImplementation(async () => new Response("{}"));
+    const open = (token: string) => order(new Request("http://localhost/x"), { params: Promise.resolve({ token }) });
+    expect((await open("42-abc_DEF")).status).toBe(200);
+    expect((await open("../shop")).status).toBe(404);
+    expect(upstream.mock.calls.map(([path]) => path)).toEqual(["/public/shop-orders/42-abc_DEF"]);
   });
 
   it("lets a phone keep a picture, but not a refusal, and asks only for a product number", async () => {

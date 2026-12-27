@@ -14,7 +14,7 @@ import { addPast, remember, useShopMemory, type ShopMemory } from "@/lib/shop-me
 import { cn } from "@/lib/utils";
 import { BigButton, Notice, Stepper, Top, useUnitText } from "./parts";
 
-export const CATALOGUE_KEY = ["shop"];
+export const CATALOGUE_KEY = ["shop", "catalogue"];
 const LONGEST = { name: 255, phone: 50, address: 500, note: 500 } as const;
 
 /** What to tell the customer. Without an answer it is not known if the order got there: sending again is safe. */
@@ -87,9 +87,10 @@ export function Cart({ catalogue, onBack, onSent }: { catalogue: Catalogue; onBa
       });
       return { ...data, lines: data.changed ? pending.lines : wanted };
     },
-    onSuccess: ({ id, changed, lines: sent }) => {
+    onSuccess: ({ id, changed, token, lines: sent }) => {
       // an edited cart did not reach the shop: it stays, for the customer to send as an order of its own or to empty
-      remember((memory) => ({ cart: changed ? memory.cart : [], contact: { ...memory.contact, note: "" }, pending: null, past: addPast(memory, { id, changed, at: new Date().toISOString(), lines: sent }) }));
+      remember((memory) => ({ cart: changed ? memory.cart : [], contact: { ...memory.contact, note: "" }, pending: null, past: addPast(memory, { id, changed, token, at: new Date().toISOString(), lines: sent }) }));
+      void client.invalidateQueries({ queryKey: ["shop", "mine"] });
       onSent();
     },
     onError: (error) => {
@@ -199,9 +200,10 @@ export function Cart({ catalogue, onBack, onSent }: { catalogue: Catalogue; onBa
   );
 }
 
-export function Sent({ onShop }: { onShop: () => void }) {
+export function Sent({ onShop, onOrder }: { onShop: () => void; onOrder: (token: string) => void }) {
   const t = useT();
   const order = useShopMemory().past[0];
+  const token = order?.token;
   return (
     <>
       <Top title={t("shop.sentTitle")} />
@@ -215,7 +217,10 @@ export function Sent({ onShop }: { onShop: () => void }) {
             <p>{t("shop.nextStep")}</p>
           </>
         ) : null}
-        <BigButton onClick={onShop}>{t("shop.backToShop")}</BigButton>
+        {token ? <BigButton onClick={() => onOrder(token)}>{t("shop.track")}</BigButton> : null}
+        <BigButton quiet={!!token} onClick={onShop}>
+          {t("shop.backToShop")}
+        </BigButton>
       </main>
     </>
   );
