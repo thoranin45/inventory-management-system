@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { BellMenu } from "./bell-menu";
 import { BrandMark } from "./brand-mark";
 import { Breadcrumbs } from "./breadcrumbs";
-import { LanguageSwitch } from "./language-switch";
 import { SidebarToggle } from "./sidebar-toggle";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
@@ -18,8 +17,8 @@ const ICON_BTN =
   "grid h-8 w-8 flex-none place-items-center rounded-[var(--r-sm)] text-[var(--muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] max-[1023.98px]:h-11 max-[1023.98px]:w-11";
 
 /**
- * Concept B header (frozen showroom): breadcrumbs, command search, language
- * switch, notifications, theme and the account menu. Full navigation lives in the
+ * Concept B header (frozen showroom): breadcrumbs, command search,
+ * notifications, theme and the account menu, which also has the language. Full navigation lives in the
  * sidebar (desktop), icon rail (iPad) and bottom bar (phone).
  */
 export function Topbar() {
@@ -59,8 +58,6 @@ export function Topbar() {
       <button type="button" onClick={openPalette} aria-label={t("shell.openPalette")} className={cn(ICON_BTN, "min-[1200px]:hidden")}>
         <Search aria-hidden className="h-4 w-4" />
       </button>
-
-      <LanguageSwitch />
 
       <BellMenu className={ICON_BTN} />
 

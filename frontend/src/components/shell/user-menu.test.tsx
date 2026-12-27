@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const session = {
@@ -8,8 +8,10 @@ const session = {
 };
 vi.mock("@/components/session-provider", () => ({ useSession: () => session }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
+import { LanguageProvider } from "@/lib/i18n/client";
 import { UserMenu } from "./user-menu";
 
 beforeAll(() => {
@@ -78,5 +80,44 @@ describe("UserMenu (G2, closes UI-QA G11)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Change password" }));
     expect(await screen.findByRole("dialog", { name: "Change password" })).toBeInTheDocument();
     expect(screen.getByLabelText("Current password")).toBeInTheDocument();
+  });
+
+  it("changes the language, and stays open to show it", async () => {
+    const save = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", save);
+    render(
+      <LanguageProvider initialLocale="en">
+        <UserMenu />
+      </LanguageProvider>,
+    );
+    const user = await openMenu();
+    expect(screen.getByRole("group", { name: "Language" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "EN" })).toBeChecked();
+    const thai = screen.getByRole("menuitemradio", { name: "ไทย" });
+    expect(thai).not.toBeChecked();
+    expect(thai).toHaveAttribute("lang", "th");
+
+    await user.click(thai);
+    expect(screen.getByRole("menuitemradio", { name: "ไทย" })).toBeChecked();
+    expect(screen.getByRole("menuitem", { name: "ออกจากระบบ" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("th");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith("/api/prefs/language", expect.objectContaining({ body: JSON.stringify({ locale: "th" }) }));
+  });
+
+  it("reaches the languages with the keyboard", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    render(
+      <LanguageProvider initialLocale="th">
+        <UserMenu />
+      </LanguageProvider>,
+    );
+    const user = userEvent.setup();
+    screen.getByRole("button").focus();
+    await user.keyboard("{Enter}{End}{ArrowUp}{Enter}"); // the last item is Sign out, EN is above it
+    expect(session.logout).not.toHaveBeenCalled();
+    expect(screen.getByRole("menuitemradio", { name: "EN" })).toBeChecked();
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   });
 });

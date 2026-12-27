@@ -3,24 +3,27 @@
 import * as React from "react";
 import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { KeyRound, LogOut, UserCog } from "lucide-react";
+import { KeyRound, Languages, LogOut, UserCog } from "lucide-react";
 
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
 import { useSession } from "@/components/session-provider";
 import { isAdmin, isCashier } from "@/lib/auth/permissions";
-import { useT } from "@/lib/i18n/client";
+import type { Locale } from "@/lib/i18n/config";
+import { cn } from "@/lib/utils";
+import { LANGUAGE_OPTION, LANGUAGE_OPTIONS, LANGUAGE_TRACK, LanguageThumb, useLanguageChoice } from "./language-switch";
 
 const ITEM =
   "flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--r-sm)] px-2 text-[13px] text-[var(--foreground)] outline-none data-[highlighted]:bg-[var(--surface-sunken)] max-[1023.98px]:min-h-11";
 
 /**
  * Go-live G2 (closes UI-QA G11): the account button opens a menu with the
- * signed-in name and role, Change password, Users (Admin) and Sign out.
+ * signed-in name and role, Change password, Users (Admin), the language
+ * and Sign out.
  * The trigger keeps its "Signed in as {name}" accessible name.
  */
 export function UserMenu() {
   const { user, logout } = useSession();
-  const t = useT();
+  const { locale, t, choose } = useLanguageChoice();
   const [passwordOpen, setPasswordOpen] = React.useState(false);
   const admin = isAdmin(user.role);
   const name = user.username ?? t("shell.user");
@@ -81,6 +84,33 @@ export function UserMenu() {
                 </Link>
               </DropdownMenu.Item>
             ) : null}
+            <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
+            <div className="flex min-h-9 items-center gap-2 px-2 text-[13px] text-[var(--foreground)]">
+              <Languages aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+              <span className="flex-1">{t("shell.language")}</span>
+              <DropdownMenu.RadioGroup
+                value={locale}
+                onValueChange={(next) => void choose(next as Locale)}
+                aria-label={t("shell.language")}
+                className={LANGUAGE_TRACK}
+              >
+                <LanguageThumb locale={locale} />
+                {LANGUAGE_OPTIONS.map((o) => (
+                  <DropdownMenu.RadioItem
+                    key={o.value}
+                    value={o.value}
+                    lang={o.value}
+                    onSelect={(e) => e.preventDefault()}
+                    className={cn(
+                      LANGUAGE_OPTION,
+                      "outline-none data-[highlighted]:outline-2 data-[highlighted]:outline-[var(--focus)] data-[state=checked]:text-[var(--foreground)]",
+                    )}
+                  >
+                    {o.label}
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </div>
             <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
             <DropdownMenu.Item className={ITEM} onSelect={() => void logout()}>
               <LogOut aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
