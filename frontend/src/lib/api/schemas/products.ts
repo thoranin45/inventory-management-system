@@ -38,6 +38,7 @@ export const productRowSchema = z.object({
   created_at: z.string().nullish(),
   track_batch: z.boolean(),
   track_expiry: z.boolean(),
+  sell_in_line: z.boolean().optional(),
   as_of_date: z.string(),
   // Phase 12D — Stock page list enrichment (display-only rollup; see backend
   // StockBalanceRepository.lot_and_location_summary_by_product). Optional so
@@ -94,6 +95,7 @@ export const productDetailSchema = z.object({
   created_at: z.string().nullish(),
   track_batch: z.boolean(),
   track_expiry: z.boolean(),
+  sell_in_line: z.boolean().optional(),
 });
 export type ProductDetail = z.infer<typeof productDetailSchema>;
 
@@ -142,6 +144,7 @@ export const productCreateInput = z
     brand_id: z.number().int().positive().nullable().optional(),
     track_batch: z.boolean().default(false),
     track_expiry: z.boolean().default(false),
+    sell_in_line: z.boolean().optional(),
   })
   .refine((v) => !v.track_expiry || v.track_batch, {
     message: "Expiry tracking needs batch tracking switched on",
@@ -167,6 +170,7 @@ export const productUpdateInput = z
     brand_id: z.number().int().positive().nullable().optional(),
     track_batch: z.boolean().optional(),
     track_expiry: z.boolean().optional(),
+    sell_in_line: z.boolean().optional(),
   })
   .refine((v) => !(v.track_expiry === true) || v.track_batch !== false, {
     message: "Expiry tracking needs batch tracking switched on",

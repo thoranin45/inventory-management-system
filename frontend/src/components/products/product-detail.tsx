@@ -226,6 +226,7 @@ function ProductDetailBody({ product, onClose }: { product: ProductRow; onClose:
         <Row label={t("product.brand")}>{product.brand_name ?? "—"}</Row>
         <Row label={t("product.productId")}><span className="mono">{product.id}</span></Row>
         <Row label={t("product.active")}>{yesNo(product.is_active)}</Row>
+        <Row label={t("product.sellInLine")}>{yesNo((detailQ.data ?? product).sell_in_line ?? false)}</Row>
         <Row label={t("product.unitPrice")}>{product.price ? <MoneyDisplay value={product.price} /> : "—"}</Row>
       </Section>
 

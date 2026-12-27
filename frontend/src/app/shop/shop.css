@@ -1,0 +1,69 @@
+/* The order page customers open from the shop's LINE menu. Its own colours (the AK logo's
+   green on near-black), always light: a customer has no theme switch. */
+.wc-shop {
+  --bg: #f3f6f5;
+  --surface: #ffffff;
+  --surface-sunken: #e9efec;
+  --border: #dfe5e2;
+  --border-strong: #788a84;
+  --foreground: #10191a;
+  --muted: #55625f;
+  --accent: #00704f;
+  --accent-subtle: #dff5ec;
+  --primary: #00805a;
+  --primary-fg: #ffffff;
+  --danger: #b42318;
+  --danger-subtle: #fde7e4;
+  --warning: #8a5500;
+  --warning-subtle: #fbf0d8;
+  --focus: #00805a;
+  --field-focus-border: #00805a;
+  --field-focus-glow: 0 0 0 1px rgba(0, 128, 90, 0.14), 0 0 14px 1px rgba(0, 128, 90, 0.2);
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--foreground);
+  font-size: 16px;
+}
+.wc-shop :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.wc-shop input,
+.wc-shop textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 16px; /* smaller makes an iPhone zoom in */
+}
+.wc-shop [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+/* the bars stay in view while the page scrolls, below the test system's banner */
+.wc-shop-top {
+  position: sticky;
+  top: var(--env-banner-h);
+  z-index: 10;
+}
+.wc-shop-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.wc-shop-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 90;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--env-banner-h) - 24px);
+  margin: 0 auto;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+}

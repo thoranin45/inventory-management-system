@@ -43,6 +43,16 @@ describe("EditProductDrawer", () => {
     expect(updateMut.mutate.mock.calls[0][0]).toEqual({ id: 6, patch: { product_name: "Green Tea 250g" } });
   });
 
+  it("puts the product on the customers' order page", async () => {
+    render(<EditProductDrawer productId={6} open onOpenChange={() => {}} onSaved={() => {}} />);
+    const sell = screen.getByRole("switch", { name: /sell on the order page/i });
+    expect(sell).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(sell);
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(updateMut.mutate).toHaveBeenCalled());
+    expect(updateMut.mutate.mock.calls[0][0]).toEqual({ id: 6, patch: { sell_in_line: true } });
+  });
+
   it("keeps a unit that is past the loaded list, and can clear it", async () => {
     detail = { ...detail, base_unit_id: 900, unit_name: "sack" };
     render(<EditProductDrawer productId={6} open onOpenChange={() => {}} onSaved={() => {}} />);

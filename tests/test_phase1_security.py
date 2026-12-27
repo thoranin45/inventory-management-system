@@ -31,10 +31,12 @@ from tests.test_stock import _create_product
 # Expectations below are independent of the application's dependency declarations.
 # I2: the LINE webhook checks LINE's signature and a document link checks its
 # token instead of a sign-in (tests/test_line_oa.py covers both). Chat orders come
-# in with an API key (tests/test_chat_orders.py).
+# in with an API key (tests/test_chat_orders.py). The order page for customers shows
+# only what the shop put on it (tests/test_shop.py).
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
                 "/api/v1/line/webhook", "/api/v1/public/documents/{token}",
-                "/api/v1/public/chat-orders"}
+                "/api/v1/public/chat-orders",
+                "/api/v1/shop", "/api/v1/shop/images/{product_id}", "/api/v1/public/shop-orders"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
