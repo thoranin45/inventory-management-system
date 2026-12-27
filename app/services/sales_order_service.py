@@ -181,6 +181,7 @@ def _write_draft(sales_order_repo, order, data: SalesOrderCreate, discounts: lis
     order.ship_to = ship_to_snapshot(data.ship_to) if data.ship_to is not None else ship_to_from_customer(customer)
     for name in SalesOrderDetails.model_fields:
         setattr(order, name, getattr(data, name))
+    order.delivery_fee = data.delivery_fee
     order.total_amount = Decimal("0.00")
     if order.id is None:
         sales_order_repo.create_sales_order(order)
@@ -549,6 +550,7 @@ def _ship(db, sales_order_repo, balance_repo, movement_repo, order, current_user
     order.status = "SHIPPED"
     _audit(db, order, current_user, "SHIP_SALES_ORDER", "READY_TO_SHIP")
     outbox_service.emit_sales_order(db, "sales_order.shipped", order)
+    _line_orders().tell_shipped(db, order, current_user)
 
 
 def cancel_sales_order_service(db: Session, sales_order_repo: SalesOrderRepository,
@@ -587,6 +589,12 @@ def _pct(numerator: Decimal, denominator: Decimal) -> float:
     if not denominator:
         return 0.0
     return float((numerator / denominator * 100).quantize(Decimal("0.1")))
+
+
+def _line_orders():
+    # Built on the payments of an order, like the one below.
+    from app.services import line_order_service
+    return line_order_service
 
 
 def _payments():
@@ -683,6 +691,7 @@ def get_sales_order_service(sales_order_repo, sales_order_id):
             "prices_include_vat": order.prices_include_vat, "sales_channel": order.sales_channel, "ship_to": effective_ship_to(order, customer),
             "customer_name": customer.customer_name if customer is not None else None,
             **{name: getattr(order, name) for name in DETAIL_LABELS},
+            "delivery_fee": str(order.delivery_fee) if order.delivery_fee is not None else None,
             "payment": _payments().payment_view(sales_order_repo.db, order),
             "fulfillment_holder": fulfillment_holder_service.holder_view(order, workers),
             "attention_reason": "expired_allocation" if blocked else None,

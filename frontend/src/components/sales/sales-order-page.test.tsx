@@ -1,5 +1,5 @@
 import * as React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,6 +45,13 @@ vi.mock("@/lib/query/sales", () => ({
   useUpdateShipTo: () => shipToSave,
   useUpdateOrderDetails: () => detailsSave,
   useUpdateDelivery: () => deliverySave,
+}));
+const askNews = vi.fn();
+const sendNews = { ...mutation() };
+let news: unknown;
+vi.mock("@/lib/query/line-orders", () => ({
+  useOrderNews: (id: number, enabled: boolean) => (askNews(id, enabled), { data: enabled ? news : undefined }),
+  useSendOrderNews: () => sendNews,
 }));
 vi.mock("@/lib/query/invoices", () => ({ useCreateInvoiceFromOrder: () => createInvoice }));
 let links: LinkedDocument[] = [];
@@ -125,7 +132,9 @@ const choose = async (name: string) => {
 };
 
 beforeEach(() => {
-  for (const m of all) Object.assign(m, mutation());
+  for (const m of [...all, sendNews]) Object.assign(m, mutation());
+  askNews.mockClear();
+  news = undefined;
   for (const f of [push, replace, toast.success, toast.error, finance.goTo, finance.openPayment, form]) f.mockClear();
   links = [];
   history = [];
@@ -152,6 +161,17 @@ describe("SalesOrderPage: what the order says", () => {
     unmount();
     show({ payment: { amount_due: "1337.50", paid: null, receipts: [], state: null } });
     expect(screen.queryByText("Before VAT")).toBeNull();
+  });
+
+  it("the delivery fee is between the goods and the total, which says VAT only when there is some", () => {
+    const paid = { paid: null, receipts: [], state: null };
+    const { unmount } = show({ delivery_fee: "50.00", payment: { amount_due: "1300.00", ...paid } });
+    expect(screen.getByText("Delivery fee").nextSibling).toHaveTextContent("฿50.00");
+    expect(screen.queryByText("Total with VAT")).toBeNull();
+    expect(screen.getAllByText("฿1,300.00")).toHaveLength(2);
+    unmount();
+    show({ delivery_fee: "50.00", payment: { amount_due: "1391.00", ...paid } });
+    expect(screen.getAllByText("Total with VAT")).toHaveLength(2);
   });
 
   it("without VAT there is one total", () => {
@@ -569,5 +589,64 @@ describe("SalesOrderPage: the way here", () => {
     await userEvent.click(trail().getByRole("button", { name: "1 earlier documents" }));
     const first = screen.getByRole("menuitem", { name: /INV-1/ });
     expect(first).toHaveAttribute("href", "/invoices/1");
+  });
+});
+
+describe("SalesOrderPage: news for a customer in LINE", () => {
+  const item = (kind: string, over: Record<string, unknown> = {}) => ({ kind, text: null, sent: [], told: false, ...over });
+  const line = (over: Record<string, unknown> = {}) => ({
+    recipient: "LINKED", mode: "live", ready: true, chat_order_id: 42, url: "https://shop.example.com/shop?view=order&order=42-tok",
+    news: [item("total", { text: "ยอดรวม 1,250.00 บาท" }), item("shipped")], ...over,
+  });
+  const card = () => within(screen.getByRole("region", { name: "Tell the customer in LINE" }));
+
+  it("shows the total to send as soon as the order is confirmed, and sends it when asked", async () => {
+    news = line();
+    show({ status: "DRAFT", sales_channel: "LINE" });
+    expect(screen.queryByText("ยอดรวม 1,250.00 บาท")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm order" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm order" }));
+    act(() => confirmMut.mutate.mock.calls[0][1].onSuccess({ sales_order_id: 7, so_number: "SO-000007", status: "CONFIRMED" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "The total" }));
+    expect(dialog.getByText("ยอดรวม 1,250.00 บาท")).toBeInTheDocument();
+    expect(sendNews.mutate).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Send in LINE" }));
+    expect(sendNews.mutate).toHaveBeenCalledWith("total", expect.anything());
+    act(() => sendNews.mutate.mock.calls[0][1].onSuccess());
+    expect(toast.success).toHaveBeenLastCalledWith("Queued; it goes out within a minute");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("offers again only what the customer does not have in these words, and says what failed", () => {
+    const sent = (status: string, last_error: string | null = null) => ({ id: 1, text: "x", status, last_error, created_at: "2026-12-27T03:00:00Z", sent_at: null });
+    news = line({ news: [item("total", { text: "x", told: true, sent: [sent("SENT")] }), item("shipped", { text: "y", sent: [sent("DEAD", "LINE says no")] })] });
+    show({ status: "SHIPPED", sales_channel: "LINE" });
+    expect(card().getAllByRole("button", { name: /send again|See the message/ })).toHaveLength(1);
+    expect(card().getByText("LINE says no")).toBeInTheDocument();
+    expect(card().getByRole("button", { name: "Copy the tracking link" })).toBeInTheDocument();
+  });
+
+  it("says why nothing can be sent", () => {
+    for (const [over, words] of [
+      [{ recipient: "BLOCKED" }, /blocked or removed/],
+      [{ recipient: "NONE" }, /no LINE account/],
+      [{ ready: false }, /not set up to send/],
+    ] as const) {
+      news = line(over);
+      const { unmount } = show({ status: "CONFIRMED", sales_channel: "LINE" });
+      expect(card().getByText(words)).toBeInTheDocument();
+      expect(card().queryByRole("button", { name: "See the message and send" })).toBeNull();
+      unmount();
+    }
+  });
+
+  it("asks the server only for an admin and an order from LINE, and is quiet for one typed in the office", () => {
+    news = line();
+    show({ sales_channel: "PHONE" }).unmount();
+    show({ sales_channel: "LINE" }, "WAREHOUSE").unmount();
+    expect(askNews.mock.calls.every(([, enabled]) => enabled === false)).toBe(true);
+    news = line({ chat_order_id: null, news: [] });
+    show({ sales_channel: "LINE" });
+    expect(screen.queryByRole("region", { name: "Tell the customer in LINE" })).toBeNull();
   });
 });

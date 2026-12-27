@@ -62,6 +62,9 @@ def amounts_due(db: Session, order_ids: list[int]) -> dict[int, Decimal]:
                                .where(SalesOrderItem.sales_order_id.in_(lines))):
             lines[item.sales_order_id].append(
                 Line(item.quantity, item.unit_price, item.discount_amount, item.unit_factor))
+        for order_id, fee in db.execute(select(SalesOrder.id, SalesOrder.delivery_fee).where(
+                SalesOrder.id.in_(lines), SalesOrder.delivery_fee.is_not(None))):
+            lines[order_id].append(Line(Decimal(1), fee))
         vat = quotation_service._vat_settings(db)
         own_way = dict(db.execute(select(SalesOrder.id, SalesOrder.prices_include_vat).where(
             SalesOrder.id.in_(lines), SalesOrder.prices_include_vat.is_not(None))).all())

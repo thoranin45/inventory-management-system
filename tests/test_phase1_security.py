@@ -36,7 +36,9 @@ from tests.test_stock import _create_product
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
                 "/api/v1/line/webhook", "/api/v1/public/documents/{token}",
                 "/api/v1/public/chat-orders",
-                "/api/v1/shop", "/api/v1/shop/images/{product_id}", "/api/v1/public/shop-orders"}
+                "/api/v1/shop", "/api/v1/shop/images/{product_id}", "/api/v1/public/shop-orders",
+                "/api/v1/public/shop-orders/{token}",
+                "/api/v1/public/line-login/start", "/api/v1/public/line-login/finish"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
@@ -86,7 +88,8 @@ def _admin_only(method: str, path: str) -> bool:
         return path.endswith(("/approve", "/reject"))
     return path in ("/api/v1/sales-orders/", "/api/v1/sales-orders/{sales_order_id}") or (
         path.startswith("/api/v1/sales-orders/") and path.endswith((
-            "/confirm", "/complete", "/ship-to", "/details", "/paid", "/ship-in-one-step", "/fulfillment/takeover")))
+            "/confirm", "/complete", "/ship-to", "/details", "/paid", "/ship-in-one-step", "/fulfillment/takeover",
+            "/line/{kind}")))
 
 
 def _missing_resource_url(path: str) -> str:

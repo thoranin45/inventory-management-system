@@ -318,6 +318,16 @@ describe("BFF allow-list", () => {
     expect(isAllowed("PUT", "sales-orders")).toBe(false);
   });
 
+  it("allows the news of an order to its customer in LINE, each kind by name", () => {
+    expect(isAllowed("GET", "sales-orders/7/line")).toBe(true);
+    for (const kind of ["total", "shipped"]) expect(isAllowed("POST", `sales-orders/7/line/${kind}`)).toBe(true);
+    expect(isAllowed("POST", "sales-orders/7/line/short")).toBe(false);
+    expect(isAllowed("POST", "sales-orders/7/line")).toBe(false);
+    expect(isAllowed("GET", "chat-orders/7/line")).toBe(true);
+    expect(isAllowed("POST", "chat-orders/7/line-short")).toBe(true);
+    expect(isAllowed("POST", "chat-orders/7/line")).toBe(false);
+  });
+
   it("allows units and brands and nothing below them", () => {
     for (const path of ["units", "brands"]) {
       expect(isAllowed("GET", path)).toBe(true);

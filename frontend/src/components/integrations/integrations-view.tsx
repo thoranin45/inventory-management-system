@@ -65,6 +65,7 @@ const EVENT_LABEL: Record<string, MessageKey> = {
   "email.test": "integrations.evEmailTest",
   "line.document": "integrations.evLineDocument",
   "line.reply": "integrations.evLineReply",
+  "line.order": "integrations.evLineOrder",
 };
 
 /** Where a message goes: the webhook's name, an email's addresses, or a LINE customer. */

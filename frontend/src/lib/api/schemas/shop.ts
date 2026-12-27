@@ -25,16 +25,48 @@ const productSchema = z.object({
 export type ShopProduct = z.infer<typeof productSchema>;
 
 export const catalogueEnvelope = apiEnvelope(
-  z.object({ shop: z.object({ name_th: z.string().nullable(), name_en: z.string().nullable() }), products: z.array(productSchema) }),
+  z.object({
+    shop: z.object({ name_th: z.string().nullable(), name_en: z.string().nullable() }),
+    products: z.array(productSchema),
+    /** the shop has set up signing in with LINE */
+    line_login: z.boolean(),
+  }),
 );
 export type Catalogue = z.infer<typeof catalogueEnvelope>["data"];
 
-/** `changed`: the shop already has an earlier version of this order, and that one counts. */
-export const receivedEnvelope = apiEnvelope(z.object({ id: z.number(), repeated: z.boolean(), changed: z.boolean() }));
+/** `changed`: the shop already has an earlier version of this order, and that one counts. `token` opens its status. */
+export const receivedEnvelope = apiEnvelope(z.object({ id: z.number(), repeated: z.boolean(), changed: z.boolean(), token: z.string() }));
 
 /** What the phone remembers of a line. Names and prices always come from the shop, never from here. */
 export const wantedSchema = z.object({ product_id: z.number(), unit_id: z.number().nullable(), quantity: z.string() });
 export type Wanted = z.infer<typeof wantedSchema>;
+
+/** Where an order is. Mirrors app/services/order_status_service.py. */
+export const STAGES = ["RECEIVED", "PREPARING", "READY", "SENT", "CANCELLED"] as const;
+export type Stage = (typeof STAGES)[number];
+
+const statusSchema = z.object({
+  id: z.number(),
+  token: z.string(),
+  stage: z.enum(STAGES),
+  received_at: z.string(),
+  so_number: z.string().nullable(),
+  pickup: z.boolean(),
+  lines: z.array(z.object({ text: z.string(), quantity: z.string().nullable(), unit: z.string().nullable() })),
+  /** null until the shop confirms the order */
+  amounts: z.object({ goods: decimalString, delivery_fee: decimalString, other: decimalString, total: decimalString }).nullable(),
+  shipped_at: z.string().nullable(),
+  carrier: z.string().nullable(),
+  tracking_number: z.string().nullable(),
+});
+export type OrderStatus = z.infer<typeof statusSchema>;
+export const orderStatusEnvelope = apiEnvelope(statusSchema);
+
+/** The orders of the LINE account that signed in. `again`: the lines that can be ordered once more. */
+export const myOrdersEnvelope = apiEnvelope(
+  z.object({ signed_in: z.boolean(), orders: z.array(statusSchema.extend({ again: z.array(wantedSchema) })) }),
+);
+export type MyOrders = z.infer<typeof myOrdersEnvelope>["data"];
 
 export interface CartLine extends Wanted {
   product: ShopProduct;

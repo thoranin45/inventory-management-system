@@ -48,6 +48,9 @@ const SERVER_MESSAGE: [RegExp, MessageKey][] = [
   [/blocked or removed the shop's LINE account$/, "integrations.errLineBlocked"],
   [/only an issued one that is not voided can be sent$/, "integrations.errLineNotSendable"],
   [/^Only documents for customers can be sent through LINE$/, "integrations.errLineCustomersOnly"],
+  [/^This order did not come from a LINE account/, "integrations.errLineNoAccount"],
+  [/there is nothing to tell the customer yet$/, "integrations.errLineNothingYet"],
+  [/^Someone has already handled this chat order$/, "chatOrders.errHandled"],
   [/^Link not found$/, "integrations.errLinkNotFound"],
   [/^Customer not found$/, "integrations.errCustomerNotFound"],
 ];

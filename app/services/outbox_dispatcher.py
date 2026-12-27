@@ -216,8 +216,8 @@ def _line_result(status_code: int, body: dict) -> Result:
 
 
 def line_sender(session_factory, *, simulate: bool = False, transport=None, now=None) -> Sender:
-    """I2: replies to link codes and documents sent to linked customers."""
-    from app.services import line_service
+    """I2: replies to link codes, documents sent to linked customers, and news of an order."""
+    from app.services import line_order_service, line_service
 
     call = transport or line_service.http_transport
     clock = now or _now
@@ -241,16 +241,17 @@ def line_sender(session_factory, *, simulate: bool = False, transport=None, now=
             body = {"replyToken": payload.get("reply_token"),
                     "messages": [{"type": "text", "text": payload.get("text") or ""}]}
             retry_key = None
-        elif message.event_type == line_service.DOCUMENT_EVENT:
+        elif build := {line_service.DOCUMENT_EVENT: line_service.build_push,
+                       line_order_service.ORDER_EVENT: line_order_service.build_push}.get(message.event_type):
             created = message.created_at
             if created is not None and clock() - (created if created.tzinfo else created.replace(
                     tzinfo=timezone.utc)) > line_service.PUSH_RETRY_WINDOW:
                 return Result(ok=False, permanent=True,
                               error="Not retried after 23 hours (LINE keeps the retry key for 24 hours); "
-                                    "send the document again instead")
+                                    "send it again instead")
             try:
                 with session_factory() as db:
-                    to, text = line_service.build_push(db, payload)
+                    to, text = build(db, payload)
             except line_service.CancelSend as exc:
                 return Result(ok=False, cancel=True, error=str(exc))
             if simulate:

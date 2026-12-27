@@ -101,7 +101,7 @@ def test_an_order_waits_for_a_person_with_the_exact_products(client, admin_heade
     before = db_session.query(SalesOrder).count(), db_session.query(StockBalance).count()
     bottles = {"product_id": on_page["id"], "unit_id": None, "quantity": "3", "unit_price": on_page["price"]}
     received = _data(_send(client, on_page, note="โทรก่อนส่ง", lines=[_wanted(on_page), bottles]), 201)
-    assert received == {"id": received["id"], "repeated": False, "changed": False}
+    assert received == {"id": received["id"], "repeated": False, "changed": False, "token": received["token"]}
     assert before == (db_session.query(SalesOrder).count(), db_session.query(StockBalance).count())
 
     chat = _data(client.get(f"{CHATS}/{received['id']}", headers=admin_headers))
@@ -138,10 +138,10 @@ def test_sending_again_makes_no_second_order(client, admin_headers, db_session, 
     first = _data(_send(client, on_page, key), 201)
     # the price goes up between the two: the answer was lost, the order was not
     _data(_set(client, admin_headers, on_page["id"], [_unit(_carton(on_page)["unit_id"], "12", "120.00")]))
-    assert _data(_send(client, on_page, key)) == {"id": first["id"], "repeated": True, "changed": False}
+    assert _data(_send(client, on_page, key)) == {**first, "repeated": True}
     # another cart under the same key: the shop has the first one, and the customer is told
     for edited in ({"lines": [_wanted(on_page, "3")]}, {"address": "1 ถนนอื่น"}):
-        assert _data(_send(client, on_page, key, **edited)) == {"id": first["id"], "repeated": True, "changed": True}
+        assert _data(_send(client, on_page, key, **edited)) == {**first, "repeated": True, "changed": True}
     assert db_session.query(ChatOrder).filter_by(message_id=f"shop:{key}").count() == 1
 
 

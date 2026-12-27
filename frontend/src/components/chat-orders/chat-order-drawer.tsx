@@ -16,6 +16,7 @@ import type { SalesMutationResult } from "@/lib/api/schemas/sales";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useChatOrder, useSetChatOrderAside } from "@/lib/query/chat-orders";
+import { ShortStockButton } from "./short-stock";
 import { ChatOrderStatusBadge } from "./status-badge";
 
 type OpenOrder = (order: SalesMutationResult) => void;
@@ -106,6 +107,7 @@ function Body({ id, onClose, onOpenOrder }: { id: number; onClose: () => void; o
       <Message chat={chat} action={button} />
       {chat.status === "NEW" ? (
         <>
+          <ShortStockButton chat={chat} />
           <p className="text-[13px] text-[var(--muted)]">{t(chat.guesses.length ? "chatOrders.checkNote" : "chatOrders.typeNote")}</p>
           <OrderForm source={{ mode: "chat", chat }} onClose={onClose} onSaved={onOpenOrder} />
         </>

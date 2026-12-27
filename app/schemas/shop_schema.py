@@ -44,3 +44,12 @@ class ShopOrderCreate(BaseModel):
         if len(keys) != len(set(keys)):
             raise ValueError("The same product is on two lines in the same unit")
         return self
+
+
+class LineLoginFinish(BaseModel):
+    """What LINE sent the browser back with."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=500)
+    state: str = Field(min_length=1, max_length=300)

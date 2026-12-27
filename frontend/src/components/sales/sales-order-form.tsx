@@ -30,6 +30,7 @@ import { useListPriceFill } from "@/lib/query/list-price";
 import { useCustomerSearch, useSaveSalesOrder, useSellableStock } from "@/lib/query/sales";
 import {
   createSalesOrderInput,
+  decimalInput,
   type OrderDetails,
   type SalesChannel,
   type SalesMutationResult,
@@ -37,13 +38,15 @@ import {
 } from "@/lib/api/schemas/sales";
 import type { ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 import { baseQuantity, toApiLine, toFormUnit } from "@/lib/api/schemas/units";
+import { cn } from "@/lib/utils";
 import { NewPersonDialog, type PersonForm } from "./new-person-dialog";
-import { detailsOf, NO_DETAILS, OrderDetailsFields } from "./order-details";
+import { detailInputCls, detailsOf, Labelled, NO_DETAILS, OrderDetailsFields } from "./order-details";
 import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, shipToForm, type ShipToForm } from "./ship-to-fields";
 
 // C1: channel, ship-to and details live beside the react-hook-form values and join them on submit.
 const orderLinesInput = createSalesOrderInput.pick({ customer_id: true, items: true });
 type FormValues = z.infer<typeof orderLinesInput>;
+const feeInput = decimalInput(2, "Delivery fee");
 
 /** The order a form starts from: a draft to write again, or any order to order the same once more. */
 export interface OrderSource {
@@ -63,6 +66,7 @@ interface FormStart {
   details: OrderDetails;
   /** null = ships to the customer's own address */
   shipTo: ShipToForm | null;
+  deliveryFee: string;
   lines: FormValues["items"];
   /** beside each line: the product as the search box shows it, and the customer's own words */
   picked: Picked[];
@@ -83,7 +87,7 @@ const NOBODY: PersonForm = { name: "", phone: "", address: "" };
  * copied again; one typed for the order is kept.
  */
 function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof useT>): FormStart {
-  const empty: FormStart = { customer: null, channel: "DIRECT", details: NO_DETAILS, shipTo: null, lines: [{ ...EMPTY_LINE }], picked: [], person: NOBODY };
+  const empty: FormStart = { customer: null, channel: "DIRECT", details: NO_DETAILS, shipTo: null, deliveryFee: "", lines: [{ ...EMPTY_LINE }], picked: [], person: NOBODY };
   if (!source) return empty;
   if (source.mode === "chat") return { ...empty, ...startFromChat(source.chat) };
   const { order, mode, productOf } = source;
@@ -94,6 +98,7 @@ function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof
     channel: order.sales_channel,
     details: mode === "edit" ? details : { ...NO_DETAILS, notes: details.notes },
     shipTo: order.ship_to && order.ship_to.matches_customer === false ? shipToForm(order.ship_to) : null,
+    deliveryFee: order.delivery_fee ?? "",
     lines: order.items.map((i) => ({ product_id: i.product_id, ...toFormUnit(i), unit_price: roundHalfUp(i.unit_price, 2) })),
     picked: order.items.map((i) => {
       const { name, sku } = productOf(i.product_id);
@@ -305,10 +310,13 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
   const [shipElsewhere, setShipElsewhere] = React.useState(!!start.shipTo);
   const [shipForm, setShipForm] = React.useState<ShipToForm>(() => start.shipTo ?? emptyShipToForm());
   const [shipErrors, setShipErrors] = React.useState<Record<string, string>>({});
+  const [deliveryFee, setDeliveryFee] = React.useState(start.deliveryFee);
+  const fee = deliveryFee.trim();
+  const feeOk = fee === "" || feeInput.safeParse(fee).success;
 
   const items = useWatch({ control, name: "items" });
   const grandTotal = sumDecimals(
-    (items ?? []).map((it) => lineTotalPreview(it?.quantity, it?.unit_price)),
+    [...(items ?? []).map((it) => lineTotalPreview(it?.quantity, it?.unit_price)), fee && feeOk ? fee : "0"],
     2,
   );
 
@@ -357,9 +365,13 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
       if (!parsed.data) return;
       shipTo = parsed.data;
     }
+    if (!feeOk) {
+      document.getElementById("so-delivery-fee")?.focus();
+      return;
+    }
     // DIRECT and "the customer's details" are the API defaults: the request then stays as it always was.
     const told = Object.fromEntries(Object.entries(details).filter(([, v]) => v.trim() !== ""));
-    save.mutate({ ...values, items: values.items.map(toApiLine), ...told, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}) }, {
+    save.mutate({ ...values, items: values.items.map(toApiLine), ...told, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}), ...(fee ? { delivery_fee: fee } : {}) }, {
       onSuccess: (data) => {
         const order = data.so_number ?? t("sales.draft");
         toast.success(t(editing ? "sales.updatedToast" : "sales.createdToast", { order }), { description: t("sales.createdHint") });
@@ -455,6 +467,24 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
           {t("orders.addLine")}
         </Button>
       </div>
+
+      <Labelled id="so-delivery-fee" label={t("sales.deliveryFee")} hint={feeOk ? t("sales.deliveryFeeHint") : undefined}>
+        <input
+          id="so-delivery-fee"
+          inputMode="decimal"
+          autoComplete="off"
+          aria-invalid={!feeOk}
+          aria-describedby={feeOk ? undefined : "so-delivery-fee-error"}
+          className={cn(detailInputCls, "tnum max-w-[180px]", !feeOk && "border-[var(--danger)]")}
+          value={deliveryFee}
+          onChange={(e) => setDeliveryFee(e.currentTarget.value)}
+        />
+        {feeOk ? null : (
+          <span id="so-delivery-fee-error" className="text-[12px] text-[var(--danger)]">
+            {t("sales.deliveryFeeWrong")}
+          </span>
+        )}
+      </Labelled>
 
       {/* D-R5-1: an inline summary, not a review step */}
       <OrderSummary partyLabel={t("sales.customer")} partyName={customer?.label ?? null} lines={items ?? []} grandTotal={grandTotal} note={t("sales.draftNote")} />

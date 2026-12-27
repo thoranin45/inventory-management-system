@@ -7,8 +7,8 @@ import { wantedSchema } from "@/lib/api/schemas/shop";
 
 /**
  * What the customer's own phone remembers: the cart, whom to deliver to, and past orders for
- * "order again". There is no sign-in, so the shop's server never hands out anyone's orders or
- * address; another phone simply starts empty.
+ * "order again". It works without signing in; the orders of a LINE account that did sign in come
+ * from the shop as well, but never an address.
  */
 const KEY = "ims_shop";
 const PAST_ORDERS = 10;
@@ -18,7 +18,8 @@ const memorySchema = z.object({
   contact: z.object({ pickup: z.boolean(), name: z.string(), phone: z.string(), address: z.string(), note: z.string() }),
   /** an order that was sent, until the shop's answer is known: sending again uses the same key */
   pending: z.object({ key: z.string(), lines: z.array(wantedSchema) }).nullable(),
-  past: z.array(z.object({ id: z.number(), at: z.string(), changed: z.boolean(), lines: z.array(wantedSchema) })),
+  /** `token` opens the order's status; orders sent before there was one have none */
+  past: z.array(z.object({ id: z.number(), at: z.string(), changed: z.boolean(), token: z.string().optional(), lines: z.array(wantedSchema) })),
 });
 export type ShopMemory = z.infer<typeof memorySchema>;
 
