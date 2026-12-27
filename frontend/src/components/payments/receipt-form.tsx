@@ -43,6 +43,8 @@ import { WhtHelper } from "./wht-helper";
 export type PaymentPreset = { customerId: number; customerName: string | null; invoiceIds: number[] };
 /** Opened from a bank transaction: its day and amount are fixed, and saving matches the two. */
 export type BankReceipt = { money: BankMoney; invoiceIds: number[] };
+/** The customer told the shop of this money with a slip; it is kept with the receipt, so it is not attached here. */
+export type NoticedPayment = { id: number; reference: string | null };
 
 const MONEY_RE = /^\d{1,12}(\.\d{1,2})?$/;
 const asMoney = (v: string | undefined) => (v && MONEY_RE.test(v.trim()) ? v.trim() : "0");
@@ -56,12 +58,13 @@ type FormProps = {
   /** the ones being paid; the rest are folded away */
   focusInvoiceIds: number[];
   bank: BankMoney | null;
+  notice: NoticedPayment | null;
   onCancel: () => void;
   onSaved: (receipt: ReceiptDetail) => void;
   onOpenReceipt?: (id: number) => void;
 };
 
-function PaymentForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, onSaved, onOpenReceipt }: FormProps) {
+function PaymentForm({ customerId, invoices, focusInvoiceIds, bank, notice, onCancel, onSaved, onOpenReceipt }: FormProps) {
   const { t, locale } = useI18n();
   const record = useRecordPayment();
   // One key per opened form: a double click or a retry after a lost response returns the same receipt.
@@ -76,7 +79,7 @@ function PaymentForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, on
       customer_id: customerId,
       received_date: bank?.day ?? told?.paid_on ?? businessToday(),
       method: PAYMENT_METHODS.find((m) => m === told?.method) ?? "TRANSFER",
-      reference: "",
+      reference: notice?.reference ?? "",
       notes: "",
       lines: invoices.map((inv) => ({
         invoice_id: inv.id,
@@ -107,7 +110,7 @@ function PaymentForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, on
   const wrong = (field: "amount" | "wht_amount" | "wht_certificate_no", of = places) => of.some(({ i }) => errors.lines?.[i]?.[field] !== undefined);
 
   const onSubmit = (values: ReceiptForm) =>
-    record.mutate({ ...toReceiptPayload(values, requestId), ...(bank ? { bank_transaction_id: bank.transactionId } : {}) }, {
+    record.mutate({ ...toReceiptPayload(values, requestId), ...(bank ? { bank_transaction_id: bank.transactionId } : {}), ...(notice ? { payment_notice_id: notice.id } : {}) }, {
       onSuccess: async (data) => {
         toast.success(
           t("payments.recordedToast", { number: data.receipt_number }),
@@ -157,7 +160,11 @@ function PaymentForm({ customerId, invoices, focusInvoiceIds, bank, onCancel, on
           <input id="rc-ref" className={inputCls} maxLength={100} {...register("reference")} />
         </Field>
       </div>
-      <FormFiles label={t("files.slipField")} files={files} disabled={busy} slip />
+      {notice ? (
+        <p className="text-[12px] text-[var(--muted)]">{t("paymentNotices.slipKept")}</p>
+      ) : (
+        <FormFiles label={t("files.slipField")} files={files} disabled={busy} slip />
+      )}
 
       <div>
         <FoldSection
@@ -349,7 +356,7 @@ function Totals({ cash, wht, shown }: { cash: string; wht: string; shown: boolea
 type BoxProps = {
   preset: PaymentPreset | null;
   bank: BankReceipt | null;
-} & Pick<FormProps, "onCancel" | "onSaved" | "onOpenReceipt">;
+} & Pick<FormProps, "notice" | "onCancel" | "onSaved" | "onOpenReceipt">;
 
 function PaymentBox({ preset: givenPreset, bank: givenBank, ...rest }: BoxProps) {
   const t = useT();
@@ -421,11 +428,12 @@ function PaymentBox({ preset: givenPreset, bank: givenBank, ...rest }: BoxProps)
 }
 
 /** Records a payment, which issues a receipt at once: a short job, in the middle of the screen. */
-export function PaymentDialog({ open, onOpenChange, preset, bank = null, onSaved, onOpenReceipt }: {
+export function PaymentDialog({ open, onOpenChange, preset, bank = null, notice = null, onSaved, onOpenReceipt }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   preset: PaymentPreset | null;
   bank?: BankReceipt | null;
+  notice?: NoticedPayment | null;
   onSaved: (receipt: ReceiptDetail) => void;
   /** offered in the message that it is recorded, where saving doesn't lead to the receipt */
   onOpenReceipt?: (id: number) => void;
@@ -433,7 +441,7 @@ export function PaymentDialog({ open, onOpenChange, preset, bank = null, onSaved
   const shown = useLinger(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {shown ? <PaymentBox key={shown} preset={preset} bank={bank} onCancel={() => onOpenChange(false)} onSaved={onSaved} onOpenReceipt={onOpenReceipt} /> : null}
+      {shown ? <PaymentBox key={shown} preset={preset} bank={bank} notice={notice} onCancel={() => onOpenChange(false)} onSaved={onSaved} onOpenReceipt={onOpenReceipt} /> : null}
     </Dialog>
   );
 }

@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const answer = await forwardPublic("/public/line-login/start", new Request(req.url, { method: "POST" }));
   const start = startSchema.safeParse(answer.ok ? await answer.json() : null);
   if (!start.success) return goTo("/shop");
-  await leaveForLine(start.data.data.state, view === "cart" || view === "again" ? view : null);
+  await leaveForLine(start.data.data.state, view);
   return goTo(start.data.data.url);
 }
 

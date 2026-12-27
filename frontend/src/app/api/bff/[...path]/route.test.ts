@@ -361,6 +361,14 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "public/chat-orders")).toBe(false);
   });
 
+  it("allows reading and answering payment notices, but never sending one", () => {
+    for (const path of ["payment-notices", "payment-notices/7", "payment-notices/7/slip"]) expect(isAllowed("GET", path)).toBe(true);
+    for (const step of ["paid", "receipt", "refuse"]) expect(isAllowed("POST", `payment-notices/7/${step}`)).toBe(true);
+    for (const path of ["payment-notices", "payment-notices/7", "payment-notices/7/slip", "public/shop-payments", "public/shop-bills/link"]) expect(isAllowed("POST", path)).toBe(false);
+    expect(isAllowed("DELETE", "payment-notices/7")).toBe(false);
+    expect(isAllowed("GET", "public/shop-bills")).toBe(false);
+  });
+
   it("allows the counter's own calls and nothing next to them", () => {
     for (const read of ["start", "products", "basket", "customers", "payment-qr", "recent", "sale", "7/receipt", "refunds/7/slip"]) expect(isAllowed("GET", `counter-sales/${read}`)).toBe(true);
     for (const path of ["counter-sales", "counter-sales/approvals", "counter-sales/7/refunds", "counter-shifts", "counter-shifts/mine/cash", "counter-shifts/7/close"]) expect(isAllowed("POST", path)).toBe(true);

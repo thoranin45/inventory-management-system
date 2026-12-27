@@ -12,10 +12,11 @@ const SESSION = "ims_shop_line";
 /** Between leaving for LINE and coming back: `{where to return}:{state}`. */
 const LEAVING = "ims_shop_line_state";
 const LEAVING_SECONDS = 600;
-const VIEWS = ["cart", "again"];
+const VIEWS = ["cart", "again", "bills"];
 
 const kept = { httpOnly: true, secure: serverConfig.cookieSecure, sameSite: "lax", path: "/" } as const;
-const backTo = (view: string | null | undefined) => (view && VIEWS.includes(view) ? `/shop?view=${view}` : "/shop");
+const isView = (view: string | null | undefined): view is string => !!view && VIEWS.includes(view);
+const backTo = (view: string | null | undefined) => (isView(view) ? `/shop?view=${view}` : "/shop");
 
 /** A `Location` without a host: behind nginx this app doesn't know the public one. */
 export const goTo = (location: string) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
@@ -35,7 +36,7 @@ export async function endShopSession() {
 }
 
 export async function leaveForLine(state: string, view: string | null) {
-  (await cookies()).set(LEAVING, `${view ?? ""}:${state}`, { ...kept, maxAge: LEAVING_SECONDS });
+  (await cookies()).set(LEAVING, `${isView(view) ? view : ""}:${state}`, { ...kept, maxAge: LEAVING_SECONDS });
 }
 
 /** What this browser left with, once: the state it must come back with, and the page it was on. */

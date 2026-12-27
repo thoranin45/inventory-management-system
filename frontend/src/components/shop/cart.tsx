@@ -12,7 +12,7 @@ import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { addPast, remember, useShopMemory, type ShopMemory } from "@/lib/shop-memory";
 import { cn } from "@/lib/utils";
-import { BigButton, Notice, Stepper, Top, useUnitText } from "./parts";
+import { BigButton, Field, Notice, Stepper, Top, useUnitText } from "./parts";
 
 export const CATALOGUE_KEY = ["shop", "catalogue"];
 const LONGEST = { name: 255, phone: 50, address: 500, note: 500 } as const;
@@ -40,22 +40,6 @@ function newKey(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
-
-function Field({ id, label, error, children }: { id: string; label: string; error?: string | false; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="font-semibold">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <span id={`${id}-error`} className="text-[14px] text-[var(--danger)]">
-          {error}
-        </span>
-      ) : null}
-    </div>
-  );
 }
 
 export function Cart({ catalogue, onBack, onSent }: { catalogue: Catalogue; onBack: () => void; onSent: () => void }) {
