@@ -386,7 +386,7 @@ it, and so does any browser, which is how it is tried on UAT. It works without s
 in with LINE is optional (below). The customer finds products, picks a unit and how many, says where it goes (or that they come for it), and sends
 it. It lands on **Chat orders** with the exact products, and a person makes the draft sales order
 from there as for any chat order. `/shop?view=again` opens "my orders", for the menu's "order again"
-and "track my order" buttons.
+and "track my order" buttons, and `/shop?view=bills` opens what is left to pay, for its "bills" button.
 
 - **What is on it:** only active products with **Sell on the order page** on (Products → a product →
   Edit), in every unit that has a price. It shows name, category, picture and list price, never
@@ -412,9 +412,14 @@ and "track my order" buttons.
 | `POST /api/public/shop` | `POST /api/v1/public/shop-orders` | 30 calls a minute |
 | `GET /api/public/shop/orders` | `GET /api/v1/public/shop-orders` | 30 calls a minute |
 | `GET /api/public/shop/orders/{token}` | `GET /api/v1/public/shop-orders/{token}` | 30 calls a minute |
+| `GET /api/public/shop/bills` | `GET /api/v1/public/shop-bills` | 30 calls a minute |
+| `POST /api/public/shop/bills/link` | `POST /api/v1/public/shop-bills/link` | 30 calls a minute |
+| `GET /api/public/shop/bills/{id}` (the invoice as PDF) | `GET /api/v1/public/shop-bills/{id}/pdf` | 30 calls a minute |
+| `GET`, `POST /api/public/shop/pay` (what to pay; sending the slip, at most 10 MB) | `GET`, `POST /api/v1/public/shop-payments` | 30 calls a minute |
 | `GET /api/public/line-login` (and `/callback`), `DELETE` signs out | `POST /api/v1/public/line-login/start` and `/finish` | 30 calls a minute |
 
-If only customers' pages are published, `/shop`, `/api/public/shop` (and below),
+The 30 calls a minute are counted together per address. If only customers' pages are published, `/shop`,
+`/api/public/shop` (and below),
 `/api/public/line-login` (and below) and `/_next/static` are enough for this one.
 
 Migration `zf1a00000001` adds `products.sell_in_line`. Its downgrade stops while a product is on.
@@ -445,8 +450,8 @@ below reach nobody, and a channel can't be moved later. Set its callback URL to
 Every order that came in has a link, `PUBLIC_BASE_URL/shop?view=order&order={id}-{32 characters}`,
 made like a document link (an HMAC with `SECRET_KEY`, nothing stored). It works for 90 days without
 signing in and shows the stage, the goods, the amounts once the order is confirmed, the courier and
-the parcel's number. It never shows a name, a phone number, an address or the shop's notes. The
-stages follow the sales order: waiting for the shop, being prepared, ready, sent (or picked up),
+the parcel's number, and what is left to pay (below). It never shows a name, a phone number, an address
+or the shop's notes. The stages follow the sales order: waiting for the shop, being prepared, ready, sent (or picked up),
 cancelled.
 
 ### What the customer is told in LINE
@@ -456,8 +461,10 @@ cancelled.
 | The total | the sales order is confirmed: goods, delivery fee, VAT, total, link | a person, in a preview that opens after **Confirm** |
 | Not enough stock | the chat order still waits: the chosen lines and how many are left | a person, on the chat order; the customer answers in the chat |
 | Shipped | the goods ship: courier, parcel number, link | the shipment itself; again by a person if the number changes later |
+| Money received | a payment notice is closed with a receipt or the paid mark: amount, what it paid, link | the closing itself |
+| Money not found | a payment notice is refused: amount, the reason staff wrote | the refusal itself |
 
-Each is one row in the outbox (channel `line`, event `line.order`) and follows
+Each is one row in the outbox (channel `line`, event `line.order`, or `line.payment` for the last two) and follows
 [the sending mode](#sending-mode-outbound_mode): UAT (`simulate`) only records it. The same words
 for the same order are queued once, however often the button is pressed; a unique event id in the
 database makes sure. A message goes to the account that sent the order, or else to the one linked to
@@ -474,6 +481,43 @@ goods total, and stock doesn't know it.
 
 Migration `zg1a00000001` adds `sales_orders.delivery_fee` and the unique index on the event id of
 LINE messages. Its downgrade stops while an order has a fee.
+
+### Bills and paying
+
+| What | Who sees it |
+|---|---|
+| An order the shop has confirmed: what is left, the QR, sending the slip | whoever has the order's link |
+| The unpaid invoices of a customer, each as PDF; one or more paid at once | only a LINE account linked to that customer |
+
+An account is linked with the code staff make on the customer's page, sent in the chat or typed on
+the bills page. A phone number, or an order sent from that account, never opens anybody's bills.
+
+- **The QR** holds the exact amount left and the company's PromptPay (company profile). It is there
+  only when PromptPay is set; the page asks the customer to check the name in the bank app.
+- **The slip** is a picture or a PDF, with the amount and the day. It becomes a payment notice that
+  waits for the shop. No balance, paid mark or receipt changes.
+- **One slip counts once.** The same file, or the same reference in the slip's QR, is refused for
+  anything else, also when staff already keep it with a receipt or an order. Sending it again for the
+  same thing gives the same notice. After a refusal it may be sent again. A picture
+  whose QR can't be read is only known by its file: then the money in the bank is what counts.
+- At most 5 slips of one customer, or of one order, wait at a time.
+
+Staff (Admin only) find them under **Money in → Payment notices** (`/payment-notices`), and the bell
+counts those that wait. A notice shows the slip, what it pays and money of the same amount that came
+into the bank within 7 days and belongs to no document yet, from the imported statements.
+
+| Close it with | When | What happens |
+|---|---|---|
+| **Make the receipt** beside the money | the statement has it | an ordinary receipt for those invoices, matched to that bank transaction; the amounts must agree |
+| **This slip is receipt ...** | someone recorded the money before | the notice points to that receipt |
+| **Mark the order as paid** | the order has no invoice yet | the paid mark of the order, after ticking that the money was seen; no receipt, nothing in the ledger |
+| **Can't confirm it** | the money is not there | a reason, which the customer reads in LINE and on the page |
+
+`POST /api/v1/payment-receipts` with a `payment_notice_id` needs a `bank_transaction_id` too, so a slip alone
+never makes a receipt: a slip can be forged, money in the bank can't. The slip is then kept with the receipt or the order.
+
+Migration `zh1a00000001` adds `payment_notices` and `payment_notice_invoices`. Its downgrade stops
+while a notice is kept.
 
 ## Not yet
 

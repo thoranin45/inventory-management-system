@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, ImageUp } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { bffUpload } from "@/lib/api/binary";
@@ -14,6 +14,7 @@ import { compareDecimals } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { cn } from "@/lib/utils";
 import { BigButton, Card, CopyButton, Field, Notice, PayState, Top } from "./parts";
 
 /** An order by its link, or bills of the signed-in customer: "order=42-…" or "bills=12,15". */
@@ -78,7 +79,29 @@ function SlipForm({ about, left, onSent }: { about: About; left: string; onSent:
         }}
       >
         <Field id="pay-file" label={t("shop.slipFile")} error={checked && missing.file && t("shop.slipNeeded")}>
-          <input id="pay-file" type="file" accept={ATTACHMENT_ACCEPT} {...invalid("file")} onChange={(e) => (send.reset(), setFile(e.target.files?.[0] ?? null))} />
+          <label
+            className={cn(
+              "flex min-h-14 cursor-pointer items-center gap-3 rounded-[12px] border border-dashed bg-[var(--surface)] px-4 py-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--focus)]",
+              checked && missing.file ? "border-[var(--danger)]" : "border-[var(--border-strong)]",
+            )}
+          >
+            <input
+              id="pay-file"
+              type="file"
+              accept={ATTACHMENT_ACCEPT}
+              {...invalid("file")}
+              className="sr-only"
+              onChange={(e) => {
+                const chosen = e.target.files?.[0];
+                if (!chosen) return; // closed without choosing: the one before stays
+                send.reset();
+                setFile(chosen);
+              }}
+            />
+            <ImageUp aria-hidden className="h-6 w-6 flex-none text-[var(--accent)]" />
+            <span className="min-w-0 flex-1 truncate">{file?.name ?? t("shop.slipChoose")}</span>
+            {file ? <span className="flex-none font-semibold text-[var(--accent)]">{t("shop.slipChange")}</span> : null}
+          </label>
         </Field>
         {tooBig ? <Notice tone="danger">{t("shop.errSlipBig")}</Notice> : null}
         <Field id="pay-amount" label={t("shop.slipAmount")} error={checked && missing.amount && t("shop.amountNeeded")}>
@@ -103,7 +126,7 @@ function HowToPay({ pay }: { pay: Pay }) {
   return (
     <Card label={t("shop.pay")}>
       <p className="text-center text-[15px] text-[var(--muted)]">{pay.order_id ? `${t("shop.orderNo", { id: pay.order_id })} · ${pay.numbers.join(", ")}` : pay.numbers.join(", ")}</p>
-      <p className="tnum text-center text-[30px] font-semibold leading-tight">{formatMoney(pay.left)}</p>
+      <p className="tnum text-center text-[26px] font-semibold leading-tight">{formatMoney(pay.left)}</p>
       <PayState {...pay} />
       {promptpay ? (
         <>

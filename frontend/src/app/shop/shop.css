@@ -28,7 +28,8 @@
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-.wc-shop input,
+/* a file input is hidden behind its label; :where keeps the red border below stronger */
+.wc-shop input:not(:where([type="file"])),
 .wc-shop textarea {
   width: 100%;
   min-height: 48px;

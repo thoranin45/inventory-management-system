@@ -380,7 +380,7 @@ describe("paying", () => {
     const user = start({}, "order&order=42-tok");
     await user.click(await button("Pay and send the slip"));
     expect(await screen.findByRole("img", { name: "PromptPay QR for ฿250.00" })).toHaveAttribute("src", QR);
-    expect(screen.getByText(/It should be the shop's: Sample Shop/)).toBeInTheDocument();
+    expect(screen.getByText(/check that the name in the bank app is Sample Shop/)).toBeInTheDocument();
     expect(api.pay).toHaveBeenCalledWith("order=42-tok");
 
     await user.click(await button("Send to the shop to check"));
