@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/api/errors";
 import {
   productUpdateInput,
@@ -29,6 +30,7 @@ type FormValues = {
   brand_id: number | null;
   track_batch: boolean;
   track_expiry: boolean;
+  sell_in_line: boolean;
 };
 
 function toForm(p: ProductDetail): FormValues {
@@ -42,6 +44,7 @@ function toForm(p: ProductDetail): FormValues {
     brand_id: p.brand_id ?? null,
     track_batch: p.track_batch,
     track_expiry: p.track_expiry,
+    sell_in_line: p.sell_in_line ?? false,
   };
 }
 
@@ -57,6 +60,7 @@ function diff(before: FormValues, after: FormValues): Record<string, unknown> {
   if (after.brand_id !== before.brand_id) patch.brand_id = after.brand_id;
   if (after.track_batch !== before.track_batch) patch.track_batch = after.track_batch;
   if (after.track_expiry !== before.track_expiry) patch.track_expiry = after.track_expiry;
+  if (after.sell_in_line !== before.sell_in_line) patch.sell_in_line = after.sell_in_line;
   return patch;
 }
 
@@ -80,6 +84,7 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
   const categoryId = useWatch({ control, name: "category_id" });
   const unitId = useWatch({ control, name: "base_unit_id" });
   const brandId = useWatch({ control, name: "brand_id" });
+  const sellInLine = useWatch({ control, name: "sell_in_line" });
 
   const hadInventoryHistory = product.stock_qty !== "0" && product.stock_qty !== "0.000";
 
@@ -168,6 +173,14 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
           setValue("track_expiry", next.track_expiry);
         }}
         error={fm(errors.track_expiry?.message)}
+      />
+
+      <Switch
+        checked={sellInLine}
+        onCheckedChange={(on) => setValue("sell_in_line", on)}
+        label={t("product.sellInLine")}
+        description={t("product.sellInLineHint")}
+        className="min-h-11"
       />
 
       {formError ? (

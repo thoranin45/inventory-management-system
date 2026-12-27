@@ -168,6 +168,14 @@ class Product(Base):
         server_default=text("false"),
     )
 
+    # zf1a00000001: customers can order it on the LINE order page
+    sell_in_line = Column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+
     updated_at = Column(
         DateTime,
         nullable=False,

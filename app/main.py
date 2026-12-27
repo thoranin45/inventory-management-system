@@ -67,6 +67,7 @@ from app.routers.report_router import router as report_router
 from app.routers.sales_order_router import router as sales_order_router
 from app.routers.scan_router import router as scan_router
 from app.routers.search_router import router as search_router
+from app.routers.shop_router import order_router as shop_order_router, router as shop_router
 from app.routers.stock_router import router as stock_router
 from app.routers.supplier_router import router as supplier_router
 from app.routers.user_router import router as user_router
@@ -335,6 +336,8 @@ app.include_router(integration_router, prefix=API_V1_PREFIX)
 app.include_router(line_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_public_router, prefix=API_V1_PREFIX)
+app.include_router(shop_router, prefix=API_V1_PREFIX)
+app.include_router(shop_order_router, prefix=API_V1_PREFIX)
 app.include_router(counter_sale_router, prefix=API_V1_PREFIX)
 app.include_router(counter_shift_router, prefix=API_V1_PREFIX)
 

@@ -48,6 +48,7 @@ class ProductCreate(BaseModel):
 
     track_batch: bool = False
     track_expiry: bool = False
+    sell_in_line: bool = False
 
     @model_validator(mode="after")
     def validate_tracking(self):
@@ -103,6 +104,7 @@ class ProductUpdate(BaseModel):
 
     track_batch: bool | None = None
     track_expiry: bool | None = None
+    sell_in_line: bool = False  # only a value that is sent is saved
 
 
 class ProductUnitInput(BaseModel):
@@ -195,6 +197,7 @@ class ProductResponse(BaseModel):
     created_at: datetime | None = None
     track_batch: bool = False
     track_expiry: bool = False
+    sell_in_line: bool = False
     model_config = ConfigDict(
         from_attributes=True,
     )

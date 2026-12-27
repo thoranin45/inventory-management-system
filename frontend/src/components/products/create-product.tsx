@@ -7,6 +7,7 @@ import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/api/errors";
 import { productCreateInput, type ProductDetail } from "@/lib/api/schemas/products";
 import { useT } from "@/lib/i18n/client";
@@ -24,6 +25,7 @@ type FormValues = {
   brand_id: number | null;
   track_batch: boolean;
   track_expiry: boolean;
+  sell_in_line: boolean;
 };
 
 const EMPTY: FormValues = {
@@ -36,6 +38,7 @@ const EMPTY: FormValues = {
   brand_id: null,
   track_batch: false,
   track_expiry: false,
+  sell_in_line: false,
 };
 
 /**
@@ -75,6 +78,7 @@ function CreateForm({
   const categoryId = useWatch({ control, name: "category_id" });
   const unitId = useWatch({ control, name: "base_unit_id" });
   const brandId = useWatch({ control, name: "brand_id" });
+  const sellInLine = useWatch({ control, name: "sell_in_line" });
 
   const submit = (values: FormValues) => {
     setFormError(null);
@@ -157,6 +161,14 @@ function CreateForm({
           setValue("track_expiry", next.track_expiry);
         }}
         error={fm(errors.track_expiry?.message)}
+      />
+
+      <Switch
+        checked={sellInLine}
+        onCheckedChange={(on) => setValue("sell_in_line", on)}
+        label={t("product.sellInLine")}
+        description={t("product.sellInLineHint")}
+        className="min-h-11"
       />
 
       {formError ? (

@@ -379,6 +379,41 @@ became a sales order names it; `from chat order N` is in that order's history.
 Migration `za1a00000001` adds the tables `api_keys` and `chat_orders`, `zb1a00000001` the note.
 Their downgrades stop while a chat order, or a note, is kept.
 
+## The order page for customers (LINE menu)
+
+`https://<the address of IMS>/shop` is a page for a phone. A button of the shop's LINE menu opens
+it, and so does any browser, which is how it is tried on UAT. There is no sign-in. The customer
+finds products, picks a unit and how many, says where it goes (or that they come for it), and sends
+it. It lands on **Chat orders** with the exact products, and a person makes the draft sales order
+from there as for any chat order. `/shop?view=again` opens "order again".
+
+- **What is on it:** only active products with **Sell on the order page** on (Products → a product →
+  Edit), in every unit that has a price. It shows name, category, picture and list price, never
+  stock, cost or SKU. Off for every product at first; with none on, the page says the shop takes no
+  orders there yet. The heading is the company's name from the company profile.
+- **Prices:** the server checks product, unit and price of every line against today's. If one
+  changed while the customer was choosing, nothing is taken in and they see the new prices. The
+  prices they saw are written in the message staff read; the draft starts from today's list price.
+- **Stock:** nothing is reserved until the draft is confirmed. The page tells the customer not to
+  pay before the shop has confirmed the total. It adds no delivery fee and no VAT.
+- **Sending again:** the page makes one key per order and keeps it until the answer is known. The
+  same key again never makes a second order. If the cart was edited in between, the first version
+  counts, and the customer is told.
+- **Order again:** the customer's own phone remembers the last 10 orders, name, phone and address,
+  and can clear them. The server never gives out an order or an address, so another phone starts
+  empty. The page doesn't know the LINE account: staff find the customer by phone number.
+
+| Address (Next.js) | FastAPI | Limit per address |
+|---|---|---|
+| `GET /api/public/shop` | `GET /api/v1/shop` | the general one |
+| `GET /api/public/shop/images/{id}` (at most 480 x 480, WebP) | `GET /api/v1/shop/images/{id}` | the general one |
+| `POST /api/public/shop` | `POST /api/v1/public/shop-orders` | 30 calls a minute |
+
+If only customers' pages are published, `/shop`, `/api/public/shop` (and below) and `/_next/static`
+are enough for this one.
+
+Migration `zf1a00000001` adds `products.sell_in_line`. Its downgrade stops while a product is on.
+
 ## Not yet
 
 IMS does not read LINE or Facebook messages by itself: a program such as n8n has to hand them in,

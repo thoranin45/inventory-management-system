@@ -12,7 +12,7 @@ from tests.database_support import migration_config
 from tests.test_migrations import migration_engine, upgrade
 
 PHASE7 = "e61a00000001"
-HEAD = "ze1a00000001"
+HEAD = "zf1a00000001"
 
 _EXPECTED_INDEXES = {
     "sales_orders": "ix_sales_orders_status_created_at",
@@ -59,7 +59,8 @@ _ADDED_COLUMNS = {
     # F0a ef1a00000001: optional, NULL for every existing customer.
     "customers": {"tax_id", "branch_code", "billing_address", "credit_term_days"},
     # F4a f04a00000001: moving average cost, NULL until a PO receipt (back-filled from PO history).
-    "products": {"average_cost"},
+    # zf1a00000001: on the LINE order page or not, off for every existing product.
+    "products": {"average_cost", "sell_in_line"},
     # F4b f05a00000001: optional supplier tax data and credit term.
     "suppliers": {"tax_id", "branch_code", "credit_term_days"},
 }

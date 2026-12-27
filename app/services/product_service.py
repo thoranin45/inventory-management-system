@@ -85,6 +85,7 @@ def create_product_service(
         brand_id=data.brand_id,
         track_batch=data.track_batch,
         track_expiry=data.track_expiry,
+        sell_in_line=data.sell_in_line,
         is_active=True,
     )
 
@@ -182,6 +183,7 @@ def enrich_products(balance_repo, products, today, near_expiry_days: int) -> lis
             "created_at": p.created_at,
             "track_batch": p.track_batch,
             "track_expiry": p.track_expiry,
+            "sell_in_line": p.sell_in_line,
             "as_of_date": today,
             # Phase 12D — Stock page list enrichment (display-only; see
             # lot_and_location_summary_by_product docstring for FEFO nearest-lot rule).
@@ -284,7 +286,8 @@ def update_product_service(
         f"stock={product.stock_qty}, "
         f"category_id={product.category_id}, "
         f"unit={product.unit_name}, "
-        f"brand={product.brand_name}"
+        f"brand={product.brand_name}, "
+        f"sell_in_line={product.sell_in_line}"
     )
 
     new_track_batch = (
