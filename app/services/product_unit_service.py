@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException, ProductNotFoundException
+from app.core.money import round_money
 from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, Product, ProductUnitConversion, User
 from app.repositories.product_repository import ProductRepository
@@ -44,6 +45,12 @@ def line_unit(product: Product, unit_id: int | None, unit_factor: Decimal | None
     if unit is None or unit.conversion_factor != unit_factor:
         raise AppException(f"The units of {product.product_name} have changed. Choose the unit again", 409)
     return {"unit_id": unit_id, "unit_name": unit.from_unit.name, "unit_factor": unit_factor, "base_unit_name": base}
+
+
+def list_price(product: Product, unit: dict[str, Any] | None) -> Decimal | None:
+    """The price of one of ``unit`` (None: the product's own unit), or None when it has no price."""
+    price = (unit and unit["sale_price"]) or round_money((product.price or Decimal(0)) * (unit["factor"] if unit else ONE))
+    return price if price > 0 else None
 
 
 def unit_of(line) -> dict[str, Any]:

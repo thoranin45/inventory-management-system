@@ -44,7 +44,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Sales at the counter, the customer without a name, order prices that include VAT: zc1a00000001
 # The products on the buttons of the counter page: zd1a00000001
 # Shifts, discounts and refunds at the counter: ze1a00000001
-EXPECTED_ALEMBIC_HEAD = "ze1a00000001"
+# Products on the LINE order page: zf1a00000001
+EXPECTED_ALEMBIC_HEAD = "zf1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

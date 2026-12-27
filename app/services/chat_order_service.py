@@ -16,7 +16,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
-from app.core.money import round_money
 from app.core.pagination import ListParams, paginate, paginated_body, resolve_ordering
 from app.core.unit_of_work import UnitOfWork
 from app.models import ApiKey, AuditLog, ChatOrder, Customer, Product, SalesOrder, User
@@ -24,7 +23,7 @@ from app.repositories.product_repository import ProductRepository
 from app.repositories.sales_order_repository import SalesOrderRepository
 from app.schemas.chat_order_schema import ChatOrderReceive
 from app.schemas.sales_order_schema import SalesOrderCreate
-from app.services import api_key_service, sales_order_service
+from app.services import api_key_service, product_unit_service, sales_order_service
 
 ONE = Decimal("1.000")
 PHONE_DIGITS = 9  # 081-234-5678 and +66 81 234 5678 end in the same nine
@@ -142,10 +141,9 @@ def _guess(db: Session, line: dict) -> dict:
     # "2 ลัง" of a product without cartons is not 2 bottles: the person types it.
     understood = unit is not None or named in ("", (product.unit_name or "").casefold())
     factor = unit["factor"] if unit else ONE
-    price = (unit and unit["sale_price"]) or round_money((product.price or Decimal(0)) * factor)
     return {"written": written, "product_id": product.id, "product_name": product.product_name, "sku": product.sku,
             "unit_id": unit["unit_id"] if unit else None, "unit_factor": factor,
-            "quantity": _plain(line["quantity"]) if understood else None, "unit_price": price if price > 0 else None}
+            "quantity": _plain(line["quantity"]) if understood else None, "unit_price": product_unit_service.list_price(product, unit)}
 
 
 def _plain(quantity: str | None) -> str | None:
@@ -156,6 +154,8 @@ def _find_product(db: Session, line: dict) -> tuple[Product | None, dict | None]
     """The one active product a line means, and its carton when the code is the one on the carton."""
     repo = ProductRepository(db)
     active = db.query(Product).filter(Product.is_active.is_(True))
+    if line.get("product_id"):  # chosen on the order page (shop_service): nothing to guess
+        return active.filter(Product.id == line["product_id"]).first(), None
     for code in filter(None, (line["code"], line["text"])):
         product = active.filter(or_(func.lower(Product.sku) == code.lower(), Product.barcode == code)).first()
         if product:

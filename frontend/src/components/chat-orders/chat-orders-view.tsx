@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 
 import { useSession } from "@/components/session-provider";
 import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { ChannelChip } from "@/components/sales/ship-to-fields";
+import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
@@ -64,7 +66,18 @@ export function ChatOrdersView() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title={t("chatOrders.title")} subtitle={t("chatOrders.subtitle")} />
+      <PageHeader
+        title={t("chatOrders.title")}
+        subtitle={t("chatOrders.subtitle")}
+        actions={
+          <Button asChild>
+            <a href="/shop" target="_blank" rel="noreferrer">
+              <ExternalLink aria-hidden className="h-4 w-4" />
+              {t("chatOrders.shopPage")}
+            </a>
+          </Button>
+        }
+      />
       <div className="flex flex-wrap items-center gap-3">
         <FilterStrip
           ariaLabel={t("chatOrders.filterLabel")}
