@@ -26,6 +26,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { PrintPreview } from "@/components/work/print-preview";
 import { isApiError } from "@/lib/api/errors";
 import type { LinkedDocument } from "@/lib/api/schemas/document-trail";
+import type { NewsKind } from "@/lib/api/schemas/line-orders";
 import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail } from "@/lib/api/schemas/sales";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
 import { compareDecimals, isZero, sumDecimals } from "@/lib/decimal";
@@ -39,6 +40,7 @@ import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sa
 import { Row, Section } from "@/components/document-page/parts";
 import { canCancelSale, canReturn, nextSalesStep, type SalesStep } from "./next-step";
 import { DeliveryButton, DetailsButton, OrderNotes, PromisedDate } from "./order-details";
+import { OrderLineSection } from "./order-line";
 import { PaymentSection } from "./order-payment";
 import { ReturnDrawer } from "./return-form";
 import { SalesDialogs, type SalesDialog } from "./sales-dialogs";
@@ -85,6 +87,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
   const [dialog, setDialog] = React.useState<SalesDialog | null>(null);
   const [panel, setPanel] = React.useState<"return" | "form" | null>(null);
   const [papers, setPapers] = React.useState(false);
+  const [telling, setTelling] = React.useState<NewsKind | null>(null);
   const [source, setSource] = React.useState<OrderSource | null>(null);
 
   const productIds = React.useMemo(() => order.items.map((i) => i.product_id), [order]);
@@ -147,6 +150,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
 
   const due = order.payment?.amount_due;
   const differs = due !== undefined && compareDecimals(due, order.total_amount) !== 0;
+  const vat = due !== undefined && compareDecimals(due, sumDecimals([order.total_amount, order.delivery_fee ?? "0"])) !== 0;
   const papersReady = ["READY_TO_SHIP", ...SENT].includes(status);
   const about = next.invoice;
 
@@ -158,7 +162,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
             kindLabel={t("sales.salesOrder")}
             badge={<StatusBadge status={status} />}
             party={customer}
-            total={{ label: t(differs ? "docPage.totalWithVat" : "sales.totalAmount"), value: <MoneyDisplay value={due ?? order.total_amount} /> }}
+            total={{ label: t(vat ? "docPage.totalWithVat" : "sales.totalAmount"), value: <MoneyDisplay value={due ?? order.total_amount} /> }}
             actions={<Papers links={links} />}
             linked={
               <LinkedDocuments links={links}>
@@ -203,13 +207,14 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
             }
             history={<DocumentHistory kind="SALES_ORDER" id={order.id} />}
           >
-            <Goods order={order} status={status} productOf={productOf} due={differs ? due : undefined} />
+            <Goods order={order} status={status} productOf={productOf} due={differs ? due : undefined} vat={vat} />
             <div className="grid grid-cols-1 items-start gap-4 @min-[720px]:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-4">
                 <ShipToCard order={order} role={role} />
                 <DetailsCard order={order} role={role} status={status} />
               </div>
               <div className="flex min-w-0 flex-col gap-4">
+                <OrderLineSection order={order} role={role} telling={telling} onTelling={setTelling} />
                 <PaymentSection order={order} role={role} />
                 {/* the slip, or the customer's own PO: finance files, so for admins */}
                 {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
@@ -219,7 +224,7 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
       </OnPage>
 
       {finance.drawers}
-      <SalesDialogs id={order.id} soNumber={number} paid={order.payment?.paid?.amount} open={dialog} onOpen={setDialog} />
+      <SalesDialogs id={order.id} soNumber={number} paid={order.payment?.paid?.amount} open={dialog} onOpen={setDialog} onConfirmed={() => setTelling("total")} />
       {canReturn(status) ? <ReturnDrawer id={order.id} soNumber={order.so_number} open={panel === "return"} onOpenChange={(v) => setPanel(v ? "return" : null)} /> : null}
       {admin ? (
         <SalesOrderFormDrawer
@@ -260,12 +265,15 @@ function Goods({
   status,
   productOf,
   due,
+  vat,
 }: {
   order: SalesOrderDetail;
   status: string;
   productOf: (id: number) => { name: string; sku: string };
   /** what the customer pays, when that is not the sum of the lines */
   due?: string;
+  /** VAT, or a charge of the invoice, is in it */
+  vat: boolean;
 }) {
   const t = useT();
   const taken = (field: "picked_quantity" | "packed_quantity"): GoodsColumn["cell"] => (row) => {
@@ -315,7 +323,8 @@ function Goods({
           ? [{ label: t("docPage.total"), value: <MoneyDisplay value={order.total_amount} /> }]
           : [
               { label: t(inclusive ? "docPage.beforeVat" : "docPage.goodsTotal"), value: <MoneyDisplay value={order.total_amount} /> },
-              { label: t("docPage.totalWithVat"), value: <MoneyDisplay value={due} /> },
+              ...(order.delivery_fee ? [{ label: t("sales.deliveryFeeShort"), value: <MoneyDisplay value={order.delivery_fee} /> }] : []),
+              { label: t(vat ? "docPage.totalWithVat" : "docPage.total"), value: <MoneyDisplay value={due} /> },
             ]
       }
       note={!reserved && status === "DRAFT" ? t("sales.noAllocation") : undefined}

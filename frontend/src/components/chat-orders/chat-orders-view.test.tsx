@@ -6,6 +6,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/errors";
 import { chatOrderDetailSchema, type ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 
+const line = vi.hoisted(() => ({ news: null as unknown, send: vi.fn(), result: { isPending: false, isError: false, error: null as unknown } }));
+vi.mock("@/lib/query/line-orders", () => ({
+  useShortNews: () => ({ data: line.news, error: null, refetch: vi.fn() }),
+  useSendShort: () => ({ mutate: line.send, ...line.result }),
+}));
 const state = vi.hoisted(() => ({
   role: "ADMIN", push: vi.fn(), target: vi.fn(), save: vi.fn(), aside: vi.fn(), addCustomer: vi.fn(), query: vi.fn(), chat: null as unknown,
 }));
@@ -65,6 +70,49 @@ beforeEach(() => {
   state.role = "ADMIN";
   state.chat = null;
   state.aside.mockResolvedValue({});
+});
+
+describe("not enough stock for a chat order", () => {
+  const lines = [{ text: "น้ำดื่ม", quantity: "2", unit: "ลัง" }, { text: "น้ำตาล", quantity: "1", unit: "กก." }, { text: "เกลือ", quantity: "3", unit: null }];
+  const reach = { recipient: "LINKED", mode: "live", ready: true, sent: [] };
+  const ask = async () => {
+    const { user, drawer } = await open({ lines });
+    await user.click(drawer.getByRole("button", { name: "Tell the customer there is not enough" }));
+    return { user, dialog: within(await screen.findByRole("dialog", { name: /in LINE there is not enough/ })) };
+  };
+
+  it("asks the customer about the chosen lines, with how many are left when that is known", async () => {
+    line.news = reach;
+    const { user, dialog } = await ask();
+    expect(dialog.getByRole("button", { name: "Send in LINE" })).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox", { name: /น้ำดื่ม/ }));
+    const left = dialog.getByRole("textbox", { name: "How many are left of น้ำดื่ม" });
+    await user.type(left, "1,5");
+    expect(dialog.getByRole("button", { name: "Send in LINE" })).toBeDisabled();
+    await user.clear(left);
+    await user.type(left, "0");
+    await user.click(dialog.getByRole("checkbox", { name: /น้ำตาล/ }));
+    await user.click(dialog.getByRole("checkbox", { name: /เกลือ/ }));
+    await user.click(dialog.getByRole("checkbox", { name: /น้ำตาล/ }));
+    await user.click(dialog.getByRole("button", { name: "Send in LINE" }));
+    expect(line.send.mock.calls[0][0]).toEqual([{ position: 0, left: "0" }, { position: 2 }]);
+  });
+
+  it("shows what was asked before, and why the customer can't be asked", async () => {
+    line.news = { ...reach, recipient: "NONE", sent: [{ id: 1, text: "• น้ำดื่ม หมด", status: "SENT", last_error: null, created_at: "2026-12-27T03:00:00Z", sent_at: null }] };
+    const { dialog } = await ask();
+    expect(dialog.getByText(/no LINE account to write to/)).toBeInTheDocument();
+    expect(dialog.getByText("• น้ำดื่ม หมด")).toBeInTheDocument();
+    expect(dialog.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("is not there for a typed message, another chat, or an order already handled", async () => {
+    for (const extra of [{ lines: [] }, { lines, channel: "FACEBOOK" as const }, { lines, status: "ORDERED" as const }]) {
+      const { drawer } = await open(extra);
+      expect(drawer.queryByRole("button", { name: "Tell the customer there is not enough" })).toBeNull();
+      cleanup();
+    }
+  });
 });
 
 describe("ChatOrdersView", () => {

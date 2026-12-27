@@ -218,7 +218,7 @@ The message is built when it is sent: a document voided, a customer unlinked
 or blocked, or a link cancelled in between, and the message is **Cancelled**.
 Each push carries `X-Line-Retry-Key` (the message's event id), so a retry
 after a lost answer is delivered once. LINE keeps that key for 24 hours, so a
-push is not retried after 23 hours (send the document again instead).
+push is not retried after 23 hours (send it again instead).
 LINE's answers: 409 (already accepted) counts as sent; a used-up monthly
 quota, a refused token (401/403) or a refused request (other 4xx) fail at
 once; 5xx, other 429s and timeouts are retried.
@@ -382,10 +382,11 @@ Their downgrades stop while a chat order, or a note, is kept.
 ## The order page for customers (LINE menu)
 
 `https://<the address of IMS>/shop` is a page for a phone. A button of the shop's LINE menu opens
-it, and so does any browser, which is how it is tried on UAT. There is no sign-in. The customer
-finds products, picks a unit and how many, says where it goes (or that they come for it), and sends
+it, and so does any browser, which is how it is tried on UAT. It works without signing in; signing
+in with LINE is optional (below). The customer finds products, picks a unit and how many, says where it goes (or that they come for it), and sends
 it. It lands on **Chat orders** with the exact products, and a person makes the draft sales order
-from there as for any chat order. `/shop?view=again` opens "order again".
+from there as for any chat order. `/shop?view=again` opens "my orders", for the menu's "order again"
+and "track my order" buttons.
 
 - **What is on it:** only active products with **Sell on the order page** on (Products → a product →
   Edit), in every unit that has a price. It shows name, category, picture and list price, never
@@ -395,24 +396,84 @@ from there as for any chat order. `/shop?view=again` opens "order again".
   changed while the customer was choosing, nothing is taken in and they see the new prices. The
   prices they saw are written in the message staff read; the draft starts from today's list price.
 - **Stock:** nothing is reserved until the draft is confirmed. The page tells the customer not to
-  pay before the shop has confirmed the total. It adds no delivery fee and no VAT.
+  pay before the shop has confirmed the total. It adds no delivery fee and no VAT: staff type the
+  delivery fee on the draft (below).
 - **Sending again:** the page makes one key per order and keeps it until the answer is known. The
   same key again never makes a second order. If the cart was edited in between, the first version
   counts, and the customer is told.
 - **Order again:** the customer's own phone remembers the last 10 orders, name, phone and address,
-  and can clear them. The server never gives out an order or an address, so another phone starts
-  empty. The page doesn't know the LINE account: staff find the customer by phone number.
+  and can clear them. The server never gives out a name, phone or address. Whoever signed in with
+  LINE also sees the last 20 orders of that LINE account, on any phone.
 
 | Address (Next.js) | FastAPI | Limit per address |
 |---|---|---|
 | `GET /api/public/shop` | `GET /api/v1/shop` | the general one |
 | `GET /api/public/shop/images/{id}` (at most 480 x 480, WebP) | `GET /api/v1/shop/images/{id}` | the general one |
 | `POST /api/public/shop` | `POST /api/v1/public/shop-orders` | 30 calls a minute |
+| `GET /api/public/shop/orders` | `GET /api/v1/public/shop-orders` | 30 calls a minute |
+| `GET /api/public/shop/orders/{token}` | `GET /api/v1/public/shop-orders/{token}` | 30 calls a minute |
+| `GET /api/public/line-login` (and `/callback`), `DELETE` signs out | `POST /api/v1/public/line-login/start` and `/finish` | 30 calls a minute |
 
-If only customers' pages are published, `/shop`, `/api/public/shop` (and below) and `/_next/static`
-are enough for this one.
+If only customers' pages are published, `/shop`, `/api/public/shop` (and below),
+`/api/public/line-login` (and below) and `/_next/static` are enough for this one.
 
 Migration `zf1a00000001` adds `products.sell_in_line`. Its downgrade stops while a product is on.
+
+### Signing in with LINE (optional)
+
+With `LINE_LOGIN_CHANNEL_ID` and `LINE_LOGIN_CHANNEL_SECRET` set, an order carries the LINE account
+that sent it. Then staff see which customer it is once that customer has linked LINE or ordered
+before, the shop can write to the customer about the order, and the customer sees their orders on
+any phone.
+
+- Inside LINE the page signs in by itself (LINE asks once for permission); in another browser it is
+  a button on "my orders". Whoever says no can still order: staff find them by phone number.
+- The browser goes to LINE and back with a one-time code. Only the server trades it, with the
+  channel's secret, for the account, and LINE checks the answer (issuer, channel, expiry, nonce).
+  The browser never names an account, and an answer it did not ask for is ignored.
+- The result is a signed text in an HttpOnly cookie for 12 hours. It opens that account's orders on
+  this page and nothing else; it is not a sign-in to IMS.
+- No LINE script runs on the page (LIFF is not used), so the content security policy is unchanged.
+
+In the LINE Developers console: a **LINE Login** channel under the **same provider** as the
+Messaging API channel. A LINE user id belongs to a provider: with another provider the messages
+below reach nobody, and a channel can't be moved later. Set its callback URL to
+`PUBLIC_BASE_URL/api/public/line-login/callback`, link the shop's OA to it, and publish the channel.
+
+### Where an order is
+
+Every order that came in has a link, `PUBLIC_BASE_URL/shop?view=order&order={id}-{32 characters}`,
+made like a document link (an HMAC with `SECRET_KEY`, nothing stored). It works for 90 days without
+signing in and shows the stage, the goods, the amounts once the order is confirmed, the courier and
+the parcel's number. It never shows a name, a phone number, an address or the shop's notes. The
+stages follow the sales order: waiting for the shop, being prepared, ready, sent (or picked up),
+cancelled.
+
+### What the customer is told in LINE
+
+| Message | When | Who sends it |
+|---|---|---|
+| The total | the sales order is confirmed: goods, delivery fee, VAT, total, link | a person, in a preview that opens after **Confirm** |
+| Not enough stock | the chat order still waits: the chosen lines and how many are left | a person, on the chat order; the customer answers in the chat |
+| Shipped | the goods ship: courier, parcel number, link | the shipment itself; again by a person if the number changes later |
+
+Each is one row in the outbox (channel `line`, event `line.order`) and follows
+[the sending mode](#sending-mode-outbound_mode): UAT (`simulate`) only records it. The same words
+for the same order are queued once, however often the button is pressed; a unique event id in the
+database makes sure. A message goes to the account that sent the order, or else to the one linked to
+its customer. If there is none, or the person blocked the shop, nothing is sent and the order page
+says why. Shipping never fails because of a message. An order that is cancelled before the message
+leaves cancels the message. Each message counts in the OA's monthly quota.
+
+### The delivery fee
+
+**Delivery fee for the customer** on a draft sales order (`delivery_fee`, optional) is added to what
+the customer pays: on the order, in the message, in the paid mark, and on the invoice made from the
+order, as its shipping charge (with VAT where the company charges VAT). It is not part of the order's
+goods total, and stock doesn't know it.
+
+Migration `zg1a00000001` adds `sales_orders.delivery_fee` and the unique index on the event id of
+LINE messages. Its downgrade stops while an order has a fee.
 
 ## Not yet
 

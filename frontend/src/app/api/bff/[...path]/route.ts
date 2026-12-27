@@ -75,6 +75,9 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   // the "paid" mark, nothing in the books (admin)
   { method: "PUT", pattern: /^sales-orders\/\d+\/paid$/ },
   { method: "DELETE", pattern: /^sales-orders\/\d+\/paid$/ },
+  // what a customer is told about the order in LINE (sending: admin, backend enforced)
+  { method: "GET", pattern: /^sales-orders\/\d+\/line$/ },
+  { method: "POST", pattern: /^sales-orders\/\d+\/line\/(total|shipped)$/ },
   { method: "GET", pattern: /^customers$/ },
 
   // Phase 4 — Picking / Packing / Scanner (all warehouse+admin on the backend).
@@ -339,7 +342,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^integrations\/api-keys$/ },
   { method: "DELETE", pattern: /^integrations\/api-keys\/\d+$/ },
   { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
-  { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen)$/ },
+  { method: "GET", pattern: /^chat-orders\/\d+\/line$/ },
+  { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen|line-short)$/ },
   // Selling at the counter: all a cashier can call, next to /auth. Admins sell here too.
   { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr|recent|sale)$/ },
   { method: "POST", pattern: /^counter-sales(\/approvals|\/\d+\/refunds)?$/ },

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, Circle, CircleX, Copy, Dot } from "lucide-react";
+import { Check, CircleX, Copy } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { bffJson } from "@/lib/api/browser";
@@ -47,22 +47,21 @@ function Steps({ order }: { order: OrderStatus }) {
       {PATH.map((stage, n) => {
         const done = n < at || order.stage === "SENT";
         const now = n === at && !done;
-        const Icon = done ? Check : now ? Dot : Circle;
         return (
           <li key={stage} aria-current={n === at ? "step" : undefined} className={cn("flex gap-3", n > at && "text-[var(--muted)]")}>
             <span className="flex flex-col items-center">
               <span
                 className={cn(
                   "grid h-7 w-7 flex-none place-items-center rounded-full border-2",
-                  done || now ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border-strong)] text-transparent",
+                  done || now ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]" : "border-[var(--border-strong)]",
                 )}
               >
-                <Icon aria-hidden className={now ? "h-7 w-7" : "h-4 w-4"} strokeWidth={3} />
+                {done ? <Check aria-hidden className="h-4 w-4" strokeWidth={3} /> : now ? <span aria-hidden className="h-[10px] w-[10px] rounded-full bg-current" /> : null}
               </span>
               {n < PATH.length - 1 ? <span aria-hidden className={cn("min-h-5 w-[2px] flex-1", n < at ? "bg-[var(--primary)]" : "bg-[var(--border)]")} /> : null}
             </span>
             <span className={cn("pb-4 leading-7", n === at && "font-semibold")}>
-              {t(stageWords(stage, order.pickup).title)}
+              {t(stage === "RECEIVED" ? "shop.stepOrdered" : stageWords(stage, order.pickup).title)}
               {done ? <span className="sr-only"> ({t("shop.stepDone")})</span> : null}
             </span>
           </li>

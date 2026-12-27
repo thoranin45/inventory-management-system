@@ -242,6 +242,8 @@ export const salesOrderDetailSchema = z.object({
   notes: z.string().nullish(),
   carrier: z.string().nullish(),
   tracking_number: z.string().nullish(),
+  /** what the customer pays for the delivery, on top of the goods */
+  delivery_fee: decimalString.nullish(),
   payment: orderPaymentSchema.nullish(),
   fulfillment_holder: fulfillmentHolderSchema.nullish(),
   attention_reason: z.string().nullish(),
@@ -263,7 +265,7 @@ export type SalesMutationResult = z.infer<typeof salesMutationResultSchema>;
 /* ---------------- POST /sales-orders/  request (admin) ----------------
    customer_id > 0 ; items min 1, unique product_id ;
    quantity > 0 (3dp) ; unit_price > 0 (2dp). Kept as strings. */
-const decimalInput = (dp: number, label: string) =>
+export const decimalInput = (dp: number, label: string) =>
   z
     .string()
     .trim()
@@ -285,6 +287,7 @@ export const createSalesOrderInput = z.object({
   // C1: omitted -> DIRECT; no ship_to -> the API copies the customer's details
   sales_channel: z.enum(SALES_CHANNELS).optional(),
   ship_to: shipToInput.optional(),
+  delivery_fee: decimalInput(2, "Delivery fee").optional(),
   // left out = empty, also when a draft is written again
   ...orderDetailsInput.partial().shape,
   items: z

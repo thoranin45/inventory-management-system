@@ -19,6 +19,7 @@ export function SalesDialogs({
   paid,
   open,
   onOpen,
+  onConfirmed,
 }: {
   id: number;
   soNumber: string;
@@ -26,6 +27,7 @@ export function SalesDialogs({
   paid?: string;
   open: SalesDialog | null;
   onOpen: (dialog: SalesDialog | null) => void;
+  onConfirmed: () => void;
 }) {
   const t = useT();
   const statusLabel = useStatusLabel();
@@ -53,9 +55,10 @@ export function SalesDialogs({
         busy={t("sales.confirming")}
         failed={t("sales.confirmFailed")}
         mutation={confirm}
-        onDone={(order) =>
-          toast.success(t("sales.confirmedToast", about), { description: t("sales.statusNow", { status: statusLabel(order.status) }) })
-        }
+        onDone={(order) => {
+          toast.success(t("sales.confirmedToast", about), { description: t("sales.statusNow", { status: statusLabel(order.status) }) });
+          onConfirmed();
+        }}
       />
       <OrderActionDialog
         {...props("ship")}
