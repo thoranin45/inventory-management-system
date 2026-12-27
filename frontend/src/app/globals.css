@@ -25,6 +25,7 @@
   --surface-sunken: #f1f4f7;
   --border: #e1e5eb; /* hairline */
   --border-strong: #788396; /* input / control border, >= 3:1 */
+  --switch-thumb: #ffffff; /* what slides on a --border track */
   --foreground: #0d1624;
   --muted: #3a4657; /* secondary text */
   --faint: #586577; /* muted text, >= 4.5:1 */
@@ -115,6 +116,7 @@
     --surface-sunken: #17202a;
     --border: #222c38;
     --border-strong: #5c6b7e;
+    --switch-thumb: #3d4a5a;
     --foreground: #e6ebf2;
     --muted: #b3bdca;
     --faint: #8b97a7;
@@ -159,6 +161,7 @@
   --surface-sunken: #17202a;
   --border: #222c38;
   --border-strong: #5c6b7e;
+  --switch-thumb: #3d4a5a;
   --foreground: #e6ebf2;
   --muted: #b3bdca;
   --faint: #8b97a7;
