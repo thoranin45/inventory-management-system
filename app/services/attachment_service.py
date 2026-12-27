@@ -216,6 +216,16 @@ def _read(file: UploadFile) -> tuple[bytes, Image.Image | None]:
     return raw, _photo(raw)
 
 
+def stored_file(file: UploadFile, *, slips: bool) -> dict:
+    """What is kept of an uploaded file: the columns a table of files has. ``slips``: read a slip's QR."""
+    raw, picture = _read(file)
+    content, content_type = (_jpeg(picture), JPEG) if picture else (raw, PDF)
+    slip = slip_qr.read(picture) if picture and slips else None
+    return {"file_name": clean_file_name(file.filename, content_type), "content_type": content_type,
+            "original_size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "content": content,
+            "slip_bank": slip and slip.bank, "slip_reference": slip and slip.reference}
+
+
 # ================================================================ reading
 
 
@@ -340,15 +350,42 @@ def _audit(db: Session, owner: Owner, document, attachment: DocumentAttachment, 
                     + (f", slip {attachment.slip_bank} {attachment.slip_reference}" if attachment.slip_reference else "")))
 
 
+def _attach(db: Session, document_type: str, document, kept: dict, user: User) -> DocumentAttachment:
+    owner = OWNERS[document_type]
+    attachment = DocumentAttachment(**{owner.column: document.id}, **kept, byte_size=len(kept["content"]),
+                                    created_by_user_id=user.id)
+    db.add(attachment)
+    db.flush()
+    _audit(db, owner, document, attachment, "ATTACH_FILE", user)
+    return attachment
+
+
+def attach_customer_slip(db: Session, document_type: str, document, kept: dict, user: User) -> None:
+    """The slip a customer sent (payment_notice_service), on the document that records the money. The caller
+    holds the document and owns the transaction. Nothing when a person attached the same file already."""
+    column = getattr(DocumentAttachment, OWNERS[document_type].column)
+    if db.scalar(select(DocumentAttachment.id).where(column == document.id,
+                                                     DocumentAttachment.sha256 == kept["sha256"])) is None:
+        _attach(db, document_type, document, kept, user)
+
+
+def slip_is_on(db: Session, sha256: str, slip: Slip | None, sales_order_id: int | None = None) -> list[dict]:
+    """The documents that already hold this file as a customer's payment, or record this transfer. The
+    order it was sent for doesn't count as another one."""
+    found = {(o["document_type"], o["id"]): o for document_type in ("PAYMENT_RECEIPT", "SALES_ORDER")
+             for o in _same_file(db, OWNERS[document_type], document_type, 0, {sha256}).get(sha256, [])}
+    if slip:
+        found.update({(o["document_type"], o["id"]): o for o in _same_slip(db, slip, "SALES_ORDER")})
+    found.pop(("SALES_ORDER", sales_order_id), None)
+    return list(found.values())
+
+
 def add_attachment_service(db: Session, document_type: AttachmentDocument, document_id: int, file: UploadFile,
                            user: User) -> dict:
     owner, document = _document(db, document_type, document_id, user)
     if reason := owner.closed(document):
         _error(reason)
-    raw, picture = _read(file)
-    content, content_type = (_jpeg(picture), JPEG) if picture else (raw, PDF)
-    slip = slip_qr.read(picture) if picture and document_type in SLIP_DOCUMENTS else None
-    digest = hashlib.sha256(raw).hexdigest()
+    kept = stored_file(file, slips=document_type in SLIP_DOCUMENTS)
     column = getattr(DocumentAttachment, owner.column)
     with UnitOfWork(db):
         # Under the document's lock: it is still open, and two uploads can't both take the last place.
@@ -357,18 +394,11 @@ def add_attachment_service(db: Session, document_type: AttachmentDocument, docum
         if reason := owner.closed(document):
             _error(reason)
         held = set(db.execute(select(DocumentAttachment.sha256).where(column == document_id)).scalars())
-        if digest in held:
+        if kept["sha256"] in held:
             _error("This file is already attached to this document")
         if len(held) >= MAX_FILES:
             _error(f"A document can hold at most {MAX_FILES} files")
-        attachment = DocumentAttachment(
-            **{owner.column: document_id}, file_name=clean_file_name(file.filename, content_type),
-            content_type=content_type, byte_size=len(content), original_size=len(raw), sha256=digest,
-            content=content, slip_bank=slip and slip.bank, slip_reference=slip and slip.reference,
-            created_by_user_id=user.id)
-        db.add(attachment)
-        db.flush()
-        _audit(db, owner, document, attachment, "ATTACH_FILE", user)
+        attachment = _attach(db, document_type, document, kept, user)
         attachment_id = attachment.id
     return _views(db, owner, document_type, document_id, DocumentAttachment.id == attachment_id)[0]
 

@@ -72,7 +72,7 @@ def _total_text(db: Session, row: ChatOrder, order: SalesOrder) -> str:
         f"ค่าส่ง {_baht(due['delivery_fee'])}" if due["delivery_fee"] else None,
         f"ภาษีมูลค่าเพิ่ม {_baht(due['other'])}" if due["other"] else None,
         f"ยอดรวม {_baht(due['total'])}",
-        f"\nดูออเดอร์: {order_url(row.id)}")))
+        f"\nดูออเดอร์และจ่ายเงิน: {order_url(row.id)}")))
 
 
 def _shipped_text(db: Session, row: ChatOrder, order: SalesOrder) -> str:

@@ -38,6 +38,8 @@ PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
                 "/api/v1/public/chat-orders",
                 "/api/v1/shop", "/api/v1/shop/images/{product_id}", "/api/v1/public/shop-orders",
                 "/api/v1/public/shop-orders/{token}",
+                "/api/v1/public/shop-bills", "/api/v1/public/shop-bills/link", "/api/v1/public/shop-bills/{invoice_id}/pdf",
+                "/api/v1/public/shop-payments",
                 "/api/v1/public/line-login/start", "/api/v1/public/line-login/finish"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
@@ -65,6 +67,7 @@ def _admin_only(method: str, path: str) -> bool:
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
         "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
+        "/api/v1/payment-notices",
         "/api/v1/chat-orders",
         "/api/v1/counter-sales", "/api/v1/counter-shifts",  # a cashier too: tests/test_counter_sales.py
     )) or path in {
