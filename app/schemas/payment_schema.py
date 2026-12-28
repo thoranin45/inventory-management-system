@@ -41,12 +41,16 @@ class PaymentReceiptInput(BaseModel):
     allocations: list[AllocationInput] = Field(..., min_length=1, max_length=MAX_INVOICES)
     # The bank transaction this money is; both are saved together or not at all.
     bank_transaction_id: int | None = Field(default=None, gt=0)
+    # The payment a customer told the shop of with a slip. The slip alone is no proof, so never without the above.
+    payment_notice_id: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _unique(self):
         ids = [a.invoice_id for a in self.allocations]
         if len(ids) != len(set(ids)):
             raise ValueError("Each invoice can appear only once on a receipt")
+        if self.payment_notice_id is not None and self.bank_transaction_id is None:
+            raise ValueError("A slip is not enough for a receipt: choose the money in the bank it goes with")
         self.reference = (self.reference or "").strip() or None
         return self
 

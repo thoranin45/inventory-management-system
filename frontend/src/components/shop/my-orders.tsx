@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ReceiptText } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -13,7 +14,7 @@ import { useT } from "@/lib/i18n/client";
 import { NOBODY, remember, useShopMemory, type ShopMemory } from "@/lib/shop-memory";
 import { putInCart } from "./goods";
 import { StageBadge } from "./order-status";
-import { BigButton, Card, Notice, Top, useOrderDate } from "./parts";
+import { BigButton, Card, Notice, SignInLink, Top, useOrderDate } from "./parts";
 
 const MY_ORDERS_KEY = ["shop", "mine"];
 export const SIGN_IN = "/api/public/line-login";
@@ -46,7 +47,13 @@ export function pastOrders(mine: MyOrders, past: ShopMemory["past"]): Past[] {
 }
 
 /** Past orders: where each is, and the same once more, with today's products and prices. */
-export function MyOrdersView({ catalogue, onBack, onCart, onOrder }: { catalogue: Catalogue; onBack: () => void; onCart: () => void; onOrder: (token: string) => void }) {
+export function MyOrdersView({ catalogue, onBack, onCart, onOrder, onBills }: {
+  catalogue: Catalogue;
+  onBack: () => void;
+  onCart: () => void;
+  onOrder: (token: string) => void;
+  onBills: () => void;
+}) {
   const t = useT();
   const date = useOrderDate();
   const client = useQueryClient();
@@ -67,6 +74,12 @@ export function MyOrdersView({ catalogue, onBack, onCart, onOrder }: { catalogue
     <>
       <Top title={t("shop.myOrders")} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-3 p-4">
+        {signedIn ? (
+          <BigButton quiet onClick={onBills}>
+            <ReceiptText aria-hidden className="h-5 w-5" />
+            {t("shop.bills")}
+          </BigButton>
+        ) : null}
         {mine.isError ? <Notice>{t("shop.errMine")}</Notice> : null}
         {orders.length === 0 ? (
           <p role="status" className="py-8 text-center text-[var(--muted)]">
@@ -115,9 +128,7 @@ export function MyOrdersView({ catalogue, onBack, onCart, onOrder }: { catalogue
           );
         })}
         {catalogue.line_login && mine.data && !signedIn ? (
-          <a href={`${SIGN_IN}?back=again`} className="flex min-h-12 items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-center font-semibold">
-            {t("shop.signIn")}
-          </a>
+          <SignInLink href={`${SIGN_IN}?back=again`}>{t("shop.signIn")}</SignInLink>
         ) : null}
         {orders.length ? <p className="text-[14px] text-[var(--muted)]">{t(signedIn ? "shop.lineNote" : "shop.memoryNote")}</p> : null}
         {past.length || signedIn ? (

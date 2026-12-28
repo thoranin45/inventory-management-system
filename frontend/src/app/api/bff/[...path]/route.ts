@@ -344,6 +344,9 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^chat-orders(\/\d+)?$/ },
   { method: "GET", pattern: /^chat-orders\/\d+\/line$/ },
   { method: "POST", pattern: /^chat-orders\/\d+\/(sales-order|dismiss|reopen|line-short)$/ },
+  // Slips customers sent. Sending one is NOT here: it has its own route (/api/public/shop/pay), without a session.
+  { method: "GET", pattern: /^payment-notices(\/\d+(\/slip)?)?$/ },
+  { method: "POST", pattern: /^payment-notices\/\d+\/(paid|receipt|refuse)$/ },
   // Selling at the counter: all a cashier can call, next to /auth. Admins sell here too.
   { method: "GET", pattern: /^counter-sales\/(start|products|basket|customers|payment-qr|recent|sale)$/ },
   { method: "POST", pattern: /^counter-sales(\/approvals|\/\d+\/refunds)?$/ },

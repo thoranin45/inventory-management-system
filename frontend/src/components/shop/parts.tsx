@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, Minus, Package, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Copy, Minus, Package, Plus, Trash2 } from "lucide-react";
 
-import { isQuantity, type ShopChoice, type ShopProduct } from "@/lib/api/schemas/shop";
+import { isQuantity, type ShopChoice, type ShopProduct, type ToPay } from "@/lib/api/schemas/shop";
 import { plainNumber } from "@/lib/api/schemas/units";
 import { compareDecimals, subtractDecimals, sumDecimals } from "@/lib/decimal";
 import { useI18n, useT } from "@/lib/i18n/client";
@@ -53,12 +53,63 @@ export function Notice({ tone = "warning", children }: { tone?: "warning" | "dan
   );
 }
 
+/** What a customer sees of one thing to pay, next to its amount. */
+export function PayState({ state, refused }: Pick<ToPay, "state" | "refused">) {
+  const t = useT();
+  if (state === "CHECKING") return <Notice>{t("shop.payChecking")}</Notice>;
+  return refused ? <Notice tone="danger">{t("shop.payRefused", { reason: refused })}</Notice> : null;
+}
+
 export function Card({ label, heading, children }: { label: string; heading?: boolean; children: React.ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4">
       {heading ? <h2 className="font-semibold">{label}</h2> : null}
       {children}
     </section>
+  );
+}
+
+export function Field({ id, label, error, children }: { id: string; label: string; error?: string | false; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="font-semibold">
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <span id={`${id}-error`} className="text-[14px] text-[var(--danger)]">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const t = useT();
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      // not allowed here: the number can still be selected
+    }
+  };
+  return (
+    <button type="button" onClick={() => void copy()} className="flex h-11 flex-none items-center gap-2 rounded-[12px] border border-[var(--border-strong)] px-3 font-semibold">
+      <Copy aria-hidden className="h-4 w-4" />
+      <span aria-live="polite">{t(copied ? "shop.copied" : "shop.copy")}</span>
+    </button>
+  );
+}
+
+/** Leaves for LINE, so it is a link and not a button. */
+export function SignInLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} className="flex min-h-12 w-full items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-center font-semibold">
+      {children}
+    </a>
   );
 }
 

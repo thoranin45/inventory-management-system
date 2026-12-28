@@ -24,15 +24,21 @@ vi.mock("next/navigation", async () => {
     },
   };
 });
-const api = vi.hoisted(() => ({ catalogue: vi.fn(), send: vi.fn(), mine: vi.fn(), order: vi.fn(), signOut: vi.fn() }));
+const api = vi.hoisted(() => ({ catalogue: vi.fn(), send: vi.fn(), mine: vi.fn(), order: vi.fn(), signOut: vi.fn(), bills: vi.fn(), link: vi.fn(), pay: vi.fn(), slip: vi.fn() }));
 vi.mock("@/lib/api/browser", () => ({
   bffJson: async (path: string, _schema: unknown, init: { method?: string; json?: unknown }) => {
     if (init.method === "DELETE") return { data: await api.signOut(path) };
+    if (path === "/api/public/shop/bills/link") return { data: await api.link(init.json) };
     if (init.method === "POST") return { data: await api.send(init.json) };
     if (path === "/api/public/shop/orders") return { data: await api.mine() };
     if (path.startsWith("/api/public/shop/orders/")) return { data: await api.order(path.split("/").at(-1)) };
+    if (path === "/api/public/shop/bills") return { data: await api.bills() };
+    if (path.startsWith("/api/public/shop/pay?")) return { data: await api.pay(path.split("?")[1]) };
     return { data: await api.catalogue() };
   },
+}));
+vi.mock("@/lib/api/binary", () => ({
+  bffUpload: async (path: string, form: FormData) => ({ data: await api.slip(path, Object.fromEntries(form)) }),
 }));
 
 import { forgetRead } from "@/lib/shop-memory";
@@ -50,7 +56,17 @@ const STATUS = {
   lines: [{ text: "Drinking water", quantity: "2", unit: "carton" }],
   amounts: { goods: "200.00", delivery_fee: "50.00", other: "0.00", total: "250.00" },
   shipped_at: "2026-12-27T09:00:00Z", carrier: "Sample Express", tracking_number: "TH0123456789",
+  payment: null as object | null,
 };
+const DUE = { state: "DUE", left: "250.00", refused: null };
+const BILL = { id: 12, number: "INV-2026-0012", customer_id: 1, customer_name: "Sample Cafe", due_date: "2026-12-31", overdue: false, ...DUE };
+const BILLS = {
+  signed_in: true, linked: true, orders: [],
+  bills: [BILL, { ...BILL, id: 13, number: "INV-2026-0013", left: "1000.50" }, { ...BILL, id: 20, number: "INV-2026-0020", customer_id: 2, customer_name: "Sample Bakery", left: "80.00" }],
+};
+const QR = "data:image/png;base64,iVBORw0KGgo=";
+const TO_PAY = { numbers: ["SO-000231"], order_id: 42, ...DUE, promptpay: { id: "081-234-5678", payee: "Sample Shop", qr: QR } };
+const slip = (size = 10) => new File([new Uint8Array(size)], "slip.jpg", { type: "image/jpeg" });
 const PERSON = { pickup: false, name: "Khun Sample", phone: "081-111-1111", address: "99/9 Sample Road", note: "" };
 const TWO_CARTONS = { product_id: 5, unit_id: 2, quantity: "2" };
 
@@ -72,6 +88,10 @@ beforeEach(() => {
   api.mine.mockReset().mockResolvedValue({ signed_in: false, orders: [] });
   api.order.mockReset().mockResolvedValue(STATUS);
   api.signOut.mockReset().mockResolvedValue(null);
+  api.bills.mockReset().mockResolvedValue(BILLS);
+  api.link.mockReset().mockResolvedValue(BILLS);
+  api.pay.mockReset().mockResolvedValue(TO_PAY);
+  api.slip.mockReset().mockResolvedValue({ id: 7, repeated: false });
   sessionStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -294,6 +314,135 @@ describe("signing in with LINE", () => {
     start({ past: [{ id: 41, at: "2026-12-26T03:00:00Z", changed: false, lines: [TWO_CARTONS] }] }, "again");
     expect(await screen.findByText(/only this phone's are shown/)).toBeInTheDocument();
     expect(screen.getByText("Order #41")).toBeInTheDocument();
+  });
+});
+
+describe("what a customer owes", () => {
+  beforeEach(() => void api.catalogue.mockResolvedValue(withLine()));
+
+  it("pays several bills of one customer in one go", async () => {
+    const user = start({}, "bills");
+    const cafe = within(await screen.findByRole("region", { name: "Sample Cafe" }));
+    expect(cafe.getByText("Total owed").nextSibling).toHaveTextContent("฿1,250.50");
+    expect(cafe.getByRole("link", { name: "Open invoice INV-2026-0012" })).toHaveAttribute("href", "/api/public/shop/bills/12");
+    expect(screen.queryByRole("button", { name: /^Pay / })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: /INV-2026-0020/ })); // one transfer pays one customer
+    await user.click(screen.getByRole("checkbox", { name: /INV-2026-0012/ }));
+    await user.click(screen.getByRole("checkbox", { name: /INV-2026-0013/ }));
+    expect(screen.getByRole("checkbox", { name: /INV-2026-0020/ })).not.toBeChecked();
+    await user.click(await button(/Pay 2 bills.*฿1,250.50/));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("bills=12%2C13"));
+    await user.click(await button("Back"));
+    expect(await screen.findByRole("heading", { name: "Bills and what you owe" })).toBeInTheDocument();
+  });
+
+  it("offers no second payment of a bill whose slip is being checked, and says why a slip did not do", async () => {
+    api.bills.mockResolvedValue({ ...BILLS, bills: [{ ...BILL, state: "CHECKING" }, { ...BILL, id: 13, number: "INV-2026-0013", refused: "No money yet", overdue: true }] });
+    const user = start({}, "bills");
+    expect(await screen.findByText(/You don't need to pay again/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /INV-2026-0012/ })).toBeNull();
+    expect([screen.getByText(/could not confirm the last slip: No money yet/), screen.getByText(/Overdue since 31 Dec 2026/)]).toHaveLength(2);
+    await user.click(await button("Send another slip for INV-2026-0012"));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("bills=12"));
+  });
+
+  it("shows no bills before the code of the shop, but the orders of this account", async () => {
+    api.bills.mockResolvedValue({ signed_in: true, linked: false, bills: [], orders: [{ id: 42, token: "42-tok", so_number: "SO-000231", received_at: "2026-12-27T03:00:00Z", ...DUE }] });
+    api.link.mockRejectedValueOnce(new ApiError({ status: 422, message: "This code is wrong" }));
+    const user = start({}, "bills");
+    await user.type(await screen.findByLabelText("Code from the shop"), "ims-aaaa-bbbb");
+    await user.click(await button("Link this LINE account"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("wrong or no longer works");
+    await user.click(await button("Link this LINE account"));
+    expect(await screen.findByText("INV-2026-0012")).toBeInTheDocument();
+    expect(api.link.mock.calls).toEqual([[{ code: "ims-aaaa-bbbb" }], [{ code: "ims-aaaa-bbbb" }]]);
+    cleanup();
+    await start({}, "bills").click(await button("Pay #42"));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("order=42-tok"));
+  });
+
+  it("asks a visitor to sign in, and sends them to the chat where the shop has no signing in", async () => {
+    api.bills.mockResolvedValue({ signed_in: false, linked: false, orders: [], bills: [] });
+    start({}, "bills");
+    expect(await screen.findByRole("link", { name: "Sign in with LINE" })).toHaveAttribute("href", "/api/public/line-login?back=bills");
+    cleanup();
+    api.catalogue.mockResolvedValue(shop(WATER));
+    api.bills.mockClear();
+    start({}, "bills");
+    expect(await screen.findByText(/Ask the shop in the chat for your bills/)).toBeInTheDocument();
+    expect(api.bills).not.toHaveBeenCalled();
+  });
+});
+
+describe("paying", () => {
+  it("opens from the order, shows the QR of what is left, and sends the slip", async () => {
+    api.order.mockResolvedValue({ ...STATUS, payment: DUE });
+    const user = start({}, "order&order=42-tok");
+    await user.click(await button("Pay and send the slip"));
+    expect(await screen.findByRole("img", { name: "PromptPay QR for ฿250.00" })).toHaveAttribute("src", QR);
+    expect(screen.getByText(/check that the name in the bank app is Sample Shop/)).toBeInTheDocument();
+    expect(api.pay).toHaveBeenCalledWith("order=42-tok");
+
+    await user.click(await button("Send to the shop to check"));
+    expect(screen.getByLabelText("Picture of the slip")).toHaveFocus();
+    expect(api.slip).not.toHaveBeenCalled();
+    await user.upload(screen.getByLabelText("Picture of the slip"), slip());
+    const amount = screen.getByLabelText("Amount you transferred");
+    expect(amount).toHaveValue("250.00");
+    await user.clear(amount);
+    await user.type(amount, "1,250.5");
+    api.pay.mockResolvedValue({ ...TO_PAY, state: "CHECKING" });
+    await user.click(await button("Send to the shop to check"));
+    expect(await screen.findByText("The shop has your slip")).toBeInTheDocument();
+    const [path, sent] = api.slip.mock.calls[0];
+    expect([path, sent]).toEqual(["/api/public/shop/pay", { order: "42-tok", amount: "1250.5", paid_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), file: expect.any(File) }]);
+    await user.click(await button("Send another slip"));
+    expect(screen.getByLabelText("Picture of the slip")).toBeInTheDocument();
+    await user.click(await button("Back"));
+    expect(await screen.findByRole("heading", { name: "Track the order" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [409, "The shop already has this slip", /already has this slip, for this or something else/],
+    [409, "The shop has several slips from you to check. Wait for an answer first", /Wait for an answer first/],
+    [409, "The shop has not confirmed this order, so there is nothing to pay yet", /nothing to pay here now/],
+    [413, "Too long", /larger than 10 MB/],
+    [422, "The file must be a readable PDF, JPG, PNG or WebP", /can't be opened/],
+    [429, "Too many requests", /Wait a minute/],
+    [502, "Service unavailable", /will not count twice/],
+  ])("says what to do when the slip is refused (%s %s)", async (status, message, words) => {
+    api.slip.mockRejectedValue(new ApiError({ status, message }));
+    const user = start({}, "pay&bills=12");
+    await user.upload(await screen.findByLabelText("Picture of the slip"), slip());
+    await user.click(await button("Send to the shop to check"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  });
+
+  it("does not send a file that is too large or an amount that is none", async () => {
+    const user = start({}, "pay&bills=12");
+    await user.upload(await screen.findByLabelText("Picture of the slip"), slip(10 * 1024 * 1024 + 1));
+    expect(screen.getByRole("alert")).toHaveTextContent("larger than 10 MB");
+    await user.click(await button("Send to the shop to check"));
+    await user.clear(screen.getByLabelText("Amount you transferred"));
+    await user.click(await button("Send to the shop to check"));
+    expect(screen.getByLabelText("Amount you transferred")).toHaveFocus();
+    expect(api.slip).not.toHaveBeenCalled();
+  });
+
+  it("tells paid from nothing to pay, and works without PromptPay", async () => {
+    api.pay.mockResolvedValue({ ...TO_PAY, state: "PAID", left: "0.00", promptpay: null });
+    start({}, "pay&order=42-tok");
+    expect(await screen.findByText("Paid in full. Thank you.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Picture of the slip")).toBeNull();
+    cleanup();
+    api.pay.mockRejectedValue(new ApiError({ status: 409, message: "The shop has not confirmed this order" }));
+    start({}, "pay&order=42-tok");
+    expect(await screen.findByRole("alert")).toHaveTextContent("nothing to pay here now");
+    cleanup();
+    api.pay.mockResolvedValue({ ...TO_PAY, promptpay: null });
+    start({}, "pay&order=42-tok");
+    expect(await screen.findByText(/for the account to pay to/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Picture of the slip")).toBeInTheDocument();
   });
 });
 

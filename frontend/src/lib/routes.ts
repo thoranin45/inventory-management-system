@@ -75,6 +75,7 @@ const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
   [/^\/invoices\/[^/]+$/, "invoices", OWN_TRAIL],
   [/^\/adjustment-notes$/, "adjustments"],
   [/^\/adjustment-notes\/[^/]+$/, "adjustments", OWN_TRAIL],
+  [/^\/payment-notices$/, "payment-notices"],
   [/^\/payment-receipts$/, "receipts"],
   [/^\/payment-receipts\/[^/]+$/, "receipts", OWN_TRAIL],
   [/^\/billing-notes$/, "billing"],

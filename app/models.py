@@ -3375,6 +3375,72 @@ class ChatOrder(Base):
     handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_chat_orders_handled_by"), nullable=True)
 
 
+class PaymentNotice(Base):
+    """zh1a00000001: a customer says they paid, with the slip. It proves nothing by itself.
+
+    About one sales order, or about bills (``invoices``) of one customer. A person compares it with the
+    money in the bank: bills are DONE only with a receipt, an order without an invoice yet gets its paid
+    mark. The slip is kept like a :class:`DocumentAttachment`; one that is not REFUSED can't be used again.
+    """
+
+    __tablename__ = "payment_notices"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(sales_order_id, customer_id) = 1", name="ck_payment_notices_one_target"),
+        CheckConstraint("amount > 0", name="ck_payment_notices_amount_positive"),
+        CheckConstraint("content_type = 'application/pdf' OR content_type = 'image/jpeg'",
+                        name="ck_payment_notices_content_type"),
+        CheckConstraint("num_nonnulls(slip_bank, slip_reference) <> 1", name="ck_payment_notices_slip_complete"),
+        CheckConstraint(
+            "(status = 'WAITING' AND handled_at IS NULL AND handled_by_user_id IS NULL AND refuse_reason IS NULL "
+            "AND payment_receipt_id IS NULL) OR "
+            "(status = 'DONE' AND handled_at IS NOT NULL AND handled_by_user_id IS NOT NULL AND refuse_reason IS NULL "
+            "AND (payment_receipt_id IS NOT NULL OR sales_order_id IS NOT NULL)) OR "
+            "(status = 'REFUSED' AND handled_at IS NOT NULL AND handled_by_user_id IS NOT NULL "
+            "AND refuse_reason IS NOT NULL AND payment_receipt_id IS NULL)",
+            name="ck_payment_notices_status"),
+        Index("uq_payment_notices_file", "sha256", unique=True, postgresql_where=text("status <> 'REFUSED'")),
+        Index("uq_payment_notices_slip", "slip_bank", "slip_reference", unique=True,
+              postgresql_where=text("status <> 'REFUSED' AND slip_reference IS NOT NULL")),
+        Index("ix_payment_notices_status_id", "status", "id"),
+        Index("ix_payment_notices_sales_order", "sales_order_id"),
+        Index("ix_payment_notices_customer", "customer_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_payment_notices_sales_order"), nullable=True)
+    customer_id = Column(Integer, ForeignKey("customers.id", name="fk_payment_notices_customer"), nullable=True)
+    line_user_id = Column(String(33), nullable=True)  # the LINE account that sent it, when it was signed in
+    amount = Column(Numeric(14, 2), nullable=False)  # what the customer says they paid
+    paid_on = Column(Date, nullable=False)
+    status = Column(String(16), nullable=False, server_default="WAITING", default="WAITING")
+    refuse_reason = Column(String(300), nullable=True)
+    payment_receipt_id = Column(
+        Integer, ForeignKey("payment_receipts.id", name="fk_payment_notices_receipt"), nullable=True)
+    file_name = Column(String(200), nullable=False)
+    content_type = Column(String(32), nullable=False)
+    original_size = Column(Integer, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    content = deferred(Column(LargeBinary, nullable=False))
+    slip_bank = Column(String(3), nullable=True)
+    slip_reference = Column(String(99), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    handled_at = Column(DateTime(timezone=True), nullable=True)
+    handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_payment_notices_handled_by"), nullable=True)
+
+    invoices = relationship("Invoice", secondary="payment_notice_invoices", order_by="Invoice.id")
+
+
+class PaymentNoticeInvoice(Base):
+    """The bills one payment notice is for."""
+
+    __tablename__ = "payment_notice_invoices"
+    __table_args__ = (Index("ix_payment_notice_invoices_invoice", "invoice_id"),)
+
+    payment_notice_id = Column(
+        Integer, ForeignKey("payment_notices.id", name="fk_payment_notice_invoices_notice"), primary_key=True)
+    invoice_id = Column(Integer, ForeignKey("invoices.id", name="fk_payment_notice_invoices_invoice"), primary_key=True)
+
+
 class CounterSale(Base):
     """zc1a00000001: one sale at the counter, made in one step.
 

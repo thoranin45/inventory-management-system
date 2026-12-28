@@ -6,9 +6,13 @@ const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }) }));
 
 import { rawRequest } from "@/lib/api/server";
+import { GET as billPdf } from "./bills/[id]/route";
+import { POST as link } from "./bills/link/route";
+import { GET as bills } from "./bills/route";
 import { GET as picture } from "./images/[id]/route";
 import { GET as order } from "./orders/[token]/route";
 import { GET as mine } from "./orders/route";
+import { GET as toPay, POST as pay } from "./pay/route";
 import { GET, POST } from "./route";
 
 const upstream = vi.mocked(rawRequest);
@@ -70,5 +74,37 @@ describe("/api/public/shop", () => {
     expect([missing.status, missing.headers.get("cache-control")]).toEqual([404, "no-store"]);
     expect((await open("../orders")).status).toBe(404);
     expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows bills and their PDF for the LINE account in the cookie", async () => {
+    upstream.mockImplementation(async () => new Response("%PDF", { headers: { "content-type": "application/pdf", "content-disposition": "inline; filename*=UTF-8''INV-1.pdf" } }));
+    jar.set("ims_shop_line", "Uabc.1700000000.ff");
+    const pdf = (id: string) => billPdf(new Request("http://localhost/x"), { params: Promise.resolve({ id }) });
+    await bills();
+    await link(new Request("http://localhost/x", { method: "POST", body: '{"code":"IMS-1"}' }));
+    const opened = await pdf("12");
+    expect((await pdf("12/../13")).status).toBe(404);
+    expect(upstream.mock.calls.map(([path, opts]) => [path, opts?.headers])).toEqual(
+      ["/public/shop-bills", "/public/shop-bills/link", "/public/shop-bills/12/pdf"].map((path) => [path, { "x-shop-session": "Uabc.1700000000.ff" }]),
+    );
+    expect([opened.headers.get("content-disposition"), opened.headers.get("cache-control")]).toEqual(["inline; filename*=UTF-8''INV-1.pdf", "no-store"]);
+  });
+
+  it("asks what to pay for one order or for bills, and nothing else", async () => {
+    upstream.mockImplementation(async () => new Response("{}"));
+    const ask = async (query: string) => (await toPay(new Request(`http://localhost/x?${query}`))).status;
+    expect([await ask("order=42-abc_D"), await ask("bills=12,15"), await ask("order=../shop"), await ask("bills=1%26order=2"), await ask("")]).toEqual([200, 200, 404, 404, 404]);
+    expect(upstream.mock.calls.map(([path]) => path)).toEqual(["/public/shop-payments?order=42-abc_D", "/public/shop-payments?bills=12,15"]);
+  });
+
+  it("passes a slip on as it came, up to one photo", async () => {
+    upstream.mockImplementation(async () => new Response("{}", { status: 201 }));
+    const type = "multipart/form-data; boundary=x";
+    const send = (body: string, contentType = type) => pay(new Request("http://localhost/x", { method: "POST", body, headers: { "content-type": contentType } }));
+    expect((await send("x".repeat(70 * 1024))).status).toBe(201); // more than a JSON may be
+    expect(upstream.mock.calls[0][1]).toMatchObject({ method: "POST", auth: false, contentType: type });
+    expect((await send("{}", "application/json")).status).toBe(415);
+    expect((await send("x".repeat(11 * 1024 * 1024 + 1))).status).toBe(413);
+    expect(upstream).toHaveBeenCalledTimes(1);
   });
 });

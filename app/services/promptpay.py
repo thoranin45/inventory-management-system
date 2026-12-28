@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from io import BytesIO
 
 import qrcode
 from qrcode.constants import ERROR_CORRECT_M
@@ -106,6 +107,15 @@ def matrix(text: str) -> list[list[bool]]:
     code.add_data(text)
     code.make(fit=True)
     return [list(row) for row in code.get_matrix()]
+
+
+def png(text: str) -> bytes:
+    """The QR as a picture a phone can save and a bank app can open."""
+    code = qrcode.QRCode(error_correction=ERROR_CORRECT_M, border=4, box_size=10)
+    code.add_data(text)
+    out = BytesIO()
+    code.make_image().save(out)
+    return out.getvalue()
 
 
 @dataclass(frozen=True)

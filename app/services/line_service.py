@@ -244,30 +244,38 @@ def _follow(db: Session, user_id: str, *, followed: bool) -> int:
     return result.rowcount or 0
 
 
+def use_link_code(db: Session, user_id: str, code: str, by: str) -> str:
+    """Link the LINE account to the code's customer: ``linked``, ``already`` (this account used it),
+    ``invalid``, or ``unknown`` when there was never such a code. The caller owns the transaction."""
+    now = _now()
+    row = db.execute(select(LineLinkCode).where(LineLinkCode.code_hash == code_hash(code))
+                     .with_for_update()).scalar_one_or_none()
+    if row is None:
+        return "unknown"
+    if row.used_at is not None:
+        linked = db.get(Customer, row.customer_id)
+        return "already" if linked is not None and linked.line_user_id == user_id else "invalid"
+    if row.revoked_at is not None or _aware(row.expires_at) <= now:
+        return "invalid"
+    customer = db.execute(select(Customer).where(Customer.id == row.customer_id).with_for_update()).scalar_one()
+    customer.line_user_id = user_id
+    customer.line_linked_at = now
+    customer.line_unfollowed_at = None
+    row.used_at = now
+    _audit(db, by, "LINE_LINKED", "customers", customer.id,
+           f"Customer {customer.id} linked to LINE with code #{row.id}")
+    return "linked"
+
+
 def _link_text(db: Session, user_id: str, text: str, reply_token: str | None) -> str | None:
     parsed = parse_code(text)
     if parsed is None:
         return None  # an ordinary chat message: staff answer it in LINE OA Manager
     code, had_prefix = parsed
-    now = _now()
     with UnitOfWork(db):
-        row = db.execute(select(LineLinkCode).where(LineLinkCode.code_hash == code_hash(code))
-                         .with_for_update()).scalar_one_or_none()
-        if row is not None and row.used_at is not None:
-            linked = db.get(Customer, row.customer_id)
-            outcome = "already" if linked is not None and linked.line_user_id == user_id else "invalid"
-        elif row is None or row.revoked_at is not None or _aware(row.expires_at) <= now:
-            outcome = "invalid" if (had_prefix or row is not None) else None
-        else:
-            customer = db.execute(select(Customer).where(Customer.id == row.customer_id)
-                                  .with_for_update()).scalar_one()
-            customer.line_user_id = user_id
-            customer.line_linked_at = now
-            customer.line_unfollowed_at = None
-            row.used_at = now
-            _audit(db, "line-webhook", "LINE_LINKED", "customers", customer.id,
-                   f"Customer {customer.id} linked to LINE with code #{row.id}")
-            outcome = "linked"
+        outcome = use_link_code(db, user_id, code, "line-webhook")
+        if outcome == "unknown":
+            outcome = "invalid" if had_prefix else None
         if outcome == "linked":
             company = _company_name(db)
             _queue_reply(db, reply_token, TEXT_LINKED.format(company=f"กับ {company} " if company else ""))
@@ -388,6 +396,15 @@ def open_document_service(db: Session, token: str) -> tuple[bytes, str]:
         link.open_count = (link.open_count or 0) + 1
         link.last_opened_at = now
     return pdf, f"{kind.number(document) or kind.key}.pdf"
+
+
+def new_document_link(db: Session, kind_key: str, doc_id: int, customer_id: int, user: User) -> DocumentLink:
+    now = _now()
+    link = DocumentLink(kind=kind_key, doc_id=doc_id, customer_id=customer_id, created_by=user.username,
+                        created_at=now, expires_at=now + timedelta(days=settings.document_link_days))
+    db.add(link)
+    db.flush()
+    return link
 
 
 def links_service(db: Session, kind_key: str, doc_id: int) -> list[dict]:
@@ -540,7 +557,6 @@ def message_view(message: OutboxMessage) -> dict:
 def queue_document_service(db: Session, data, user: User) -> dict:
     _require_sending()
     kind = _customer_kind(data.kind)
-    now = _now()
     with UnitOfWork(db):
         document = _document(db, kind, data.doc_id, lock=True)  # waits for a void in progress
         if document.status not in kind.sendable:
@@ -554,10 +570,7 @@ def queue_document_service(db: Session, data, user: User) -> dict:
             _fail(status.HTTP_409_CONFLICT, "This customer has not linked LINE yet")
         if customer.line_status == "BLOCKED":
             _fail(status.HTTP_409_CONFLICT, "This customer blocked or removed the shop's LINE account")
-        link = DocumentLink(kind=kind.key, doc_id=document.id, customer_id=customer.id, created_by=user.username,
-                            created_at=now, expires_at=now + timedelta(days=settings.document_link_days))
-        db.add(link)
-        db.flush()
+        link = new_document_link(db, kind.key, document.id, customer.id, user)
         number = kind.number(document)
         message = OutboxMessage(
             channel="line", event_type=DOCUMENT_EVENT, event_id=uuid.uuid4(),

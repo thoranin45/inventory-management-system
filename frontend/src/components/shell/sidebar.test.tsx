@@ -26,11 +26,11 @@ describe("Concept B navigation model", () => {
   it("keeps every destination (grouping is presentation only), with two settings that were buttons inside another page", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/warehouses", "/inventory/ledger", "/stock-in", "/stock-out",
-      "/stock-adjustments", "/counter", "/counter-shifts", "/chat-orders", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
+      "/stock-adjustments", "/counter", "/counter-shifts", "/chat-orders", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-notices", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
       "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/settings/discount-limit", "/settings/bank-accounts", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
+      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "payment-notices", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
     ]);
   });
 

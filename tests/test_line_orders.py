@@ -262,7 +262,7 @@ def test_the_total_is_told_once(client, admin_headers, warehouse_headers, line, 
     number = _data(client.get(f"{ORDER_PAGES}/{order_id}", headers=admin_headers))["so_number"]
     assert news["total"]["text"] == (
         f"ยืนยันออเดอร์ {number} แล้วครับ\nค่าสินค้า 200.00 บาท\nค่าส่ง 60.00 บาท\nยอดรวม 260.00 บาท\n\n"
-        f"ดูออเดอร์: https://shop.example.com/shop?view=order&order={chat['token']}")
+        f"ดูออเดอร์และจ่ายเงิน: https://shop.example.com/shop?view=order&order={chat['token']}")
     assert _tell(client, warehouse_headers, order_id).status_code == 403
     for _ in range(3):
         assert _data(_tell(client, admin_headers, order_id))["news"][0]["told"] is True

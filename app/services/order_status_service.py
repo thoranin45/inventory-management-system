@@ -62,6 +62,11 @@ def _agreed(db: Session, order: SalesOrder) -> list[dict]:
                 .where(SalesOrderItem.sales_order_id == order.id).order_by(SalesOrderItem.id))]
 
 
+def _payment(db: Session, order: SalesOrder) -> dict:
+    return order_payment_service.told_to_customer(
+        db, order_payment_service.left_on_order(db, order), order_payment_service.notices_of_order(order.id))
+
+
 def _view(db: Session, row: ChatOrder, order: SalesOrder | None) -> dict:
     stage = _stage(row, order)
     agreed = order is not None and stage in ("PREPARING", "READY", "SENT")
@@ -70,7 +75,7 @@ def _view(db: Session, row: ChatOrder, order: SalesOrder | None) -> dict:
         "id": row.id, "token": order_token(row.id), "stage": stage, "received_at": row.received_at,
         "so_number": order.so_number if agreed else None, "pickup": is_pickup(row),
         "lines": _agreed(db, order) if agreed else _asked(row),
-        "amounts": amounts(db, order) if agreed else None,
+        "amounts": amounts(db, order) if agreed else None, "payment": _payment(db, order) if agreed else None,
         "shipped_at": order.shipped_at if sent else None,
         "carrier": order.carrier if sent else None, "tracking_number": order.tracking_number if sent else None,
     }
@@ -80,21 +85,25 @@ def _rows(db: Session):
     return db.query(ChatOrder, SalesOrder).outerjoin(SalesOrder, SalesOrder.id == ChatOrder.sales_order_id)
 
 
-def status_service(db: Session, token: str) -> dict:
+def find_order(db: Session, token: str) -> tuple[ChatOrder, SalesOrder | None]:
     row_id = line_service.id_of(_PURPOSE, token)
     found = _rows(db).filter(ChatOrder.id == row_id).first() if row_id is not None else None
     if found is None:
         raise AppException("Order not found", 404)
     if line_service._aware(found[0].received_at) + timedelta(days=LINK_DAYS) < line_service._now():
         raise AppException("This link has expired", 410)
-    return _view(db, *found)
+    return found
+
+
+def status_service(db: Session, token: str) -> dict:
+    return _view(db, *find_order(db, token))
 
 
 def my_orders_service(db: Session, line_user_id: str) -> list[dict]:
     """The newest orders this LINE account sent, with what it takes to order the same again."""
     rows = (_rows(db).filter(ChatOrder.channel == "LINE", ChatOrder.sender_id == line_user_id)
             .order_by(ChatOrder.id.desc()).limit(MY_ORDERS))
-    return [{**_view(db, row, order),
+    return [{**_view(db, row, order), "sales_order_id": row.sales_order_id,
              "again": [{"product_id": line["product_id"], "unit_id": line.get("unit_id"), "quantity": line["quantity"],
                         "text": line["text"], "unit": line["unit"], "unit_price": line.get("unit_price")}
                        for line in row.lines or [] if line.get("product_id")]}

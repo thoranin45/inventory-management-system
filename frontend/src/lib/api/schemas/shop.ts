@@ -45,6 +45,16 @@ export type Wanted = z.infer<typeof wantedSchema>;
 export const STAGES = ["RECEIVED", "PREPARING", "READY", "SENT", "CANCELLED"] as const;
 export type Stage = (typeof STAGES)[number];
 
+/** One thing to pay. CHECKING: the shop has a slip to look at. Mirrors order_payment_service.told_to_customer. */
+const toPay = {
+  state: z.enum(["DUE", "CHECKING", "PAID"]),
+  left: decimalString,
+  /** why the last slip did not do */
+  refused: z.string().nullable(),
+};
+const paymentSchema = z.object(toPay);
+export type ToPay = z.infer<typeof paymentSchema>;
+
 const statusSchema = z.object({
   id: z.number(),
   token: z.string(),
@@ -58,6 +68,8 @@ const statusSchema = z.object({
   shipped_at: z.string().nullable(),
   carrier: z.string().nullable(),
   tracking_number: z.string().nullable(),
+  /** null until there is something to pay */
+  payment: paymentSchema.nullable(),
 });
 export type OrderStatus = z.infer<typeof statusSchema>;
 export const orderStatusEnvelope = apiEnvelope(statusSchema);
@@ -67,6 +79,42 @@ export const myOrdersEnvelope = apiEnvelope(
   z.object({ signed_in: z.boolean(), orders: z.array(statusSchema.extend({ again: z.array(wantedSchema) })) }),
 );
 export type MyOrders = z.infer<typeof myOrdersEnvelope>["data"];
+
+/** What the LINE account that signed in has to pay. Bills only once it is linked to a customer. Mirrors shop_payment_service.py. */
+const billSchema = z.object({
+  id: z.number(),
+  number: z.string(),
+  customer_id: z.number(),
+  customer_name: z.string(),
+  due_date: z.string().nullable(),
+  overdue: z.boolean(),
+  ...toPay,
+});
+export type Bill = z.infer<typeof billSchema>;
+export const myBillsEnvelope = apiEnvelope(
+  z.object({
+    signed_in: z.boolean(),
+    linked: z.boolean(),
+    orders: z.array(z.object({ id: z.number(), token: z.string(), so_number: z.string(), received_at: z.string(), ...toPay })),
+    bills: z.array(billSchema),
+  }),
+);
+export type MyBills = z.infer<typeof myBillsEnvelope>["data"];
+
+export const payEnvelope = apiEnvelope(
+  z.object({
+    /** documents the money is for; `order_id` when it is an order from this page */
+    numbers: z.array(z.string()),
+    order_id: z.number().nullable(),
+    ...toPay,
+    /** null when the shop has not set PromptPay up, or nothing is left; `qr` is a picture with the amount in it */
+    promptpay: z.object({ id: z.string(), payee: z.string().nullable(), qr: z.string().startsWith("data:image/png;base64,") }).nullable(),
+  }),
+);
+export type Pay = z.infer<typeof payEnvelope>["data"];
+
+/** `repeated`: the shop already had this slip, for the same thing. */
+export const slipReceivedEnvelope = apiEnvelope(z.object({ id: z.number(), repeated: z.boolean() }));
 
 export interface CartLine extends Wanted {
   product: ShopProduct;

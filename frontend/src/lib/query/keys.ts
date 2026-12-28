@@ -194,6 +194,12 @@ export const queryKeys = {
     detail: (id: number) => ["chat-orders", "detail", id] as const,
     line: (id: number) => ["chat-orders", "line", id] as const,
   },
+  /** Payments customers told the shop of, with a slip (Admin only). */
+  paymentNotices: {
+    all: ["payment-notices"] as const,
+    list: (params: Record<string, unknown>) => ["payment-notices", "list", params] as const,
+    detail: (id: number) => ["payment-notices", "detail", id] as const,
+  },
   /** Selling at the counter. */
   counter: {
     start: ["counter", "start"] as const,

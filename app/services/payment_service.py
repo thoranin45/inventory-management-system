@@ -230,6 +230,9 @@ def create_receipt_service(db: Session, data: PaymentReceiptInput, user: User) -
         invoices = _lock_invoices(db, (a.invoice_id for a in data.allocations))
         receipt = add_receipt(db, customer, invoices, data, user)
         bank_links.link_new_document(db, data.bank_transaction_id, receipt, user)
+        if data.payment_notice_id is not None:
+            from app.services import payment_notice_service  # built on what an order was paid, which needs invoices
+            payment_notice_service.settle(db, data.payment_notice_id, receipt, user)
         gl_document_posting.document_recorded(db, "PAYMENT_RECEIPT", receipt.id, user)
         created = True
     db.refresh(receipt)

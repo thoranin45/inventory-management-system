@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, CircleX, Copy } from "lucide-react";
+import { Check, CircleX } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 import { bffJson } from "@/lib/api/browser";
@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
-import { BigButton, Card, Top, useOrderDate } from "./parts";
+import { BigButton, Card, CopyButton, PayState, Top, useOrderDate } from "./parts";
 
 /** What the customer reads at each stage. Someone who comes for the goods gets them handed over, not sent. */
 const WORDS: Record<Stage, { title: MessageKey; hint: MessageKey; pickup?: { title: MessageKey; hint: MessageKey } }> = {
@@ -73,15 +73,6 @@ function Steps({ order }: { order: OrderStatus }) {
 
 function Parcel({ carrier, number }: { carrier: string | null; number: string | null }) {
   const t = useT();
-  const [copied, setCopied] = React.useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(number!);
-      setCopied(true);
-    } catch {
-      // not allowed here: the number can still be selected
-    }
-  };
   if (!carrier && !number) return null;
   return (
     <Card label={t("shop.parcel")}>
@@ -92,10 +83,7 @@ function Parcel({ carrier, number }: { carrier: string | null; number: string | 
             <span className="block text-[14px] text-[var(--muted)]">{t("shop.trackingNumber")}</span>
             <span className="mono block select-all break-all text-[18px] font-semibold">{number}</span>
           </span>
-          <button type="button" onClick={() => void copy()} className="flex h-11 flex-none items-center gap-2 rounded-[12px] border border-[var(--border-strong)] px-3 font-semibold">
-            <Copy aria-hidden className="h-4 w-4" />
-            <span aria-live="polite">{t(copied ? "shop.copied" : "shop.copy")}</span>
-          </button>
+          <CopyButton text={number} />
         </div>
       ) : null}
     </Card>
@@ -111,7 +99,30 @@ function Line({ name, strong, children }: { name: string; strong?: boolean; chil
   );
 }
 
-function Order({ order }: { order: OrderStatus }) {
+function Payment({ order, onPay }: { order: OrderStatus; onPay: () => void }) {
+  const t = useT();
+  const { payment } = order;
+  if (!payment || order.stage === "CANCELLED") return null;
+  return (
+    <Card label={t("shop.pay")} heading>
+      {payment.state === "PAID" ? (
+        <p>{t("shop.payPaid")}</p>
+      ) : (
+        <>
+          <Line name={t("shop.payLeft")} strong>
+            {formatMoney(payment.left)}
+          </Line>
+          <PayState {...payment} />
+          <BigButton quiet={payment.state === "CHECKING"} onClick={onPay}>
+            {t(payment.state === "CHECKING" ? "shop.payAgain" : "shop.payThis")}
+          </BigButton>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Order({ order, onPay }: { order: OrderStatus; onPay: () => void }) {
   const t = useT();
   const date = useOrderDate();
   const { title, hint } = stageWords(order.stage, order.pickup);
@@ -130,6 +141,7 @@ function Order({ order }: { order: OrderStatus }) {
         <p className="mb-2">{t(hint)}</p>
         {order.stage === "CANCELLED" ? null : <Steps order={order} />}
       </Card>
+      <Payment order={order} onPay={onPay} />
       <Parcel carrier={order.carrier} number={order.tracking_number} />
       {order.lines.length ? (
         <Card label={t(amounts ? "shop.goods" : "shop.asked")} heading>
@@ -158,7 +170,7 @@ function Order({ order }: { order: OrderStatus }) {
 }
 
 /** Where one order is. Its link opens without signing in, so it shows no name, phone or address. */
-export function OrderStatusView({ token, onBack }: { token: string; onBack: () => void }) {
+export function OrderStatusView({ token, onBack, onPay }: { token: string; onBack: () => void; onPay: () => void }) {
   const t = useT();
   const { data, error, refetch } = useQuery({
     queryKey: ["shop", "order", token],
@@ -172,7 +184,7 @@ export function OrderStatusView({ token, onBack }: { token: string; onBack: () =
       <Top title={t("shop.track")} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-3 p-4">
         {data && !gone ? (
-          <Order order={data} />
+          <Order order={data} onPay={onPay} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
             <p role={error ? "alert" : "status"}>{t(gone ? "shop.orderGone" : error ? "shop.errOrder" : "shop.loadingOrder")}</p>

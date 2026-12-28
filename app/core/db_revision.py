@@ -46,7 +46,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Shifts, discounts and refunds at the counter: ze1a00000001
 # Products on the LINE order page: zf1a00000001
 # The delivery fee of an order, one LINE message per thing told: zg1a00000001
-EXPECTED_ALEMBIC_HEAD = "zg1a00000001"
+# Slips customers send from the LINE pages: zh1a00000001
+EXPECTED_ALEMBIC_HEAD = "zh1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

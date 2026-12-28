@@ -216,8 +216,8 @@ def _line_result(status_code: int, body: dict) -> Result:
 
 
 def line_sender(session_factory, *, simulate: bool = False, transport=None, now=None) -> Sender:
-    """I2: replies to link codes, documents sent to linked customers, and news of an order."""
-    from app.services import line_order_service, line_service
+    """I2: replies to link codes, documents sent to linked customers, and news of an order or a payment."""
+    from app.services import line_order_service, line_service, payment_notice_service
 
     call = transport or line_service.http_transport
     clock = now or _now
@@ -242,7 +242,8 @@ def line_sender(session_factory, *, simulate: bool = False, transport=None, now=
                     "messages": [{"type": "text", "text": payload.get("text") or ""}]}
             retry_key = None
         elif build := {line_service.DOCUMENT_EVENT: line_service.build_push,
-                       line_order_service.ORDER_EVENT: line_order_service.build_push}.get(message.event_type):
+                       line_order_service.ORDER_EVENT: line_order_service.build_push,
+                       payment_notice_service.PAYMENT_EVENT: payment_notice_service.build_push}.get(message.event_type):
             created = message.created_at
             if created is not None and clock() - (created if created.tzinfo else created.replace(
                     tzinfo=timezone.utc)) > line_service.PUSH_RETRY_WINDOW:

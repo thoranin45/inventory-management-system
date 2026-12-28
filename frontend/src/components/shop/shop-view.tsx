@@ -7,11 +7,13 @@ import { useQuery } from "@tanstack/react-query";
 import { bffJson } from "@/lib/api/browser";
 import { catalogueEnvelope } from "@/lib/api/schemas/shop";
 import { useT } from "@/lib/i18n/client";
+import { BillsView } from "./bills";
 import { Cart, CATALOGUE_KEY, Sent } from "./cart";
 import { Goods } from "./goods";
 import { MyOrdersView, SIGN_IN, useMyOrders } from "./my-orders";
 import { OrderStatusView } from "./order-status";
 import { BigButton, Top } from "./parts";
+import { PayView, type About } from "./pay";
 
 /**
  * Inside LINE the page signs in by itself, where LINE asks for no password: once a visit, so whoever
@@ -31,8 +33,16 @@ function useLineSignIn(needed: boolean, view: string | null) {
 }
 const ASKED = "ims_shop_line_asked";
 
+const SIGNS_IN = [null, "cart", "again", "bills"];
+
+/** What a pay page is for, from its address. */
+function aboutOf(query: URLSearchParams): About | null {
+  const [order, bills] = [query.get("order"), query.get("bills")];
+  return order ? { order } : bills ? { bills } : null;
+}
+
 /**
- * The order page for customers: goods, cart, sent, past orders, and where an order is. The step is in
+ * The order page for customers: goods, cart, sent, past orders, where an order is, bills, and paying. The step is in
  * the address (`?view=cart`), so the phone's back button works and a menu button or a message can open one.
  */
 export function ShopView() {
@@ -42,18 +52,22 @@ export function ShopView() {
   const query = useSearchParams();
   const view = query.get("view");
   const order = view === "order" ? (query.get("order") ?? "") : null;
+  const about = view === "pay" ? aboutOf(query) : null;
   const catalogue = useQuery({
     queryKey: CATALOGUE_KEY,
-    enabled: order === null,
+    enabled: order === null && about === null,
     queryFn: async ({ signal }) => (await bffJson("/api/public/shop", catalogueEnvelope, { signal })).data,
   });
   const mine = useMyOrders(catalogue.data?.line_login ?? false).data;
-  useLineSignIn(mine?.signed_in === false && (view === null || view === "cart" || view === "again"), view);
-  const go = (to?: "cart" | "again") => router.push(to ? `${path}?view=${to}` : path);
+  useLineSignIn(mine?.signed_in === false && SIGNS_IN.includes(view), view);
+  const go = (to?: "cart" | "again" | "bills") => router.push(to ? `${path}?view=${to}` : path);
   const track = (token: string) => router.push(`${path}?view=order&order=${encodeURIComponent(token)}`);
 
+  const pay = (what: { order: string } | { bills: number[] }) => router.push(`${path}?view=pay&${"order" in what ? `order=${encodeURIComponent(what.order)}` : `bills=${what.bills.join(",")}`}`);
+
   let page: React.ReactNode;
-  if (order !== null) page = <OrderStatusView token={order} onBack={() => go("again")} />;
+  if (order !== null) page = <OrderStatusView token={order} onBack={() => go("again")} onPay={() => pay({ order })} />;
+  else if (about) page = <PayView about={about} onBack={() => ("order" in about ? track(about.order) : go("bills"))} />;
   else if (view === "sent") page = <Sent onShop={() => router.replace(path)} onOrder={track} />;
   else if (!catalogue.data)
     page = (
@@ -66,7 +80,8 @@ export function ShopView() {
       </>
     );
   else if (view === "cart") page = <Cart catalogue={catalogue.data} onBack={() => go()} onSent={() => router.replace(`${path}?view=sent`)} />;
-  else if (view === "again") page = <MyOrdersView catalogue={catalogue.data} onBack={() => go()} onCart={() => go("cart")} onOrder={track} />;
+  else if (view === "bills") page = <BillsView lineLogin={catalogue.data.line_login} onBack={() => go()} onPay={pay} />;
+  else if (view === "again") page = <MyOrdersView catalogue={catalogue.data} onBack={() => go()} onCart={() => go("cart")} onOrder={track} onBills={() => go("bills")} />;
   else page = <Goods catalogue={catalogue.data} signedIn={mine?.signed_in ?? false} onCart={() => go("cart")} onAgain={() => go("again")} />;
 
   return (

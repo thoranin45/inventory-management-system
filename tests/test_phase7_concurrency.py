@@ -29,6 +29,15 @@ OFFSET = 30
 BUSINESS_TODAY = REAL_TODAY + timedelta(days=OFFSET)
 
 
+@pytest.fixture(autouse=True)
+def _day_of_this_test(monkeypatch):
+    """The batch helpers take the day when they run. A suite that starts before midnight UTC and
+    gets here after it would otherwise count from two different days."""
+    today = date.today()
+    monkeypatch.setitem(globals(), "REAL_TODAY", today)
+    monkeypatch.setitem(globals(), "BUSINESS_TODAY", today + timedelta(days=OFFSET))
+
+
 @pytest.fixture
 def business_date(monkeypatch):
     state = {"today": BUSINESS_TODAY}

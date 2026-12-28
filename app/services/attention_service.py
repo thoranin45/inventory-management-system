@@ -13,6 +13,7 @@ from app.models import (
     GlPosting,
     Invoice,
     OutboxMessage,
+    PaymentNotice,
     Product,
     StockAdjustmentRequest,
     SupplierBill,
@@ -102,6 +103,7 @@ def _money_attention(db) -> list[tuple[str, int]]:
         return db.query(model.id).filter(*conditions).count()
 
     return [
+        ("PAYMENT_NOTICES", count(PaymentNotice, PaymentNotice.status == "WAITING")),
         ("APPROVALS", count(StockAdjustmentRequest, StockAdjustmentRequest.status == "PENDING")),
         ("INVOICES_OVERDUE", count(Invoice, Invoice.status == "ISSUED", Invoice.due_date < today,
                                    invoice_service.balance_expression() > 0)),
