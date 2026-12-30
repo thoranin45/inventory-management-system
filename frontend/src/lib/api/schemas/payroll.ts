@@ -55,6 +55,17 @@ export const employeeDetailSchema = employeeRowSchema.extend({
   bank_account_no: z.string().nullable(),
   user_id: z.number().nullable(),
   username: z.string().nullable(),
+  /** employees only: insured under section 33 */
+  sso_insured: z.boolean(),
+  /** what they told the shop for tax; only what is claimed is here */
+  tax_allowances: z.object({
+    spouse: z.number(),
+    children: z.number(),
+    children_double: z.number(),
+    parents: z.number(),
+    disabled: z.number(),
+    other_amount: decimalString,
+  }).partial(),
   notes: z.string().nullable(),
   /** newest first */
   rates: z.array(rateSchema.extend({ can_remove: z.boolean(), can_correct: z.boolean() })),
@@ -73,6 +84,7 @@ export const employeeDetailSchema = employeeRowSchema.extend({
   ),
 });
 export type EmployeeDetail = z.infer<typeof employeeDetailSchema>;
+export type TaxAllowances = EmployeeDetail["tax_allowances"];
 export type EmployeeRate = EmployeeDetail["rates"][number];
 export const employeeDetailEnvelope = apiEnvelope(employeeDetailSchema);
 
@@ -92,6 +104,8 @@ export interface EmployeePayload {
   bank_name: string | null;
   bank_account_no: string | null;
   user_id: number | null;
+  sso_insured: boolean;
+  tax_allowances: TaxAllowances;
   notes: string | null;
   pay_basis?: PayBasis;
   amount?: string;
@@ -114,12 +128,46 @@ export const payRunRowSchema = z.object({
   headcount: z.number(),
   gross_total: decimalString,
   net_total: decimalString,
+  /** decides the tax year of what is withheld */
+  planned_pay_date: z.string(),
   pay_date: z.string().nullable(),
   method: z.string().nullable(),
   created_at: z.string().nullable(),
 });
 export type PayRunRow = z.infer<typeof payRunRowSchema>;
 export const payRunListEnvelope = apiEnvelope(paginated(payRunRowSchema));
+
+/** Overtime is worked out by the server from its hours; the others carry their amount. */
+export const EXTRA_KINDS = ["OVERTIME", "ALLOWANCE", "BONUS", "ADVANCE", "DEDUCTION"] as const;
+export type ExtraKind = (typeof EXTRA_KINDS)[number];
+export const OVERTIME_TIMES = ["1", "1.5", "2", "3"] as const;
+const extraSchema = z.object({
+  kind: z.enum(EXTRA_KINDS),
+  label: z.string().nullable(),
+  hours: z.string().nullable(),
+  multiplier: z.string().nullable(),
+  amount: decimalString,
+});
+export type PayExtra = z.infer<typeof extraSchema>;
+
+/** How the tax of an employee came about. */
+const workingSchema = z.object({
+  tax_year: z.number(),
+  pays: z.number(),
+  /** the last pay of the year, or of someone who leaves: settled on what was really paid */
+  settle: z.boolean(),
+  regular: decimalString,
+  special: decimalString,
+  allowances: decimalString,
+  sso_year: decimalString,
+  tax_regular: decimalString,
+  year: z.object({ income: decimalString, expenses: decimalString, less: decimalString, net: decimalString, tax: decimalString }),
+  before: z.object({ income: decimalString, special: decimalString, sso: decimalString, tax: decimalString, tax_special: decimalString }),
+  sso_from: z.string(),
+  sso_rate: z.string(),
+  tax_from: z.string(),
+});
+export type TaxWorking = z.infer<typeof workingSchema>;
 
 export const payRunItemSchema = z.object({
   id: z.number(),
@@ -135,8 +183,18 @@ export const payRunItemSchema = z.object({
   rate: decimalString,
   /** daily rate: days worked; monthly rate: days out of 30, null for the whole month */
   days: decimalString.nullable(),
+  base_pay: decimalString,
+  extras: z.array(extraSchema),
   gross: decimalString,
+  sso_wage: decimalString,
+  sso_employee: decimalString,
+  sso_employer: decimalString,
+  tax: decimalString,
+  /** the part of it on overtime and bonus */
+  tax_special: decimalString,
+  other_deductions: decimalString,
   net: decimalString,
+  working: workingSchema.nullable(),
 });
 export type PayRunItem = z.infer<typeof payRunItemSchema>;
 
@@ -153,8 +211,14 @@ export const payRunDetailSchema = payRunRowSchema.extend({
   voided_by: z.string().nullish(),
   /** its entry in the books; null while the ledger does not know the run */
   ledger: z.object({ status: z.string(), journal_entry_id: z.number().nullable(), entry_number: z.string().nullable() }).nullable(),
-  drawings_total: decimalString,
-  wages_total: decimalString,
+  /** a draft with employees, and rates nobody has checked: it can't be confirmed */
+  rates_unchecked: z.boolean(),
+  sso_employee_total: decimalString,
+  tax_total: decimalString,
+  other_total: decimalString,
+  /** what it does to the books; until it is paid, as if by bank transfer */
+  entry_lines: z.array(z.object({ role: z.string(), debit: decimalString, credit: decimalString })),
+  entry_total: decimalString,
   items: z.array(payRunItemSchema),
 });
 export type PayRunDetail = z.infer<typeof payRunDetailSchema>;
@@ -171,13 +235,55 @@ export const candidatesSchema = z.object({
       position: z.string().nullable(),
       pay_basis: z.enum(PAY_BASES).nullable(),
       amount: decimalString.nullable(),
-      problem: z.enum(["STAFF_NOT_READY", "NOT_WORKING", "NO_RATE", "IN_ANOTHER_RUN"]).nullable(),
+      problem: z.enum(["NOT_WORKING", "NO_RATE", "IN_ANOTHER_RUN"]).nullable(),
       run_number: z.string().nullable(),
     }),
   ),
 });
 export type Candidates = z.infer<typeof candidatesSchema>;
 export const candidatesEnvelope = apiEnvelope(candidatesSchema);
+
+/** One person of a draft, as it is saved. */
+export interface PayRunLine {
+  employee_id: number;
+  days: string | null;
+  extras: { kind: ExtraKind; label: string | null; hours?: string; multiplier?: string; amount?: string }[];
+}
+export interface PayRunChange {
+  items: PayRunLine[];
+  planned_pay_date: string;
+  notes: string | null;
+}
+
+/** Social security and tax rates, each from a month on. */
+const ssoRules = z.object({ rate: z.string(), min_base: decimalString, max_base: decimalString });
+const taxRules = z.object({
+  expense_percent: z.string(),
+  expense_max: decimalString,
+  personal: decimalString,
+  spouse: decimalString,
+  child: decimalString,
+  child_double: decimalString,
+  parent: decimalString,
+  disabled: decimalString,
+  brackets: z.array(z.object({ over: decimalString, percent: z.string() })),
+});
+export type SsoRules = z.infer<typeof ssoRules>;
+export type TaxRules = z.infer<typeof taxRules>;
+const ruleSet = z.object({
+  id: z.number(),
+  effective_from: z.string(),
+  source: z.string().nullable(),
+  checked_by_name: z.string().nullable(),
+  checked_at: z.string().nullable(),
+});
+export const ruleSetSchema = z.discriminatedUnion("kind", [
+  ruleSet.extend({ kind: z.literal("SSO"), data: ssoRules }),
+  ruleSet.extend({ kind: z.literal("TAX"), data: taxRules }),
+]);
+export type RuleSet = z.infer<typeof ruleSetSchema>;
+export const ruleSetsEnvelope = apiEnvelope(z.object({ items: z.array(ruleSetSchema) }));
+export type RuleSetPayload = { effective_from: string; source: string | null } & ({ kind: "SSO"; sso: SsoRules } | { kind: "TAX"; tax: TaxRules });
 
 export interface PayRunPayment {
   pay_date: string;

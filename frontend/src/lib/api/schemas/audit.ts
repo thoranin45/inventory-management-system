@@ -42,6 +42,7 @@ export const AUDIT_ENTITY_LABEL: Record<string, string> = {
   users: "User",
   employees: "Employee",
   pay_runs: "Pay run",
+  payroll_rule_sets: "Payroll rates",
   api_keys: "API key",
   chat_orders: "Chat order",
   gl_accounts: "Ledger account",

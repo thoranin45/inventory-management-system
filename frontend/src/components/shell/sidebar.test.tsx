@@ -27,10 +27,10 @@ describe("Concept B navigation model", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/warehouses", "/inventory/ledger", "/stock-in", "/stock-out",
       "/stock-adjustments", "/counter", "/counter-shifts", "/chat-orders", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-notices", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
-      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/settings/discount-limit", "/settings/bank-accounts", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/employees", "/payroll", "/audit",
+      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/settings/discount-limit", "/settings/bank-accounts", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/employees", "/payroll", "/payroll/rates", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "payment-notices", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "employees", "pay-runs", "audit",
+      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "payment-notices", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "employees", "pay-runs", "pay-rates", "audit",
     ]);
   });
 

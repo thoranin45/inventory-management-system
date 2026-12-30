@@ -94,9 +94,15 @@ describe("navigation helpers", () => {
     expect(wh).not.toContain("counter-shifts");
     expect(wh).not.toContain("payment-notices");
     for (const key of ["categories", "units", "brands", "warehouses", "discount-limit", "bank-accounts"]) expect(wh).not.toContain(key);
-    for (const key of ["employees", "pay-runs"]) expect(wh).not.toContain(key);
-    // 35 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end, I6 bank transactions, orders from a chat, the counter and its shifts, payment notices; the settings menu took in four lists and gained the discount limit and the bank accounts; employees and pay runs)
-    expect(wh).toHaveLength(NAV_ITEMS.length - 35);
+    for (const key of ["employees", "pay-runs", "pay-rates"]) expect(wh).not.toContain(key);
+    // 36 admin-only pages (the separate approvals page is gone since UI pack 3; I0 added integrations, GL0 accounting setup, GL1 journal, GL3 accounting reports, then money in and out, the owner summary, month-end, I6 bank transactions, orders from a chat, the counter and its shifts, payment notices; the settings menu took in four lists and gained the discount limit and the bank accounts; employees, pay runs and their rates)
+    expect(wh).toHaveLength(NAV_ITEMS.length - 36);
+  });
+
+  it("lights only the page itself when it is under the address of another item", () => {
+    const lit = (path: string) => NAV_ITEMS.filter((n) => isNavActive(path, n.href)).map((n) => n.key);
+    expect(lit("/payroll/rates")).toEqual(["pay-rates"]);
+    expect(lit("/payroll/4")).toEqual(["pay-runs"]);
   });
 
   it("knows which of the two menus a page is in", () => {

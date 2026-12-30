@@ -12,10 +12,11 @@ import { Button } from "@/components/ui/button";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { EmployeeDetail, EmployeeRate } from "@/lib/api/schemas/payroll";
-import { formatDocDate } from "@/lib/format";
+import { isZero } from "@/lib/decimal";
+import { formatDocDate, formatMoney } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { useDeleteEmployee, useDeletePayRate, useEmployee } from "@/lib/query/payroll";
-import { EmployeeDialog, RateDialog } from "./employee-form";
+import { COUNTED, EmployeeDialog, RateDialog } from "./employee-form";
 import { basisKey, FactGrid, monthText, NUM, Opened, OwnerBadge, PayrollGate, Sheet, SheetPart, SheetTable, TD, TH, usePayrollError, WayBack } from "./payroll-parts";
 
 /** `/employees/{id}`: one person, what they earn from which month, and what they were paid. */
@@ -51,6 +52,11 @@ function Loaded({ e }: { e: EmployeeDetail }) {
   const [rate, setRate] = React.useState<{ open: boolean; rate: EmployeeRate | null }>({ open: false, rate: null });
   const [dropping, setDropping] = React.useState<{ open: boolean; rate: EmployeeRate | null }>({ open: false, rate: null });
   const now = e.current_rate;
+  const other = e.tax_allowances.other_amount;
+  const claimed = [
+    ...COUNTED.filter((name) => e.tax_allowances[name]).map((name) => `${t(`payroll.allow_${name}`)} ${e.tax_allowances[name]}`),
+    ...(other && !isZero(other) ? [`${t("payroll.allow_other_amount")} ${formatMoney(other)}`] : []),
+  ];
   return (
     <div className="flex flex-col gap-3">
       <WayBack href="/employees" list={t("payroll.employeesTitle")} here={e.employee_code} />
@@ -100,6 +106,8 @@ function Loaded({ e }: { e: EmployeeDetail }) {
               { label: t("payroll.bankAccount"), value: [e.bank_name, e.bank_account_no].filter(Boolean).join(" ") },
               { label: t("payroll.systemUser"), value: e.username },
               { label: t("payroll.address"), value: e.address },
+              { label: t("payroll.ssoTitle"), value: e.kind === "EMPLOYEE" ? t(e.sso_insured ? "payroll.insuredYes" : "payroll.insuredNo") : null },
+              { label: t("payroll.allowancesTitle"), value: e.kind === "EMPLOYEE" ? claimed.join(", ") || t("payroll.allowNone") : null },
               { label: t("payroll.notes"), value: e.notes },
             ]}
           />

@@ -16,7 +16,8 @@ from the posting rules later. Every amount comes from the document itself
                        other lines (each can name its own
                        account), input VAT (+/- price difference)
     PAYMENT_VOUCHER    trade payable (per bill)                  cash / bank / cheque, WHT payable
-    PAY_RUN            wages, owner's drawings                   cash / bank / cheque
+    PAY_RUN            wages, owner's drawings, the shop's       cash / bank / cheque, social security
+                       share of social security                  and tax to send in, staff advances
     SHIPMENT           cost of sales at the frozen cost          inventory
     SALES_RETURN       inventory                                 cost of sales, same frozen cost
     STOCK_ADJUSTMENT   inventory (or stock adjustment)           stock adjustment (or inventory)
@@ -249,10 +250,22 @@ def _pay_run(db: Session, source_id: int) -> Built:
     can read the journal, not everyone may see who is paid what."""
     run = db.get(PayRun, source_id)
     built = Built(run.pay_date, run.run_number, f"รอบเดือน {run.period_month:%m}/{run.period_month.year + 543}")
-    for item in run.items:
-        built.lines.debit("OWNER_DRAWINGS" if item.kind == "OWNER" else "WAGES", item.gross)
-        built.lines.credit(PAID_FROM[run.method], item.net)
+    pay_run_lines(run, built.lines)
     return built
+
+
+def pay_run_lines(run: PayRun, lines: Lines) -> Lines:
+    """Also used by the page, before the run is paid: the way of paying is a guess until then."""
+    for item in run.items:
+        lines.debit("OWNER_DRAWINGS" if item.kind == "OWNER" else "WAGES", item.gross)
+        lines.debit("WAGES_SSO_COST", item.sso_employer)
+        lines.credit("SSO_PAYABLE", item.sso_employee + item.sso_employer)
+        lines.credit("WAGES_TAX_PAYABLE", item.tax)
+        for extra in item.extras:
+            if extra["kind"] in ("ADVANCE", "DEDUCTION"):
+                lines.credit("STAFF_ADVANCE" if extra["kind"] == "ADVANCE" else "WAGES_DEDUCTED", extra["amount"])
+        lines.credit(PAID_FROM[run.method or "TRANSFER"], item.net)
+    return lines
 
 
 # ================================================================ stock

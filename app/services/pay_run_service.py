@@ -12,8 +12,10 @@
   total it showed, so nobody confirms or pays an amount they didn't see.
 - A monthly rate pays the whole month; for part of one, rate x days / 30. A daily rate pays rate x days.
 - The owner of a sole proprietor's shop is not its employee: their line is posted as drawings
-  (``gl_document_lines``), with nothing withheld. Employees can be in the register but can't be paid yet: what
-  the law has the shop withhold from them comes with the next step.
+  (``gl_document_lines``), with nothing withheld and no extras.
+- From an employee social security and tax are withheld (``payroll_rules``), at the rates of the month worked
+  and of the tax year of the planned payment. Confirming needs rates someone checked. Tax depends on the
+  other pays of the year, so confirming, reopening or voiding a run works the person's drafts out again.
 - The audit log and the ledger name the run, never a person's pay.
 
 Locks: ``lock_payroll`` (one change to the register or a run at a time), then the run, then the ledger's.
@@ -21,8 +23,10 @@ Locks: ``lock_payroll`` (one change to the register or a run at a time), then th
 import calendar
 from datetime import date
 from decimal import Decimal
+from typing import NamedTuple
 
 from fastapi import status
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -32,15 +36,17 @@ from app.core.exceptions import AppException
 from app.core.money import round_money
 from app.core.pagination import ListParams, paginate, paginated_body, phase8_json, resolve_ordering
 from app.core.unit_of_work import UnitOfWork
-from app.models import AuditLog, Employee, EmployeePayRate, GlPosting, JournalEntry, PayRun, PayRunItem, User
+from app.models import AuditLog, Employee, EmployeePayRate, GlPosting, JournalEntry, PayrollRuleSet, PayRun, PayRunItem, User
 from app.schemas.payroll_schema import PayRunConfirm, PayRunCreate, PayRunPay, PayRunUpdate
-from app.services import gl_document_posting, quotation_service
+from app.services import gl_document_lines, gl_document_posting, payroll_rules, quotation_service
 from app.services.payroll_pdf import render_pay_slip
 
 RUN_DOC = "PAY"
 PAYROLL_LOCK_KEY = 0x5041_5901  # "PAY" 1
 ZERO = Decimal("0.00")
 MONTH_DAYS = 30  # a day of a monthly salary is 1/30 of it, whatever the month
+EARNINGS = ("OVERTIME", "ALLOWANCE", "BONUS")
+SPECIAL = ("OVERTIME", "BONUS")  # not part of the usual pay: taxed apart, and not a wage for social security
 SNAPSHOT_FIELDS = ("employee_code", "full_name", "position", "bank_name", "bank_account_no")
 
 
@@ -87,15 +93,95 @@ def _usual_days(employee: Employee, basis: str, month: date) -> Decimal | None:
     return Decimal(min((last - first).days + 1, MONTH_DAYS))
 
 
-def _fill(item: PayRunItem, employee: Employee, rate: EmployeePayRate, days: Decimal | None) -> None:
+def _rules(db: Session, kind: str, month: date) -> PayrollRuleSet | None:
+    return db.execute(select(PayrollRuleSet).where(PayrollRuleSet.kind == kind, PayrollRuleSet.effective_from <= month)
+                      .order_by(PayrollRuleSet.effective_from.desc()).limit(1)).scalar_one_or_none()
+
+
+class RunRules(NamedTuple):
+    sso: PayrollRuleSet
+    tax: PayrollRuleSet
+
+
+def run_rules(db: Session, run: PayRun) -> RunRules:
+    """Social security goes by the month worked, tax by the day it is paid."""
+    sso, tax = _rules(db, "SSO", run.period_month), _rules(db, "TAX", run.planned_pay_date)
+    if sso is None or tax is None:
+        _error(f"There are no {'social security' if sso is None else 'tax'} rates for this month")
+    return RunRules(sso, tax)
+
+
+def _before(db: Session, run: PayRun, employee_id: int) -> payroll_rules.Before:
+    """What confirmed and paid runs give this person in the same tax year."""
+    paid_on = func.coalesce(PayRun.pay_date, PayRun.planned_pay_date)
+    year = run.planned_pay_date.year
+    items = db.execute(select(PayRunItem).join(PayRun, PayRun.id == PayRunItem.pay_run_id).where(
+        PayRunItem.employee_id == employee_id, PayRunItem.kind == "EMPLOYEE", PayRun.id != run.id,
+        PayRun.status.in_(("CONFIRMED", "PAID")), paid_on.between(date(year, 1, 1), date(year, 12, 31)))
+    ).scalars().all()
+    return payroll_rules.Before(
+        income=sum((i.gross for i in items), ZERO), special=sum((_sum(i.extras, *SPECIAL) for i in items), ZERO),
+        sso=sum((i.sso_employee for i in items), ZERO), tax=sum((i.tax for i in items), ZERO),
+        tax_special=sum((i.tax_special for i in items), ZERO))
+
+
+def _sum(extras: list[dict], *kinds: str) -> Decimal:
+    return sum((Decimal(extra["amount"]) for extra in extras if extra["kind"] in kinds), ZERO)
+
+
+def _priced(extra: dict, basis: str, rate: Decimal) -> dict:
+    """An extra as it is kept: overtime follows the rate."""
+    if extra["kind"] == "OVERTIME":
+        extra = {**extra, "amount": payroll_rules.overtime_pay(basis, rate, extra["multiplier"], extra["hours"])}
+    extra = {**extra, "amount": round_money(Decimal(extra["amount"]))}
+    return {name: None if value is None else str(value) for name, value in extra.items()}
+
+
+def _fill(db: Session, run: PayRun, item: PayRunItem, employee: Employee, rate: EmployeePayRate, days: Decimal | None,
+          extras: list[dict] | None = None) -> None:
+    """Work out one line. ``extras``: the new ones; without it the line keeps its own."""
     days = None if days is None else days.quantize(Decimal("0.01"))
+    staff = employee.kind != "OWNER"
+    kept = (item.extras or []) if extras is None else extras
     item.kind = employee.kind
     item.pay_rate_id, item.pay_basis, item.rate, item.days = rate.id, rate.pay_basis, rate.amount, days
     if rate.pay_basis == "DAILY":
-        item.gross = round_money(rate.amount * days)
+        item.base_pay = round_money(rate.amount * days)
     else:
-        item.gross = rate.amount if days is None else round_money(rate.amount * days / MONTH_DAYS)
-    item.net = item.gross
+        item.base_pay = rate.amount if days is None else round_money(rate.amount * days / MONTH_DAYS)
+    item.extras = [_priced(extra, rate.pay_basis, rate.amount) for extra in kept] if staff else []
+    item.gross = item.base_pay + _sum(item.extras, *EARNINGS)
+    item.other_deductions = _sum(item.extras, "ADVANCE", "DEDUCTION")
+    item.sso_wage = item.sso_employee = item.sso_employer = item.tax = item.tax_special = ZERO
+    item.working = None
+    if staff:
+        _withhold(db, run, item, employee)
+    item.net = item.gross - item.sso_employee - item.tax - item.other_deductions
+    if item.net < 0:
+        _error(f"{employee.employee_code}: the deductions are more than the pay of {run.period_month:%Y-%m}")
+
+
+def _withhold(db: Session, run: PayRun, item: PayRunItem, employee: Employee) -> None:
+    rules, before = run_rules(db, run), _before(db, run, employee.id)
+    special = _sum(item.extras, *SPECIAL)
+    regular = item.gross - special
+    if employee.sso_insured:
+        item.sso_wage, item.sso_employee = payroll_rules.social_security(rules.sso.data, regular)
+        item.sso_employer = item.sso_employee
+    last_month = employee.end_date is not None and employee.end_date <= month_end(run.period_month)
+    tax = payroll_rules.withhold(
+        rules.tax.data, regular=regular, special=special, sso=item.sso_employee, claimed=employee.tax_allowances,
+        pays=payroll_rules.pays_of_year(employee.start_date, run.period_month, run.planned_pay_date),
+        settle=last_month or run.planned_pay_date.month == 12, before=before)
+    item.tax, item.tax_special = tax["tax"], tax["tax_special"]
+    item.working = jsonable_encoder({
+        "tax_year": run.planned_pay_date.year, "pays": tax["pays"], "settle": tax["settle"], "regular": str(regular),
+        "special": str(special), "allowances": str(tax["allowances"]),
+        "sso_year": str(tax["sso_year"]), "tax_regular": str(tax["tax_regular"]),
+        "year": {name: str(value) for name, value in tax["year"].items()},
+        "before": {name: str(value) for name, value in vars(before).items()},
+        "sso_from": rules.sso.effective_from, "sso_rate": rules.sso.data["rate"], "tax_from": rules.tax.effective_from,
+    })
 
 
 def _total(run: PayRun) -> None:
@@ -104,7 +190,7 @@ def _total(run: PayRun) -> None:
 
 
 def refresh_drafts(db: Session, employee: Employee, *, reset_days: bool = False) -> None:
-    """The register changed: work out this person's line in every draft again."""
+    """The register, the rates or another pay of the year changed: work out this person's line in every draft again."""
     db.flush()
     for run in db.execute(select(PayRun).join(PayRunItem, PayRunItem.pay_run_id == PayRun.id).where(
             PayRun.status == "DRAFT", PayRunItem.employee_id == employee.id)).scalars().all():
@@ -113,14 +199,28 @@ def refresh_drafts(db: Session, employee: Employee, *, reset_days: bool = False)
         if rate is None:
             continue  # confirming the run says so
         keep = not reset_days and item.pay_basis == rate.pay_basis
-        _fill(item, employee, rate, item.days if keep else _usual_days(employee, rate.pay_basis, run.period_month))
+        _fill(db, run, item, employee, rate,
+              item.days if keep else _usual_days(employee, rate.pay_basis, run.period_month))
         _total(run)
+
+
+def refresh_all_drafts(db: Session) -> None:
+    """The rates changed."""
+    ids = db.execute(select(PayRunItem.employee_id).join(PayRun, PayRun.id == PayRunItem.pay_run_id).where(
+        PayRun.status == "DRAFT", PayRunItem.kind == "EMPLOYEE").distinct()).scalars().all()
+    for employee in _people(db, ids).values():
+        refresh_drafts(db, employee)
+
+
+def _refresh_others(db: Session, run: PayRun) -> None:
+    """This run started or stopped counting towards the year of the people in it."""
+    db.flush()
+    for employee in _people(db, [item.employee_id for item in run.items if item.kind == "EMPLOYEE"]).values():
+        refresh_drafts(db, employee)
 
 
 def _problem(employee: Employee, month: date) -> str | None:
     """Why someone can't be in a run of this month."""
-    if employee.kind != "OWNER":
-        return "STAFF_NOT_READY"
     if not _works_in(employee, month):
         return "NOT_WORKING"
     if rate_of(employee, month) is None:
@@ -129,7 +229,6 @@ def _problem(employee: Employee, month: date) -> str | None:
 
 
 PROBLEM_TEXT = {
-    "STAFF_NOT_READY": "employees can't be paid yet: social security and withholding tax are not worked out",
     "NOT_WORKING": "doesn't work in this month",
     "NO_RATE": "has no pay rate for this month",
     "IN_ANOTHER_RUN": "is already in another pay run of this month",
@@ -175,6 +274,7 @@ def _summary(run: PayRun, headcount: int) -> dict:
         "headcount": headcount,
         "gross_total": run.gross_total,
         "net_total": run.net_total,
+        "planned_pay_date": run.planned_pay_date,
         "pay_date": run.pay_date,
         "method": run.method,
         "created_at": run.created_at,
@@ -231,6 +331,7 @@ def run_detail(db: Session, run: PayRun) -> dict:
     names = dict(db.execute(select(User.id, User.username).where(User.id.in_(
         [i for i in (run.created_by_user_id, run.confirmed_by_user_id, run.paid_by_user_id, run.voided_by_user_id)
          if i]))).all())
+    entry = gl_document_lines.pay_run_lines(run, gl_document_lines.Lines()).result()
     return phase8_json({
         **_summary(run, len(run.items)),
         "reference": run.reference,
@@ -244,14 +345,27 @@ def run_detail(db: Session, run: PayRun) -> dict:
         "voided_at": run.voided_at,
         "voided_by": names.get(run.voided_by_user_id),
         "ledger": _ledger(db, run.id),
-        "drawings_total": sum((i.gross for i in run.items if i.kind == "OWNER"), ZERO),
-        "wages_total": sum((i.gross for i in run.items if i.kind != "OWNER"), ZERO),
+        "rates_unchecked": run.status == "DRAFT" and _unchecked(db, run),
+        "sso_employee_total": sum((i.sso_employee for i in run.items), ZERO),
+        "tax_total": sum((i.tax for i in run.items), ZERO),
+        "other_total": sum((i.other_deductions for i in run.items), ZERO),
+        "entry_lines": [{name: line[name] for name in ("role", "debit", "credit")} for line in entry],
+        "entry_total": sum((Decimal(line["debit"]) for line in entry), ZERO),
         "items": [{
             "id": item.id, "line_no": item.line_no, "employee_id": item.employee_id, "kind": item.kind,
-            "pay_basis": item.pay_basis, "rate": item.rate, "days": item.days, "gross": item.gross, "net": item.net,
+            "pay_basis": item.pay_basis, "rate": item.rate, "days": item.days, "base_pay": item.base_pay,
+            "extras": item.extras, "gross": item.gross, "sso_wage": item.sso_wage, "sso_employee": item.sso_employee,
+            "sso_employer": item.sso_employer, "tax": item.tax, "tax_special": item.tax_special,
+            "other_deductions": item.other_deductions,
+            "net": item.net, "working": item.working,
             **(item.employee_snapshot or _snapshot(live[item.employee_id])),
         } for item in run.items],
     })
+
+
+def _unchecked(db: Session, run: PayRun) -> bool:
+    """Employees in the run, and rates nobody has checked."""
+    return any(i.kind == "EMPLOYEE" for i in run.items) and any(r.checked_at is None for r in run_rules(db, run))
 
 
 def _run(db: Session, run_id: int) -> PayRun:
@@ -296,16 +410,24 @@ def _seen(run: PayRun, expected: Decimal) -> None:
         _error("The total has changed since this page was opened; check it again")
 
 
+def _planned(run_month: date, day: date | None) -> date:
+    """The day it will be paid: the end of the month, or today once that is over."""
+    if day is not None and day < run_month:
+        _invalid("The payment date can't be before the month that is paid")
+    return day or max(month_end(run_month), batch_eligibility.business_today())
+
+
 def create_run_service(db: Session, data: PayRunCreate, user: User) -> dict:
     with UnitOfWork(db):
         lock_payroll(db)
         people = _payable(db, data.period_month, data.employee_ids)
-        run = PayRun(status="DRAFT", period_month=data.period_month, created_by_user_id=user.id)
+        run = PayRun(status="DRAFT", period_month=data.period_month, created_by_user_id=user.id,
+                     planned_pay_date=_planned(data.period_month, data.planned_pay_date))
         for number, employee_id in enumerate(data.employee_ids, start=1):
             employee = people[employee_id]
             rate = rate_of(employee, data.period_month)
             item = PayRunItem(line_no=number, employee_id=employee_id)
-            _fill(item, employee, rate, _usual_days(employee, rate.pay_basis, data.period_month))
+            _fill(db, run, item, employee, rate, _usual_days(employee, rate.pay_basis, data.period_month))
             run.items.append(item)
         _total(run)
         db.add(run)
@@ -315,23 +437,26 @@ def create_run_service(db: Session, data: PayRunCreate, user: User) -> dict:
 
 
 def update_run_service(db: Session, run_id: int, data: PayRunUpdate, user: User) -> dict:
-    """Days worked and who stays in. Someone new needs a run of their own, or this draft made again."""
+    """Days worked, extras and who stays in. Someone new needs a run of their own, or this draft made again."""
     with UnitOfWork(db):
         run = _locked(db, run_id, "DRAFT")
-        days = {line.employee_id: line.days for line in data.items}
-        stray = set(days) - {item.employee_id for item in run.items}
+        lines = {line.employee_id: line for line in data.items}
+        stray = set(lines) - {item.employee_id for item in run.items}
         if stray:
             _invalid(f"Employee {min(stray)} is not in this pay run")
-        people = _payable(db, run.period_month, list(days), run.id)
-        run.items[:] = [item for item in run.items if item.employee_id in days]
+        people = _payable(db, run.period_month, list(lines), run.id)
+        run.items[:] = [item for item in run.items if item.employee_id in lines]
+        run.planned_pay_date = _planned(run.period_month, data.planned_pay_date or run.planned_pay_date)
         for item in run.items:
-            employee, given = people[item.employee_id], days[item.employee_id]
+            employee, line = people[item.employee_id], lines[item.employee_id]
             rate = rate_of(employee, run.period_month)
-            if rate.pay_basis == "DAILY" and given is None:
+            if rate.pay_basis == "DAILY" and line.days is None:
                 _invalid(f"{employee.employee_code}: enter the days worked")
-            if rate.pay_basis == "MONTHLY" and given is not None and given > MONTH_DAYS:
+            if rate.pay_basis == "MONTHLY" and line.days is not None and line.days > MONTH_DAYS:
                 _invalid(f"{employee.employee_code}: a monthly rate has {MONTH_DAYS} days")
-            _fill(item, employee, rate, given)
+            if line.extras and employee.kind == "OWNER":
+                _invalid("The owner's pay has no overtime, allowances or deductions")
+            _fill(db, run, item, employee, rate, line.days, [extra.model_dump() for extra in line.extras])
         run.notes = data.notes or None
         _total(run)
         _audit(db, user, "UPDATE_PAY_RUN", run, f"{len(run.items)} people")
@@ -353,6 +478,9 @@ def confirm_run_service(db: Session, run_id: int, data: PayRunConfirm, user: Use
         run = _locked(db, run_id, "DRAFT")
         people = _payable(db, run.period_month, [item.employee_id for item in run.items], run.id)
         _seen(run, data.expected_net_total)
+        if _unchecked(db, run):
+            _error("Nobody has recorded that the social security and tax rates were checked; "
+                   "do that before paying employees")
         for item in run.items:
             employee = people[item.employee_id]
             if item.net <= 0:
@@ -363,6 +491,7 @@ def confirm_run_service(db: Session, run_id: int, data: PayRunConfirm, user: Use
         run.status = "CONFIRMED"
         run.confirmed_at, run.confirmed_by_user_id = func.now(), user.id
         _audit(db, user, "CONFIRM_PAY_RUN", run, f"{len(run.items)} people")
+        _refresh_others(db, run)
     return get_run_service(db, run_id)
 
 
@@ -378,9 +507,10 @@ def reopen_run_service(db: Session, run_id: int, user: User) -> dict:
             rate = rate_of(employee, run.period_month)
             days = item.days if rate.pay_basis == item.pay_basis else _usual_days(employee, rate.pay_basis,
                                                                                 run.period_month)
-            _fill(item, employee, rate, days)  # the register may have changed meanwhile
+            _fill(db, run, item, employee, rate, days)  # the register may have changed meanwhile
         _total(run)
         _audit(db, user, "REOPEN_PAY_RUN", run, "back to draft")
+        _refresh_others(db, run)
     return get_run_service(db, run_id)
 
 
@@ -392,6 +522,9 @@ def pay_run_service(db: Session, run_id: int, data: PayRunPay, user: User) -> di
             _invalid("The payment date can't be in the future")
         if data.pay_date < run.period_month:
             _invalid("The payment date can't be before the month that is paid")
+        if data.pay_date.year != run.planned_pay_date.year and any(i.kind == "EMPLOYEE" for i in run.items):
+            _error("Tax was worked out for another year than this payment date; reopen the run and change "
+                   "its planned payment date")
         run.status = "PAID"
         run.pay_date, run.method, run.reference = data.pay_date, data.method, data.reference or None
         run.paid_at, run.paid_by_user_id = func.now(), user.id
@@ -410,6 +543,7 @@ def void_run_service(db: Session, run_id: int, reason: str, user: User) -> dict:
         run.void_reason = reason
         run.voided_at, run.voided_by_user_id = func.now(), user.id
         _audit(db, user, "VOID_PAY_RUN", run, f"Reason: {reason}")
+        _refresh_others(db, run)
         if was_paid:
             gl_document_posting.document_voided(db, "PAY_RUN", run.id, reason, user)
     return get_run_service(db, run_id)

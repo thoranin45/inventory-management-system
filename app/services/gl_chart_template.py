@@ -51,6 +51,7 @@ THAI_SME: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("2113", "ภาษีหัก ณ ที่จ่ายค้างนำส่ง", "Withholding tax payable"),
         ("2114", "เงินสมทบประกันสังคมค้างนำส่ง", "Social security payable"),
         ("2115", "ภาษีเงินได้นิติบุคคลค้างจ่าย", "Corporate income tax payable"),
+        ("2116", "ภาษีหัก ณ ที่จ่ายเงินเดือนค้างนำส่ง", "Tax withheld from wages"),
         ("2120", "เงินกู้ยืมระยะสั้น", "Short-term loans"),
         ("2121", "เงินกู้ยืมจากกรรมการ", "Loans from directors"),
         ("2200", "หนี้สินไม่หมุนเวียน", "Non-current liabilities"),
@@ -111,15 +112,15 @@ THAI_SME: list[tuple[str, list[tuple[str, str, str]]]] = [
 MONEY_ACCOUNTS = ("1101", "1102", "1103", "1104")
 
 # (direction, account code, Thai name, English name): money in and out that no document covers, in plain
-# words. Wages, social security and payroll tax count as costs when they are paid, so the amounts add up
-# without payroll entries; an accountant can point them elsewhere.
+# words. Social security and tax withheld from wages are owed since the pay run booked them, so sending them in
+# is not a cost again; an accountant can point them elsewhere.
 QUICK_ENTRIES: list[tuple[str, str, str, str]] = [
     ("PAY", "5203", "จ่ายค่าเช่า", "Pay rent"),
     ("PAY", "5204", "จ่ายค่าน้ำค่าไฟ", "Pay water and electricity"),
     ("PAY", "5205", "จ่ายค่าโทรศัพท์และอินเทอร์เน็ต", "Pay phone and internet"),
     ("PAY", "5201", "จ่ายเงินเดือนและค่าจ้าง (ยอดที่จ่ายจริง)", "Pay wages (the amount actually paid)"),
-    ("PAY", "5201", "ส่งภาษีที่หักจากเงินเดือน (ภ.ง.ด.1)", "Send in tax withheld from wages (PND 1)"),
-    ("PAY", "5202", "ส่งเงินประกันสังคม (ยอดรวมทั้งหมด)", "Pay social security (the whole amount)"),
+    ("PAY", "2116", "ส่งภาษีที่หักจากเงินเดือน (ภ.ง.ด.1)", "Send in tax withheld from wages (PND 1)"),
+    ("PAY", "2114", "ส่งเงินประกันสังคม (ยอดรวมทั้งหมด)", "Pay social security (the whole amount)"),
     ("PAY", "5206", "จ่ายค่าส่งของให้ลูกค้า", "Pay for delivery to customers"),
     ("PAY", "5207", "จ่ายค่าน้ำมันและค่าเดินทาง", "Pay for fuel and travel"),
     ("PAY", "5208", "จ่ายค่าโฆษณา", "Pay for advertising"),

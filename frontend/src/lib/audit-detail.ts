@@ -20,7 +20,7 @@ const FIELD: Record<string, string> = {
   tax_id: "เลขผู้เสียภาษี", unit: "หน่วยนับ", url: "ที่อยู่ปลายทาง", vat_rate: "อัตรา VAT", vat_registered: "จด VAT", warehouse_code: "รหัสคลัง",
   warehouse_name: "ชื่อคลัง", website: "เว็บไซต์",
   kind: "เจ้าของหรือลูกจ้าง", title: "คำนำหน้า", first_name: "ชื่อ", last_name: "นามสกุล", nickname: "ชื่อเล่น", national_id: "เลขบัตรประชาชน", position: "ตำแหน่ง",
-  start_date: "วันเริ่มงาน", end_date: "วันทำงานวันสุดท้าย", bank_name: "ธนาคาร", bank_account_no: "เลขบัญชี", user_id: "ผู้ใช้ในระบบ", notes: "หมายเหตุ",
+  start_date: "วันเริ่มงาน", end_date: "วันทำงานวันสุดท้าย", bank_name: "ธนาคาร", bank_account_no: "เลขบัญชี", user_id: "ผู้ใช้ในระบบ", sso_insured: "การประกันสังคม", tax_allowances: "ค่าลดหย่อนภาษี", notes: "หมายเหตุ",
 };
 const field = (name: string) => FIELD[name.trim()] ?? name.trim();
 const fields = (list: string) => list.split(",").map(field).join(", ");
@@ -124,6 +124,9 @@ const RULES: Rule[] = [
   [/^(EMP-\S+): (new rate|corrected the rate|removed the rate) from (\d{4}-\d\d)$/, (no, what, month) =>
     `${no}: ${({ "new rate": "อัตราใหม่", "corrected the rate": "แก้อัตรา", "removed the rate": "ลบอัตรา" })[what]} เริ่ม ${monthName(month)}`],
   [/^(PAY-\S+|draft #\d+) \((\d{4}-\d\d)\): (.*)$/s, (no, month, what) => `${label(no)} (${monthName(month)}): ${thai(what)}`],
+  [/^(SSO|TAX) from (\d{4}-\d\d): (.*)$/, (kind, month, what) =>
+    `อัตรา${kind === "SSO" ? "ประกันสังคม" : "ภาษี"}ที่เริ่ม ${monthName(month)}: ${what
+      .replace(/^checked by (.*)$/, "ตรวจแล้วโดย $1").replace("corrected; to be checked", "แก้ไข รอตรวจ").replace("added; to be checked", "เพิ่มใหม่ รอตรวจ").replace(/^removed$/, "ลบ")}`],
   [/^(\d+) people$/, (n) => `${n} คน`],
   [/^draft removed$/, () => "ลบฉบับร่าง"],
   [/^back to draft$/, () => "ดึงกลับมาแก้"],

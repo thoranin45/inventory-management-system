@@ -6,7 +6,7 @@ same way: one pay run a month, one slip each. What differs is what the pay *is*.
 | | Owner | Employee |
 |---|---|---|
 | In the books | Owner's drawings (3004, equity) | Salaries and wages (5201, a cost) |
-| Social security, tax withheld | None | Not worked out yet, so employees **can't be paid yet** |
+| Social security, tax withheld | None | Worked out for every pay (below) |
 
 Why the owner is not an employee of their own shop: what a taxpayer pays themselves is not a
 deductible cost (Revenue Code s. 65 ter (3) and (13), applied to individuals by Royal Decree 11
@@ -45,10 +45,68 @@ The owner's slip says that it is not proof of income from employment.
   and pay send the total the page showed; if it has changed, the server answers 409.
 - One person is paid once for a month. A second run of the month can hold only those the first
   left out; voiding a run frees them.
+- Every draft has a day it is planned to be paid. It decides the tax year of what is withheld, so
+  a run can't be paid in another year than planned; take it back and change the day.
 - A monthly rate pays the whole month. For part of one: `rate x days / 30`. A daily rate:
   `rate x days`. Rounded half up to 0.01.
 - Paid while automatic posting is off: the entry is made when posting is turned on, like every
   other document.
+
+## What is withheld from employees
+
+`app/services/payroll_rules.py` is the arithmetic alone; `tests/test_payroll_rules.py` holds the
+worked examples of the Revenue Department it was checked against. The page shows the working of
+every employee's tax ("How").
+
+**Social security (section 33).** The wage of the month, at least and at most the bases of the rate
+set, times the rate; from 50 satang up it is a whole baht, below it is dropped. The shop adds the
+same amount. Overtime and bonus are not wages for this; a regular allowance is. Someone the law
+leaves out is marked "not insured".
+
+**Income tax** (Revenue Department order Por. 96/2543):
+
+1. Regular income of this pay x the pays of the tax year, less expenses, allowances and social
+   security, gives the tax of the year. Divided by the pays, satang below 0.01 dropped.
+2. Overtime and bonus are added on top; the whole difference in the year's tax is withheld at once.
+3. The last pay of the year (planned in December), or of the last month of someone who leaves, goes
+   by what was really paid in the year and withholds what is missing. It never gives money back:
+   the employee claims that on their own return.
+
+Allowances are what the employee told the shop on form L.Y.01. The personal one is always counted.
+
+**Extras of a pay:** overtime (hours x hourly pay x 1, 1.5, 2 or 3; hourly pay = monthly / 30 / 8 or
+daily / 8), regular allowance, bonus, advance taken back, other deduction. Nobody can end below 0.
+The system does not check the limits of labour law on deductions (s. 76, 77).
+
+### Rates, and who checked them
+
+`payroll_rule_sets` holds the rates, each set from a month on (`/payroll/rates`). **A run with
+employees can't be confirmed until someone's name is recorded as having checked both sets it
+uses.** Correcting a set takes the check away. Confirmed runs keep their amounts; drafts are worked
+out again. A run with only the owner needs no check.
+
+The migration brings: social security 5% each on 1,650 to 17,500 baht from January 2026, 20,000 from
+2029 and 23,000 from 2032; and the tax rates and allowances for 2026. The social security figures
+were read in a news report, **not in the Royal Gazette**; the source is shown beside each set.
+
+## In the books
+
+One entry when the run is paid, with totals only and no names:
+
+| | Debit | Credit |
+|---|---|---|
+| Owner's pay | Owner's drawings 3004 | |
+| Employees' earnings | Salaries and wages 5201 | |
+| The shop's social security | 5202 | |
+| Social security, both shares | | 2114 |
+| Tax withheld | | Tax withheld from employees 2116 |
+| Advances taken back | | 1112 |
+| Other deductions | | 2103 |
+| Paid out | | Cash, bank, cheque or other |
+
+Sending the money to the offices is an everyday entry of the money page ("PND 1", "social
+security"); it clears 2116 and 2114. Employees are paid with a pay run, **not** with the everyday
+entry for salaries: both together would count the cost twice.
 
 ## Migration zk1a00000001
 
@@ -58,8 +116,17 @@ New tables `employees`, `employee_pay_rates`, `pay_runs`, `pay_run_items` and th
 receivables, and so never lowered the owner's equity) and fills in the two new posting rules.
 Entries already posted are not changed. The downgrade refuses once anyone is in the register.
 
+## Migration zl1a00000001
+
+New table `payroll_rule_sets` with the rates above, and columns for what is withheld. In a chart made
+from the template it adds account 2116, fills in the new posting rules and points the everyday
+entries for PND 1 and social security at what is owed (they went to costs). Entries already posted
+are not changed. The downgrade refuses once an employee was in a pay run.
+
 ## Known limits
 
-- Employees can be registered but not paid.
+- Tax is right only if the whole tax year is in the system. For someone paid elsewhere, or outside
+  the system, earlier in the year, it counts too little income: start with January's pay.
+- No provident fund, leave, time clock or bank file. No refund of tax withheld too much.
 - A pay run can't be matched with a bank transaction yet: mark the transaction as needing no
   document and give the run's number as the reason.

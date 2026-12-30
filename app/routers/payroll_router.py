@@ -20,8 +20,10 @@ from app.schemas.payroll_schema import (
     PayRunCreate,
     PayRunPay,
     PayRunUpdate,
+    RuleSetCheck,
+    RuleSetInput,
 )
-from app.services import employee_service, pay_run_service, user_admin_service
+from app.services import employee_service, pay_run_service, payroll_rule_service, user_admin_service
 from app.services.company_profile_service import get_company_logo_png
 
 access_router = APIRouter(prefix="/payroll/access", tags=["Payroll"])
@@ -80,6 +82,29 @@ def save_rate(employee_id: int, data: PayRateInput, db: DatabaseSession, user: P
 @router.delete("/employees/{employee_id}/rates/{rate_id}")
 def delete_rate(employee_id: int, rate_id: int, db: DatabaseSession, user: PayUser):
     return _ok("Pay rate removed", employee_service.delete_rate_service(db, employee_id, rate_id, user))
+
+
+# ---------------------------------------------------------------- social security and tax rates
+
+
+@router.get("/rules")
+def list_rules(db: DatabaseSession):
+    return _ok("Rates retrieved", payroll_rule_service.list_rules_service(db))
+
+
+@router.post("/rules")
+def save_rules(data: RuleSetInput, db: DatabaseSession, user: PayUser):
+    return _ok("Rates saved", payroll_rule_service.save_rules_service(db, data, user))
+
+
+@router.post("/rules/{rule_id}/check")
+def check_rules(rule_id: int, data: RuleSetCheck, db: DatabaseSession, user: PayUser):
+    return _ok("Rates marked as checked", payroll_rule_service.check_rules_service(db, rule_id, data, user))
+
+
+@router.delete("/rules/{rule_id}")
+def delete_rules(rule_id: int, db: DatabaseSession, user: PayUser):
+    return _ok("Rates removed", payroll_rule_service.delete_rules_service(db, rule_id, user))
 
 
 # ---------------------------------------------------------------- pay runs

@@ -38,6 +38,7 @@ import {
   PackageMinus,
   PackagePlus,
   PackageSearch,
+  Percent,
   Scale,
   ScanBarcode,
   ScanLine,
@@ -82,7 +83,7 @@ export const NAV_GROUPS: NavGroup<MainGroupKey>[] = [
   { key: "tasks", labelKey: "groups.tasks", items: ["stock-in", "stock-out", "picking", "packing", "shipping"] },
   { key: "inventory", labelKey: "groups.inventory", items: ["products", "stock", "transfers", "stock-adjustments", "inventory-ledger"] },
   { key: "accounting", labelKey: "groups.accounting", items: ["money", "bank", "journal", "accounting-reports", "month-end", "accounting-pack"] },
-  { key: "people", labelKey: "groups.people", items: ["employees", "pay-runs"] },
+  { key: "people", labelKey: "groups.people", items: ["employees", "pay-runs", "pay-rates"] },
   { key: "reports", labelKey: "groups.reports", items: ["owner-summary", "gross-profit", "reports"] },
 ];
 
@@ -188,6 +189,7 @@ export const NAV_ITEMS: NavItem[] = [
   // What people earn: also needs the right to see pay (the backend is require_pay_access).
   { key: "employees", labelKey: "nav.employees", href: "/employees", icon: IdCard, group: "people", adminOnly: true },
   { key: "pay-runs", labelKey: "nav.payRuns", href: "/payroll", icon: WalletCards, group: "people", adminOnly: true },
+  { key: "pay-rates", labelKey: "nav.payRates", href: "/payroll/rates", icon: Percent, group: "people", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "system", adminOnly: true },
 ];
 
@@ -214,7 +216,9 @@ export function menuOf(pathname: string): "main" | "settings" {
 /** True when `pathname` is `href` or below it; the dashboard also owns "/". */
 export function isNavActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/" || pathname === "/dashboard" || pathname.startsWith("/dashboard/");
-  return pathname === href || pathname.startsWith(href + "/");
+  const under = (page: string) => pathname === page || pathname.startsWith(page + "/");
+  // /payroll/rates has its own item, so /payroll is not lit too
+  return under(href) && !(NAV_ITEMS.some((n) => n.href === href) && NAV_ITEMS.some((n) => n.href.startsWith(href + "/") && under(n.href)));
 }
 
 export interface BottomNavItem {

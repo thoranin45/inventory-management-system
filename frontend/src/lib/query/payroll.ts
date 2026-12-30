@@ -11,12 +11,16 @@ import {
   payAccessEnvelope,
   payRunDetailEnvelope,
   payRunListEnvelope,
+  ruleSetsEnvelope,
   type EmployeeDetail,
   type EmployeePayload,
   type PayAccess,
   type PayRatePayload,
+  type PayRunChange,
   type PayRunDetail,
   type PayRunPayment,
+  type RuleSet,
+  type RuleSetPayload,
 } from "@/lib/api/schemas/payroll";
 import { queryKeys } from "./keys";
 
@@ -138,6 +142,33 @@ export function useDeletePayRate(id: number) {
   );
 }
 
+export function usePayrollRules() {
+  return useQuery<RuleSet[]>({
+    queryKey: queryKeys.payroll.rules,
+    queryFn: async ({ signal }) => (await bffJson(`${API}/rules`, ruleSetsEnvelope, { signal })).data.items,
+    staleTime: 15_000,
+    retry: RETRY_ONCE_NOT_REFUSED,
+  });
+}
+
+export type RuleSetStep = { save: RuleSetPayload } | { check: number; checked_by_name: string } | { remove: number };
+
+/** Save rates (which then need a check), record who checked them, or remove them. */
+export function useChangePayrollRules() {
+  return usePayrollMutation<RuleSetStep, RuleSet[]>(
+    async (step) => {
+      const [path, options] =
+        "save" in step
+          ? ["", { method: "POST", json: step.save } as const]
+          : "check" in step
+            ? [`/${step.check}/check`, { method: "POST", json: { checked_by_name: step.checked_by_name } } as const]
+            : [`/${step.remove}`, { method: "DELETE" } as const];
+      return (await bffJson(`${API}/rules${path}`, ruleSetsEnvelope, options)).data.items;
+    },
+    () => queryKeys.payroll.rules,
+  );
+}
+
 export function useCreatePayRun() {
   return usePayrollMutation<{ period_month: string; employee_ids: number[] }, PayRunDetail>(
     async (json) => (await bffJson(`${API}/runs`, payRunDetailEnvelope, { method: "POST", json })).data,
@@ -146,7 +177,7 @@ export function useCreatePayRun() {
 }
 
 export function useUpdatePayRun(id: number) {
-  return usePayrollMutation<{ items: { employee_id: number; days: string | null }[]; notes: string | null }, PayRunDetail>(
+  return usePayrollMutation<PayRunChange, PayRunDetail>(
     async (json) => (await bffJson(`${API}/runs/${id}`, payRunDetailEnvelope, { method: "PUT", json })).data,
     asRun,
   );

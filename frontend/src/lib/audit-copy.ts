@@ -164,6 +164,9 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   REOPEN_PAY_RUN: "auditCopy.act_REOPEN_PAY_RUN",
   PAY_PAY_RUN: "auditCopy.act_PAY_PAY_RUN",
   VOID_PAY_RUN: "auditCopy.act_VOID_PAY_RUN",
+  SAVE_PAYROLL_RATES: "auditCopy.act_SAVE_PAYROLL_RATES",
+  CHECK_PAYROLL_RATES: "auditCopy.act_CHECK_PAYROLL_RATES",
+  DELETE_PAYROLL_RATES: "auditCopy.act_DELETE_PAYROLL_RATES",
 };
 
 /** Table names the backend writes to audit_logs.table_name. */
@@ -186,6 +189,7 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   users: "auditCopy.ent_users",
   employees: "auditCopy.ent_employees",
   pay_runs: "auditCopy.ent_pay_runs",
+  payroll_rule_sets: "auditCopy.ent_payroll_rule_sets",
   stock_adjustment_requests: "auditCopy.ent_stock_adjustment_requests",
   stock_transactions: "auditCopy.ent_stock_transactions",
   inventory_movements: "auditCopy.ent_inventory_movements",

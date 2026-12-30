@@ -27,6 +27,7 @@ import { usePostingSetup } from "@/lib/query/gl";
 import { useDeletePayRun, usePayRun, usePayRunStep, useUpdatePayRun, type PayRunStep } from "@/lib/query/payroll";
 import { cn } from "@/lib/utils";
 import { FormButtons } from "./employee-form";
+import { badDays, daysMissing, DaysField, daysText, LineDialogs, lineOf, plain } from "./pay-line";
 import { basisKey, FactGrid, monthText, NUM, Opened, OwnerBadge, PayrollError, PayrollGate, PayRunBadge, Sheet, SheetPart, SheetTable, TD, TH, usePayrollError, WayBack } from "./payroll-parts";
 
 /** `/payroll/{id}`: one month's pay on one sheet: where it stands, who gets what, and what it does to the books. */
@@ -50,11 +51,6 @@ function Run({ id }: { id: number }) {
   );
 }
 
-/** "24.00" → "24", "7.50" → "7.5" */
-const plainDays = (days: string) => days.replace(/\.?0+$/, "") || "0";
-/** Someone paid by the day whose days nobody has filled in. */
-const daysMissing = (item: PayRunItem) => item.pay_basis === "DAILY" && isZero(item.days ?? "0");
-
 type Asked = "confirm" | "void" | "delete";
 
 function Loaded({ run }: { run: PayRunDetail }) {
@@ -66,6 +62,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
   const [asked, setAsked] = React.useState<{ what: Asked; open: boolean }>({ what: "confirm", open: false });
   const [paying, setPaying] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
+  const [line, setLine] = React.useState<{ what: "edit" | "working"; id: number; open: boolean }>({ what: "edit", id: 0, open: false });
   const slips = useDocPane(`pay-run-${run.id}`);
   const number = run.run_number ?? t("payroll.draftNumber");
   const month = monthText(run.period_month, locale);
@@ -98,7 +95,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
 
   const missing = run.items.some(daysMissing);
   const next = {
-    DRAFT: t(missing ? "payroll.nextDraftDays" : "payroll.nextDraft"),
+    DRAFT: t(missing ? "payroll.nextDraftDays" : run.rates_unchecked ? "payroll.nextUnchecked" : "payroll.nextDraft"),
     CONFIRMED: t("payroll.nextConfirmed"),
     PAID: t("payroll.nextPaid", { date: formatDocDate(run.pay_date, locale), method: methodLabel(t, run.method ?? "") }),
     VOID: t("payroll.nextVoid"),
@@ -145,16 +142,20 @@ function Loaded({ run }: { run: PayRunDetail }) {
             <div className="flex flex-wrap items-center gap-2 max-[559.98px]:w-full max-[559.98px]:flex-col-reverse max-[559.98px]:items-stretch">
               <MoreMenu entries={menu} />
               {run.status === "DRAFT" && missing ? <Button variant="primary" className="h-10" onClick={() => setEditing(true)}>{t("payroll.editRun")}</Button> : null}
-              {run.status === "DRAFT" && !missing ? <Button variant="primary" className="h-10" onClick={() => ask("confirm")}>{t("payroll.confirm")}</Button> : null}
+              {run.status === "DRAFT" && !missing && run.rates_unchecked ? (
+                <Button asChild variant="primary" className="h-10"><Link href="/payroll/rates">{t("payroll.goCheck")}</Link></Button>
+              ) : null}
+              {run.status === "DRAFT" && !missing && !run.rates_unchecked ? <Button variant="primary" className="h-10" onClick={() => ask("confirm")}>{t("payroll.confirm")}</Button> : null}
               {run.status === "CONFIRMED" ? <Button variant="primary" className="h-10" onClick={() => setPaying(true)}>{t("payroll.pay")}</Button> : null}
             </div>
           </div>
         </div>
-        <Lines run={run} onSlip={(item) => slips.show(String(item.id))} />
+        <Lines run={run} onSlip={(item) => slips.show(String(item.id))} onLine={(what, item) => setLine({ what, id: item.id, open: true })} />
         {run.status === "VOID" ? null : <Books run={run} />}
         <SheetPart title={t("payroll.details")}>
           <FactGrid
             facts={[
+              { label: t("payroll.plannedDate"), value: run.status === "PAID" ? null : formatDocDate(run.planned_pay_date, locale) },
               { label: t("payroll.factMadeBy"), value: who(run.created_by, run.created_at) },
               { label: t("payroll.factConfirmedBy"), value: who(run.confirmed_by, run.confirmed_at) },
               { label: t("payroll.factPaidBy"), value: who(run.paid_by, run.paid_at) },
@@ -172,7 +173,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
           key: String(item.id),
           label: item.full_name,
           path: `/api/bff/payroll/runs/${run.id}/items/${item.id}/slip`,
-          version: `${run.status} ${item.net} ${item.days} ${run.pay_date}`,
+          version: `${run.status} ${item.net} ${item.days} ${run.pay_date} ${JSON.stringify(item.extras)}`,
         }))}
       />
       <ConfirmAction
@@ -183,6 +184,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
         error={failed ? text(failed) : null}
         onConfirm={answer}
       />
+      <LineDialogs run={run} asked={line} onClose={() => setLine((l) => ({ ...l, open: false }))} />
       <Dialog open={paying} onOpenChange={setPaying}>
         <DialogContent title={t("payroll.payTitle", { total: formatMoney(run.net_total) })} description={t("payroll.payBody")}>
           <PayForm run={run} onClose={() => setPaying(false)} />
@@ -230,24 +232,40 @@ function Steps({ status }: { status: PayRunDetail["status"] }) {
   );
 }
 
-function Lines({ run, onSlip }: { run: PayRunDetail; onSlip: (item: PayRunItem) => void }) {
+function Lines({ run, onSlip, onLine }: {
+  run: PayRunDetail;
+  onSlip: (item: PayRunItem) => void;
+  onLine: (what: "edit" | "working", item: PayRunItem) => void;
+}) {
   const t = useT();
+  const staff = run.items.some((item) => item.kind !== "OWNER");
   const how = (item: PayRunItem) =>
     item.pay_basis === "DAILY"
-      ? t("payroll.perDay", { rate: formatMoney(item.rate), n: plainDays(item.days ?? "0") })
+      ? t("payroll.perDay", { rate: formatMoney(item.rate), n: plain(item.days ?? "0") })
       : item.days
-        ? `${t(basisKey(item.pay_basis))} · ${t("payroll.daysOf30", { n: plainDays(item.days) })}`
+        ? `${t(basisKey(item.pay_basis))} · ${t("payroll.daysOf30", { n: plain(item.days) })}`
         : t(basisKey(item.pay_basis));
+  const right = `${TH} text-right`;
+  const sum = (value: string) => <td className="tnum whitespace-nowrap pr-4 pt-3 text-right"><MoneyDisplay value={value} /></td>;
+  const taken = (item: PayRunItem, value: string) => (isZero(value) ? <span className="text-[var(--muted)]">{item.kind === "OWNER" ? "—" : formatMoney(value)}</span> : <MoneyDisplay value={value} />);
   return (
     <SheetPart title={t("payroll.linesTitle")}>
-      <SheetTable label={t("payroll.linesTitle")}>
+      <SheetTable label={t("payroll.linesTitle")} wide={staff}>
         <thead>
           <tr>
             <th scope="col" className={TH}>{t("payroll.colName")}</th>
-            <th scope="col" className={`${TH} text-right`}>{t("payroll.colEarnings")}</th>
-            <th scope="col" className={`${TH} text-right`}>{t("payroll.colDeductions")}</th>
-            <th scope="col" className={`${TH} text-right`}>{t("payroll.colNetPay")}</th>
-            <th scope="col" className={`${TH} text-right`}>{t("payroll.colSlip")}</th>
+            <th scope="col" className={right}>{t("payroll.colEarnings")}</th>
+            {staff ? (
+              <>
+                <th scope="col" className={right}>{t("payroll.colSso")}</th>
+                <th scope="col" className={right}>{t("payroll.colTax")}</th>
+                <th scope="col" className={right}>{t("payroll.colOther")}</th>
+              </>
+            ) : (
+              <th scope="col" className={right}>{t("payroll.colDeductions")}</th>
+            )}
+            <th scope="col" className={right}>{t("payroll.colNetPay")}</th>
+            <th scope="col" className={right}>{t("payroll.colSlip")}</th>
           </tr>
         </thead>
         <tbody>
@@ -259,12 +277,40 @@ function Lines({ run, onSlip }: { run: PayRunDetail; onSlip: (item: PayRunItem) 
                   {how(item)}
                   {item.bank_account_no ? ` · ${[item.bank_name, item.bank_account_no].filter(Boolean).join(" ")}` : ""}
                 </span>
+                {item.extras.map((extra, i) => (
+                  <span key={i} className="block text-[12px] text-[var(--muted)]">
+                    {extra.kind === "OVERTIME"
+                      ? t("payroll.overtimeLine", { hours: plain(extra.hours ?? "0"), times: extra.multiplier ?? "" })
+                      : (extra.label ?? t(`payroll.extra_${extra.kind}`))}{" "}
+                    <span className="tnum">{extra.kind === "ADVANCE" || extra.kind === "DEDUCTION" ? "−" : "+"}{formatMoney(extra.amount)}</span>
+                  </span>
+                ))}
               </td>
               <td className={NUM}><MoneyDisplay value={item.gross} /></td>
-              <td className={`${NUM} text-[var(--muted)]`}>{t("payroll.none")}</td>
+              {staff ? (
+                <>
+                  <td className={NUM}>{taken(item, item.sso_employee)}</td>
+                  <td className={NUM}>
+                    {taken(item, item.tax)}
+                    {item.working ? (
+                      <button type="button" onClick={() => onLine("working", item)} aria-label={t("payroll.workingOf", { name: item.full_name })} className="ml-auto block text-[12px] font-medium text-[var(--accent)] underline-offset-2 hover:underline">
+                        {t("payroll.how")}
+                      </button>
+                    ) : null}
+                  </td>
+                  <td className={NUM}>{taken(item, item.other_deductions)}</td>
+                </>
+              ) : (
+                <td className={`${NUM} text-[var(--muted)]`}>{t("payroll.none")}</td>
+              )}
               <td className={`${NUM} font-semibold`}><MoneyDisplay value={item.net} /></td>
               <td className={`${TD} text-right`}>
-                <Button size="sm" onClick={() => onSlip(item)} aria-label={t("payroll.slipOf", { name: item.full_name })}>{t("payroll.openSlip")}</Button>
+                <span className="inline-flex gap-2">
+                  {run.status === "DRAFT" && item.kind !== "OWNER" ? (
+                    <Button size="sm" onClick={() => onLine("edit", item)} aria-label={t("payroll.editLineOf", { name: item.full_name })}>{t("payroll.editLine")}</Button>
+                  ) : null}
+                  <Button size="sm" onClick={() => onSlip(item)} aria-label={t("payroll.slipOf", { name: item.full_name })}>{t("payroll.openSlip")}</Button>
+                </span>
               </td>
             </tr>
           ))}
@@ -272,9 +318,17 @@ function Lines({ run, onSlip }: { run: PayRunDetail; onSlip: (item: PayRunItem) 
         <tfoot className="font-semibold">
           <tr>
             <th scope="row" className="pr-4 pt-3 text-left">{t("payroll.total", { n: run.items.length })}</th>
-            <td className="tnum pr-4 pt-3 text-right"><MoneyDisplay value={run.gross_total} /></td>
-            <td />
-            <td className="tnum pr-4 pt-3 text-right"><MoneyDisplay value={run.net_total} /></td>
+            {sum(run.gross_total)}
+            {staff ? (
+              <>
+                {sum(run.sso_employee_total)}
+                {sum(run.tax_total)}
+                {sum(run.other_total)}
+              </>
+            ) : (
+              <td />
+            )}
+            {sum(run.net_total)}
             <td />
           </tr>
         </tfoot>
@@ -283,9 +337,7 @@ function Lines({ run, onSlip }: { run: PayRunDetail; onSlip: (item: PayRunItem) 
   );
 }
 
-const MONEY_ROLE: Record<string, PostingRole> = { CASH: "CASH", TRANSFER: "BANK_TRANSFER", CHEQUE: "CHEQUE_PAID", OTHER: "OTHER_MONEY" };
-
-/** What it does to the books: the owner's part lowers their equity, wages are a cost. */
+/** What it does to the books: the owner's part lowers their equity, wages are a cost, what is withheld is owed. */
 function Books({ run }: { run: PayRunDetail }) {
   const t = useT();
   const setup = usePostingSetup();
@@ -293,10 +345,8 @@ function Books({ run }: { run: PayRunDetail }) {
   const entry = run.ledger?.journal_entry_id ? run.ledger : null;
   const waiting = paid && !entry && run.ledger !== null;
   const link = entry ? `/journal?open=${entry.journal_entry_id}` : waiting ? "/journal" : null;
-  const debits = [
-    { label: t("posting.role_OWNER_DRAWINGS"), hint: t("payroll.drawingsHint"), amount: run.drawings_total },
-    { label: t("posting.role_WAGES"), hint: "", amount: run.wages_total },
-  ].filter((line) => !isZero(line.amount));
+  const name = (line: PayRunDetail["entry_lines"][number]) =>
+    line.role === "BANK_TRANSFER" && !run.method ? t("payroll.moneyAccount") : t(`posting.role_${line.role as PostingRole}`);
   return (
     <SheetPart
       title={t(entry ? "payroll.ledgerDone" : paid ? "payroll.ledgerTitle" : "payroll.ledgerNext")}
@@ -318,27 +368,22 @@ function Books({ run }: { run: PayRunDetail }) {
           </tr>
         </thead>
         <tbody>
-          {debits.map((line) => (
-            <tr key={line.label}>
+          {run.entry_lines.map((line) => (
+            <tr key={line.role}>
               <td className={TD}>
-                {line.label}
-                {line.hint ? <span className="block text-[12px] text-[var(--muted)]">{line.hint}</span> : null}
+                {name(line)}
+                {line.role === "OWNER_DRAWINGS" ? <span className="block text-[12px] text-[var(--muted)]">{t("payroll.drawingsHint")}</span> : null}
               </td>
-              <td className={NUM}><MoneyDisplay value={line.amount} /></td>
-              <td className={NUM} />
+              <td className={NUM}>{isZero(line.debit) ? null : <MoneyDisplay value={line.debit} />}</td>
+              <td className={NUM}>{isZero(line.credit) ? null : <MoneyDisplay value={line.credit} />}</td>
             </tr>
           ))}
-          <tr>
-            <td className={TD}>{run.method ? t(`posting.role_${MONEY_ROLE[run.method] ?? "OTHER_MONEY"}`) : t("payroll.moneyAccount")}</td>
-            <td className={NUM} />
-            <td className={NUM}><MoneyDisplay value={run.net_total} /></td>
-          </tr>
         </tbody>
         <tfoot className="font-semibold">
           <tr>
             <th scope="row" className="pt-3 text-left">{t("payroll.sum")}</th>
-            <td className="tnum pr-4 pt-3 text-right"><MoneyDisplay value={run.gross_total} /></td>
-            <td className="tnum pt-3 text-right"><MoneyDisplay value={run.net_total} /></td>
+            <td className="tnum pr-4 pt-3 text-right"><MoneyDisplay value={run.entry_total} /></td>
+            <td className="tnum pt-3 text-right"><MoneyDisplay value={run.entry_total} /></td>
           </tr>
         </tfoot>
       </SheetTable>
@@ -387,23 +432,23 @@ function PayForm({ run, onClose }: { run: PayRunDetail; onClose: () => void }) {
   );
 }
 
-/** Who stays in the draft, and their days. */
+/** Who stays in the draft, their days, and when it will be paid. */
 function EditRun({ run, onClose }: { run: PayRunDetail; onClose: () => void }) {
   const t = useT();
   const update = useUpdatePayRun(run.id);
-  const [lines, setLines] = React.useState(() => run.items.map((item) => ({ item, keep: true, days: item.days && !daysMissing(item) ? plainDays(item.days) : "" })));
+  const [lines, setLines] = React.useState(() => run.items.map((item) => ({ item, keep: true, days: daysText(item) })));
+  const [planned, setPlanned] = React.useState(run.planned_pay_date);
   const [notes, setNotes] = React.useState(run.notes ?? "");
   const [tried, setTried] = React.useState(false);
-  const max = (item: PayRunItem) => (item.pay_basis === "DAILY" ? 31 : 30);
-  const bad = ({ item, keep, days }: (typeof lines)[number]) =>
-    keep && (days.trim() === "" ? item.pay_basis === "DAILY" : !/^\d{1,2}(\.\d{1,2})?$/.test(days.trim()) || Number(days) > max(item));
+  const bad = ({ item, keep, days }: (typeof lines)[number]) => keep && badDays(item, days);
   const kept = lines.filter((l) => l.keep);
   const change = (id: number, patch: { keep?: boolean; days?: string }) => setLines((all) => all.map((l) => (l.item.id === id ? { ...l, ...patch } : l)));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (kept.length === 0 || lines.some(bad)) return;
-    update.mutate({ items: kept.map((l) => ({ employee_id: l.item.employee_id, days: l.days.trim() || null })), notes: notes.trim() || null }, {
+    if (kept.length === 0 || !planned || lines.some(bad)) return;
+    const items = kept.map((l) => ({ ...lineOf(l.item), days: l.days.trim() || null }));
+    update.mutate({ items, planned_pay_date: planned, notes: notes.trim() || null }, {
       onSuccess: () => {
         toast.success(t("payroll.saved"));
         onClose();
@@ -421,27 +466,17 @@ function EditRun({ run, onClose }: { run: PayRunDetail; onClose: () => void }) {
               {item.full_name}
             </label>
             <div className="w-[190px]">
-              <Field
-                label={t(item.pay_basis === "DAILY" ? "payroll.daysDaily" : "payroll.daysMonthly")}
-                hint={item.pay_basis === "DAILY" ? undefined : t("payroll.daysMonthlyHint")}
-                error={tried && bad(line) ? t("payroll.badDays", { max: max(item) }) : undefined}
-                htmlFor={`days-${item.id}`}
-              >
-                <input
-                  id={`days-${item.id}`}
-                  inputMode="decimal"
-                  className={inputCls}
-                  disabled={!keep}
-                  placeholder={item.pay_basis === "DAILY" ? "0" : t("payroll.wholeMonth")}
-                  value={days}
-                  onChange={(e) => change(item.id, { days: e.currentTarget.value })}
-                />
-              </Field>
+              <DaysField item={item} value={days} onChange={(value) => change(item.id, { days: value })} invalid={tried && bad(line)} disabled={!keep} />
             </div>
           </div>
         );
       })}
       {kept.length === 0 ? <p role="alert" className="text-[12px] text-[var(--danger)]">{t("payroll.atLeastOne")}</p> : null}
+      <div className="max-w-[260px]">
+        <Field label={t("payroll.plannedDate")} hint={t("payroll.plannedHint")} error={tried && !planned ? t("payroll.required") : undefined} htmlFor="run-planned">
+          <DateInput id="run-planned" value={planned} onChange={setPlanned} min={run.period_month} />
+        </Field>
+      </div>
       <Field label={t("payroll.notes")} htmlFor="run-notes">
         <textarea id="run-notes" className={`${inputCls} min-h-[64px] py-2`} maxLength={2000} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
       </Field>

@@ -167,6 +167,7 @@ export const queryKeys = {
     runs: (query: Record<string, unknown>) => ["payroll", "runs", "list", query] as const,
     run: (id: number) => ["payroll", "runs", "detail", id] as const,
     candidates: (month: string) => ["payroll", "candidates", month] as const,
+    rules: ["payroll", "rules"] as const,
   },
   /** GL0-GL2: chart of accounts, fiscal years, posting rules, the journal and opening balances (Admin only). */
   gl: {

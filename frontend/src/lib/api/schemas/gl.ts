@@ -128,6 +128,11 @@ export const POSTING_ROLES = [
   "WHT_PAYABLE",
   "OWNER_DRAWINGS",
   "WAGES",
+  "WAGES_SSO_COST",
+  "SSO_PAYABLE",
+  "WAGES_TAX_PAYABLE",
+  "STAFF_ADVANCE",
+  "WAGES_DEDUCTED",
 ] as const;
 export type PostingRole = (typeof POSTING_ROLES)[number];
 

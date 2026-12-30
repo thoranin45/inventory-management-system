@@ -96,7 +96,7 @@ def employee_detail(db: Session, employee: Employee) -> dict:
                       .where(PayRunItem.employee_id == employee.id, PayRun.status == "PAID")
                       .order_by(PayRun.period_month.desc(), PayRun.id.desc()).limit(24)).all()
     fields = ("title", "first_name", "last_name", "national_id", "phone", "address", "bank_name", "bank_account_no",
-              "user_id", "notes", "created_at", "updated_at")
+              "user_id", "sso_insured", "tax_allowances", "notes", "created_at", "updated_at")
     return phase8_json({
         **_summary(employee, batch_eligibility.business_today()),
         **{name: getattr(employee, name) for name in fields},
@@ -137,11 +137,18 @@ def _check(db: Session, data: EmployeeInput, employee_id: int | None) -> None:
             _error("This user is already linked to someone else in the register")
 
 
+def _values(data: EmployeeInput) -> dict:
+    """The columns; what is the same as nothing claimed is stored as nothing."""
+    claimed = {name: value for name, value in data.tax_allowances.model_dump(mode="json").items()
+               if value and value != "0.00"}
+    return {**data.model_dump(exclude={"pay_basis", "amount", "tax_allowances"}), "tax_allowances": claimed}
+
+
 def create_employee_service(db: Session, data: EmployeeCreate, user: User) -> dict:
     with UnitOfWork(db):
         pay_run_service.lock_payroll(db)
         _check(db, data, None)
-        employee = Employee(**data.model_dump(exclude={"pay_basis", "amount"}), created_by_user_id=user.id,
+        employee = Employee(**_values(data), created_by_user_id=user.id,
                             employee_code=allocate_number(db, EMPLOYEE_DOC, batch_eligibility.business_today()))
         employee.rates = [EmployeePayRate(effective_from=data.start_date.replace(day=1), pay_basis=data.pay_basis,
                                           amount=data.amount, created_by_user_id=user.id)]
@@ -160,9 +167,10 @@ def update_employee_service(db: Session, employee_id: int, data: EmployeeInput, 
         if employee.rates and data.start_date.replace(day=1) < employee.rates[-1].effective_from:
             _error("There is no rate for the month work starts; add one from that month first")
         dates_changed = (employee.start_date, employee.end_date) != (data.start_date, data.end_date)
-        changed = [name for name, value in data.model_dump().items() if getattr(employee, name) != value]
+        new = _values(data)
+        changed = [name for name, value in new.items() if getattr(employee, name) != value]
         for name in changed:
-            setattr(employee, name, getattr(data, name))
+            setattr(employee, name, new[name])
         if changed:
             employee.updated_at = func.now()
             _audit(db, user, "UPDATE_EMPLOYEE", employee, f"changed {', '.join(changed)}")

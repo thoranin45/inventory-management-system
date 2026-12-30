@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select, text
 
 from app.core.security import hash_password
-from app.models import AuditLog, Employee, EmployeePayRate, GlAccount, GlPosting, JournalLine, PayRun, User
+from app.models import AuditLog, GlAccount, GlPosting, JournalLine, PayRun, User
 from app.services import gl_document_posting, pay_run_service, payroll_pdf
 from tests.conftest import TestingSessionLocal
 from tests.test_general_ledger import empty_ledger  # noqa: F401
@@ -240,7 +240,8 @@ def test_a_run_from_draft_to_paid(client, admin_headers, db_session, admin_user,
     _act(client, admin_headers, run, "pay", 409, expected_net_total="1.00")
     paid = _act(client, admin_headers, run, "pay", reference="โอน 123")
     assert (paid["status"], paid["pay_date"], paid["reference"]) == ("PAID", "2026-12-30", "โอน 123")
-    assert (paid["drawings_total"], paid["wages_total"]) == ("30000.00", "0.00")
+    assert paid["entry_lines"] == [{"role": "OWNER_DRAWINGS", "debit": "30000.00", "credit": "0.00"},
+                                   {"role": "BANK_TRANSFER", "debit": "0.00", "credit": "30000.00"}]
     # a second press pays nothing, and nothing about it changes any more
     assert "PAID" in _act(client, admin_headers, run, "pay", 409)
     _act(client, admin_headers, run, "reopen", 409)
@@ -318,14 +319,6 @@ def test_the_days_of_someone_who_starts_or_leaves(client, admin_headers, start, 
     assert _ok(_draft(client, admin_headers, person, month=month), 201)["items"][0]["days"] == days
 
 
-def test_employees_wait_for_the_deductions(client, admin_headers, owner):
-    staff = _add(client, admin_headers, kind="EMPLOYEE", first_name="ก")
-    problems = {w["employee_id"]: w["problem"] for w in _ok(client.get(
-        f"{PAY}/candidates?period_month={DECEMBER}", headers=admin_headers))["items"]}
-    assert problems == {owner["id"]: None, staff["id"]: "STAFF_NOT_READY"}
-    assert "can't be paid yet" in _refused(_draft(client, admin_headers, owner, staff), 409)
-
-
 def test_reopen_and_void_free_the_month(client, admin_headers, owner):
     draft = _ok(_draft(client, admin_headers, owner), 201)
     assert "delete it" in _act(client, admin_headers, draft, "void", 409, reason="x")
@@ -397,21 +390,3 @@ def test_a_run_paid_while_posting_was_off_is_caught_up(client, admin_headers, ad
         work = db.execute(select(PayRun.id)).scalar_one()
         gl_document_posting._handle_document(db, "RECORD", "PAY_RUN", work, date(2026, 12, 1), db.get(User, admin_user.id))
     assert db_session.execute(select(GlPosting.status)).scalar_one() == "POSTED"
-
-
-def test_wages_are_a_cost_and_the_owner_is_not(client, admin_headers, admin_user, db_session, ledger, owner):
-    """Employees can't be paid through the API yet: the lines a mixed run will post."""
-    staff = _add(client, admin_headers, kind="EMPLOYEE", first_name="ก", amount="12000.00")
-    run = _ok(_draft(client, admin_headers, owner), 201)
-    rate = db_session.execute(select(EmployeePayRate).where(EmployeePayRate.employee_id == staff["id"])).scalar_one()
-    stored = db_session.get(PayRun, run["id"])
-    stored.items.append(pay_run_service.PayRunItem(
-        line_no=2, employee_id=staff["id"], kind="EMPLOYEE", pay_rate_id=rate.id, pay_basis="MONTHLY",
-        rate=rate.amount, gross=rate.amount, net=rate.amount))
-    stored.pay_date, stored.method = TODAY, "CASH"
-    db_session.flush()
-    lines = gl_document_posting.gl_document_lines.build(db_session, "PAY_RUN", stored.id).lines.result()
-    assert {(line["role"], line["debit"], line["credit"]) for line in lines} == {
-        ("OWNER_DRAWINGS", "30000.00", "0.00"), ("WAGES", "12000.00", "0.00"), ("CASH", "0.00", "42000.00")}
-    db_session.rollback()
-    assert db_session.get(Employee, staff["id"]).kind == "EMPLOYEE"

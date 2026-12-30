@@ -16,6 +16,7 @@ import {
   type EmployeePayload,
   type EmployeeRate,
   type PayBasis,
+  type TaxAllowances,
 } from "@/lib/api/schemas/payroll";
 import { businessToday } from "@/lib/business-date";
 import { addMonths } from "@/lib/date-text";
@@ -36,7 +37,12 @@ export function amountOf(text: string): string | null {
 
 const TEXTS = ["title", "first_name", "last_name", "nickname", "national_id", "position", "phone", "address", "bank_name", "bank_account_no", "notes"] as const;
 type TextField = (typeof TEXTS)[number];
-type Values = Record<TextField, string> & {
+/** Who is claimed for on form L.Y.01, and how many at most. */
+export const ALLOWED = { spouse: 1, children: 20, children_double: 20, parents: 4, disabled: 20 } as const;
+export type Counted = keyof typeof ALLOWED;
+export const COUNTED = Object.keys(ALLOWED) as Counted[];
+type Values = Record<TextField | Counted | "other_amount", string> & {
+  sso_insured: boolean;
   kind: EmployeeKind;
   start_date: string;
   end_date: string;
@@ -48,6 +54,9 @@ type Values = Record<TextField, string> & {
 function startValues(employee: EmployeeDetail | null, kind: EmployeeKind): Values {
   return {
     ...(Object.fromEntries(TEXTS.map((name) => [name, employee?.[name] ?? ""])) as Record<TextField, string>),
+    ...(Object.fromEntries(COUNTED.map((name) => [name, String(employee?.tax_allowances[name] || "")])) as Record<Counted, string>),
+    other_amount: isZero(employee?.tax_allowances.other_amount ?? "0") ? "" : employee!.tax_allowances.other_amount!,
+    sso_insured: employee?.sso_insured ?? true,
     kind: employee?.kind ?? kind,
     start_date: employee?.start_date ?? "",
     end_date: employee?.end_date ?? "",
@@ -57,7 +66,9 @@ function startValues(employee: EmployeeDetail | null, kind: EmployeeKind): Value
   };
 }
 
-type Problem = "required" | "badNationalId" | "badAmount" | "badAccount" | "endBeforeStart";
+type Problem = "required" | "badNationalId" | "badAmount" | "badAccount" | "endBeforeStart" | "badCount";
+
+const counted = (text: string, max: number) => /^\d{0,2}$/.test(text.trim()) && Number(text) <= max;
 
 export function employeeProblems(v: Values, isNew: boolean): Partial<Record<keyof Values, Problem>> {
   const id = cleanTaxId(v.national_id);
@@ -68,12 +79,16 @@ export function employeeProblems(v: Values, isNew: boolean): Partial<Record<keyo
     ...(v.end_date && v.start_date && v.end_date < v.start_date ? { end_date: "endBeforeStart" } : {}),
     ...(id && !isValidThaiTaxId(id) ? { national_id: "badNationalId" } : {}),
     ...(/^[\d -]*$/.test(v.bank_account_no.trim()) ? {} : { bank_account_no: "badAccount" }),
+    ...(v.kind === "EMPLOYEE" ? Object.fromEntries(COUNTED.filter((name) => !counted(v[name], ALLOWED[name])).map((name) => [name, "badCount"])) : {}),
+    ...(v.kind === "EMPLOYEE" && v.other_amount.trim() && !amountOf(v.other_amount) && !/^0*(\.0*)?$/.test(v.other_amount.trim()) ? { other_amount: "badAmount" } : {}),
     ...(isNew && !amountOf(v.amount) ? { amount: "badAmount" } : {}),
   };
 }
 
 function payloadOf(v: Values, isNew: boolean): EmployeePayload {
   const text = (name: TextField) => v[name].trim() || null;
+  const staff = v.kind === "EMPLOYEE";
+  const claimed = Object.fromEntries(COUNTED.map((name) => [name, Number(v[name])]).filter(([, n]) => n)) as TaxAllowances;
   return {
     kind: v.kind,
     title: text("title"),
@@ -89,6 +104,9 @@ function payloadOf(v: Values, isNew: boolean): EmployeePayload {
     bank_name: text("bank_name"),
     bank_account_no: text("bank_account_no"),
     user_id: v.user_id ? Number(v.user_id) : null,
+    // neither is about the owner
+    sso_insured: staff && v.sso_insured,
+    tax_allowances: staff ? { ...claimed, ...(amountOf(v.other_amount) ? { other_amount: amountOf(v.other_amount)! } : {}) } : {},
     notes: text("notes"),
     ...(isNew ? { pay_basis: v.pay_basis, amount: amountOf(v.amount)! } : {}),
   };
@@ -138,7 +156,7 @@ function EmployeeForm({ employee, kind, onClose, onSaved }: {
   const [tried, setTried] = React.useState(false);
   const problems = employeeProblems(values, isNew);
   const set = <K extends keyof Values>(name: K, value: Values[K]) => setValues((v) => ({ ...v, [name]: value }));
-  const errorOf = (name: keyof Values) => (tried && problems[name] ? t(`payroll.${problems[name]}`) : undefined);
+  const errorOf = (name: keyof Values) => (tried && problems[name] ? t(`payroll.${problems[name]}`, { max: ALLOWED[name as Counted] ?? 0 }) : undefined);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,7 +173,7 @@ function EmployeeForm({ employee, kind, onClose, onSaved }: {
       },
     );
   };
-  const text = (name: TextField, label: string, max: number, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
+  const text = (name: TextField | Counted | "other_amount", label: string, max: number, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
     <Field label={label} error={errorOf(name)} htmlFor={`emp-${name}`}>
       <input
         id={`emp-${name}`}
@@ -207,6 +225,28 @@ function EmployeeForm({ employee, kind, onClose, onSaved }: {
           text("position", t("payroll.position"), 100)
         )}
       </div>
+      {values.kind === "EMPLOYEE" ? (
+        <section aria-labelledby="emp-sso-title" className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
+          <h3 id="emp-sso-title" className="text-[13px] font-semibold">{t("payroll.ssoTitle")}</h3>
+          <label className="flex items-start gap-3 text-[13px]">
+            <input type="checkbox" className="mt-[3px] h-4 w-4" checked={values.sso_insured} onChange={(e) => set("sso_insured", e.currentTarget.checked)} />
+            <span>
+              <span className="font-medium">{t("payroll.ssoInsured")}</span>
+              <span className="block text-[12px] text-[var(--muted)]">{t("payroll.ssoInsuredHint")}</span>
+            </span>
+          </label>
+          <div>
+            <h4 className="text-[13px] font-medium">{t("payroll.allowancesTitle")}</h4>
+            <p className="text-[12px] text-[var(--muted)]">{t("payroll.allowancesHint")}</p>
+          </div>
+          <div className={two}>
+            {COUNTED.map((name) => (
+              <React.Fragment key={name}>{text(name, t(`payroll.allow_${name}`), 2, { inputMode: "numeric", placeholder: "0" })}</React.Fragment>
+            ))}
+            {text("other_amount", t("payroll.allow_other_amount"), 16, { inputMode: "decimal", placeholder: "0.00" })}
+          </div>
+        </section>
+      ) : null}
       <h3 className="border-t border-[var(--border)] pt-4 text-[13px] font-semibold">{t("payroll.moreFields")}</h3>
       <div className={two}>
         {text("national_id", t("payroll.nationalId"), 20, { inputMode: "numeric" })}

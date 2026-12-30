@@ -50,7 +50,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Buyers from LINE, no LINE account for the walk-in customer: zi1a00000001
 # Facebook Messenger beside LINE: zj1a00000001
 # Employees and pay runs: zk1a00000001
-EXPECTED_ALEMBIC_HEAD = "zk1a00000001"
+# What is withheld from employees: zl1a00000001
+EXPECTED_ALEMBIC_HEAD = "zl1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

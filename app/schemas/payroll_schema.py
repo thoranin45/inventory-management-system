@@ -35,6 +35,17 @@ class PayRateInput(_Body):
     _month = field_validator("effective_from")(first_of_month)
 
 
+class TaxAllowances(_Body):
+    """What an employee tells the shop on form L.Y.01; the personal allowance is always counted."""
+
+    spouse: int = Field(default=0, ge=0, le=1)
+    children: int = Field(default=0, ge=0, le=20)
+    children_double: int = Field(default=0, ge=0, le=20)
+    parents: int = Field(default=0, ge=0, le=4)
+    disabled: int = Field(default=0, ge=0, le=20)
+    other_amount: Money = Decimal("0.00")
+
+
 class EmployeeInput(_Body):
     kind: Literal["OWNER", "EMPLOYEE"]
     title: _text(30) | None = None
@@ -51,6 +62,8 @@ class EmployeeInput(_Body):
     bank_account_no: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30,
                                                       pattern=r"^[0-9 -]*$")] | None = None
     user_id: int | None = Field(default=None, gt=0)
+    sso_insured: bool = True
+    tax_allowances: TaxAllowances = Field(default_factory=TaxAllowances)
     notes: _text(2000) | None = None
 
     @field_validator("national_id")
@@ -82,6 +95,7 @@ class EmployeeCreate(EmployeeInput):
 
 class PayRunCreate(_Body):
     period_month: date
+    planned_pay_date: date | None = None
     employee_ids: list[int] = Field(..., min_length=1, max_length=500)
 
     _month = field_validator("period_month")(first_of_month)
@@ -94,17 +108,42 @@ class PayRunCreate(_Body):
         return value
 
 
+class ExtraInput(_Body):
+    """Something beside the usual pay. The server works out overtime; the other kinds carry their amount.
+
+    ALLOWANCE comes with the job (counts for social security); BONUS is every other extra. ADVANCE takes back
+    money lent to the employee; DEDUCTION is held for someone else.
+    """
+
+    kind: Literal["OVERTIME", "ALLOWANCE", "BONUS", "ADVANCE", "DEDUCTION"]
+    label: _text(100) | None = None
+    hours: Decimal | None = Field(default=None, gt=0, le=400, max_digits=5, decimal_places=2)
+    multiplier: Literal["1", "1.5", "2", "3"] | None = None
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+
+    @model_validator(mode="after")
+    def _parts(self):
+        if self.kind == "OVERTIME":
+            if self.hours is None or self.multiplier is None or self.amount is not None:
+                raise ValueError("Overtime needs its hours and multiplier, and no amount")
+        elif self.amount is None or self.hours is not None or self.multiplier is not None:
+            raise ValueError("Enter the amount")
+        return self
+
+
 class PayRunLineInput(_Body):
     """``days``: days worked (daily rate), or days out of 30 (monthly rate; empty = the whole month)."""
 
     employee_id: int = Field(..., gt=0)
     days: Decimal | None = Field(default=None, ge=0, le=31, max_digits=5, decimal_places=2)
+    extras: list[ExtraInput] = Field(default_factory=list, max_length=20)
 
 
 class PayRunUpdate(_Body):
     """The people who stay in the draft, with their days."""
 
     items: list[PayRunLineInput] = Field(..., min_length=1, max_length=500)
+    planned_pay_date: date | None = None  # empty: as it was
     notes: _text(2000) | None = None
 
     @model_validator(mode="after")
@@ -126,3 +165,66 @@ class PayRunPay(_Body):
     method: Literal["CASH", "TRANSFER", "CHEQUE", "OTHER"]
     reference: _text(100) | None = None
     expected_net_total: Money
+
+
+Percent = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
+
+
+class SsoRules(_Body):
+    rate: Percent
+    min_base: Money
+    max_base: Money
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.min_base > self.max_base:
+            raise ValueError("The lowest wage base can't be above the highest")
+        return self
+
+
+class TaxStep(_Body):
+    over: Money
+    percent: Percent
+
+
+class TaxRules(_Body):
+    expense_percent: Percent
+    expense_max: Money
+    personal: Money
+    spouse: Money
+    child: Money
+    child_double: Money
+    parent: Money
+    disabled: Money
+    brackets: list[TaxStep] = Field(..., min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _steps(self):
+        starts = [step.over for step in self.brackets]
+        if starts[0] != 0 or starts != sorted(set(starts)):
+            raise ValueError("The first step starts at 0, and each one above the one before")
+        return self
+
+
+class RuleSetInput(_Body):
+    """The rates from a month on: new, or the correction of those of the same month."""
+
+    kind: Literal["SSO", "TAX"]
+    effective_from: date
+    sso: SsoRules | None = None
+    tax: TaxRules | None = None
+    source: _text(500) | None = None
+
+    _month = field_validator("effective_from")(first_of_month)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.sso is None) != (self.kind == "TAX") or (self.tax is None) != (self.kind == "SSO"):
+            raise ValueError("Send the rates of this kind")
+        return self
+
+
+class RuleSetCheck(_Body):
+    """Who looked the rates up, by name: the accountant, or whoever did."""
+
+    checked_by_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

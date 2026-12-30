@@ -1,4 +1,5 @@
 """The pay slip of one person (A4, Thai with English labels), made on the fly from the run's own copies."""
+from decimal import Decimal
 from io import BytesIO
 
 from reportlab.lib import colors
@@ -34,6 +35,40 @@ def pay_label(item: PayRunItem) -> str:
     return "เงินเดือน / Salary"
 
 
+EXTRA_LABELS = {"ALLOWANCE": "เงินเพิ่มประจำ / Allowance", "BONUS": "โบนัสและเงินพิเศษ / Bonus",
+                "ADVANCE": "หักเงินที่เบิกล่วงหน้า / Advance", "DEDUCTION": "รายการหักอื่น / Other deduction"}
+
+
+def extra_label(extra: dict) -> str:
+    if extra["kind"] == "OVERTIME":
+        label = f"ค่าล่วงเวลา {extra['multiplier']} เท่า x {_days(Decimal(extra['hours']))} ชม. / Overtime"
+    else:
+        label = EXTRA_LABELS[extra["kind"]]
+    return f"{label} ({extra['label']})" if extra.get("label") else label
+
+
+def slip_lines(item: PayRunItem) -> tuple[list, list]:
+    """What the slip adds and takes away, as (words, amount)."""
+    extras = [(extra["kind"], extra_label(extra), Decimal(extra["amount"])) for extra in item.extras]
+    earnings = [(pay_label(item), item.base_pay)]
+    earnings += [(label, amount) for kind, label, amount in extras if kind not in ("ADVANCE", "DEDUCTION")]
+    deductions = [("ประกันสังคม / Social security", item.sso_employee),
+                  ("ภาษีหัก ณ ที่จ่าย / Withholding tax", item.tax)] if item.kind != "OWNER" else []
+    deductions += [(label, amount) for kind, label, amount in extras if kind in ("ADVANCE", "DEDUCTION")]
+    return earnings, deductions
+
+
+def _year_so_far(item: PayRunItem) -> str | None:
+    """Income, tax and social security of the tax year up to and with this slip."""
+    if not item.working:
+        return None
+    before = {name: Decimal(value) for name, value in item.working["before"].items()}
+    year = item.working["tax_year"] + BUDDHIST_ERA_OFFSET
+    return (f"ยอดสะสมปีภาษี {year} / Year to date: รายได้ / income {_money(before['income'] + item.gross)}, "
+            f"ภาษี / tax {_money(before['tax'] + item.tax)}, "
+            f"ประกันสังคม / social security {_money(before['sso'] + item.sso_employee)}")
+
+
 def render_pay_slip(run: PayRun, item: PayRunItem, person: dict, seller: dict, logo: bytes | None = None) -> bytes:
     s = _styles("slip")
     paid = run.status == "PAID"
@@ -56,20 +91,26 @@ def render_pay_slip(run: PayRun, item: PayRunItem, person: dict, seller: dict, l
     person_box = Table(who, colWidths=[40 * mm, 140 * mm])
     person_box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#BBBBBB")),
                                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
-    earnings = [[_p("รายได้ / Earnings", s["bold"]), _p("จำนวนเงิน / Amount", s["right"])],
-                [_p(pay_label(item), s["body"]), _p(_money(item.gross), s["right"])]]
-    lines = Table(earnings, colWidths=[140 * mm, 40 * mm])
-    lines.setStyle(_LINE_STYLE)
+    parts = []
+    for title, rows in zip(("รายได้ / Earnings", "รายการหัก / Deductions"), slip_lines(item)):
+        if rows:
+            lines = Table([[_p(title, s["bold"]), _p("จำนวนเงิน / Amount", s["right"])],
+                           *([_p(words, s["body"]), _p(_money(amount), s["right"])] for words, amount in rows)],
+                          colWidths=[140 * mm, 40 * mm])
+            lines.setStyle(_LINE_STYLE)
+            parts += [lines, Spacer(1, 4)]
     totals = Table([[_p("รวมรายได้ / Total earnings", s["right"]), _p(_money(item.gross), s["right"])],
                     [_p("รวมรายการหัก / Total deductions", s["right"]), _p(_money(item.gross - item.net), s["right"])],
                     [_p("รับจริง / Net pay (THB)", s["right_bold"]), _p(_money(item.net), s["right_bold"])]],
                    colWidths=[140 * mm, 40 * mm])
     totals.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.6, colors.black),
                                 ("LINEBELOW", (0, -1), (-1, -1), 1.2, colors.black)]))
-    story = [header, Spacer(1, 8), person_box, Spacer(1, 8), lines, Spacer(1, 4), totals, Spacer(1, 4),
+    story = [header, Spacer(1, 8), person_box, Spacer(1, 8), *parts, totals, Spacer(1, 4),
              _p(f"({baht_text(item.net)})", s["right"]), Spacer(1, 10)]
     if item.kind == "OWNER":
         story.append(_p(OWNER_NOTE, s["small"]))
+    if so_far := _year_so_far(item):
+        story.append(_p(so_far, s["small"]))
     buffer = BytesIO()
     template = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
                                  bottomMargin=15 * mm, title=f"Pay slip {run.run_number or 'draft'}",

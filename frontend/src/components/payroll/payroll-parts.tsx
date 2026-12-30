@@ -22,6 +22,7 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useClaimPayAccess, usePayAccess } from "@/lib/query/payroll";
 import type { Tone } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 /** "2027-01-01" → "มกราคม 2570" */
 export function monthText(iso: string, locale: Locale): string {
@@ -44,7 +45,11 @@ const REFUSED: [RegExp, MessageKey][] = [
   [/^The payment date can't be before/, "payroll.errEarly"],
   [/is already in another pay run/, "payroll.errTaken"],
   [/^Someone may see pay already/, "payroll.errClaimed"],
-  [/employees can't be paid yet/, "payroll.problem_STAFF_NOT_READY"],
+  [/the deductions are more than the pay/, "payroll.errMinus"],
+  [/rates were checked/, "payroll.errUnchecked"],
+  [/^Tax was worked out for another year/, "payroll.errTaxYear"],
+  [/^There are no (social security|tax) rates/, "payroll.errNoRules"],
+  [/^These are the first rates/, "payroll.errFirstRules"],
   [/doesn't work in this month/, "payroll.problem_NOT_WORKING"],
   [/has no pay rate for this month/, "payroll.problem_NO_RATE"],
 ];
@@ -144,11 +149,11 @@ export const TD = `${cell} align-top`;
 export const NUM = `${TD} tnum whitespace-nowrap text-right`;
 
 /** A plain table inside a sheet; on a narrow screen it scrolls by itself, never the page. */
-export function SheetTable({ label, children }: { label: string; children: React.ReactNode }) {
+export function SheetTable({ label, wide, small, children }: { label: string; wide?: boolean; small?: boolean; children: React.ReactNode }) {
   return (
     // focusable, so that the keyboard can scroll it too
     <div tabIndex={0} role="region" aria-label={label} className="overflow-x-auto rounded-[var(--r-sm)] focus-visible:outline-2 focus-visible:outline-[var(--focus)]">
-      <table className="w-full min-w-[520px] border-separate border-spacing-0 text-[13px]">{children}</table>
+      <table className={cn("w-full border-separate border-spacing-0 text-[13px]", wide ? "min-w-[820px]" : small ? undefined : "min-w-[520px]")}>{children}</table>
     </div>
   );
 }

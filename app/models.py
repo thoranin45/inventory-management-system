@@ -3684,6 +3684,9 @@ class Employee(Base):
     bank_name = Column(String(100), nullable=True)
     bank_account_no = Column(String(30), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id", name="fk_employees_user"), nullable=True)
+    # zl1a00000001, employees only: insured under section 33, and what they told the shop on form L.Y.01
+    sso_insured = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    tax_allowances = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -3747,6 +3750,7 @@ class PayRun(Base):
     period_month = Column(Date, nullable=False)  # the first day of the month worked
     gross_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
     net_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    planned_pay_date = Column(Date, nullable=False)  # zl1a00000001: decides the tax year of the withholding
     pay_date = Column(Date, nullable=True)
     method = Column(String(16), nullable=True)
     reference = Column(String(100), nullable=True)
@@ -3771,6 +3775,10 @@ class PayRunItem(Base):
 
     The rate and the amounts are copied here. ``days``: days worked for a daily rate; for a monthly one,
     empty for the whole month, else days out of 30. ``employee_snapshot`` is filled when the run is confirmed.
+
+    zl1a00000001: ``gross`` is ``base_pay`` and the earnings among ``extras`` (overtime, bonus ...); the
+    deductions among them are ``other_deductions``. ``sso_employer`` is the shop's own share, on top of the pay.
+    ``working`` is how the tax came about; ``tax_special`` is its part on overtime and bonus.
     """
 
     __tablename__ = "pay_run_items"
@@ -3782,6 +3790,9 @@ class PayRunItem(Base):
         CheckConstraint("days >= 0 AND days <= 31", name="ck_pay_run_items_days_range"),
         CheckConstraint("pay_basis = 'MONTHLY' OR days IS NOT NULL", name="ck_pay_run_items_daily_has_days"),
         CheckConstraint("gross >= 0 AND net >= 0 AND net <= gross", name="ck_pay_run_items_amounts"),
+        CheckConstraint("net = gross - sso_employee - tax - other_deductions", name="ck_pay_run_items_net"),
+        CheckConstraint("sso_employee >= 0 AND sso_employer >= 0 AND tax >= 0 AND other_deductions >= 0",
+                        name="ck_pay_run_items_deductions_nonnegative"),
         Index("ix_pay_run_items_employee_id", "employee_id"),
         Index("ix_pay_run_items_pay_rate_id", "pay_rate_id"),
     )
@@ -3796,6 +3807,40 @@ class PayRunItem(Base):
     pay_basis = Column(String(8), nullable=False)
     rate = Column(Numeric(14, 2), nullable=False)
     days = Column(Numeric(5, 2), nullable=True)
+    base_pay = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    extras = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     gross = Column(Numeric(14, 2), nullable=False)
+    sso_wage = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    sso_employee = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    sso_employer = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    tax = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    tax_special = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    other_deductions = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
     net = Column(Numeric(14, 2), nullable=False)
+    working = Column(JSONB, nullable=True)
     employee_snapshot = Column(JSONB, nullable=True)
+
+
+class PayrollRuleSet(Base):
+    """zl1a00000001: the social security or tax rates from a month on, where they come from, and who checked them.
+
+    A change clears the check: employees can't be paid with rates nobody checked.
+    """
+
+    __tablename__ = "payroll_rule_sets"
+    __table_args__ = (
+        UniqueConstraint("kind", "effective_from", name="uq_payroll_rule_sets_kind_from"),
+        CheckConstraint("kind = 'SSO' OR kind = 'TAX'", name="ck_payroll_rule_sets_kind"),
+        CheckConstraint("EXTRACT(day FROM effective_from) = 1", name="ck_payroll_rule_sets_first_of_month"),
+        CheckConstraint("(checked_at IS NULL) = (checked_by_name IS NULL)", name="ck_payroll_rule_sets_checked"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(8), nullable=False)
+    effective_from = Column(Date, nullable=False)
+    data = Column(JSONB, nullable=False)
+    source = Column(Text, nullable=True)
+    checked_by_name = Column(String(100), nullable=True)  # the person who looked them up, say the accountant
+    checked_at = Column(DateTime(timezone=True), nullable=True)
+    checked_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_payroll_rule_sets_checked_by"), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
