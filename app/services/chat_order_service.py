@@ -17,13 +17,15 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
 from app.core.pagination import ListParams, paginate, paginated_body, resolve_ordering
+from app.core.thai_address import address_values
 from app.core.unit_of_work import UnitOfWork
-from app.models import ApiKey, AuditLog, ChatOrder, Customer, Product, SalesOrder, User
+from app.models import WALK_IN_NAME, ApiKey, AuditLog, ChatOrder, Customer, Product, SalesOrder, User
+from app.repositories.customer_repository import CustomerRepository
 from app.repositories.product_repository import ProductRepository
 from app.repositories.sales_order_repository import SalesOrderRepository
-from app.schemas.chat_order_schema import ChatOrderReceive
-from app.schemas.sales_order_schema import SalesOrderCreate
-from app.services import api_key_service, product_unit_service, sales_order_service
+from app.schemas.chat_order_schema import ChatContact, ChatOrderReceive, ChatSalesOrderCreate
+from app.schemas.customer_schema import CustomerCreate
+from app.services import api_key_service, customer_service, line_service, product_unit_service, sales_order_service
 
 ONE = Decimal("1.000")
 PHONE_DIGITS = 9  # 081-234-5678 and +66 81 234 5678 end in the same nine
@@ -58,8 +60,8 @@ def receive_service(db: Session, key: ApiKey, data: ChatOrderReceive) -> tuple[i
 
 
 def _view(row: ChatOrder, order: SalesOrder | None, handled_by: str | None) -> dict:
-    fields = ("id", "channel", "message_id", "source", "sender_name", "phone", "address", "note", "message", "lines",
-              "status", "received_at", "handled_at", "sales_order_id")
+    fields = ("id", "channel", "message_id", "source", "sender_name", "line_name", "phone", "address", "note", "message",
+              "lines", "status", "received_at", "handled_at", "sales_order_id")
     return {**{name: getattr(row, name) for name in fields}, "handled_by": handled_by,
             "so_number": order.so_number if order else None, "sales_order_status": order.status if order else None}
 
@@ -76,7 +78,7 @@ def list_service(db: Session, params: ListParams) -> dict:
         query = query.filter(ChatOrder.status == params.status)
     if params.search:
         query = query.filter(or_(*(column.icontains(params.search, autoescape=True) for column in (
-            ChatOrder.sender_name, ChatOrder.phone, ChatOrder.message, SalesOrder.so_number))))
+            ChatOrder.sender_name, ChatOrder.line_name, ChatOrder.phone, ChatOrder.message, SalesOrder.so_number))))
     rows, total = paginate(query, params, resolve_ordering(params, {"id": ChatOrder.id}, "id", ChatOrder.id))
     return paginated_body([_view(*row) for row in rows], total, params, "Chat orders retrieved")
 
@@ -87,17 +89,24 @@ def detail_service(db: Session, chat_order_id: int) -> dict:
         raise AppException("Chat order not found", 404)
     row = found[0]
     waiting = row.status == "NEW"
-    return {**_view(*found), "customer": _guess_customer(db, row) if waiting else None,
+    return {**_view(*found), "line_account": line_service.account_of_order(row) is not None,
+            "customer": _guess_customer(db, row) if waiting else None,
             "guesses": _guess_lines(db, row) if waiting else []}
 
 
 def _guess_customer(db: Session, row: ChatOrder) -> dict | None:
-    """Who this is: the LINE account linked to a customer, whom they ordered as before, or the phone number."""
-    def only(query, why):
-        found = query.distinct().limit(2).all()
-        return {"id": found[0][0], "customer_name": found[0][1], "why": why} if len(found) == 1 else None
+    """Who this is: the LINE account linked to a customer, whom they ordered as before, or the phone number.
+    Never the walk-in customer: that is nobody, and would keep the next orders from getting a name too."""
+    def view(customer, why):
+        return {"id": customer.id, "customer_name": customer.customer_name, "phone": customer.phone,
+                "address": customer.address, "line_status": customer.line_status, "why": why}
 
-    customers = db.query(Customer.id, Customer.customer_name)
+    def only(query, why):
+        found = query.limit(2).all()
+        return view(found[0], why) if len(found) == 1 else None
+
+    customers = db.query(Customer).filter(Customer.is_walk_in.is_(False),
+                                          Customer.customer_name.is_distinct_from(WALK_IN_NAME))
     if row.sender_id:
         linked = customers.filter(Customer.line_user_id == row.sender_id) if row.channel == "LINE" else None
         if linked is not None and (match := only(linked, "LINE")):
@@ -107,7 +116,7 @@ def _guess_customer(db: Session, row: ChatOrder) -> dict | None:
                 .filter(ChatOrder.channel == row.channel, ChatOrder.sender_id == row.sender_id)
                 .order_by(ChatOrder.id.desc()).first())
         if last:
-            return {"id": last[0], "customer_name": last[1], "why": "BEFORE"}
+            return view(last, "BEFORE")
     digits = re.sub(r"\D", "", row.phone or "")[-PHONE_DIGITS:]
     if len(digits) < PHONE_DIGITS:
         return None
@@ -189,12 +198,53 @@ def _handled(row: ChatOrder, status: str, user: User | None) -> None:
     row.handled_by_user_id = user.id if user else None
 
 
-def create_order_service(db: Session, sales_order_repo: SalesOrderRepository, chat_order_id: int,
-                         data: SalesOrderCreate, user: User) -> dict:
-    """The draft and the link to it are one step, so a message never becomes two orders."""
+def _buyer(db: Session, customer_repo: CustomerRepository, row: ChatOrder, data: ChatSalesOrderCreate,
+           user: User) -> tuple[Customer, str]:
+    """Whose order it is, and what became of them for the history. A new customer is made only when a person says
+    so: anybody can send the order page any name and number."""
+    said = ""
+    if data.new_customer:
+        customer = customer_service.add_customer(customer_repo, CustomerCreate(
+            customer_type="INDIVIDUAL", **data.new_customer.model_dump()))
+        db.flush()
+        said = f"New customer {customer.id}. "
+    else:
+        customer = db.execute(select(Customer).where(Customer.id == data.customer_id).with_for_update()).scalar_one_or_none()
+        if customer is None:
+            raise AppException("Customer not found", 404)
+        if data.customer_contact and _keep_contact(customer, data.customer_contact):
+            said = f"Contact details kept with customer {customer.id}. "
+    if data.link_line:
+        account = line_service.account_of_order(row)
+        if account is None:
+            raise AppException("This order did not come from a LINE account", 409)
+        line_service.link_from_order(db, customer, account, user.username, row.id)
+    return customer, said
+
+
+def _keep_contact(customer: Customer, contact: ChatContact) -> bool:
+    """Fills what is empty and changes nothing that is there."""
+    if customer.stands_for_everybody:
+        raise AppException("The walk-in customer has no contact details", 409)
+    kept = {}
+    if contact.phone and not customer.phone:
+        kept["phone"] = contact.phone
+    if contact.address_parts and not contact.address_parts.is_empty() and not customer.address:
+        kept.update(address_values("address", contact.address_parts))
+    for name, value in kept.items():
+        setattr(customer, name, value)
+    return bool(kept)
+
+
+def create_order_service(db: Session, sales_order_repo: SalesOrderRepository, customer_repo: CustomerRepository,
+                         chat_order_id: int, data: ChatSalesOrderCreate, user: User) -> dict:
+    """The customer, the draft and the link to it are one step, so a message never becomes two orders and a
+    draft that can't be made leaves no customer behind."""
     with UnitOfWork(db):
         row = _lock(db, chat_order_id, "NEW")
-        order = sales_order_service.add_draft(db, sales_order_repo, data, user, detail=f"From chat order {row.id}")
+        customer, said = _buyer(db, customer_repo, row, data, user)
+        order = sales_order_service.add_draft(db, sales_order_repo, data.model_copy(update={"customer_id": customer.id}),
+                                              user, detail=f"{said}From chat order {row.id}")
         row.sales_order_id = order.id
         _handled(row, "ORDERED", user)
     return {"sales_order_id": order.id, "so_number": order.so_number, "status": order.status,

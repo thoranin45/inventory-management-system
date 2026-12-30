@@ -100,10 +100,12 @@ def _record(client, headers, bill, notice_id, transaction=None, amount=TOTAL, **
         **({"bank_transaction_id": transaction["id"], "received_date": transaction["day"]} if transaction else {}), **more})
 
 
-def _told() -> list[OutboxMessage]:
+def _told(*kinds) -> list[OutboxMessage]:
+    """What came of the slips, unless other kinds are asked for."""
     with TestingSessionLocal() as db:
-        return list(db.scalars(select(OutboxMessage).where(
-            OutboxMessage.event_type == payment_notice_service.PAYMENT_EVENT).order_by(OutboxMessage.id)))
+        rows = db.scalars(select(OutboxMessage).where(
+            OutboxMessage.event_type == payment_notice_service.PAYMENT_EVENT).order_by(OutboxMessage.id)).all()
+    return [r for r in rows if r.payload["kind"] in (kinds or ("received", "refused"))]
 
 
 # --- who sees which bills -----------------------------------------------------------------
@@ -209,6 +211,17 @@ def test_a_slip_only_waits_for_a_person(client, admin_headers, warehouse_headers
         assert client.get(NOTICES + path).status_code == 401
     bell = _data(client.get(f"{API}/attention/bell", headers=admin_headers))["items"]
     assert {"code": "PAYMENT_NOTICES", "count": 1} in bell
+
+
+def test_the_customer_is_told_that_the_slip_is_in(client, bill, order):
+    slips = [(_new_slip(), {"bills": str(bill["id"])}), (_new_slip(), {"order": order["token"]})]
+    for content, about in slips:
+        _data(_pay(client, content=content, amount="1234.50", **about), 201)
+        _data(_pay(client, content=content, amount="1234.50", **about))
+    for_bill, for_order = (m.payload["text"] for m in _told("slip"))
+    assert for_bill == (f"ได้รับสลิปแล้วครับ 1,234.50 บาท\nใบแจ้งหนี้ {bill['invoice_number']}\n\n"
+                        "ร้านกำลังตรวจว่าเงินเข้าแล้ว เสร็จแล้วจะแจ้งในแชตนี้ครับ")
+    assert for_order.splitlines()[1].startswith("ออเดอร์ SO-") and _told() == []
 
 
 def test_one_slip_pays_one_thing(client, admin_headers, bill, make_order, order, customer):  # noqa: F811
@@ -441,10 +454,11 @@ def test_handled_twice_at_once_is_handled_once(client, admin_headers, order):
 def test_the_answer_goes_out_once_and_uat_sends_none(client, admin_headers, live, bill):  # noqa: F811
     _data(_do(client, admin_headers, _noticed(client, bills=str(bill["id"])), "refuse", reason="ไม่พบเงิน"))
     transport = Transport()
-    assert _dispatch(mode="simulate", transport=transport) == {"SIMULATED": 1} and transport.calls == []
+    assert _dispatch(mode="simulate", transport=transport) == {"SIMULATED": 2} and transport.calls == []
     _data(_do(client, admin_headers, _noticed(client, bills=str(bill["id"])), "refuse", reason="ไม่พบเงินอีก"))
-    assert _dispatch(transport=transport) == {"SENT": 1}
-    ((path, body, retry_key),) = transport.calls
+    assert _dispatch(transport=transport) == {"SENT": 2}
+    assert ["ได้รับสลิปแล้ว" in body["messages"][0]["text"] for _, body, _ in transport.calls] == [True, False]
+    (path, body, retry_key) = transport.calls[1]
     assert path == "/v2/bot/message/push" and body["to"] == USER and retry_key
 
 
@@ -466,7 +480,7 @@ def test_nobody_else_is_told_and_the_decision_stands(client, admin_headers, live
     assert len(_told()) == 1, "only the one from before the change"
     if change != "off":
         transport = Transport()
-        assert _dispatch(transport=transport) == {"CANCELLED": 1} and transport.calls == []
+        assert _dispatch(transport=transport) == {"CANCELLED": 3} and transport.calls == [], "nor that the two slips are in"
 
 
 def test_a_message_of_a_vanished_notice_is_not_sent():

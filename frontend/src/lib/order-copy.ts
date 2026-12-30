@@ -107,11 +107,19 @@ export function shipErrorMessage(message: string | undefined): KeyedMessage | Ve
   return shortStockMessage(message);
 }
 
+/** Only for the draft of a chat order, which can make or link its customer. */
+const CHAT_ORDER_ERROR: Record<string, MessageKey> = {
+  "Someone has already handled this chat order": "chatOrders.errHandled",
+  "Customer already exists": "chatOrders.errNameTaken",
+  "This customer is already linked to another LINE account": "chatOrders.errOtherLine",
+};
+
 /** A refused save of a quotation or an order: a message with a translation, or the backend's text. */
 export function saveErrorMessage(userMessage: string): KeyedMessage | VerbatimMessage {
   const m = /^The units of (.+) have changed\. Choose the unit again$/.exec(userMessage);
   if (m) return { key: "lineUnit.errChanged", vars: { name: m[1] } };
   if (/^Product not found: \d+$/.test(userMessage)) return { key: "orders.errProductGone" };
+  if (CHAT_ORDER_ERROR[userMessage]) return { key: CHAT_ORDER_ERROR[userMessage] };
   return shipErrorMessage(userMessage) ?? { verbatim: userMessage };
 }
 

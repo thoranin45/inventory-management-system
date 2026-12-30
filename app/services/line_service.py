@@ -40,7 +40,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.unit_of_work import UnitOfWork
-from app.models import AuditLog, CompanyProfile, Customer, DocumentLink, LineLinkCode, OutboxMessage, User
+from app.models import AuditLog, ChatOrder, CompanyProfile, Customer, DocumentLink, LineLinkCode, OutboxMessage, User
 from app.services.document_pdf import KINDS, DocumentKind
 from app.services.outbox_service import jsonable
 
@@ -69,6 +69,8 @@ MAX_WEBHOOK_EVENTS = 100
 THAI_TZ = timezone(timedelta(hours=7))  # Thailand has no daylight saving
 BUDDHIST_ERA_OFFSET = 543
 _MONTHS_TH = ("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
+
+NOT_FOR_WALK_IN = "This customer stands for everybody without a name, so it can't be linked to LINE"
 
 TEXT_LINKED = "เชื่อมต่อ LINE {company}เรียบร้อยแล้ว\nต่อไปเอกสาร เช่น ใบเสนอราคา ใบแจ้งหนี้ และใบเสร็จรับเงิน จะส่งถึงคุณทางนี้"
 TEXT_ALREADY = "บัญชี LINE นี้เชื่อมต่อไว้แล้ว"
@@ -180,6 +182,7 @@ def customer_line_service(db: Session, customer_id: int) -> dict:
     return {
         "customer_id": customer.id,
         "status": customer.line_status,
+        "can_link": not customer.stands_for_everybody,
         "linked_at": jsonable(customer.line_linked_at),
         "unfollowed_at": jsonable(customer.line_unfollowed_at),
         "open_code_expires_at": jsonable(code.expires_at) if code else None,
@@ -193,6 +196,8 @@ def create_link_code_service(db: Session, customer_id: int, user: User) -> dict:
     code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
     with UnitOfWork(db):
         customer = _customer(db, customer_id, lock=True)
+        if customer.stands_for_everybody:
+            _fail(status.HTTP_409_CONFLICT, NOT_FOR_WALK_IN)
         _revoke_open_codes(db, customer.id, now)
         row = LineLinkCode(customer_id=customer.id, code_hash=code_hash(code), created_by=user.username,
                            created_at=now, expires_at=now + timedelta(days=settings.line_link_code_days))
@@ -244,6 +249,32 @@ def _follow(db: Session, user_id: str, *, followed: bool) -> int:
     return result.rowcount or 0
 
 
+def account_of_order(row: ChatOrder) -> str | None:
+    """The LINE user id of who sent a chat order, when it came from one."""
+    return row.sender_id if row.channel == "LINE" and _USER_ID_RE.fullmatch(row.sender_id or "") else None
+
+
+def link_account(db: Session, customer: Customer, user_id: str, by: str, how: str) -> None:
+    """From now on this LINE account gets the customer's documents and sees their bills. The caller owns the
+    transaction, holds the customer's row and knows that the account is theirs."""
+    customer.line_user_id = user_id
+    customer.line_linked_at = _now()
+    customer.line_unfollowed_at = None
+    _audit(db, by, "LINE_LINKED", "customers", customer.id, f"Customer {customer.id} linked to LINE {how}")
+
+
+def link_from_order(db: Session, customer: Customer, user_id: str, by: str, chat_order_id: int) -> None:
+    """Staff say the LINE account an order came from is this customer's. A link that is there is not replaced."""
+    if customer.stands_for_everybody:
+        _fail(status.HTTP_409_CONFLICT, NOT_FOR_WALK_IN)
+    if customer.line_user_id == user_id:
+        return
+    if customer.line_user_id is not None:
+        _fail(status.HTTP_409_CONFLICT, "This customer is already linked to another LINE account")
+    _revoke_open_codes(db, customer.id, _now())
+    link_account(db, customer, user_id, by, f"from chat order {chat_order_id}")
+
+
 def use_link_code(db: Session, user_id: str, code: str, by: str) -> str:
     """Link the LINE account to the code's customer: ``linked``, ``already`` (this account used it),
     ``invalid``, or ``unknown`` when there was never such a code. The caller owns the transaction."""
@@ -258,12 +289,10 @@ def use_link_code(db: Session, user_id: str, code: str, by: str) -> str:
     if row.revoked_at is not None or _aware(row.expires_at) <= now:
         return "invalid"
     customer = db.execute(select(Customer).where(Customer.id == row.customer_id).with_for_update()).scalar_one()
-    customer.line_user_id = user_id
-    customer.line_linked_at = now
-    customer.line_unfollowed_at = None
+    if customer.stands_for_everybody:  # a code made before it was the walk-in customer
+        return "invalid"
     row.used_at = now
-    _audit(db, by, "LINE_LINKED", "customers", customer.id,
-           f"Customer {customer.id} linked to LINE with code #{row.id}")
+    link_account(db, customer, user_id, by, f"with code #{row.id}")
     return "linked"
 
 

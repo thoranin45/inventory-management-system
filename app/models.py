@@ -866,6 +866,10 @@ class AuditLog(Base):
     # NULL on pre-revision history, whose naive created_at zone is unproven.
     recorded_at_utc = Column(DateTime(timezone=True), server_default=func.now())
 
+
+WALK_IN_NAME = "ลูกค้าทั่วไป"
+
+
 class Customer(Base):
     __tablename__ = "customers"
 
@@ -886,6 +890,8 @@ class Customer(Base):
         CheckConstraint("line_user_id ~ '^U[0-9a-f]{32}$'", name="ck_customers_line_user_id_format"),
         Index("ix_customers_line_user_id", "line_user_id"),
         Index("uq_customers_walk_in", "is_walk_in", unique=True, postgresql_where=text("is_walk_in")),
+        # zi1a00000001: whoever is linked sees the customer's bills, and these are everybody's.
+        CheckConstraint("NOT is_walk_in OR line_user_id IS NULL", name="ck_customers_walk_in_not_linked"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -910,6 +916,11 @@ class Customer(Base):
     line_unfollowed_at = Column(DateTime(timezone=True), nullable=True)
     # zc1a00000001: the one customer who stands for everybody who buys at the counter without giving a name.
     is_walk_in = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+    @property
+    def stands_for_everybody(self) -> bool:
+        """The walk-in customer, also before the first counter sale takes the one the shop named so."""
+        return bool(self.is_walk_in) or self.customer_name == WALK_IN_NAME
 
     @property
     def line_status(self) -> str:
@@ -3363,6 +3374,7 @@ class ChatOrder(Base):
     source = Column(String(100), nullable=False)  # the name of the key it came in with
     sender_id = Column(String(100), nullable=True)  # who wrote it, as the chat app knows them
     sender_name = Column(String(255), nullable=True)
+    line_name = Column(String(100), nullable=True)  # zi1a00000001: what LINE calls them, to find their chat by
     phone = Column(String(50), nullable=True)
     address = Column(String(500), nullable=True)
     note = Column(String(1000), nullable=True)  # zb1a00000001: "leave it with the guard"

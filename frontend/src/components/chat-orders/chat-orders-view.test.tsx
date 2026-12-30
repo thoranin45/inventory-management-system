@@ -12,7 +12,8 @@ vi.mock("@/lib/query/line-orders", () => ({
   useSendShort: () => ({ mutate: line.send, ...line.result }),
 }));
 const state = vi.hoisted(() => ({
-  role: "ADMIN", push: vi.fn(), target: vi.fn(), save: vi.fn(), aside: vi.fn(), addCustomer: vi.fn(), query: vi.fn(), chat: null as unknown,
+  role: "ADMIN", push: vi.fn(), target: vi.fn(), save: vi.fn(), aside: vi.fn(), query: vi.fn(), chat: null as unknown, customers: [] as unknown[],
+  result: { isPending: false, isError: false, error: null as unknown },
 }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: { role: state.role } }) }));
 vi.mock("next/navigation", () => ({
@@ -29,11 +30,11 @@ vi.mock("@/lib/query/chat-orders", async (original) => ({
   useSetChatOrderAside: () => ({ mutateAsync: state.aside, isPending: false }),
 }));
 vi.mock("@/lib/query/sales", () => ({
-  useSaveSalesOrder: (target: unknown) => (state.target(target), { mutate: state.save, isPending: false, isError: false }),
-  useCustomerSearch: () => ({ data: [], isFetching: false }),
+  useSaveSalesOrder: (target: unknown) => (state.target(target), { mutate: state.save, ...state.result }),
+  useCustomerSearch: () => ({ data: state.customers, isFetching: false }),
   useSellableStock: () => ({ data: {} }),
 }));
-vi.mock("@/lib/query/master-data", () => ({ useCreateCustomer: () => ({ mutateAsync: state.addCustomer, isPending: false }) }));
+vi.mock("@/lib/query/master-data", () => ({ useCreateCustomer: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
 vi.mock("@/lib/query/hooks", () => ({ useGlobalSearch: () => ({ data: { results: [] }, isFetching: false }) }));
 vi.mock("@/lib/api/browser", () => ({
   bffJson: async (path: string) => ({
@@ -50,11 +51,12 @@ const guess = (extra: Partial<ChatOrderDetail["guesses"][number]>): ChatOrderDet
   written: "?", product_id: null, product_name: null, sku: null, unit_id: null, unit_factor: "1.000", quantity: null, unit_price: null, ...extra,
 });
 const WATER = guess({ written: "น้ำดื่ม 2 ลัง", product_id: 5, product_name: "Drinking water", sku: "WATER", unit_id: 2, unit_factor: "12.000", quantity: "2", unit_price: "100.00" });
+const MAE = { id: 3, customer_name: "Mae Shop", phone: "0811111111", address: "9 Silom", line_status: "NONE", why: "PHONE" } as const;
 const chat = (extra: Partial<ChatOrderDetail> = {}) =>
   chatOrderDetailSchema.parse({
     id: 12, channel: "LINE", source: "n8n", sender_name: "Khun Mae", phone: "0811111111", address: "1 Rama IV", message: "น้ำดื่ม 2 ลัง\nส่งบ้าน", lines: [],
     status: "NEW", received_at: "2026-12-23T03:00:00Z", handled_at: null, handled_by: null, sales_order_id: null, so_number: null, sales_order_status: null,
-    customer: { id: 3, customer_name: "Mae Shop", why: "PHONE" }, guesses: [WATER], ...extra,
+    customer: MAE, guesses: [WATER], ...extra,
   });
 
 async function open(extra: Partial<ChatOrderDetail> = {}) {
@@ -69,6 +71,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.role = "ADMIN";
   state.chat = null;
+  state.customers = [];
+  state.result = { isPending: false, isError: false, error: null };
   state.aside.mockResolvedValue({});
 });
 
@@ -115,6 +119,94 @@ describe("not enough stock for a chat order", () => {
   });
 });
 
+describe("whose order it is", () => {
+  const create = async ({ user, drawer }: Awaited<ReturnType<typeof open>>) => {
+    await user.click(drawer.getByRole("button", { name: "Create draft order" }));
+    await waitFor(() => expect(state.save).toHaveBeenCalled());
+    return state.save.mock.lastCall![0];
+  };
+  const parts = expect.objectContaining({ line: "1 Rama IV" });
+  const link = { name: /^Link the LINE account/ };
+
+  it("makes somebody new a customer with the order: name, phone, address and LINE", async () => {
+    const page = await open({ customer: null, line_account: true, line_name: "MaeMae" });
+    expect(page.drawer.getByText("Name in LINE: MaeMae")).toBeInTheDocument();
+    const card = within(page.drawer.getByRole("region", { name: "New customer" }));
+    expect(card.getByRole("checkbox", { name: 'Link the LINE account "MaeMae" to this customer' })).toBeChecked();
+    await page.user.type(card.getByLabelText("Customer name"), " Jai");
+    expect(await create(page)).toMatchObject({ new_customer: { customer_name: "Khun Mae Jai", phone: "0811111111", address_parts: parts }, link_line: true });
+    expect(state.save.mock.lastCall![0]).not.toHaveProperty("customer_id");
+  });
+
+  it("keeps only what the person who checks it leaves ticked, and needs a name", async () => {
+    const page = await open({ customer: null, line_account: true });
+    const name = page.drawer.getByLabelText("Customer name");
+    await page.user.clear(name);
+    await page.user.click(page.drawer.getByRole("button", { name: "Create draft order" }));
+    expect(await page.drawer.findByText("Enter the customer's name")).toBeInTheDocument();
+    expect(name).toHaveFocus();
+    expect(state.save).not.toHaveBeenCalled();
+    await page.user.type(name, "Mae");
+    await page.user.click(page.drawer.getByRole("checkbox", { name: /ship-to address below/ }));
+    await page.user.click(page.drawer.getByRole("checkbox", link));
+    const sent = await create(page);
+    expect(sent.new_customer).toEqual({ customer_name: "Mae", phone: "0811111111", address_parts: null });
+    expect(sent).not.toHaveProperty("link_line");
+  });
+
+  it("says what to do when the name is taken", async () => {
+    state.result = { isPending: false, isError: true, error: new ApiError({ status: 409, kind: "conflict", message: "Customer already exists" }) };
+    const { drawer } = await open({ customer: null });
+    expect(drawer.getByText(/choose them from the list/)).toBeInTheDocument();
+  });
+
+  it("asks for a customer when the chat gives no name", async () => {
+    state.chat = chat({ customer: null, sender_name: null });
+    render(<QueryClientProvider client={new QueryClient()}><ChatOrdersView /></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("row", { name: /Name unknown/ }));
+    const drawer = within(await screen.findByRole("dialog"));
+    expect(drawer.queryByRole("region", { name: "New customer" })).toBeNull();
+    await user.click(drawer.getByRole("button", { name: "Add a new customer (person)" }));
+    expect(drawer.getByRole("region", { name: "New customer" })).toBeInTheDocument();
+  });
+
+  it("fills in what a customer we have is missing, and links LINE only when told to", async () => {
+    const page = await open({ line_account: true, customer: { ...MAE, address: null } });
+    expect(page.drawer.getByRole("checkbox", { name: "Keep this ship-to address with the customer (it is empty now)" })).toBeChecked();
+    expect(page.drawer.getByRole("checkbox", link)).not.toBeChecked();
+    expect(page.drawer.getByText(/will see every bill of this customer/)).toBeInTheDocument();
+    const sent = await create(page);
+    expect(sent).toMatchObject({ customer_id: 3, customer_contact: { address_parts: parts } });
+    expect(sent.customer_contact).not.toHaveProperty("phone");
+    expect(sent).not.toHaveProperty("link_line");
+    await page.user.click(page.drawer.getByRole("checkbox", link));
+    expect(await create(page)).toMatchObject({ customer_id: 3, link_line: true });
+  });
+
+  it("offers nothing to keep or link for a complete, linked or walk-in customer", async () => {
+    const linked = await open({ line_account: true, customer: { ...MAE, line_status: "LINKED", why: "LINE" } });
+    expect(linked.drawer.queryByRole("checkbox")).toBeNull();
+    cleanup();
+
+    state.customers = [{ id: 1, customer_name: "Walk-in", line_status: "NONE", stands_for_everybody: true }];
+    const page = await open({ line_account: true, customer: { ...MAE, address: null } });
+    await page.user.click(page.drawer.getByRole("checkbox", link));
+    await page.user.click(page.drawer.getAllByText("Mae Shop")[0]);
+    await page.user.click(await screen.findByRole("button", { name: /Walk-in/ }));
+    expect(page.drawer.queryByRole("checkbox")).toBeNull();
+    expect(page.drawer.getByText(/can't keep an address or a LINE account/)).toBeInTheDocument();
+    const sent = await create(page);
+    expect(sent.customer_id).toBe(1);
+    expect(sent).not.toHaveProperty("customer_contact");
+    expect(sent).not.toHaveProperty("link_line");
+
+    // the guess was wrong and the walk-in customer keeps nothing: add them instead
+    await page.user.click(page.drawer.getByRole("button", { name: "Someone else: add a new customer" }));
+    expect(await create(page)).toMatchObject({ new_customer: { customer_name: "Khun Mae" }, link_line: true });
+  });
+});
+
 describe("ChatOrdersView", () => {
   it("starts with the ones that wait and says where to connect a chat", () => {
     render(<ChatOrdersView />);
@@ -147,19 +239,17 @@ describe("ChatOrdersView", () => {
     expect(state.push).toHaveBeenLastCalledWith("/sales/40");
   });
 
-  it("puts an address written in one go into its fields, for the order and for a new customer", async () => {
+  it("puts an address written in one go into its fields, for the order and for the new customer", async () => {
     const { user, drawer } = await open({ customer: null, address: "123 หมู่ 4 ต.หินตั้ง อ.บ้านไผ่ จ.ขอนแก่น 40110" });
     const address_parts = expect.objectContaining({
       house_no: "123", moo: "4", subdistrict: "หินตั้ง", district: "บ้านไผ่", province: "ขอนแก่น", postal_code: "40110", line: null,
     });
-    await user.click(drawer.getByRole("button", { name: "Add a new customer (person)" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Add a new customer (person)" }));
-    state.addCustomer.mockResolvedValueOnce({ id: 9, customer_name: "Khun Mae" });
-    await user.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(state.addCustomer).toHaveBeenCalledWith(expect.objectContaining({ address_parts })));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a new customer (person)" })).not.toBeInTheDocument());
     await user.click(drawer.getByRole("button", { name: "Create draft order" }));
-    await waitFor(() => expect(state.save.mock.calls[0][0].ship_to).toEqual({ name: "Khun Mae", phone: "0811111111", address_parts, note: null }));
+    await waitFor(() => expect(state.save.mock.calls[0][0]).toEqual({
+      new_customer: { customer_name: "Khun Mae", phone: "0811111111", address_parts },
+      ship_to: { name: "Khun Mae", phone: "0811111111", address_parts, note: null },
+      sales_channel: "LINE", items: [expect.objectContaining({ product_id: 5 })],
+    }));
   });
 
   it("sends the customer's note along with the address, and keeps it for us when there is none", async () => {
@@ -179,6 +269,7 @@ describe("ChatOrdersView", () => {
 
   it("leaves what is not certain empty, and does not save it that way", async () => {
     const { user, drawer } = await open({ customer: null, guesses: [WATER, guess({ written: "สบู่ 3 พาเลท" })] });
+    await user.click(drawer.getByRole("button", { name: "A customer we have: choose from the list" }));
     await user.click(drawer.getByRole("button", { name: "Create draft order" }));
     expect(await drawer.findByText("Choose a customer")).toBeInTheDocument();
     expect(drawer.getByText("Choose a product")).toBeInTheDocument();
@@ -187,25 +278,6 @@ describe("ChatOrdersView", () => {
     await user.click(drawer.getByRole("button", { name: "Remove line 1" }));
     expect(drawer.queryByText(/น้ำดื่ม 2 ลัง$/)).not.toBeInTheDocument();
     expect(drawer.getByText("The customer wrote: สบู่ 3 พาเลท")).toBeInTheDocument();
-  });
-
-  it("adds the person as a customer without sending the order", async () => {
-    const { user, drawer } = await open({ customer: null });
-    state.addCustomer.mockRejectedValueOnce(new ApiError({ status: 409, kind: "conflict", message: "Customer already exists" }));
-    await user.click(drawer.getByRole("button", { name: "Add a new customer (person)" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Add a new customer (person)" }));
-    expect([dialog.getByLabelText("Phone"), dialog.getByLabelText("Address")].map((i) => (i as HTMLInputElement).value)).toEqual(["0811111111", "1 Rama IV"]);
-    await user.click(dialog.getByRole("button", { name: "Save" }));
-    expect(await dialog.findByRole("alert")).toHaveTextContent(/already/i);
-
-    await user.type(dialog.getByLabelText("Customer name"), " 2");
-    state.addCustomer.mockResolvedValueOnce({ id: 9, customer_name: "Khun Mae 2" });
-    await user.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a new customer (person)" })).not.toBeInTheDocument());
-    expect(state.addCustomer.mock.lastCall![0]).toMatchObject({ customer_name: "Khun Mae 2", customer_type: "INDIVIDUAL", phone: "0811111111" });
-    expect(state.save).not.toHaveBeenCalled();
-    await user.click(drawer.getByRole("button", { name: "Create draft order" }));
-    await waitFor(() => expect(state.save.mock.calls[0][0].customer_id).toBe(9));
   });
 
   it("sets a message aside, and says so when someone was faster", async () => {

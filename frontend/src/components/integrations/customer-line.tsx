@@ -85,6 +85,7 @@ export function CustomerLinePanel({ customerId, customerName }: { customerId: nu
       {s && !s.line.configured ? (
         <p className="text-[12px] text-[var(--muted)]">{t("integrations.lineNotConfiguredNote")}</p>
       ) : null}
+      {s?.can_link === false ? <p className="text-[12px] text-[var(--muted)]">{t("integrations.lineNotForWalkIn")}</p> : null}
       {s?.status === "BLOCKED" ? <p className="text-[12px] text-[var(--muted)]">{t("integrations.lineBlockedNote")}</p> : null}
 
       {code ? (
@@ -113,10 +114,12 @@ export function CustomerLinePanel({ customerId, customerName }: { customerId: nu
 
       <FormAlert error={error} />
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" disabled={makeCode.isPending || !s} onClick={() => void create()}>
-          <KeyRound aria-hidden className="h-4 w-4" />
-          {s?.status === "NONE" && !code ? t("integrations.lineMakeCode") : t("integrations.lineNewCode")}
-        </Button>
+        {s?.can_link === false ? null : (
+          <Button type="button" variant="secondary" disabled={makeCode.isPending || !s} onClick={() => void create()}>
+            <KeyRound aria-hidden className="h-4 w-4" />
+            {s?.status === "NONE" && !code ? t("integrations.lineMakeCode") : t("integrations.lineNewCode")}
+          </Button>
+        )}
         {s && s.status !== "NONE" ? (
           confirming ? (
             <span className="flex flex-wrap items-center gap-2 text-[12.5px]">

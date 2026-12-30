@@ -26,8 +26,10 @@ LOGIN = f"{API}/public/line-login"
 
 @pytest.fixture(autouse=True)
 def nobody_is_linked():
-    """Customers outlive each test, and one that blocked the shop would silence the next."""
+    """Customers and orders outlive each test: one that blocked the shop, or many orders in one day, would
+    silence the next."""
     with TestingSessionLocal() as db:
+        db.execute(text("UPDATE chat_orders SET received_at = received_at - interval '2 days'"))
         db.execute(text("UPDATE customers SET line_user_id = NULL, line_linked_at = NULL, line_unfollowed_at = NULL"))
         db.commit()
 
@@ -49,12 +51,12 @@ def _session(user=USER) -> dict:
     return {"X-Shop-Session": login._signed("ims-line-session", user, 60)}
 
 
-def _sent(client, product, user=USER, **fields) -> dict:
+def _sent(client, product, user=USER, code=201, **fields) -> dict:
     """An order from the page, by a customer signed in with LINE."""
     body = {"order_key": str(uuid4()), "name": "คุณตัวอย่าง", "phone": "081-111-1111", "address": "99/9 ถนนตัวอย่าง",
             "note": None, "lines": [{"product_id": product["id"], "unit_id": product["units"][1]["unit_id"],
                                      "quantity": "2", "unit_price": "100.00"}], **fields}
-    return _data(client.post(ORDERS, json=body, headers=_session(user) if user else {}), 201)
+    return _data(client.post(ORDERS, json=body, headers=_session(user) if user else {}), code)
 
 
 def _drafted(client, headers, product, chat, cartons=2, **fields) -> int:
@@ -84,6 +86,56 @@ def _rows(kind=None) -> list[OutboxMessage]:
     return [r for r in rows if kind in (None, r.payload["kind"])]
 
 
+# --- the order is in ---------------------------------------------------------------------
+
+def test_the_customer_is_told_what_the_shop_received(client, admin_headers, line, line_login, goods, db_session):  # noqa: F811
+    key = str(uuid4())
+    chat = _sent(client, goods, order_key=key)
+    assert _sent(client, goods, code=200, order_key=key)["id"] == chat["id"], "a lost answer, sent again"
+    (row,) = _rows()
+    assert row.payload == {"kind": "received", "chat_order_id": chat["id"], "sales_order_id": None, "requested_by": None, "text": (
+        f"ได้รับออเดอร์เลขที่ {chat['id']} แล้วครับ\n• {goods['product_name']} 2 {goods['units'][1]['unit_name']} = 200.00 บาท\n"
+        "รวมค่าสินค้า 200.00 บาท\nจัดส่งที่ 99/9 ถนนตัวอย่าง\n\n"
+        "ร้านกำลังเช็กของ แล้วจะแจ้งยอดรวมกับค่าส่งในแชตนี้ ยังไม่ต้องโอนตอนนี้ครับ\n\n"
+        f"ดูสถานะออเดอร์: https://shop.example.com/shop?view=order&order={chat['token']}")}
+    assert dispatcher.dispatch_due(TestingSessionLocal) == {"SIMULATED": 1}
+    assert db_session.query(AuditLog).filter_by(table_name="chat_orders", record_id=chat["id"]).count() == 0, \
+        "the log is of what the shop does"
+
+    _sent(client, goods, pickup=True, address=None)
+    said = _rows()[-1].payload["text"]
+    assert "มารับเองที่ร้าน" in said and "ค่าส่ง" not in said and "จัดส่ง" not in said
+
+
+def test_one_account_cannot_use_up_the_messages_of_the_month(client, line, line_login, goods, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(line_order_service, "RECEIVED_A_DAY", 2)
+    busy, other = (f"U{uuid4().hex}" for _ in range(2))
+    chats = [_sent(client, goods, user=user)["id"] for user in (busy, busy, busy, other)]
+    assert [r.payload["chat_order_id"] for r in _rows("received")] == [chats[0], chats[1], chats[3]]
+
+
+def test_a_long_order_fits_in_one_message(client, admin_headers, line, line_login, goods, db_session):  # noqa: F811
+    chat = db_session.get(ChatOrder, _sent(client, goods)["id"])
+    chat.lines, chat.address = [{**chat.lines[0], "text": "ก" * 255, "quantity": "9999999.999"}] * 50, "ข" * 500
+    said = line_order_service._received_text(chat)
+    assert len(said) < 5000 and said.count("•") == 12 and "และอีก 38 รายการ\nรวมค่าสินค้า 49,999,999,995.00 บาท" in said
+
+
+@pytest.mark.parametrize("case", ["off", "nobody", "blocked", "dismissed"])
+def test_ordering_goes_on_when_nobody_can_be_told(client, admin_headers, line, line_login, goods, db_session,  # noqa: F811
+                                                  monkeypatch, case):
+    if case == "off":
+        monkeypatch.setattr(settings, "outbound_mode", "off")
+    if case == "blocked":
+        db_session.add(Customer(customer_name=uuid4().hex, line_user_id=USER, line_unfollowed_at=datetime.now(timezone.utc)))
+        db_session.commit()
+    chat = _sent(client, goods, user=None if case == "nobody" else USER)
+    assert len(_rows()) == (case == "dismissed")
+    if case == "dismissed":  # before it went out
+        _data(client.post(f"{CHATS}/{chat['id']}/dismiss", headers=admin_headers))
+        assert dispatcher.dispatch_due(TestingSessionLocal) == {"CANCELLED": 1}
+
+
 # --- signing in with LINE -----------------------------------------------------------------
 
 class Line:
@@ -102,17 +154,18 @@ def test_signing_in_with_line_gives_a_session_for_the_order_page_only(client, li
     start = _data(client.post(f"{LOGIN}/start"))
     asked = {k: v[0] for k, v in parse_qs(urlsplit(start["url"]).query).items()}
     assert start["url"].startswith("https://access.line.me/oauth2/v2.1/authorize?")
-    assert asked["client_id"] == "1234567890" and asked["state"] == start["state"] and asked["scope"] == "openid"
+    assert asked["client_id"] == "1234567890" and asked["state"] == start["state"] and asked["scope"] == "openid profile"
     assert asked["redirect_uri"] == "https://shop.example.com/api/public/line-login/callback"
     assert "login-secret-for-tests" not in start["url"]
 
-    fake = Line()
+    user = f"U{uuid4().hex}"
+    fake = Line(sub=user)
     monkeypatch.setattr(login, "http_transport", fake)
     done = _data(client.post(f"{LOGIN}/finish", json={"code": "one-time", "state": start["state"]}))
     (_, token_form), (_, verify_form) = fake.calls
     assert token_form["code"] == "one-time" and token_form["client_secret"] == "login-secret-for-tests"
     assert verify_form["nonce"] == asked["nonce"], "the answer is for this very sign-in"
-    assert login.user_of(done["session"]) == USER
+    assert login.user_of(done["session"]) == user
     mine = _data(client.get(ORDERS, headers={"X-Shop-Session": done["session"]}))
     assert mine == {"signed_in": True, "orders": []}
     assert client.get(f"{API}/products", headers={"Authorization": f"Bearer {done['session']}"}).status_code == 401
@@ -283,7 +336,7 @@ def test_a_message_that_failed_can_be_sent_again(client, admin_headers, live, li
     order_id = _confirmed(client, admin_headers, goods, _sent(client, goods))
     _data(_tell(client, admin_headers, order_id))
     full = Transport((429, {"message": "You have reached your monthly limit."}))
-    assert dispatcher.dispatch_due(TestingSessionLocal, line_transport=full) == {"DEAD": 1}
+    assert dispatcher.dispatch_due(TestingSessionLocal, line_transport=full) == {"DEAD": 2}, "that the order is in, too"
     total = _news(client, admin_headers, order_id)["total"]
     assert total["told"] is False and "quota" in total["sent"][0]["last_error"]
     _data(_tell(client, admin_headers, order_id))
@@ -308,7 +361,7 @@ def test_shipping_tells_the_customer_and_a_later_number_is_news(client, admin_he
     assert shipped["told"] is False and "ขนส่ง ขนส่งตัวอย่าง\nเลขพัสดุ TH0001" in shipped["text"]
     _data(_tell(client, admin_headers, order_id, "shipped"))
     assert len(_rows("shipped")) == 2
-    assert dispatcher.dispatch_due(TestingSessionLocal) == {"SIMULATED": 2}, "UAT calls nobody"
+    assert dispatcher.dispatch_due(TestingSessionLocal) == {"SIMULATED": 3}, "UAT calls nobody"
 
 
 @pytest.mark.parametrize("case", ["off", "no address", "pickup", "nobody", "blocked"])
@@ -326,7 +379,7 @@ def test_shipping_goes_on_when_nobody_can_be_told(client, admin_headers, line, l
         customer.line_user_id, customer.line_unfollowed_at = USER, datetime.now(timezone.utc)
         db_session.commit()
     _data(client.post(f"{ORDER_PAGES}/{order_id}/ship-in-one-step", headers=admin_headers))
-    assert _rows() == []
+    assert _rows("shipped") == []
     news = _news(client, admin_headers, order_id)
     assert news["recipient"] == {"nobody": "NONE", "blocked": "BLOCKED"}.get(case, "LINKED")
     if case in ("off", "no address", "nobody", "blocked"):
@@ -363,7 +416,7 @@ def test_a_queued_message_is_checked_again_when_it_goes_out(client, admin_header
         db.execute(text(change), {"o": order_id})
         db.commit()
     nobody = Transport()
-    assert dispatcher.dispatch_due(TestingSessionLocal, line_transport=nobody) == {"CANCELLED": 1}
+    assert dispatcher.dispatch_due(TestingSessionLocal, line_transport=nobody) == {"CANCELLED": 2}, "that the order is in, too"
     assert nobody.calls == [] and said in _rows("total")[0].last_error
 
 

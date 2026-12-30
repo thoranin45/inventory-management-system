@@ -20,6 +20,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
 import { useChatOrders } from "@/lib/query/chat-orders";
 import { ChatOrderDrawer } from "./chat-order-drawer";
+import { LineName } from "./line-name";
 import { ChatOrderStatusBadge } from "./status-badge";
 
 const TABS = [...CHAT_ORDER_STATUSES, "all"] as const;
@@ -52,6 +53,7 @@ export function ChatOrdersView() {
     <span className="flex flex-wrap items-center gap-2">
       <span className="font-medium">{row.sender_name ?? t("chatOrders.noName")}</span>
       <ChannelChip channel={row.channel} />
+      <LineName chat={row} />
     </span>
   );
   const received = (row: ChatOrder) => <span className="tnum whitespace-nowrap">{formatBusinessDateTime(row.received_at, locale)}</span>;

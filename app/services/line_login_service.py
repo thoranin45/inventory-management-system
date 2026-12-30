@@ -7,9 +7,11 @@ Inside LINE's own browser the sign-in needs no password; the first time LINE ask
 allow it. LINE hands our callback a code, and only the server trades it, with the channel's
 secret, for an ID token that LINE then checks again. The browser never tells us a user id.
 
-The result is a short signed text the Next.js app keeps in an HttpOnly cookie. It opens the order
-page's own data for that LINE account and nothing else: it is not a sign-in to IMS.
+The result is a short signed text (the user id and what LINE calls them) the Next.js app keeps in an
+HttpOnly cookie. It opens the order page's own data for that LINE account and nothing else: it is not a
+sign-in to IMS.
 """
+import base64
 import hashlib
 import hmac
 import re
@@ -22,6 +24,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.exceptions import AppException
+from app.schemas.chat_order_schema import _clean
 from app.services.line_service import LINE_API, _USER_ID_RE
 
 AUTHORIZE_URL = "https://access.line.me/oauth2/v2.1/authorize"
@@ -29,6 +32,8 @@ ISSUER = "https://access.line.me"
 CALLBACK_PATH = "/api/public/line-login/callback"  # the Next.js route LINE sends the person back to
 LOGIN_SECONDS = 600  # to finish signing in
 SESSION_SECONDS = 12 * 3600
+USER_ID_LENGTH = 33  # "U" and 32 digits
+NAME_BYTES = 90  # keeps the session under the 300 characters its header may have
 
 Transport = Callable[[str, dict], tuple[int, dict]]
 
@@ -44,7 +49,7 @@ def _signed(purpose: str, value: str, seconds: int) -> str:
 
 def _opened(purpose: str, token: str | None) -> str | None:
     """The value of a signed text that has not expired."""
-    match = re.fullmatch(r"([A-Za-z0-9_-]{1,64})\.(\d{1,12})\.([0-9a-f]{64})", token or "")
+    match = re.fullmatch(r"([A-Za-z0-9_-]{1,160})\.(\d{1,12})\.([0-9a-f]{64})", token or "")
     if match is None:
         return None
     body = f"{match[1]}.{match[2]}"
@@ -68,7 +73,7 @@ def start_service() -> dict:
     state = _signed("ims-line-login", secrets.token_urlsafe(24), LOGIN_SECONDS)
     return {"state": state, "url": f"{AUTHORIZE_URL}?" + urlencode({
         "response_type": "code", "client_id": settings.line_login_channel_id, "redirect_uri": _callback_url(),
-        "state": state, "scope": "openid", "nonce": _nonce(state), "bot_prompt": "normal"})}
+        "state": state, "scope": "openid profile", "nonce": _nonce(state), "bot_prompt": "normal"})}
 
 
 def _nonce(state: str) -> str:
@@ -94,12 +99,28 @@ def finish_service(code: str, state: str, transport: Transport | None = None) ->
     if not (status_code == 200 and who.get("iss") == ISSUER and str(who.get("aud")) == channel
             and isinstance(user_id, str) and _USER_ID_RE.fullmatch(user_id)):
         raise AppException("LINE did not accept this sign-in", 502 if status_code >= 500 else 400)
-    return {"session": _signed("ims-line-session", user_id, SESSION_SECONDS), "seconds": SESSION_SECONDS}
+    return {"session": _signed("ims-line-session", user_id + _packed(who.get("name")), SESSION_SECONDS),
+            "seconds": SESSION_SECONDS}
+
+
+def _packed(name) -> str:
+    """The name of the LINE account, in the letters a session may have; it travels behind the user id."""
+    text = (_clean(name) or "") if isinstance(name, str) else ""
+    whole = text.encode(errors="ignore")[:NAME_BYTES].decode(errors="ignore")
+    return base64.urlsafe_b64encode(whole.encode()).decode().rstrip("=")
+
+
+def account_of(session: str | None) -> tuple[str | None, str | None]:
+    """``(LINE user id, what LINE calls them)`` of a session; nothing without one, or when it is too old."""
+    value = _opened("ims-line-session", session) if settings.line_login_configured else None
+    if value is None:
+        return None, None
+    packed = value[USER_ID_LENGTH:]
+    return value[:USER_ID_LENGTH], base64.urlsafe_b64decode(packed + "=" * (-len(packed) % 4)).decode() or None
 
 
 def user_of(session: str | None) -> str | None:
-    """The LINE user id of a session; None without one, or when it is too old."""
-    return _opened("ims-line-session", session) if settings.line_login_configured else None
+    return account_of(session)[0]
 
 
 def http_transport(path: str, form: dict) -> tuple[int, dict]:
