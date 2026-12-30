@@ -134,6 +134,24 @@ const ok = (picked: string) => ({
   packed_quantity: "0.000",
 });
 
+describe("the flash of a scanned line", () => {
+  it("is called off when the page is left before it is over", () => {
+    const start = vi.spyOn(window, "setTimeout");
+    const stop = vi.spyOn(window, "clearTimeout");
+    scanMutate.mockImplementation((_a, opts) => opts.onSuccess(ok("1.000")));
+    const page = render(<FulfillmentConsole orderId={7} mode="pick" />);
+    clock += DEFAULT_SCANNER_TIMING.dedupeMs + 1_000;
+    fireEvent.click(screen.getByRole("button", { name: "fake camera decode" }));
+    const flash = start.mock.calls.findIndex(([, ms]) => ms === 650);
+    expect(flash).toBeGreaterThan(-1);
+
+    page.unmount();
+    expect(stop).toHaveBeenCalledWith(start.mock.results[flash].value);
+    start.mockRestore();
+    stop.mockRestore();
+  });
+});
+
 /** no response reached the browser: it may have counted */
 const lost = () => ApiError.network(new TypeError("fetch failed"));
 const refused = (message: string) => new ApiError({ status: 409, message, requestId: "req-77" });
