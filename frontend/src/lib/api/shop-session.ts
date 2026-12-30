@@ -5,8 +5,8 @@ import { cookies } from "next/headers";
 import { serverConfig } from "@/lib/config";
 
 /**
- * Which LINE account opened the order page: a text FastAPI signed (line_login_service), kept where the
- * page's own code can't read it. It opens that account's orders and nothing else, and is no sign-in to IMS.
+ * Which LINE or Facebook account opened the order page: a text FastAPI signed (line_login_service,
+ * messenger_service), kept where the page's own code can't read it. It opens that account's orders and nothing else, and is no sign-in to IMS.
  */
 const SESSION = "ims_shop_line";
 /** Between leaving for LINE and coming back: `{where to return}:{state}`. */
@@ -16,12 +16,12 @@ const VIEWS = ["cart", "again", "bills"];
 
 const kept = { httpOnly: true, secure: serverConfig.cookieSecure, sameSite: "lax", path: "/" } as const;
 const isView = (view: string | null | undefined): view is string => !!view && VIEWS.includes(view);
-const backTo = (view: string | null | undefined) => (isView(view) ? `/shop?view=${view}` : "/shop");
+export const backTo = (view: string | null | undefined) => (isView(view) ? `/shop?view=${view}` : "/shop");
 
 /** A `Location` without a host: behind nginx this app doesn't know the public one. */
 export const goTo = (location: string) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store" } });
 
-/** The header FastAPI reads the LINE account from; none for a visitor who has not signed in. */
+/** The header FastAPI reads the account from; none for a visitor who has not signed in. */
 export async function shopSession(): Promise<Record<string, string>> {
   const value = (await cookies()).get(SESSION)?.value ?? "";
   return /^[\w.-]{1,300}$/.test(value) ? { "x-shop-session": value } : {};

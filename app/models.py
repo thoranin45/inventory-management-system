@@ -891,7 +891,11 @@ class Customer(Base):
         Index("ix_customers_line_user_id", "line_user_id"),
         Index("uq_customers_walk_in", "is_walk_in", unique=True, postgresql_where=text("is_walk_in")),
         # zi1a00000001: whoever is linked sees the customer's bills, and these are everybody's.
-        CheckConstraint("NOT is_walk_in OR line_user_id IS NULL", name="ck_customers_walk_in_not_linked"),
+        CheckConstraint("NOT is_walk_in OR (line_user_id IS NULL AND messenger_user_id IS NULL)",
+                        name="ck_customers_walk_in_not_linked"),
+        # zj1a00000001: the Facebook account that is linked, as our Page knows it.
+        CheckConstraint("messenger_user_id ~ '^[0-9]{1,32}$'", name="ck_customers_messenger_user_id_format"),
+        Index("ix_customers_messenger_user_id", "messenger_user_id"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -914,6 +918,9 @@ class Customer(Base):
     line_user_id = Column(String(33), nullable=True)
     line_linked_at = Column(DateTime(timezone=True), nullable=True)
     line_unfollowed_at = Column(DateTime(timezone=True), nullable=True)
+    # zj1a00000001: never typed by staff, never shown in the API. ``facebook`` is what staff typed.
+    messenger_user_id = Column(String(32), nullable=True)
+    messenger_linked_at = Column(DateTime(timezone=True), nullable=True)
     # zc1a00000001: the one customer who stands for everybody who buys at the counter without giving a name.
     is_walk_in = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
@@ -927,6 +934,10 @@ class Customer(Base):
         if not self.line_user_id:
             return "NONE"
         return "BLOCKED" if self.line_unfollowed_at else "LINKED"
+
+    @property
+    def messenger_status(self) -> str:
+        return "LINKED" if self.messenger_user_id else "NONE"
 
     # UI pack 3b (h01a00000001) + 3c (i01a00000001): ``address`` and
     # ``billing_address`` stay the printed text, written from these parts on every save.
@@ -2813,7 +2824,7 @@ class OutboxMessage(Base):
 
     __tablename__ = "outbox_messages"
     __table_args__ = (
-        CheckConstraint("channel = 'webhook' OR channel = 'email' OR channel = 'line'",
+        CheckConstraint("channel = 'webhook' OR channel = 'email' OR channel = 'line' OR channel = 'messenger'",
                         name="ck_outbox_messages_channel"),
         CheckConstraint(
             "status = 'PENDING' OR status = 'SENDING' OR status = 'SENT' OR status = 'SIMULATED' "
@@ -2826,8 +2837,9 @@ class OutboxMessage(Base):
               postgresql_where=text("status = 'PENDING' OR status = 'SENDING'")),
         Index("ix_outbox_messages_created_at", "created_at"),
         Index("ix_outbox_messages_webhook_endpoint_id", "webhook_endpoint_id"),
-        # zg1a00000001: the same thing told to the same customer is one message
-        Index("uq_outbox_messages_line_event", "event_id", unique=True, postgresql_where=text("channel = 'line'")),
+        # zg1a00000001, zj1a00000001: the same thing told to the same customer is one message
+        Index("uq_outbox_messages_chat_event", "event_id", unique=True,
+              postgresql_where=text("channel = 'line' OR channel = 'messenger'")),
     )
 
     id = Column(BigInteger, primary_key=True)
@@ -3387,6 +3399,26 @@ class ChatOrder(Base):
     handled_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_chat_orders_handled_by"), nullable=True)
 
 
+class MessengerContact(Base):
+    """zj1a00000001: a person who wrote to the shop's Facebook Page.
+
+    ``user_id`` is the number Meta gives them for this Page only. Meta lets the shop write freely for
+    24 hours after ``last_message_at``, when the person last wrote or pressed a button.
+    """
+
+    __tablename__ = "messenger_contacts"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_messenger_contacts_user_id"),
+        CheckConstraint("user_id ~ '^[0-9]{1,32}$'", name="ck_messenger_contacts_user_id_format"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(32), nullable=False)
+    name = Column(String(100), nullable=True)  # what Facebook calls them, where Meta tells
+    last_message_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class PaymentNotice(Base):
     """zh1a00000001: a customer says they paid, with the slip. It proves nothing by itself.
 
@@ -3422,6 +3454,7 @@ class PaymentNotice(Base):
     sales_order_id = Column(Integer, ForeignKey("sales_orders.id", name="fk_payment_notices_sales_order"), nullable=True)
     customer_id = Column(Integer, ForeignKey("customers.id", name="fk_payment_notices_customer"), nullable=True)
     line_user_id = Column(String(33), nullable=True)  # the LINE account that sent it, when it was signed in
+    messenger_user_id = Column(String(32), nullable=True)  # zj1a00000001: or the Facebook account
     amount = Column(Numeric(14, 2), nullable=False)  # what the customer says they paid
     paid_on = Column(Date, nullable=False)
     status = Column(String(16), nullable=False, server_default="WAITING", default="WAITING")

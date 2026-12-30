@@ -305,6 +305,7 @@ const chatBuyerInput = z.object({
   /** kept with the customer where that is still empty */
   customer_contact: chatContactInput.optional(),
   link_line: z.boolean().optional(),
+  link_messenger: z.boolean().optional(),
 });
 export type ChatBuyerInput = z.infer<typeof chatBuyerInput>;
 /** POST /chat-orders/{id}/sales-order */
@@ -323,7 +324,8 @@ export const customerRowSchema = z.object({
   email: z.string().nullish(),
   address: z.string().nullish(),
   line_status: z.enum(["NONE", "LINKED", "BLOCKED"]).nullish(),
-  /** the walk-in customer: no contact details and no LINE account can be its own */
+  messenger_status: z.enum(["NONE", "LINKED"]).nullish(),
+  /** the walk-in customer: no contact details and no LINE or Facebook account can be its own */
   stands_for_everybody: z.boolean().nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;

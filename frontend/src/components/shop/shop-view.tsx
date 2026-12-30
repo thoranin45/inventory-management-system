@@ -5,14 +5,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
 import { bffJson } from "@/lib/api/browser";
-import { catalogueEnvelope } from "@/lib/api/schemas/shop";
+import { catalogueEnvelope, knowsPeople } from "@/lib/api/schemas/shop";
 import { useT } from "@/lib/i18n/client";
 import { BillsView } from "./bills";
 import { Cart, CATALOGUE_KEY, Sent } from "./cart";
 import { Goods } from "./goods";
 import { MyOrdersView, SIGN_IN, useMyOrders } from "./my-orders";
 import { OrderStatusView } from "./order-status";
-import { BigButton, Top } from "./parts";
+import { BigButton, SignInLink, Top } from "./parts";
 import { PayView, type About } from "./pay";
 
 /**
@@ -42,7 +42,8 @@ function aboutOf(query: URLSearchParams): About | null {
 }
 
 /**
- * The order page for customers: goods, cart, sent, past orders, where an order is, bills, and paying. The step is in
+ * The order page for customers, from LINE, Messenger or any browser: goods, cart, sent, past orders, where an order is,
+ * bills, and paying. The step is in
  * the address (`?view=cart`), so the phone's back button works and a menu button or a message can open one.
  */
 export function ShopView() {
@@ -58,8 +59,8 @@ export function ShopView() {
     enabled: order === null && about === null,
     queryFn: async ({ signal }) => (await bffJson("/api/public/shop", catalogueEnvelope, { signal })).data,
   });
-  const mine = useMyOrders(catalogue.data?.line_login ?? false).data;
-  useLineSignIn(mine?.signed_in === false && SIGNS_IN.includes(view), view);
+  const mine = useMyOrders(!!catalogue.data && knowsPeople(catalogue.data)).data;
+  useLineSignIn(!!catalogue.data?.line_login && mine?.signed_in === false && SIGNS_IN.includes(view), view);
   const go = (to?: "cart" | "again" | "bills") => router.push(to ? `${path}?view=${to}` : path);
   const track = (token: string) => router.push(`${path}?view=order&order=${encodeURIComponent(token)}`);
 
@@ -80,7 +81,18 @@ export function ShopView() {
       </>
     );
   else if (view === "cart") page = <Cart catalogue={catalogue.data} onBack={() => go()} onSent={() => router.replace(`${path}?view=sent`)} />;
-  else if (view === "bills") page = <BillsView lineLogin={catalogue.data.line_login} onBack={() => go()} onPay={pay} />;
+  else if (view === "expired")
+    page = (
+      <>
+        <Top title={t("shop.title")} />
+        <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+          <p>{t("shop.expired")}</p>
+          {catalogue.data.messenger ? <SignInLink href={catalogue.data.messenger}>{t("shop.backToChat")}</SignInLink> : null}
+          <BigButton quiet onClick={() => router.replace(path)}>{t("shop.goOnUnknown")}</BigButton>
+        </main>
+      </>
+    );
+  else if (view === "bills") page = <BillsView catalogue={catalogue.data} onBack={() => go()} onPay={pay} />;
   else if (view === "again") page = <MyOrdersView catalogue={catalogue.data} onBack={() => go()} onCart={() => go("cart")} onOrder={track} onBills={() => go("bills")} />;
   else page = <Goods catalogue={catalogue.data} signedIn={mine?.signed_in ?? false} onCart={() => go("cart")} onAgain={() => go("again")} />;
 

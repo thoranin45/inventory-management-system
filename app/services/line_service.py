@@ -40,7 +40,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.unit_of_work import UnitOfWork
-from app.models import AuditLog, ChatOrder, CompanyProfile, Customer, DocumentLink, LineLinkCode, OutboxMessage, User
+from app.models import AuditLog, CompanyProfile, Customer, DocumentLink, LineLinkCode, MessengerContact, OutboxMessage, User
+from app.services.customer_chat import LINE, LINE_USER_ID, Account, CancelSend, linked_id
 from app.services.document_pdf import KINDS, DocumentKind
 from app.services.outbox_service import jsonable
 
@@ -56,7 +57,6 @@ CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 CODE_LENGTH = 8
 CODE_PREFIX = "IMS"
 _CODE_RE = re.compile(f"[{CODE_ALPHABET}]{{{CODE_LENGTH}}}")
-_USER_ID_RE = re.compile(r"U[0-9a-f]{32}")
 MAX_CODE_TEXT = 40  # longer chat messages are never a code
 
 # A reply token works for about a minute after the event; past this, skip.
@@ -70,15 +70,13 @@ THAI_TZ = timezone(timedelta(hours=7))  # Thailand has no daylight saving
 BUDDHIST_ERA_OFFSET = 543
 _MONTHS_TH = ("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
 
-NOT_FOR_WALK_IN = "This customer stands for everybody without a name, so it can't be linked to LINE"
+APP = {"LINE": "LINE", "FACEBOOK": "Facebook"}  # what each channel is called
+
+NOT_FOR_WALK_IN = "This customer stands for everybody without a name, so it can't be linked to LINE or Facebook"
 
 TEXT_LINKED = "เชื่อมต่อ LINE {company}เรียบร้อยแล้ว\nต่อไปเอกสาร เช่น ใบเสนอราคา ใบแจ้งหนี้ และใบเสร็จรับเงิน จะส่งถึงคุณทางนี้"
 TEXT_ALREADY = "บัญชี LINE นี้เชื่อมต่อไว้แล้ว"
 TEXT_INVALID = "รหัสเชื่อมต่อไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอรหัสใหม่จากร้าน"
-
-
-class CancelSend(Exception):
-    """The message must not be sent any more."""
 
 
 def _fail(status_code: int, message: str) -> NoReturn:
@@ -179,6 +177,8 @@ def _open_code(db: Session, customer_id: int, now: datetime) -> LineLinkCode | N
 def customer_line_service(db: Session, customer_id: int) -> dict:
     customer = _customer(db, customer_id)
     code = _open_code(db, customer_id, _now())
+    facebook = customer.messenger_user_id and db.scalar(
+        select(MessengerContact.name).where(MessengerContact.user_id == customer.messenger_user_id))
     return {
         "customer_id": customer.id,
         "status": customer.line_status,
@@ -187,6 +187,8 @@ def customer_line_service(db: Session, customer_id: int) -> dict:
         "unfollowed_at": jsonable(customer.line_unfollowed_at),
         "open_code_expires_at": jsonable(code.expires_at) if code else None,
         "line": line_status(),
+        "messenger": {"configured": settings.messenger_configured, "status": customer.messenger_status,
+                      "linked_at": jsonable(customer.messenger_linked_at), "name": facebook},
     }
 
 
@@ -213,17 +215,18 @@ def create_link_code_service(db: Session, customer_id: int, user: User) -> dict:
     }
 
 
-def unlink_service(db: Session, customer_id: int, user: User) -> dict:
+def unlink_service(db: Session, customer_id: int, user: User, channel: str = LINE) -> dict:
     now = _now()
     with UnitOfWork(db):
         customer = _customer(db, customer_id, lock=True)
-        was = customer.line_status
-        customer.line_user_id = None
-        customer.line_linked_at = None
-        customer.line_unfollowed_at = None
+        was = customer.line_status if channel == LINE else customer.messenger_status
+        if channel == LINE:
+            customer.line_user_id = customer.line_linked_at = customer.line_unfollowed_at = None
+        else:
+            customer.messenger_user_id = customer.messenger_linked_at = None
         _revoke_open_codes(db, customer.id, now)
-        _audit(db, user.username, "LINE_UNLINK", "customers", customer.id,
-               f"Removed the LINE link of customer {customer.id} (was {was})")
+        _audit(db, user.username, f"{channel}_UNLINK", "customers", customer.id,
+               f"Removed the {APP[channel]} link of customer {customer.id} (was {was})")
     return customer_line_service(db, customer_id)
 
 
@@ -249,34 +252,35 @@ def _follow(db: Session, user_id: str, *, followed: bool) -> int:
     return result.rowcount or 0
 
 
-def account_of_order(row: ChatOrder) -> str | None:
-    """The LINE user id of who sent a chat order, when it came from one."""
-    return row.sender_id if row.channel == "LINE" and _USER_ID_RE.fullmatch(row.sender_id or "") else None
+def link_account(db: Session, customer: Customer, account: Account, by: str, how: str) -> None:
+    """From now on this account sees the customer's bills, and gets their documents in LINE. The caller owns
+    the transaction, holds the customer's row and knows that the account is theirs."""
+    if account.channel == LINE:
+        customer.line_user_id = account.user_id
+        customer.line_linked_at = _now()
+        customer.line_unfollowed_at = None
+    else:
+        customer.messenger_user_id = account.user_id
+        customer.messenger_linked_at = _now()
+    _audit(db, by, f"{account.channel}_LINKED", "customers", customer.id,
+           f"Customer {customer.id} linked to {APP[account.channel]} {how}")
 
 
-def link_account(db: Session, customer: Customer, user_id: str, by: str, how: str) -> None:
-    """From now on this LINE account gets the customer's documents and sees their bills. The caller owns the
-    transaction, holds the customer's row and knows that the account is theirs."""
-    customer.line_user_id = user_id
-    customer.line_linked_at = _now()
-    customer.line_unfollowed_at = None
-    _audit(db, by, "LINE_LINKED", "customers", customer.id, f"Customer {customer.id} linked to LINE {how}")
-
-
-def link_from_order(db: Session, customer: Customer, user_id: str, by: str, chat_order_id: int) -> None:
-    """Staff say the LINE account an order came from is this customer's. A link that is there is not replaced."""
+def link_from_order(db: Session, customer: Customer, account: Account, by: str, chat_order_id: int) -> None:
+    """Staff say the account an order came from is this customer's. A link that is there is not replaced."""
     if customer.stands_for_everybody:
         _fail(status.HTTP_409_CONFLICT, NOT_FOR_WALK_IN)
-    if customer.line_user_id == user_id:
+    linked = linked_id(customer, account.channel)
+    if linked == account.user_id:
         return
-    if customer.line_user_id is not None:
-        _fail(status.HTTP_409_CONFLICT, "This customer is already linked to another LINE account")
+    if linked is not None:
+        _fail(status.HTTP_409_CONFLICT, f"This customer is already linked to another {APP[account.channel]} account")
     _revoke_open_codes(db, customer.id, _now())
-    link_account(db, customer, user_id, by, f"from chat order {chat_order_id}")
+    link_account(db, customer, account, by, f"from chat order {chat_order_id}")
 
 
-def use_link_code(db: Session, user_id: str, code: str, by: str) -> str:
-    """Link the LINE account to the code's customer: ``linked``, ``already`` (this account used it),
+def use_link_code(db: Session, account: Account, code: str, by: str) -> str:
+    """Link the account to the code's customer: ``linked``, ``already`` (this account used it),
     ``invalid``, or ``unknown`` when there was never such a code. The caller owns the transaction."""
     now = _now()
     row = db.execute(select(LineLinkCode).where(LineLinkCode.code_hash == code_hash(code))
@@ -285,14 +289,14 @@ def use_link_code(db: Session, user_id: str, code: str, by: str) -> str:
         return "unknown"
     if row.used_at is not None:
         linked = db.get(Customer, row.customer_id)
-        return "already" if linked is not None and linked.line_user_id == user_id else "invalid"
+        return "already" if linked is not None and linked_id(linked, account.channel) == account.user_id else "invalid"
     if row.revoked_at is not None or _aware(row.expires_at) <= now:
         return "invalid"
     customer = db.execute(select(Customer).where(Customer.id == row.customer_id).with_for_update()).scalar_one()
     if customer.stands_for_everybody:  # a code made before it was the walk-in customer
         return "invalid"
     row.used_at = now
-    link_account(db, customer, user_id, by, f"with code #{row.id}")
+    link_account(db, customer, account, by, f"with code #{row.id}")
     return "linked"
 
 
@@ -302,7 +306,7 @@ def _link_text(db: Session, user_id: str, text: str, reply_token: str | None) ->
         return None  # an ordinary chat message: staff answer it in LINE OA Manager
     code, had_prefix = parsed
     with UnitOfWork(db):
-        outcome = use_link_code(db, user_id, code, "line-webhook")
+        outcome = use_link_code(db, Account(LINE, user_id), code, "line-webhook")
         if outcome == "unknown":
             outcome = "invalid" if had_prefix else None
         if outcome == "linked":
@@ -336,7 +340,7 @@ def handle_webhook(db: Session, body: bytes, signature: str | None) -> dict:
         source = event.get("source") or {}
         user_id = source.get("userId") if isinstance(source, dict) else None
         if not (isinstance(source, dict) and source.get("type") == "user"
-                and isinstance(user_id, str) and _USER_ID_RE.fullmatch(user_id)):
+                and isinstance(user_id, str) and LINE_USER_ID.fullmatch(user_id)):
             continue  # groups, rooms, or no user: nothing to link
         kind = event.get("type")
         outcome = None

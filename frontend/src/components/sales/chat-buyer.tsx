@@ -4,7 +4,7 @@ import * as React from "react";
 import { UsersRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
+import { accountApp, type ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 import type { ChatBuyerInput, CustomerRow, ShipToInput } from "@/lib/api/schemas/sales";
 import { useT } from "@/lib/i18n/client";
 import { ADDRESS_PART_NAMES, addressFormKeys } from "@/lib/thai-address";
@@ -21,13 +21,13 @@ export interface Buyer {
   known: CustomerRow | null;
   /** the phone number and the address of this order stay with the customer */
   keep: boolean;
-  /** the LINE account the order came from is this customer's */
+  /** the LINE or Facebook account the order came from is this customer's */
   link: boolean;
 }
 
 /** Nobody we know, but a name: somebody new, unless the person who checks it says otherwise. */
-export function startBuyer({ customer, sender_name, line_name, phone }: ChatOrderDetail): Buyer {
-  const name = sender_name ?? line_name ?? "";
+export function startBuyer({ customer, sender_name, line_name, messenger_name, phone }: ChatOrderDetail): Buyer {
+  const name = sender_name ?? line_name ?? messenger_name ?? "";
   const isNew = !customer && name !== "";
   return { isNew, name, phone: phone ?? "", known: customer, keep: true, link: isNew };
 }
@@ -40,12 +40,20 @@ function unknownOf(known: CustomerRow | null, chat: ChatOrderDetail, shipTo: Shi
   return { phone: !known?.phone && !!phone, address: !known?.address && address };
 }
 
-const canLink = (buyer: Buyer, chat: ChatOrderDetail) =>
-  !!chat.line_account && (buyer.isNew || (buyer.known?.line_status === "NONE" && !buyer.known.stands_for_everybody));
+/** The account the order came from, when it can become this customer's. */
+function linkable(buyer: Buyer, chat: ChatOrderDetail): "link_line" | "link_messenger" | null {
+  const [flag, status] = chat.line_account
+    ? (["link_line", buyer.known?.line_status] as const)
+    : chat.messenger_account
+      ? (["link_messenger", buyer.known?.messenger_status] as const)
+      : [null, null];
+  return buyer.isNew || (status === "NONE" && !buyer.known?.stands_for_everybody) ? flag : null;
+}
 
 /** The part of the request that says who it is, and what stays with them. */
 export function buyerInput(buyer: Buyer, customer_id: number | null, chat: ChatOrderDetail, form: ShipToForm | null, shipTo: ShipToInput | undefined): ChatBuyerInput {
-  const link = buyer.link && canLink(buyer, chat) ? { link_line: true } : {};
+  const account = linkable(buyer, chat);
+  const link = buyer.link && account ? { [account]: true } : {};
   const address_parts = buyer.keep ? (shipTo?.address_parts ?? null) : null;
   if (customer_id === null) return { new_customer: { customer_name: buyer.name.trim(), phone: buyer.phone.trim() || null, address_parts }, ...link };
   const unknown = unknownOf(buyer.known, chat, form);
@@ -82,12 +90,14 @@ export function ChatBuyer({ chat, buyer, onChange, shipTo, nameMissing, children
   const t = useT();
   const set = (change: Partial<Buyer>) => onChange({ ...buyer, ...change });
   const unknown = unknownOf(buyer.isNew ? null : buyer.known, chat, shipTo);
-  const link = canLink(buyer, chat) ? (
+  const app = accountApp(chat.channel);
+  const name = chat.line_name ?? chat.messenger_name;
+  const link = linkable(buyer, chat) ? (
     <Tick
       checked={buyer.link}
       onChange={(checked) => set({ link: checked })}
-      label={chat.line_name ? t("chatOrders.linkNamed", { name: chat.line_name }) : t("chatOrders.link")}
-      hint={t(buyer.isNew ? "chatOrders.linkNewHint" : "chatOrders.linkKnownHint")}
+      label={name ? t("chatOrders.linkNamed", { app, name }) : t("chatOrders.link", { app })}
+      hint={t(buyer.isNew ? "chatOrders.linkNewHint" : "chatOrders.linkKnownHint", { app })}
     />
   ) : null;
 

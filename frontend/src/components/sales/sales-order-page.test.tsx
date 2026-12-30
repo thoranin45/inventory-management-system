@@ -629,7 +629,7 @@ describe("SalesOrderPage: news for a customer in LINE", () => {
   it("says why nothing can be sent", () => {
     for (const [over, words] of [
       [{ recipient: "BLOCKED" }, /blocked or removed/],
-      [{ recipient: "NONE" }, /no LINE account/],
+      [{ recipient: "NONE" }, /no LINE or Messenger account/],
       [{ ready: false }, /not set up to send/],
     ] as const) {
       news = line(over);
@@ -637,6 +637,31 @@ describe("SalesOrderPage: news for a customer in LINE", () => {
       expect(card().getByText(words)).toBeInTheDocument();
       expect(card().queryByRole("button", { name: "See the message and send" })).toBeNull();
       unmount();
+    }
+  });
+
+  it("tells a customer in Messenger, and says until when", async () => {
+    const messenger = (over: Record<string, unknown> = {}) =>
+      line({ channel: "FACEBOOK", until: new Date(Date.now() + 3_600_000).toISOString(), news: [item("total", { text: "ยอดรวม 1,250.00 บาท", buttons: ["ชำระเงิน", "ดูออเดอร์"] })], ...over });
+    const there = () => within(screen.getByRole("region", { name: "Tell the customer in Messenger" }));
+    news = messenger();
+    const { unmount } = show({ status: "CONFIRMED", sales_channel: "FACEBOOK" });
+    expect(there().getByText(/Any message can be sent until/)).toBeInTheDocument();
+    await userEvent.click(there().getByRole("button", { name: "See the message and send" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Buttons under the message: ชำระเงิน, ดูออเดอร์")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Send in Messenger" }));
+    expect(sendNews.mutate).toHaveBeenCalledWith("total", expect.anything());
+    unmount();
+    for (const [over, words, offered] of [
+      [{ until: "2026-12-01T00:00:00Z" }, /in the words Facebook has approved/, 1],
+      [{ until: "2026-12-01T00:00:00Z", recipient: "LATE" }, /answer by hand in the Page's inbox/, 0],
+    ] as const) {
+      news = messenger(over);
+      const late = show({ status: "CONFIRMED", sales_channel: "FACEBOOK" });
+      expect(there().getByText(words)).toBeInTheDocument();
+      expect(there().queryAllByRole("button", { name: "See the message and send" })).toHaveLength(offered);
+      late.unmount();
     }
   });
 

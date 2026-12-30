@@ -19,6 +19,8 @@ export const chatOrderSchema = z.object({
   sender_name: z.string().nullish(),
   /** what they call themselves in LINE, when they signed in on the order page */
   line_name: z.string().nullish(),
+  /** what Facebook calls them, when Meta tells it */
+  messenger_name: z.string().nullish(),
   phone: z.string().nullish(),
   address: z.string().nullish(),
   note: z.string().nullish(),
@@ -50,7 +52,9 @@ const guessSchema = z.object({
 export const chatOrderDetailSchema = chatOrderSchema.extend({
   /** it came from a LINE account that can be linked to its customer */
   line_account: z.boolean().nullish(),
-  customer: customerRowSchema.extend({ why: z.enum(["LINE", "BEFORE", "PHONE"]) }).nullable(),
+  /** the same of a Facebook account */
+  messenger_account: z.boolean().nullish(),
+  customer: customerRowSchema.extend({ why: z.enum(["LINE", "FACEBOOK", "BEFORE", "PHONE"]) }).nullable(),
   guesses: z.array(guessSchema),
 });
 /** With the address in the fields of the form, as far as it could be read (useChatOrder). */
@@ -59,6 +63,11 @@ export type ChatOrderDetail = z.infer<typeof chatOrderDetailSchema> & { address_
 export const chatOrderPageEnvelope = apiEnvelope(paginated(chatOrderSchema));
 export const chatOrderDetailEnvelope = apiEnvelope(chatOrderDetailSchema);
 export const chatOrderStatusEnvelope = apiEnvelope(z.object({ id: z.number(), status: z.string() }));
+
+/** The app a chat order came in, by its name there. */
+export const chatApp = (channel: string | null | undefined) => (channel === "FACEBOOK" ? "Messenger" : "LINE");
+/** Whose account it is. */
+export const accountApp = (channel: string | null | undefined) => (channel === "FACEBOOK" ? "Facebook" : "LINE");
 
 /** What the customer wrote, in one text: their message, or the lines when only those came. */
 export function chatText(chat: ChatOrder): string {

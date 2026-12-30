@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiEnvelope } from "./common";
 
-/** What a customer is told about their order in LINE (Admin). Mirrors app/services/line_order_service.py. */
+/** What a customer is told about their order in LINE or Messenger (Admin). Mirrors app/services/line_order_service.py. */
 
 export type NewsKind = "total" | "shipped";
 
@@ -15,11 +15,14 @@ const sentSchema = z.object({
   sent_at: z.string().nullish(),
 });
 const reach = {
-  /** LINKED: the customer can be written to */
-  recipient: z.enum(["NONE", "LINKED", "BLOCKED"]),
+  channel: z.enum(["LINE", "FACEBOOK"]).nullish(),
+  /** LINKED: the customer can be written to. LATE: Messenger takes nothing more, 24 hours after they last wrote */
+  recipient: z.enum(["NONE", "LINKED", "BLOCKED", "LATE"]),
+  /** Messenger: the end of those 24 hours, passed or not */
+  until: z.string().nullish(),
   /** live, simulate (test systems) or off */
   mode: z.string(),
-  /** this server can send to LINE */
+  /** this server can send there */
   ready: z.boolean(),
 };
 
@@ -27,6 +30,8 @@ const orderNewsSchema = z.object({
   kind: z.enum(["total", "shipped"]),
   /** what would be sent now; null while there is nothing to tell */
   text: z.string().nullable(),
+  /** under the text, in Messenger */
+  buttons: z.array(z.string()).nullish(),
   /** newest first */
   sent: z.array(sentSchema),
   /** the customer has this very text */

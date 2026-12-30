@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from app.core.config import settings
 from app.models import AuditLog, ChatOrder, Customer, OutboxMessage, SalesOrder
 from app.services import line_login_service as login
-from app.services import line_order_service, outbox_dispatcher as dispatcher
+from app.services import customer_chat, line_order_service, outbox_dispatcher as dispatcher
 from tests.conftest import TestingSessionLocal
 from tests.test_chat_orders import CHATS
 from tests.test_general_ledger_migration import _move, _objects
@@ -117,7 +117,7 @@ def test_one_account_cannot_use_up_the_messages_of_the_month(client, line, line_
 def test_a_long_order_fits_in_one_message(client, admin_headers, line, line_login, goods, db_session):  # noqa: F811
     chat = db_session.get(ChatOrder, _sent(client, goods)["id"])
     chat.lines, chat.address = [{**chat.lines[0], "text": "ก" * 255, "quantity": "9999999.999"}] * 50, "ข" * 500
-    said = line_order_service._received_text(chat)
+    said = customer_chat.words_of(line_order_service._received_news(chat), "LINE")
     assert len(said) < 5000 and said.count("•") == 12 and "และอีก 38 รายการ\nรวมค่าสินค้า 49,999,999,995.00 บาท" in said
 
 
@@ -165,9 +165,9 @@ def test_signing_in_with_line_gives_a_session_for_the_order_page_only(client, li
     (_, token_form), (_, verify_form) = fake.calls
     assert token_form["code"] == "one-time" and token_form["client_secret"] == "login-secret-for-tests"
     assert verify_form["nonce"] == asked["nonce"], "the answer is for this very sign-in"
-    assert login.user_of(done["session"]) == user
+    assert login.account_of(done["session"])[0] == user
     mine = _data(client.get(ORDERS, headers={"X-Shop-Session": done["session"]}))
-    assert mine == {"signed_in": True, "orders": []}
+    assert mine == {"signed_in": True, "channel": "LINE", "name": None, "orders": []}
     assert client.get(f"{API}/products", headers={"Authorization": f"Bearer {done['session']}"}).status_code == 401
 
 
@@ -188,11 +188,11 @@ def test_states_and_sessions_cannot_be_made_up_or_kept(client, line_login, monke
     old = login._signed("ims-line-session", USER, -1)
     state = _data(client.post(f"{LOGIN}/start"))["state"]
     for bad in ("", "x", old, state, good[:-1] + ("0" if good[-1] != "0" else "1"), good.replace(USER, OTHER_USER)):
-        assert login.user_of(bad) is None
+        assert login.account_of(bad) == (None, None)
         _refused(client.post(f"{LOGIN}/finish", json={"code": "x", "state": bad or "-"}), "expired", 400) if bad != state else None
-    assert login.user_of(good) == USER
+    assert login.account_of(good)[0] == USER
     monkeypatch.setattr(settings, "line_login_channel_secret", None)
-    assert login.user_of(good) is None and _data(client.get(SHOP))["line_login"] is False
+    assert login.account_of(good)[0] is None and _data(client.get(SHOP))["line_login"] is False
     _refused(client.post(f"{LOGIN}/start"), "not set up", 404)
 
 
@@ -232,7 +232,7 @@ def test_customers_see_their_own_orders_and_can_order_again(client, line_login, 
     assert listed[0]["again"] == [{"product_id": goods["id"], "unit_id": goods["units"][1]["unit_id"], "quantity": "2",
                                    "text": goods["product_name"], "unit": goods["units"][1]["unit_name"],
                                    "unit_price": "100.00"}]
-    assert _data(client.get(ORDERS)) == {"signed_in": False, "orders": []}
+    assert _data(client.get(ORDERS)) == {"signed_in": False, "channel": None, "name": None, "orders": []}
 
 
 # --- the status page ----------------------------------------------------------------------
@@ -306,7 +306,7 @@ def test_writing_a_draft_again_can_take_the_fee_off(client, admin_headers, goods
 def test_the_total_is_told_once(client, admin_headers, warehouse_headers, line, line_login, goods, db_session):  # noqa: F811
     chat = _sent(client, goods)
     order_id = _drafted(client, admin_headers, goods, chat, delivery_fee="60.00")
-    assert _news(client, admin_headers, order_id)["total"] == {"kind": "total", "text": None, "sent": [], "told": False}
+    assert _news(client, admin_headers, order_id)["total"] == {"kind": "total", "text": None, "buttons": [], "sent": [], "told": False}
     _refused(_tell(client, admin_headers, order_id), "nothing to tell")
     _data(client.post(f"{ORDER_PAGES}/{order_id}/confirm", headers=admin_headers))
 

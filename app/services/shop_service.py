@@ -22,11 +22,11 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import ChatOrder, CompanyProfile, Product
 from app.repositories.product_repository import ProductRepository
 from app.schemas.shop_schema import ShopOrderCreate
-from app.services import line_order_service
+from app.services import line_order_service, messenger_service
+from app.services.customer_chat import LINE, Account
 from app.services.order_status_service import SHOP_SOURCE, order_token
 from app.services.product_unit_service import list_price
 
-CHANNEL = "LINE"
 PICKUP = "มารับเองที่ร้าน"
 PICTURE_FOLDER = Path("uploads/products")
 PICTURE_SIZE = (480, 480)
@@ -50,7 +50,7 @@ def catalogue_service(db: Session) -> dict:
     company = db.get(CompanyProfile, 1)
     products = _on_page(db).options(joinedload(Product.category)).order_by(Product.product_name, Product.id)
     return {
-        "line_login": settings.line_login_configured,
+        "line_login": settings.line_login_configured, "messenger": messenger_service.chat_url(),
         "shop": {"name_th": company.legal_name_th if company else None, "name_en": company.legal_name_en if company else None},
         "products": [{"id": p.id, "name": p.product_name, "category": p.category.category_name if p.category else None,
                       "has_image": p.image_url is not None, "choices": choices}
@@ -107,8 +107,9 @@ def _message(data: ShopOrderCreate, lines: list[dict]) -> str:
 
 
 def _received(db: Session, message_id: str) -> ChatOrder | None:
-    return db.execute(select(ChatOrder).where(ChatOrder.channel == CHANNEL,
-                                              ChatOrder.message_id == message_id)).scalar_one_or_none()
+    """Whoever sent it: they may have signed in, or out, before they tried again."""
+    return db.execute(select(ChatOrder).where(ChatOrder.channel.in_(SHOP_SOURCE), ChatOrder.message_id == message_id)
+                      .order_by(ChatOrder.id).limit(1)).scalar_one_or_none()
 
 
 def _is_same(row: ChatOrder, contact: dict, data: ShopOrderCreate) -> bool:
@@ -117,13 +118,14 @@ def _is_same(row: ChatOrder, contact: dict, data: ShopOrderCreate) -> bool:
     return kept == sent and all(getattr(row, name) == value for name, value in contact.items())
 
 
-def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None = None,
+def order_service(db: Session, data: ShopOrderCreate, account: Account | None = None,
                   line_name: str | None = None) -> dict:
-    """``line_user_id``, ``line_name``: the LINE account that signed in on the page, if any. It is told what
-    the shop received. The same key again makes no second order and no second message, whatever happened to
-    prices since. ``changed`` tells a customer who edited the cart and sent it again that the shop has the
-    first version."""
+    """``account``: who opened the page, when it is known, and ``line_name`` what LINE calls them. They are
+    told what the shop received. An order from nobody we know counts as one from LINE's menu. The same key
+    again makes no second order and no second message, whatever happened to prices since. ``changed`` tells
+    a customer who edited the cart and sent it again that the shop has the first version."""
     message_id = f"shop:{data.order_key}"
+    channel = account.channel if account else LINE
     contact = {"sender_name": data.name, "phone": data.phone, "address": data.address,
                "note": " · ".join(filter(None, (PICKUP if data.pickup else None, data.note))) or None}
     with UnitOfWork(db):
@@ -131,8 +133,8 @@ def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None =
         if row is None:
             lines = _lines(db, data)
             new_id = db.execute(
-                insert(ChatOrder).values(channel=CHANNEL, message_id=message_id, source=SHOP_SOURCE,
-                                         sender_id=line_user_id, line_name=line_name, **contact, lines=lines,
+                insert(ChatOrder).values(channel=channel, message_id=message_id, source=SHOP_SOURCE[channel],
+                                         sender_id=account and account.user_id, line_name=line_name, **contact, lines=lines,
                                          message=_message(data, lines))
                 .on_conflict_do_nothing(constraint="uq_chat_orders_message").returning(ChatOrder.id)
             ).scalar_one_or_none()

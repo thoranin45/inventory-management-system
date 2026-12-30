@@ -131,7 +131,7 @@ describe("payment notices", () => {
     const { drawer } = await open({ ...ORDER, order_cancelled: true, recipient: "NONE" });
     expect(drawer.getByRole("status")).toHaveTextContent("This order is cancelled");
     expect(drawer.queryByRole("button", { name: "Mark the order as paid" })).toBeNull();
-    expect(drawer.getByText(/can't be reached in LINE/)).toBeInTheDocument();
+    expect(drawer.getByText(/can't be written to/)).toBeInTheDocument();
   });
 
   it("shows what came of a handled one, and nothing more to do", async () => {

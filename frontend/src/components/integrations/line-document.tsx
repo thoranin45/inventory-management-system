@@ -17,6 +17,7 @@ import {
   type LineKind,
   type LineMessage,
   type LineStatus,
+  type MessengerStatus,
 } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
@@ -300,16 +301,17 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
   );
 }
 
+const row = (label: string, value: React.ReactNode) => (
+  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] py-2 text-[13px] last:border-b-0">
+    <span className="text-[var(--muted)]">{label}</span>
+    <span className="min-w-0 break-all text-right">{value}</span>
+  </div>
+);
+
 /** I2: the Integrations page's LINE card: the server's settings (never the secret or token). */
 export function LineSettingsPanel({ line }: { line: LineStatus | undefined }) {
   const { t } = useI18n();
   if (!line) return null;
-  const row = (label: string, value: React.ReactNode) => (
-    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-[var(--border)] py-2 text-[13px] last:border-b-0">
-      <span className="text-[var(--muted)]">{label}</span>
-      <span className="min-w-0 break-all text-right">{value}</span>
-    </div>
-  );
   return (
     <Panel>
       <PanelHead
@@ -344,6 +346,39 @@ export function LineSettingsPanel({ line }: { line: LineStatus | undefined }) {
           {!line.configured || !line.public_base_url ? <p>{t("integrations.lineSetupHint")}</p> : null}
           <p>{t("integrations.lineHowLink")}</p>
           <p>{t("integrations.lineCost")}</p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/** The same of the shop's Facebook Page. */
+export function MessengerSettingsPanel({ messenger }: { messenger: MessengerStatus | undefined }) {
+  const { t } = useI18n();
+  if (!messenger) return null;
+  const { page_id: page, webhook_url: webhook, templates_approved: approved } = messenger;
+  return (
+    <Panel>
+      <PanelHead title={t("integrations.messengerPanelTitle")} aside={messenger.configured ? t("integrations.emailConfigured") : t("integrations.emailNotConfigured")} />
+      <div className="grid gap-5 p-[18px] md:grid-cols-2">
+        <div className="flex flex-col">
+          {row(
+            t("integrations.messengerPage"),
+            page ? (
+              <a className="mono inline-flex items-center gap-1 underline" href={`https://www.facebook.com/${page}`} target="_blank" rel="noreferrer">
+                <Link2 aria-hidden className="h-4 w-4" />
+                {page}
+              </a>
+            ) : (
+              "—"
+            ),
+          )}
+          {row(t("integrations.messengerWebhookUrl"), webhook ? <CopyValue value={webhook} label={t("integrations.lineCopyWebhook")} /> : "—")}
+          {row(t("integrations.messengerTemplates"), t(approved ? "integrations.messengerTemplatesOn" : "integrations.messengerTemplatesOff"))}
+        </div>
+        <div className="flex flex-col gap-2 text-[12.5px] text-[var(--muted)]">
+          {messenger.configured ? null : <p>{t("integrations.messengerSetupHint")}</p>}
+          <p>{t("integrations.messengerWindow")}</p>
         </div>
       </div>
     </Panel>

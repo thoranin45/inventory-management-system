@@ -112,6 +112,7 @@ const CHAT_ORDER_ERROR: Record<string, MessageKey> = {
   "Someone has already handled this chat order": "chatOrders.errHandled",
   "Customer already exists": "chatOrders.errNameTaken",
   "This customer is already linked to another LINE account": "chatOrders.errOtherLine",
+  "This customer is already linked to another Facebook account": "chatOrders.errOtherFacebook",
 };
 
 /** A refused save of a quotation or an order: a message with a translation, or the backend's text. */

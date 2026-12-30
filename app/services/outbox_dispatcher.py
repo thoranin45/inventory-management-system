@@ -10,7 +10,7 @@ One call of :func:`dispatch_due` handles one batch:
 3. **Record** the result: ``SENT`` / ``SIMULATED``, or back to ``PENDING`` with
    a growing delay, or ``DEAD`` after ``OUTBOX_MAX_ATTEMPTS``.
 
-Channels: ``webhook`` (I0), ``email`` (I1), ``line`` (I2).
+Channels: ``webhook`` (I0), ``email`` (I1), ``line`` (I2), ``messenger``.
 
 ``OUTBOUND_MODE`` decides step 2: ``live`` sends, ``simulate`` marks each
 message ``SIMULATED`` without any network call (UAT), ``off`` dispatches nothing.
@@ -277,6 +277,69 @@ def line_sender(session_factory, *, simulate: bool = False, transport=None, now=
     return send
 
 
+def _messenger_result(status_code: int, answer: dict) -> Result:
+    """What an answer of the Send API means for the outbox. Meta has no retry key, so a message whose answer
+    got lost can arrive twice."""
+    from app.services.messenger_api import error_of
+
+    if 200 <= status_code < 300:
+        return Result(ok=True, status_code=status_code)
+    error = error_of(answer)
+    code, detail = error.get("code"), str(error.get("message") or "")[:200]
+    if status_code >= 500 or status_code == 429 or error.get("is_transient") is True or code in (1, 2, 4, 32, 613):
+        return Result(ok=False, status_code=status_code, error=f"Meta is busy: {detail}".rstrip(": "))
+    known = {190: "Meta refused the Page access token (check MESSENGER_PAGE_ACCESS_TOKEN)",
+             551: "This person can't be reached in Messenger now; they may have blocked the Page",
+             1545041: "Meta says more than 24 hours have passed; answer by hand in the Page's inbox"}
+    said = known.get(error.get("error_subcode")) or known.get(code) or f"Meta error {code or status_code}: {detail}".rstrip(": ")
+    return Result(ok=False, permanent=True, status_code=status_code, error=said)
+
+
+def messenger_sender(session_factory, *, simulate: bool = False, transport=None, now=None) -> Sender:
+    """Answers to buttons in Messenger, and news of an order or a payment."""
+    from app.services import (
+        customer_chat, line_order_service, messenger_api, messenger_service, payment_notice_service,
+    )
+
+    call = transport or messenger_api.http_transport
+    clock = now or _now
+    news = {f"messenger.{part.ABOUT}": part for part in (line_order_service, payment_notice_service)}
+
+    def body_of(db, message: Claimed) -> dict:
+        if message.event_type == messenger_service.REPLY_EVENT:
+            return messenger_service.build_answer(db, message.payload, message.created_at, clock())
+        user_id = news[message.event_type].recipient_of(db, message.payload, customer_chat.FACEBOOK)
+        until = customer_chat.contact_of(db, user_id).last_message_at + customer_chat.MESSENGER_WINDOW
+        return messenger_api.message_body(user_id, message.payload, answer=False, until=until, now=clock())
+
+    def send(message: Claimed) -> Result:
+        if not simulate and not settings.messenger_configured:
+            return Result(ok=False, permanent=True, error="Messenger is not set up on this server (MESSENGER_...)")
+        if message.event_type != messenger_service.REPLY_EVENT and message.event_type not in news:
+            return Result(ok=False, permanent=True, error=f"Unknown Messenger event {message.event_type}")
+        try:
+            with session_factory() as db:
+                body = body_of(db, message)
+        except customer_chat.CancelSend as exc:
+            return Result(ok=False, cancel=True, error=str(exc))
+        if simulate:
+            return Result(ok=True, simulated=True)
+        try:
+            result = _messenger_result(*call("POST", f"/{settings.messenger_page_id}/messages", body))
+        except httpx.TimeoutException:
+            return Result(ok=False, error=f"No answer from Meta within {settings.webhook_timeout_seconds:g} s")
+        except httpx.HTTPError as exc:
+            return Result(ok=False, error=f"{type(exc).__name__}: {exc}"[:300])
+        if result.ok and message.event_type == messenger_service.REPLY_EVENT:
+            try:
+                messenger_service.learn_name(session_factory, message.payload["contact_id"], call)
+            except Exception as exc:  # the answer is out; the name is a help only
+                logger.warning(f"OUTBOX | Facebook name not read: {type(exc).__name__}")
+        return result
+
+    return send
+
+
 def _no_sender(message: Claimed) -> Result:
     return Result(ok=False, permanent=True, error=f"No sender for channel {message.channel}")
 
@@ -311,12 +374,12 @@ def _record(session_factory, message: Claimed, result: Result, now: datetime) ->
 
 def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sender | None = None,
                  now: datetime | None = None, limit: int | None = None, email_transport=None,
-                 line_transport=None) -> dict[str, int]:
+                 line_transport=None, messenger_transport=None) -> dict[str, int]:
     """Send one batch of due messages; returns a count per final status.
 
-    ``sender`` replaces the webhook sender, ``email_transport`` the SMTP call
-    and ``line_transport`` the Messaging API call (tests); all are ignored in
-    ``simulate`` mode.
+    ``sender`` replaces the webhook sender, ``email_transport`` the SMTP call,
+    ``line_transport`` the Messaging API call and ``messenger_transport`` the
+    Graph API call (tests); all are ignored in ``simulate`` mode.
     """
     mode = mode or settings.outbound_mode
     if mode == "off":
@@ -331,13 +394,15 @@ def dispatch_due(session_factory=None, *, mode: str | None = None, sender: Sende
     try:
         if mode == "simulate":
             senders = {"webhook": _simulate, "email": email_sender(session_factory, simulate=True),
-                       "line": line_sender(session_factory, simulate=True, now=clock)}
+                       "line": line_sender(session_factory, simulate=True, now=clock),
+                       "messenger": messenger_sender(session_factory, simulate=True, now=clock)}
         else:
             if sender is None:
                 client = httpx.Client(timeout=settings.webhook_timeout_seconds, follow_redirects=False)
                 sender = http_sender(client)
             senders = {"webhook": sender, "email": email_sender(session_factory, transport=email_transport),
-                       "line": line_sender(session_factory, transport=line_transport, now=clock)}
+                       "line": line_sender(session_factory, transport=line_transport, now=clock),
+                       "messenger": messenger_sender(session_factory, transport=messenger_transport, now=clock)}
 
         def send(message: Claimed) -> Result:
             return senders.get(message.channel, _no_sender)(message)

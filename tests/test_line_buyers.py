@@ -143,7 +143,7 @@ def test_contact_details_fill_only_what_is_empty(client, admin_headers, line_log
         assert customer.line_user_id is None, "only when a person says so"
     guess = _seen(client, admin_headers, _sent(client, goods))["customer"]
     assert guess == {"id": empty.id, "customer_name": empty.customer_name, "phone": "089-999-0001", "address": PRINTED,
-                     "line_status": "NONE", "why": "BEFORE"}
+                     "line_status": "NONE", "messenger_status": "NONE", "why": "BEFORE"}
 
 
 def test_a_person_can_link_the_account_an_order_came_from(client, admin_headers, chat, goods, line, db_session):  # noqa: F811

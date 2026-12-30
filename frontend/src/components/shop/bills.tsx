@@ -6,12 +6,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { bffJson } from "@/lib/api/browser";
 import { isApiError } from "@/lib/api/errors";
-import { myBillsEnvelope, type Bill, type MyBills } from "@/lib/api/schemas/shop";
+import { knowsPeople, myBillsEnvelope, type Bill, type Catalogue, type MyBills } from "@/lib/api/schemas/shop";
 import { sumDecimals } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
-import { SIGN_IN } from "./my-orders";
-import { BigButton, Card, Notice, PayState, SignInLink, Top, useOrderDate } from "./parts";
+import { WaysIn } from "./my-orders";
+import { BigButton, Card, Notice, PayState, Top, useOrderDate } from "./parts";
 
 const BILLS_KEY = ["shop", "bills"];
 
@@ -88,7 +88,7 @@ function Owed({ data, onPay }: { data: MyBills; onPay: (about: { order: string }
   const { bills, orders } = data;
   // paid or handled meanwhile: no longer to choose
   const chosen = bills.filter((b) => picked.includes(b.id) && b.state === "DUE");
-  // one transfer pays one customer, and a LINE account can be linked to several
+  // one transfer pays one customer, and an account can be linked to several
   const customers = [...new Map(bills.map((b) => [b.customer_id, b.customer_name]))];
   const choose = (bill: Bill) =>
     setPicked(chosen.includes(bill) ? chosen.filter((b) => b !== bill).map((b) => b.id) : [...chosen.filter((b) => b.customer_id === bill.customer_id).map((b) => b.id), bill.id]);
@@ -147,12 +147,12 @@ function Owed({ data, onPay }: { data: MyBills; onPay: (about: { order: string }
   );
 }
 
-/** What the LINE account that signed in has to pay: its confirmed orders, and the bills of the customer it is linked to. */
-export function BillsView({ lineLogin, onBack, onPay }: { lineLogin: boolean; onBack: () => void; onPay: (about: { order: string } | { bills: number[] }) => void }) {
+/** What the account that opened the page has to pay: its confirmed orders, and the bills of the customer it is linked to. */
+export function BillsView({ catalogue, onBack, onPay }: { catalogue: Catalogue; onBack: () => void; onPay: (about: { order: string } | { bills: number[] }) => void }) {
   const t = useT();
   const { data, isError, refetch } = useQuery({
     queryKey: BILLS_KEY,
-    enabled: lineLogin,
+    enabled: knowsPeople(catalogue),
     queryFn: async ({ signal }) => (await bffJson("/api/public/shop/bills", myBillsEnvelope, { signal })).data,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
@@ -162,7 +162,7 @@ export function BillsView({ lineLogin, onBack, onPay }: { lineLogin: boolean; on
   return (
     <>
       <Top title={t("shop.bills")} onBack={onBack} />
-      {!lineLogin ? (
+      {!knowsPeople(catalogue) ? (
         <main className={alone}>
           <p>{t("shop.billsAsk")}</p>
         </main>
@@ -173,7 +173,7 @@ export function BillsView({ lineLogin, onBack, onPay }: { lineLogin: boolean; on
           {data ? (
             <>
               <p>{t("shop.billsSignIn")}</p>
-              <SignInLink href={`${SIGN_IN}?back=bills`}>{t("shop.signInShort")}</SignInLink>
+              <WaysIn catalogue={catalogue} view="bills" />
             </>
           ) : (
             <>

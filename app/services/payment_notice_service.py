@@ -8,8 +8,8 @@ recorded as always (payment_service), here only together with a bank transaction
 closes the notice. A receipt someone recorded before can close it too. An order that has no invoice yet gets
 its paid mark (order_payment_service), which is no receipt and stays out of the ledger.
 
-The slip is then kept with the receipt or the order. The customer is told in LINE that the slip is in, and
-what came of it.
+The slip is then kept with the receipt or the order. The customer is told in LINE or Messenger that the slip
+is in, and what came of it.
 
 Locks: the document first (order, invoices, receipt, bank transaction), the notice last.
 """
@@ -31,7 +31,6 @@ from app.models import (
     ChatOrder,
     Customer,
     Invoice,
-    OutboxMessage,
     PaymentNotice,
     PaymentReceipt,
     PaymentReceiptAllocation,
@@ -41,15 +40,18 @@ from app.models import (
 from app.schemas.sales_order_schema import SalesOrderPaid
 from app.services import (
     attachment_service,
+    customer_chat,
     invoice_service,
     line_order_service,
     line_service,
     order_payment_service,
     order_status_service,
 )
+from app.services.customer_chat import LINE, Account, Link, News, Reach, Template
 from app.services.slip_qr import Slip
 
-PAYMENT_EVENT = "line.payment"
+ABOUT = "payment"
+PAYMENT_EVENT = f"line.{ABOUT}"
 STATUSES = ("WAITING", "DONE", "REFUSED")
 NEAR_DAYS = 7  # between the day the customer gives and the day of the bank
 MAX_FOUND = 5
@@ -184,7 +186,7 @@ def detail_service(db: Session, notice_id: int) -> dict:
         "receipts": _receipts_for(db, bills) if waiting else [],
         "also_on": attachment_service.slip_is_on(db, notice.sha256, _slip(notice), notice.sales_order_id)
         if waiting else [],
-        "recipient": _recipient(db, notice)[1],
+        **_reach_view(db, notice),
     })
 
 
@@ -270,9 +272,11 @@ def refuse_service(db: Session, notice_id: int, reason: str, user: User) -> dict
         notice.refuse_reason = reason
         _handled(db, notice, "REFUSED", user, reason)
         db.flush()
+        about = _about_text(db, notice)
         _tell(db, notice, user, "refused", [
-            f"ร้านยังยืนยันยอดโอน {line_order_service._baht(notice.amount)} ไม่ได้ครับ", _about_text(db, notice),
-            f"เหตุผล: {reason}", "ส่งสลิปใหม่หรือสอบถามในแชตนี้ได้เลยครับ"])
+            f"ร้านยังยืนยันยอดโอน {line_order_service._baht(notice.amount)} ไม่ได้ครับ", about,
+            f"เหตุผล: {reason}", "ส่งสลิปใหม่หรือสอบถามในแชตนี้ได้เลยครับ"],
+            Template("ims_payment_refused", (line_service._money(notice.amount), about, reason)))
     return detail_service(db, notice_id)
 
 
@@ -283,15 +287,31 @@ def _chat_order(db: Session, notice: PaymentNotice) -> ChatOrder | None:
     return db.scalar(select(ChatOrder).where(ChatOrder.sales_order_id == notice.sales_order_id))
 
 
-def _recipient(db: Session, notice: PaymentNotice) -> tuple[str | None, str]:
+def _sender(notice: PaymentNotice) -> Account | None:
+    """The account that sent the slip, when it was signed in."""
+    return next((Account(channel, user_id) for channel, user_id in (
+        (LINE, notice.line_user_id), (customer_chat.FACEBOOK, notice.messenger_user_id)) if user_id), None)
+
+
+def reach_of(db: Session, notice: PaymentNotice) -> Reach:
     """Bills are talked about only with the account that sent the slip, while it is linked to the customer."""
     if notice.sales_order_id is not None:
         row = _chat_order(db, notice)
-        return line_order_service._recipient(db, row) if row else (None, "NONE")
-    customer = db.get(Customer, notice.customer_id)
-    if customer.line_user_id is None or customer.line_user_id != notice.line_user_id:
-        return None, "NONE"
-    return customer.line_user_id, "BLOCKED" if customer.line_unfollowed_at else "LINKED"
+        return line_order_service.reach_of(db, row) if row else Reach()
+    sender = _sender(notice)
+    if sender is None or not _is_linked(db.get(Customer, notice.customer_id), sender):
+        return Reach()
+    return customer_chat.reach(db, sender)
+
+
+def _is_linked(customer: Customer, account: Account | None) -> bool:
+    return account is not None and customer_chat.linked_id(customer, account.channel) == account.user_id
+
+
+def _reach_view(db: Session, notice: PaymentNotice) -> dict:
+    reached = reach_of(db, notice)
+    return {"recipient": customer_chat.state_for(reached, templated=True),
+            "recipient_channel": reached.account.channel if reached.account else None}
 
 
 def _about_text(db: Session, notice: PaymentNotice) -> str:
@@ -302,47 +322,50 @@ def _about_text(db: Session, notice: PaymentNotice) -> str:
 
 def _tell_received(db: Session, notice: PaymentNotice, amount: Decimal, user: User,
                    receipt: PaymentReceipt | None = None) -> None:
-    lines = [f"ได้รับเงินแล้วครับ {line_order_service._baht(amount)}", _about_text(db, notice)]
+    about, reached = _about_text(db, notice), reach_of(db, notice)
+    lines, links = [f"ได้รับเงินแล้วครับ {line_order_service._baht(amount)}", about], []
     if receipt is not None:
         lines.append(f"ใบเสร็จ {receipt.receipt_number}")
         customer = db.get(Customer, receipt.customer_id)
         # Whoever has an order's link may not be the customer: the receipt shows an address and a tax id.
-        if _sends() and customer.line_user_id and customer.line_user_id == _recipient(db, notice)[0]:
+        if line_order_service.told(reached) and _is_linked(customer, reached.account):
             link = line_service.new_document_link(db, "payment_receipt", receipt.id, customer.id, user)
-            lines.append(f"\nเปิดใบเสร็จ: {line_service.document_url(link.id)}")
-    if notice.sales_order_id is not None and _sends() and (row := _chat_order(db, notice)) is not None:
-        lines.append(f"\nดูออเดอร์: {order_status_service.order_url(row.id)}")
-    _tell(db, notice, user, "received", lines)
-
-
-def _sends() -> bool:
-    return line_order_service._can_send()
+            links.append(Link("เปิดใบเสร็จ", line_service.document_url(link.id), "เปิดใบเสร็จ"))
+    if notice.sales_order_id is not None and line_order_service.told(reached) and (row := _chat_order(db, notice)):
+        links.append(Link(line_order_service.SEE_ORDER, order_status_service.order_url(row.id), "ดูออเดอร์"))
+    _tell(db, notice, user, "received", lines,
+          Template("ims_payment_received", (line_service._money(amount), about)), links)
 
 
 def tell_slip(db: Session, notice: PaymentNotice) -> None:
     """Part of the customer's own sending: the slip is in, and nobody has looked at the bank yet."""
+    about = _about_text(db, notice)
     _tell(db, notice, None, "slip", [
-        f"ได้รับสลิปแล้วครับ {line_order_service._baht(notice.amount)}", _about_text(db, notice),
-        "\nร้านกำลังตรวจว่าเงินเข้าแล้ว เสร็จแล้วจะแจ้งในแชตนี้ครับ"])
+        f"ได้รับสลิปแล้วครับ {line_order_service._baht(notice.amount)}", about,
+        "\nร้านกำลังตรวจว่าเงินเข้าแล้ว เสร็จแล้วจะแจ้งในแชตนี้ครับ"],
+        Template("ims_slip_received", (line_service._money(notice.amount), about)))
 
 
-def _tell(db: Session, notice: PaymentNotice, user: User | None, kind: str, lines: list[str]) -> None:
+def _tell(db: Session, notice: PaymentNotice, user: User | None, kind: str, lines: list[str], template: Template,
+          links: list[Link] | None = None) -> None:
     """Part of the decision's transaction. A notice comes in once and is handled once, so its customer is told
     each once. Says nothing where the customer can't be reached, and never stands in the way."""
-    if _sends() and _recipient(db, notice)[1] == "LINKED":
-        db.add(OutboxMessage(channel="line", event_type=PAYMENT_EVENT, event_id=uuid.uuid5(_NAMESPACE, f"{notice.id}:slip" if kind == "slip" else str(notice.id)),
-                             payload={"kind": kind, "payment_notice_id": notice.id, "text": "\n".join(lines),
-                                      "requested_by": user.username if user else None}))
+    reached = reach_of(db, notice)
+    if line_order_service.told(reached):
+        customer_chat.queue(
+            db, reached.account, ABOUT, uuid.uuid5(_NAMESPACE, f"{notice.id}:slip" if kind == "slip" else str(notice.id)),
+            News("\n".join(lines), tuple(links or ()), template),
+            {"kind": kind, "payment_notice_id": notice.id, "requested_by": user.username if user else None})
 
 
-def build_push(db: Session, payload: dict) -> tuple[str, str]:
-    """``(to, text)``. Raises :class:`line_service.CancelSend` when it must not go out any more."""
+def recipient_of(db: Session, payload: dict, channel: str) -> str:
+    """The user id to send to. Raises :class:`line_service.CancelSend` when it must not go out any more."""
     notice = db.get(PaymentNotice, payload.get("payment_notice_id"))
     if notice is None:
         raise line_service.CancelSend("The payment notice no longer exists")
-    user_id, state = _recipient(db, notice)
-    if user_id is None:
-        raise line_service.CancelSend("The customer is no longer linked to LINE")
-    if state == "BLOCKED":
-        raise line_service.CancelSend("The customer blocked or removed the shop's LINE account")
-    return user_id, payload["text"]
+    return customer_chat.recipient(reach_of(db, notice), channel)
+
+
+def build_push(db: Session, payload: dict) -> tuple[str, str]:
+    """``(to, text)`` for LINE."""
+    return recipient_of(db, payload, LINE), payload["text"]

@@ -168,6 +168,7 @@ export const customerRowSchema = z.object({
   // I2: whether a person linked LINE (the LINE user id itself is never sent).
   line_status: z.enum(["NONE", "LINKED", "BLOCKED"]).nullish(),
   line_linked_at: z.string().nullish(),
+  messenger_status: z.enum(["NONE", "LINKED"]).nullish(),
   personal_data_hidden: z.boolean().nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;

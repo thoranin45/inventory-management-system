@@ -20,7 +20,7 @@ const SAME_IN_BOTH = new Set([
   // C1: brand names
   "masterData.lineId", "masterData.facebook", "sales.channelLine", "sales.channelFacebook",
   // I2: brand names
-  "integrations.lineSection", "integrations.lineLinkedChip", "integrations.linePanelTitle", "integrations.lineOa",
+  "integrations.lineSection", "integrations.lineLinkedChip", "integrations.linePanelTitle", "integrations.messengerPanelTitle", "integrations.lineOa",
   // GL3: the tax name used on every document
   "glReports.vat",
   // "Quantity (carton)", "2 carton = 24 bottle": only punctuation around texts that are translated or typed

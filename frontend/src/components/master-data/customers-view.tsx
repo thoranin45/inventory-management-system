@@ -158,6 +158,7 @@ const makeCfg = (t: I18nValue["t"], extras: CustomerExtras): MasterDataConfig<Cu
               {r.customer_name}
               {r.customer_type === "INDIVIDUAL" ? <PersonChip label={t("masterData.typeIndividualShort")} /> : null}
               {r.line_status === "LINKED" ? <LineChip label={t("integrations.lineLinkedChip")} /> : null}
+              {r.messenger_status === "LINKED" ? <LineChip label="Messenger" /> : null}
             </span>
             {r.tax_id ? <span className="mono block text-[11px] text-[var(--faint)]">{formatTaxId(r.tax_id)}</span> : null}
           </span>

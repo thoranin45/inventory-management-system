@@ -48,7 +48,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # The delivery fee of an order, one LINE message per thing told: zg1a00000001
 # Slips customers send from the LINE pages: zh1a00000001
 # Buyers from LINE, no LINE account for the walk-in customer: zi1a00000001
-EXPECTED_ALEMBIC_HEAD = "zi1a00000001"
+# Facebook Messenger beside LINE: zj1a00000001
+EXPECTED_ALEMBIC_HEAD = "zj1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

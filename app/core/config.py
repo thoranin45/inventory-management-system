@@ -143,6 +143,18 @@ class Settings(BaseSettings):
     line_login_channel_id: str | None = None
     line_login_channel_secret: str | None = Field(default=None, repr=False)
 
+    # ---- Facebook Messenger ---------------------------------------------------
+    # The shop's Facebook Page, through a Meta app: the Page's number, the Page access token (sends
+    # messages), the app secret (checks that a webhook call really comes from Meta) and a word of our
+    # own that Meta repeats when the webhook is set up. All four, or none.
+    messenger_page_id: str | None = None
+    messenger_page_access_token: str | None = Field(default=None, repr=False)
+    messenger_app_secret: str | None = Field(default=None, repr=False)
+    messenger_verify_token: str | None = Field(default=None, repr=False)
+    # On once Meta has approved the message templates (python -m app.messenger_setup). Without them the
+    # shop can write only within 24 hours of what the customer last wrote or pressed.
+    messenger_templates_approved: bool = False
+
     # ---- Observability ----------------------------------------------------
     log_level: str = "INFO"
     # ``json`` in production, ``text`` (human-readable) otherwise. ``auto``
@@ -240,7 +252,8 @@ class Settings(BaseSettings):
         return bool(self.smtp_host and self.email_from)
 
     @field_validator("line_channel_secret", "line_channel_access_token", "line_oa_basic_id", "public_base_url",
-                     "line_login_channel_id", "line_login_channel_secret", mode="before")
+                     "line_login_channel_id", "line_login_channel_secret", "messenger_page_id",
+                     "messenger_page_access_token", "messenger_app_secret", "messenger_verify_token", mode="before")
     @classmethod
     def _line_blank_is_unset(cls, value):
         if isinstance(value, str):
@@ -256,6 +269,13 @@ class Settings(BaseSettings):
         if not re.fullmatch(r"@[A-Za-z0-9._-]{3,40}", value):
             raise ValueError("LINE_OA_BASIC_ID must look like @abc1234")
         return value.lower()
+
+    @field_validator("messenger_page_id")
+    @classmethod
+    def _check_messenger_page_id(cls, value):
+        if value is not None and not re.fullmatch(r"[0-9]{1,32}", value):
+            raise ValueError("MESSENGER_PAGE_ID must be the number of the Facebook Page")
+        return value
 
     @field_validator("public_base_url")
     @classmethod
@@ -274,6 +294,11 @@ class Settings(BaseSettings):
     @property
     def line_login_configured(self) -> bool:
         return bool(self.line_login_channel_id and self.line_login_channel_secret and self.public_base_url)
+
+    @property
+    def messenger_configured(self) -> bool:
+        return all((self.messenger_page_id, self.messenger_page_access_token, self.messenger_app_secret,
+                    self.messenger_verify_token, self.public_base_url))
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -398,6 +423,14 @@ class Settings(BaseSettings):
         if bool(self.line_login_channel_id) != bool(self.line_login_channel_secret):
             errors.append(
                 "Set both LINE_LOGIN_CHANNEL_ID and LINE_LOGIN_CHANNEL_SECRET, or neither"
+            )
+
+        messenger = (self.messenger_page_id, self.messenger_page_access_token, self.messenger_app_secret,
+                     self.messenger_verify_token)
+        if any(messenger) and not all((*messenger, self.public_base_url)):
+            errors.append(
+                "Set MESSENGER_PAGE_ID, MESSENGER_PAGE_ACCESS_TOKEN, MESSENGER_APP_SECRET, "
+                "MESSENGER_VERIFY_TOKEN and PUBLIC_BASE_URL, or none of the MESSENGER_ ones"
             )
 
         if errors:

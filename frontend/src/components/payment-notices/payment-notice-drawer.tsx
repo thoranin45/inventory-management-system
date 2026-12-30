@@ -18,6 +18,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isApiError } from "@/lib/api/errors";
+import { chatApp } from "@/lib/api/schemas/chat-orders";
 import { NOTICE_TONE, type MoneyIn, type PaymentNoticeDetail } from "@/lib/api/schemas/payment-notices";
 import { orderPaidInput } from "@/lib/api/schemas/sales";
 import { businessToday, thaiDateHint } from "@/lib/business-date";
@@ -215,7 +216,7 @@ function Refuse({ notice, busy, answer, onClose }: Notice & { busy: boolean; ans
   const t = useT();
   const [reason, setReason] = React.useState("");
   return (
-    <DialogContent title={t("paymentNotices.refuseTitle")} description={t(notice.recipient === "LINKED" ? "paymentNotices.refuseTold" : "paymentNotices.refuseShown")}>
+    <DialogContent title={t("paymentNotices.refuseTitle")} description={notice.recipient === "LINKED" ? t("paymentNotices.refuseTold", { app: chatApp(notice.recipient_channel) }) : t("paymentNotices.refuseShown")}>
       <div className="flex flex-wrap gap-2">
         {(["reasonNone", "reasonAmount", "reasonPicture"] as const).map((key) => (
           <Button key={key} size="sm" onClick={() => setReason(t(`paymentNotices.${key}`))}>
@@ -322,7 +323,7 @@ function Body({ id }: { id: number }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex flex-1 items-start gap-2 text-[12px] text-[var(--muted)]">
           {notice.recipient === "LINKED" ? <CircleCheck aria-hidden className="mt-[1px] h-4 w-4 flex-none" /> : <TriangleAlert aria-hidden className="mt-[1px] h-4 w-4 flex-none" />}
-          {t(`paymentNotices.tell_${notice.recipient}`)}
+          {t(`paymentNotices.tell_${notice.recipient}`, { app: chatApp(notice.recipient_channel) })}
         </p>
         <Button variant="danger" disabled={send.isPending} onClick={() => setRefusing(true)}>
           {t("paymentNotices.refuse")}

@@ -7,12 +7,12 @@ import { toast } from "sonner";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import type { LineLinkCode, LineLinkStatus } from "@/lib/api/schemas/integrations";
+import type { CustomerLine, LineLinkCode, LineLinkStatus } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
-import { useCreateLineLinkCode, useCustomerLine, useRemoveLineLink } from "@/lib/query/integrations";
+import { useCreateLineLinkCode, useCustomerLine, useRemoveLineLink, useRemoveMessengerLink } from "@/lib/query/integrations";
 import type { Tone } from "@/lib/status";
 import { CopyValue } from "./line-document";
 import { errorOf, FormAlert, type FormError } from "./parts";
@@ -105,6 +105,7 @@ export function CustomerLinePanel({ customerId, customerName }: { customerId: nu
               {t("integrations.lineAddFriend")}
             </a>
           ) : null}
+          {s?.messenger?.configured ? <span className="text-[var(--muted)]">{t("integrations.messengerCodeToo")}</span> : null}
         </div>
       ) : s?.open_code_expires_at && s.status === "NONE" ? (
         <p className="text-[12px] text-[var(--muted)]">
@@ -139,6 +140,60 @@ export function CustomerLinePanel({ customerId, customerName }: { customerId: nu
           )
         ) : null}
       </div>
+      {s?.messenger && (s.messenger.configured || s.messenger.status === "LINKED") ? (
+        <MessengerLink customerId={customerId} customerName={customerName} link={s.messenger} />
+      ) : null}
     </section>
+  );
+}
+
+/** The customer's Facebook account. It is linked with the same code, sent to the Page, or from an order. */
+function MessengerLink({ customerId, customerName, link }: { customerId: number; customerName: string; link: NonNullable<CustomerLine["messenger"]> }) {
+  const { t, locale } = useI18n();
+  const unlink = useRemoveMessengerLink();
+  const [confirming, setConfirming] = React.useState(false);
+  const linked = link.status === "LINKED";
+  return (
+    <div role="group" aria-label="Facebook Messenger" className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-[13px] font-semibold">Facebook Messenger</h4>
+        <StatusBadge tone={linked ? "success" : "neutral"} label={t(linked ? "integrations.lineStatusLinked" : "integrations.lineStatusNone")} />
+        {link.name ? <span className="text-[12.5px]">{link.name}</span> : null}
+        {linked && link.linked_at ? (
+          <span className="tnum text-[12px] text-[var(--muted)]">{t("integrations.lineLinkedOn", { date: formatBusinessDateTime(link.linked_at, locale) })}</span>
+        ) : null}
+      </div>
+      <FormAlert error={unlink.isError ? errorOf(t, unlink.error) : null} />
+      {!linked ? (
+        <p className="text-[12px] text-[var(--muted)]">{t("integrations.messengerHowLink")}</p>
+      ) : confirming ? (
+        <span className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span>{t("integrations.messengerUnlinkConfirm", { name: customerName })}</span>
+          <Button
+            type="button"
+            variant="danger"
+            disabled={unlink.isPending}
+            onClick={() =>
+              unlink.mutate(customerId, {
+                onSuccess: () => {
+                  setConfirming(false);
+                  toast.success(t("integrations.messengerUnlinked"));
+                },
+              })
+            }
+          >
+            {t("integrations.messengerUnlink")}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setConfirming(false)}>
+            {t("integrations.cancel")}
+          </Button>
+        </span>
+      ) : (
+        <Button type="button" variant="ghost" className="self-start" onClick={() => setConfirming(true)}>
+          <Unlink aria-hidden className="h-4 w-4" />
+          {t("integrations.messengerUnlink")}
+        </Button>
+      )}
+    </div>
   );
 }

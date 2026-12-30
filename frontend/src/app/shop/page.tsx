@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { absolute: (await getServerT())("shop.title") }, robots: { index: false, follow: false } };
 }
 
-/** Customers order here, from the shop's LINE menu or any browser. No sign-in. */
+/** Customers order here, from the shop's chat in LINE or Messenger, or any browser. No sign-in. */
 export default function ShopPage() {
   return (
     <Suspense>

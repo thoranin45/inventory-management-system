@@ -200,6 +200,10 @@ describe("BFF allow-list", () => {
     expect(isAllowed("POST", "integrations/line/defaults")).toBe(false);
     expect(isAllowed("DELETE", "integrations/line/document-links/12")).toBe(false);
     expect(isAllowed("POST", "line/webhook")).toBe(false);
+    expect(isAllowed("DELETE", "integrations/messenger/customers/3/link")).toBe(true);
+    expect(isAllowed("DELETE", "integrations/messenger/customers/3")).toBe(false);
+    expect(isAllowed("POST", "messenger/webhook")).toBe(false);
+    expect(isAllowed("POST", "public/messenger-login")).toBe(false);
     expect(isAllowed("GET", "public/documents/1-abc")).toBe(false);
   });
 

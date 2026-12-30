@@ -30,9 +30,13 @@ export const catalogueEnvelope = apiEnvelope(
     products: z.array(productSchema),
     /** the shop has set up signing in with LINE */
     line_login: z.boolean(),
+    /** opens the shop's Messenger chat, where a button brings people back here known */
+    messenger: z.string().startsWith("https://m.me/").nullable(),
   }),
 );
 export type Catalogue = z.infer<typeof catalogueEnvelope>["data"];
+/** The page can know who orders: from LINE, or from the Messenger chat. */
+export const knowsPeople = (catalogue: Catalogue) => catalogue.line_login || catalogue.messenger !== null;
 
 /** `changed`: the shop already has an earlier version of this order, and that one counts. `token` opens its status. */
 export const receivedEnvelope = apiEnvelope(z.object({ id: z.number(), repeated: z.boolean(), changed: z.boolean(), token: z.string() }));
@@ -74,13 +78,13 @@ const statusSchema = z.object({
 export type OrderStatus = z.infer<typeof statusSchema>;
 export const orderStatusEnvelope = apiEnvelope(statusSchema);
 
-/** The orders of the LINE account that signed in. `again`: the lines that can be ordered once more. */
+/** The orders of the account that opened the page. `name`: what Facebook calls them. `again`: the lines that can be ordered once more. */
 export const myOrdersEnvelope = apiEnvelope(
-  z.object({ signed_in: z.boolean(), orders: z.array(statusSchema.extend({ again: z.array(wantedSchema) })) }),
+  z.object({ signed_in: z.boolean(), channel: z.enum(["LINE", "FACEBOOK"]).nullable(), name: z.string().nullable(), orders: z.array(statusSchema.extend({ again: z.array(wantedSchema) })) }),
 );
 export type MyOrders = z.infer<typeof myOrdersEnvelope>["data"];
 
-/** What the LINE account that signed in has to pay. Bills only once it is linked to a customer. Mirrors shop_payment_service.py. */
+/** What the account that opened the page has to pay. Bills only once it is linked to a customer. Mirrors shop_payment_service.py. */
 const billSchema = z.object({
   id: z.number(),
   number: z.string(),

@@ -59,6 +59,7 @@ from app.routers.counter_sale_router import router as counter_sale_router
 from app.routers.counter_shift_router import router as counter_shift_router
 from app.routers.integration_router import router as integration_router
 from app.routers.line_router import router as line_router
+from app.routers.messenger_router import router as messenger_router
 from app.routers.system_router import router as system_router
 from app.routers.label_router import router as label_router
 from app.routers.product_router import router as product_router
@@ -335,6 +336,7 @@ app.include_router(data_import_router, prefix=API_V1_PREFIX)
 app.include_router(integration_router, prefix=API_V1_PREFIX)
 # I2: LINE webhook + document links (no sign-in; signature / token instead)
 app.include_router(line_router, prefix=API_V1_PREFIX)
+app.include_router(messenger_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_router, prefix=API_V1_PREFIX)
 app.include_router(payment_notice_router, prefix=API_V1_PREFIX)
 app.include_router(chat_order_public_router, prefix=API_V1_PREFIX)

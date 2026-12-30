@@ -10,18 +10,18 @@ import { queuedText, whyNotSent } from "@/components/sales/order-line";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import type { ChatOrder } from "@/lib/api/schemas/chat-orders";
+import { chatApp, type ChatOrder } from "@/lib/api/schemas/chat-orders";
 import type { ShortNews } from "@/lib/api/schemas/line-orders";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useSendShort, useShortNews } from "@/lib/query/line-orders";
 import { cn } from "@/lib/utils";
 
-/** "Not enough of this": asks the customer in LINE what to do. They answer in the chat; the order stays as it is. */
+/** "Not enough of this": asks the customer in their chat what to do. They answer in the chat; the order stays as it is. */
 export function ShortStockButton({ chat }: { chat: ChatOrder }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
-  if (chat.status !== "NEW" || chat.channel !== "LINE" || chat.lines.length === 0) return null;
+  if (chat.status !== "NEW" || chat.channel === "OTHER" || chat.lines.length === 0) return null;
   return (
     <>
       <Button size="sm" className="self-start" onClick={() => setOpen(true)}>
@@ -40,8 +40,8 @@ function ShortStockDialog({ chat, onClose }: { chat: ChatOrder; onClose: () => v
   const { data, error, refetch } = useShortNews(chat.id);
   const why = data && whyNotSent(data);
   return (
-    <DialogContent title={t("chatOrders.shortTitle")} description={t("chatOrders.shortBody")} className="w-[min(560px,94vw)]">
-      {data ? why ? <p className="text-[13px] text-[var(--muted)]">{t(why)}</p> : <Form chat={chat} mode={data.mode} onClose={onClose} /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : <LoadingState />}
+    <DialogContent title={t("chatOrders.shortTitle", { app: chatApp(chat.channel) })} description={t("chatOrders.shortBody")} className="w-[min(560px,94vw)]">
+      {data ? why ? <p className="text-[13px] text-[var(--muted)]">{t(why, { app: chatApp(data.channel) })}</p> : <Form chat={chat} mode={data.mode} onClose={onClose} /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : <LoadingState />}
       {data ? <Asked sent={data.sent} /> : null}
     </DialogContent>
   );
@@ -60,7 +60,7 @@ function Form({ chat, mode, onClose }: { chat: ChatOrder; mode: string; onClose:
       picked.map(({ position, left }) => (left ? { position, left } : { position })),
       {
         onSuccess: () => {
-          toast.success(queuedText(t, mode));
+          toast.success(queuedText(t, mode, chat.channel));
           onClose();
         },
       },
@@ -112,7 +112,7 @@ function Form({ chat, mode, onClose }: { chat: ChatOrder; mode: string; onClose:
           );
         })}
       </ul>
-      <p className="text-[12px] text-[var(--muted)]">{t(mode === "simulate" ? "chatOrders.shortNoteSimulate" : "chatOrders.shortNote")}</p>
+      <p className="text-[12px] text-[var(--muted)]">{mode === "simulate" ? t("chatOrders.shortNoteSimulate", { app: chatApp(chat.channel) }) : t("chatOrders.shortNote")}</p>
       <FormAlert error={send.isError ? errorOf(t, send.error) : null} />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>
@@ -120,7 +120,7 @@ function Form({ chat, mode, onClose }: { chat: ChatOrder; mode: string; onClose:
         </Button>
         <Button type="submit" variant="primary" disabled={send.isPending || picked.length === 0 || picked.some((p) => wrong(p.left))}>
           <Send aria-hidden className="h-4 w-4" />
-          {t(send.isPending ? "sales.lineSending" : "sales.lineSend")}
+          {send.isPending ? t("sales.lineSending") : t("sales.lineSend", { app: chatApp(chat.channel) })}
         </Button>
       </div>
     </form>

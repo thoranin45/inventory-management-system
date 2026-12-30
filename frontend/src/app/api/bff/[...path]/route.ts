@@ -362,11 +362,12 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "POST", pattern: /^integrations\/email\/test$/ },
   // I2 — LINE OA: a customer's link (code, unlink), send a customer document
   // as a link, the document's links (cancel one). Admin only (backend-enforced).
-  // The LINE webhook and document links are NOT here: they have their own
-  // routes (/api/line/webhook, /d/{token}) because they work without a session.
+  // The webhooks and document links are NOT here: they have their own routes
+  // (/api/line/webhook, /api/messenger/webhook, /d/{token}) because they work without a session.
   { method: "GET", pattern: /^integrations\/line\/customers\/\d+$/ },
   { method: "POST", pattern: /^integrations\/line\/customers\/\d+\/link-code$/ },
   { method: "DELETE", pattern: /^integrations\/line\/customers\/\d+\/link$/ },
+  { method: "DELETE", pattern: /^integrations\/messenger\/customers\/\d+\/link$/ },
   { method: "GET", pattern: /^integrations\/line\/defaults$/ },
   { method: "GET", pattern: /^integrations\/line\/messages$/ },
   { method: "POST", pattern: /^integrations\/line\/send$/ },

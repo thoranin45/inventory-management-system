@@ -1,4 +1,4 @@
-"""The page customers order on, opened from the shop's LINE menu. No sign-in."""
+"""The page customers order on, opened from the shop's chat in LINE or Messenger. No sign-in."""
 import re
 from decimal import Decimal
 from typing import Annotated
@@ -44,6 +44,14 @@ class ShopOrderCreate(BaseModel):
         if len(keys) != len(set(keys)):
             raise ValueError("The same product is on two lines in the same unit")
         return self
+
+
+class MessengerOpen(BaseModel):
+    """The address of a person's own button in Messenger."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=300)
 
 
 class LineLoginFinish(BaseModel):

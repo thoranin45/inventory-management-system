@@ -49,7 +49,8 @@ const bottle = { unit_id: null, unit_name: "bottle", factor: null, price: "10.00
 const carton = { unit_id: 2, unit_name: "carton", factor: "12.000", price: "100.00" };
 const WATER = { id: 5, name: "Drinking water", category: "Drinks", has_image: false, choices: [bottle, carton] };
 const SUGAR = { id: 6, name: "Sugar", category: "Dry", has_image: true, choices: [{ unit_id: null, unit_name: "kilo", factor: null, price: "24.50" }] };
-const shop = (...products: object[]) => ({ shop: { name_th: "ร้านตัวอย่าง", name_en: "Sample Shop" }, products, line_login: false });
+const shop = (...products: object[]) => ({ shop: { name_th: "ร้านตัวอย่าง", name_en: "Sample Shop" }, products, line_login: false, messenger: null as string | null });
+const CHAT = "https://m.me/1234?ref=order";
 const withLine = () => ({ ...shop(WATER, SUGAR), line_login: true });
 const STATUS = {
   id: 42, token: "42-tok", stage: "SENT", received_at: "2026-12-27T03:00:00Z", so_number: "SO-000231", pickup: false,
@@ -289,7 +290,7 @@ describe("signing in with LINE", () => {
 
   it("shows the account's orders with those of this phone, each once, and signs out", async () => {
     const known = { ...STATUS, again: [{ product_id: 5, unit_id: 2, quantity: "2.000" }] };
-    api.mine.mockResolvedValue({ signed_in: true, orders: [known, { ...STATUS, id: 40, token: "40-tok", stage: "RECEIVED", again: [] }] });
+    api.mine.mockResolvedValue({ signed_in: true, channel: "LINE", name: null, orders: [known, { ...STATUS, id: 40, token: "40-tok", stage: "RECEIVED", again: [] }] });
     const past = [{ id: 42, at: "2026-12-27T03:00:00Z", changed: false, lines: [TWO_CARTONS] }, { id: 41, at: "2026-12-26T03:00:00Z", changed: false, token: "41-tok", lines: [TWO_CARTONS] }];
     const user = start({ past });
     await user.click(await button("My orders"));
@@ -302,8 +303,8 @@ describe("signing in with LINE", () => {
 
     await user.click(await button("Back"));
     await user.click(await button("My orders"));
-    await user.click(await button(/sign out of LINE/));
-    api.mine.mockResolvedValue({ signed_in: false, orders: [] });
+    await user.click(await button(/leave your LINE account/));
+    api.mine.mockResolvedValue({ signed_in: false, channel: null, name: null, orders: [] });
     await user.click(await button("Tap again to clear"));
     await waitFor(() => expect(screen.queryByText("Order #42")).toBeNull());
     expect([api.signOut.mock.calls, kept().past]).toEqual([[["/api/public/line-login"]], []]);
@@ -314,6 +315,52 @@ describe("signing in with LINE", () => {
     start({ past: [{ id: 41, at: "2026-12-26T03:00:00Z", changed: false, lines: [TWO_CARTONS] }] }, "again");
     expect(await screen.findByText(/only this phone's are shown/)).toBeInTheDocument();
     expect(screen.getByText("Order #41")).toBeInTheDocument();
+  });
+});
+
+describe("opened from the Messenger chat", () => {
+  const known = (name: string | null) => ({ signed_in: true, channel: "FACEBOOK", name, orders: [] });
+  beforeEach(() => void api.catalogue.mockResolvedValue({ ...shop(WATER), messenger: CHAT }));
+
+  it("says whose order it is, and lets anybody else out", async () => {
+    api.mine.mockResolvedValue(known("Som Tam"));
+    const user = start({ cart: [TWO_CARTONS] }, "cart");
+    expect(await screen.findByText('Ordering as "Som Tam" on Facebook')).toBeInTheDocument();
+    api.mine.mockResolvedValue({ signed_in: false, channel: null, name: null, orders: [] });
+    await user.click(await button("Not me"));
+    await waitFor(() => expect(screen.queryByText(/Ordering as/)).toBeNull());
+    expect([api.signOut.mock.calls, kept().cart]).toEqual([[["/api/public/line-login"]], [TWO_CARTONS]]);
+  });
+
+  it("says so too when Facebook does not tell the name, and not for LINE, where the sign-in is the phone's own", async () => {
+    api.mine.mockResolvedValue(known(null));
+    start({ cart: [TWO_CARTONS] }, "cart");
+    expect(await screen.findByText(/account of whoever pressed the button/)).toBeInTheDocument();
+    cleanup();
+    api.mine.mockClear().mockResolvedValue({ ...known(null), channel: "LINE" });
+    start({ cart: [TWO_CARTONS] }, "cart");
+    await waitFor(() => expect(api.mine).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Not me" })).toBeNull();
+  });
+
+  it("sends a visitor to the chat, and never to LINE by itself where the shop has no LINE", async () => {
+    const replace = vi.fn();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Line/15.1.0");
+    vi.stubGlobal("location", { ...window.location, replace });
+    start({}, "again");
+    expect(await screen.findByRole("link", { name: "Open from the shop's Messenger chat" })).toHaveAttribute("href", CHAT);
+    expect(screen.queryByRole("link", { name: "Sign in with LINE" })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("explains a button that is too old, and still shows the goods", async () => {
+    const user = start({}, "expired");
+    expect(await screen.findByText(/This button has expired/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the chat" })).toHaveAttribute("href", CHAT);
+    await user.click(await button("Look at the goods without an account"));
+    expect(await screen.findByText("Drinking water")).toBeInTheDocument();
   });
 });
 
@@ -351,9 +398,9 @@ describe("what a customer owes", () => {
     api.link.mockRejectedValueOnce(new ApiError({ status: 422, message: "This code is wrong" }));
     const user = start({}, "bills");
     await user.type(await screen.findByLabelText("Code from the shop"), "ims-aaaa-bbbb");
-    await user.click(await button("Link this LINE account"));
+    await user.click(await button("Link this account"));
     expect(await screen.findByRole("alert")).toHaveTextContent("wrong or no longer works");
-    await user.click(await button("Link this LINE account"));
+    await user.click(await button("Link this account"));
     expect(await screen.findByText("INV-2026-0012")).toBeInTheDocument();
     expect(api.link.mock.calls).toEqual([[{ code: "ims-aaaa-bbbb" }], [{ code: "ims-aaaa-bbbb" }]]);
     cleanup();

@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -19,13 +19,16 @@ from app.core.exceptions import AppException
 from app.core.pagination import ListParams, paginate, paginated_body, resolve_ordering
 from app.core.thai_address import address_values
 from app.core.unit_of_work import UnitOfWork
-from app.models import WALK_IN_NAME, ApiKey, AuditLog, ChatOrder, Customer, Product, SalesOrder, User
+from app.models import WALK_IN_NAME, ApiKey, AuditLog, ChatOrder, Customer, MessengerContact, Product, SalesOrder, User
 from app.repositories.customer_repository import CustomerRepository
 from app.repositories.product_repository import ProductRepository
 from app.repositories.sales_order_repository import SalesOrderRepository
 from app.schemas.chat_order_schema import ChatContact, ChatOrderReceive, ChatSalesOrderCreate
 from app.schemas.customer_schema import CustomerCreate
-from app.services import api_key_service, customer_service, line_service, product_unit_service, sales_order_service
+from app.services import (
+    api_key_service, customer_chat, customer_service, line_service, product_unit_service, sales_order_service,
+)
+from app.services.customer_chat import FACEBOOK, LINE, Account
 
 ONE = Decimal("1.000")
 PHONE_DIGITS = 9  # 081-234-5678 and +66 81 234 5678 end in the same nine
@@ -59,16 +62,17 @@ def receive_service(db: Session, key: ApiKey, data: ChatOrderReceive) -> tuple[i
 # ---------------------------------------------------------------- looked at by a person
 
 
-def _view(row: ChatOrder, order: SalesOrder | None, handled_by: str | None) -> dict:
+def _view(row: ChatOrder, order: SalesOrder | None, handled_by: str | None, messenger_name: str | None) -> dict:
     fields = ("id", "channel", "message_id", "source", "sender_name", "line_name", "phone", "address", "note", "message",
               "lines", "status", "received_at", "handled_at", "sales_order_id")
-    return {**{name: getattr(row, name) for name in fields}, "handled_by": handled_by,
+    return {**{name: getattr(row, name) for name in fields}, "messenger_name": messenger_name, "handled_by": handled_by,
             "so_number": order.so_number if order else None, "sales_order_status": order.status if order else None}
 
 
 def _rows(db: Session):
-    return (db.query(ChatOrder, SalesOrder, User.username)
+    return (db.query(ChatOrder, SalesOrder, User.username, MessengerContact.name)
             .outerjoin(SalesOrder, SalesOrder.id == ChatOrder.sales_order_id)
+            .outerjoin(MessengerContact, and_(ChatOrder.channel == FACEBOOK, MessengerContact.user_id == ChatOrder.sender_id))
             .outerjoin(User, User.id == ChatOrder.handled_by_user_id))
 
 
@@ -78,7 +82,8 @@ def list_service(db: Session, params: ListParams) -> dict:
         query = query.filter(ChatOrder.status == params.status)
     if params.search:
         query = query.filter(or_(*(column.icontains(params.search, autoescape=True) for column in (
-            ChatOrder.sender_name, ChatOrder.line_name, ChatOrder.phone, ChatOrder.message, SalesOrder.so_number))))
+            ChatOrder.sender_name, ChatOrder.line_name, MessengerContact.name, ChatOrder.phone, ChatOrder.message,
+            SalesOrder.so_number))))
     rows, total = paginate(query, params, resolve_ordering(params, {"id": ChatOrder.id}, "id", ChatOrder.id))
     return paginated_body([_view(*row) for row in rows], total, params, "Chat orders retrieved")
 
@@ -89,17 +94,20 @@ def detail_service(db: Session, chat_order_id: int) -> dict:
         raise AppException("Chat order not found", 404)
     row = found[0]
     waiting = row.status == "NEW"
-    return {**_view(*found), "line_account": line_service.account_of_order(row) is not None,
+    account = customer_chat.account_of_order(db, row)
+    return {**_view(*found), "line_account": account is not None and account.channel == LINE,
+            "messenger_account": account is not None and account.channel == FACEBOOK,
             "customer": _guess_customer(db, row) if waiting else None,
             "guesses": _guess_lines(db, row) if waiting else []}
 
 
 def _guess_customer(db: Session, row: ChatOrder) -> dict | None:
-    """Who this is: the LINE account linked to a customer, whom they ordered as before, or the phone number.
+    """Who this is: the LINE or Facebook account linked to a customer, whom they ordered as before, or the phone number.
     Never the walk-in customer: that is nobody, and would keep the next orders from getting a name too."""
     def view(customer, why):
         return {"id": customer.id, "customer_name": customer.customer_name, "phone": customer.phone,
-                "address": customer.address, "line_status": customer.line_status, "why": why}
+                "address": customer.address, "line_status": customer.line_status,
+                "messenger_status": customer.messenger_status, "why": why}
 
     def only(query, why):
         found = query.limit(2).all()
@@ -108,8 +116,8 @@ def _guess_customer(db: Session, row: ChatOrder) -> dict | None:
     customers = db.query(Customer).filter(Customer.is_walk_in.is_(False),
                                           Customer.customer_name.is_distinct_from(WALK_IN_NAME))
     if row.sender_id:
-        linked = customers.filter(Customer.line_user_id == row.sender_id) if row.channel == "LINE" else None
-        if linked is not None and (match := only(linked, "LINE")):
+        linked = customers.filter(customer_chat.linked_to(Account(row.channel, row.sender_id))) if row.channel != "OTHER" else None
+        if linked is not None and (match := only(linked, row.channel)):
             return match
         last = (customers.join(SalesOrder, SalesOrder.customer_id == Customer.id)
                 .join(ChatOrder, ChatOrder.sales_order_id == SalesOrder.id)
@@ -214,11 +222,12 @@ def _buyer(db: Session, customer_repo: CustomerRepository, row: ChatOrder, data:
             raise AppException("Customer not found", 404)
         if data.customer_contact and _keep_contact(customer, data.customer_contact):
             said = f"Contact details kept with customer {customer.id}. "
-    if data.link_line:
-        account = line_service.account_of_order(row)
-        if account is None:
-            raise AppException("This order did not come from a LINE account", 409)
-        line_service.link_from_order(db, customer, account, user.username, row.id)
+    for channel, wanted in ((LINE, data.link_line), (FACEBOOK, data.link_messenger)):
+        if wanted:
+            account = customer_chat.account_of_order(db, row)
+            if account is None or account.channel != channel:
+                raise AppException(f"This order did not come from a {line_service.APP[channel]} account", 409)
+            line_service.link_from_order(db, customer, account, user.username, row.id)
     return customer, said
 
 
