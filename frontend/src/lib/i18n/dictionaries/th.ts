@@ -4949,6 +4949,7 @@ export const th: Dictionary = {
     lineStatusLinked: "เชื่อมแล้ว",
     lineStatusBlocked: "บล็อก LINE ร้าน",
     lineLinkedChip: "LINE",
+    messengerLinkedChip: "Messenger",
     lineLinkedOn: "เชื่อมเมื่อ {date}",
     lineNotForWalkIn: "ลูกค้าทั่วไปใช้แทนทุกคนที่ไม่เก็บชื่อ จึงผูกกับ LINE หรือ Facebook ของใครไม่ได้ เพราะคนนั้นจะเห็นบิลของคนอื่น",
     lineBlockedNote: "ลูกค้าบล็อกหรือลบบัญชี LINE ของร้าน จะไม่มีการส่งอะไรจนกว่าลูกค้าจะเพิ่มเพื่อนอีกครั้ง",

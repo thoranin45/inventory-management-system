@@ -154,9 +154,9 @@ function MessengerLink({ customerId, customerName, link }: { customerId: number;
   const [confirming, setConfirming] = React.useState(false);
   const linked = link.status === "LINKED";
   return (
-    <div role="group" aria-label="Facebook Messenger" className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
+    <div role="group" aria-label={t("integrations.messengerPanelTitle")} className="flex flex-col gap-2 border-t border-[var(--border)] pt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-[13px] font-semibold">Facebook Messenger</h4>
+        <h4 className="text-[13px] font-semibold">{t("integrations.messengerPanelTitle")}</h4>
         <StatusBadge tone={linked ? "success" : "neutral"} label={t(linked ? "integrations.lineStatusLinked" : "integrations.lineStatusNone")} />
         {link.name ? <span className="text-[12.5px]">{link.name}</span> : null}
         {linked && link.linked_at ? (

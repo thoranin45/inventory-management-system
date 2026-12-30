@@ -4947,6 +4947,7 @@ export const en = {
     lineStatusLinked: "Linked",
     lineStatusBlocked: "Blocked the shop's LINE",
     lineLinkedChip: "LINE",
+    messengerLinkedChip: "Messenger",
     lineLinkedOn: "Linked {date}",
     lineNotForWalkIn: "The walk-in customer stands for everybody without a name, so no LINE or Facebook account can be linked: that person would see other people's bills.",
     lineBlockedNote: "The person blocked or removed the shop's LINE account. Nothing is sent until they add it again.",
