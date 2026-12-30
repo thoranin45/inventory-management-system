@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 
 from app.models import AuditLog
 from app.services import payroll_certificate_pdf
+from tests.test_general_ledger import empty_ledger  # noqa: F401
 from tests.test_payroll import PAY, _act, _add, _draft, _ok, _put, _refused, register  # noqa: F401
 from tests.test_payroll_staff import STAFF, rates  # noqa: F401
 
