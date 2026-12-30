@@ -26,7 +26,7 @@ DECEMBER = "2026-12-01"
 @pytest.fixture(autouse=True)
 def register(db_session, admin_user, business_date):
     """An empty register, an admin who may see pay, and 30 December 2026."""
-    db_session.execute(text("TRUNCATE pay_run_items, pay_runs, employee_pay_rates, employees RESTART IDENTITY"))
+    db_session.execute(text("TRUNCATE payroll_filings, pay_run_items, pay_runs, employee_pay_rates, employees RESTART IDENTITY"))
     db_session.execute(text("UPDATE users SET can_see_pay = false"))
     db_session.commit()
     admin_user.can_see_pay = True
@@ -34,7 +34,7 @@ def register(db_session, admin_user, business_date):
     business_date(TODAY)
     yield
     db_session.rollback()
-    db_session.execute(text("TRUNCATE pay_run_items, pay_runs, employee_pay_rates, employees"))
+    db_session.execute(text("TRUNCATE payroll_filings, pay_run_items, pay_runs, employee_pay_rates, employees"))
     db_session.commit()
 
 
@@ -54,7 +54,7 @@ def _add(client, headers, **changes):
 
 def _put(client, headers, person, **changes):
     fields = ("kind", "title", "first_name", "last_name", "nickname", "national_id", "position", "start_date", "end_date",
-              "phone", "address", "bank_name", "bank_account_no", "user_id", "notes")
+              "phone", "address_parts", "bank_name", "bank_account_no", "user_id", "notes")
     return client.put(f"{PAY}/employees/{person['id']}", headers=headers,
                       json={**{name: person[name] for name in fields}, **changes})
 

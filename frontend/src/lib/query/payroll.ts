@@ -8,12 +8,15 @@ import {
   candidatesEnvelope,
   employeeDetailEnvelope,
   employeeListEnvelope,
+  filingsEnvelope,
   payAccessEnvelope,
   payRunDetailEnvelope,
   payRunListEnvelope,
   ruleSetsEnvelope,
   type EmployeeDetail,
   type EmployeePayload,
+  type FilingPayload,
+  type Filings,
   type PayAccess,
   type PayRatePayload,
   type PayRunChange,
@@ -166,6 +169,32 @@ export function useChangePayrollRules() {
       return (await bffJson(`${API}/rules${path}`, ruleSetsEnvelope, options)).data.items;
     },
     () => queryKeys.payroll.rules,
+  );
+}
+
+export function usePayrollFilings(year: number) {
+  return useQuery<Filings>({
+    queryKey: queryKeys.payroll.filings(year),
+    queryFn: async ({ signal }) => (await bffJson(`${API}/filings`, filingsEnvelope, { query: { year }, signal })).data,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    retry: RETRY_ONCE_NOT_REFUSED,
+  });
+}
+
+/** Record that a form was sent in or a certificate handed over, or take that back. */
+export function useChangePayrollFilings(year: number) {
+  const qc = useQueryClient();
+  return usePayrollMutation<{ send: FilingPayload } | { undo: number }, Filings>(
+    async (step) => {
+      const { data } =
+        "send" in step
+          ? await bffJson(`${API}/filings`, filingsEnvelope, { method: "POST", json: step.send })
+          : await bffJson(`${API}/filings/${step.undo}`, filingsEnvelope, { method: "DELETE" });
+      void qc.invalidateQueries({ queryKey: queryKeys.attentionBell });
+      return data;
+    },
+    () => queryKeys.payroll.filings(year),
   );
 }
 

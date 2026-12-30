@@ -50,6 +50,8 @@ const REFUSED: [RegExp, MessageKey][] = [
   [/^Tax was worked out for another year/, "payroll.errTaxYear"],
   [/^There are no (social security|tax) rates/, "payroll.errNoRules"],
   [/^These are the first rates/, "payroll.errFirstRules"],
+  [/isn't over yet; more may/, "payroll.errNotOver"],
+  [/^Something is missing/, "payroll.formProblems"],
   [/doesn't work in this month/, "payroll.problem_NOT_WORKING"],
   [/has no pay rate for this month/, "payroll.problem_NO_RATE"],
 ];

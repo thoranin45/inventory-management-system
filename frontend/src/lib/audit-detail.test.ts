@@ -47,6 +47,8 @@ describe("auditDetailText", () => {
     ["EMP-2026-0002: changed sso_insured, tax_allowances", "EMP-2026-0002: แก้ การประกันสังคม, ค่าลดหย่อนภาษี"],
     ["SSO from 2027-01: added; to be checked", "อัตราประกันสังคมที่เริ่ม มกราคม 2570: เพิ่มใหม่ รอตรวจ"],
     ["TAX from 2026-01: checked by สมหญิง", "อัตราภาษีที่เริ่ม มกราคม 2569: ตรวจแล้วโดย สมหญิง"],
+    ["PND1 2026-10: sent in on 2026-12-30", "ภ.ง.ด.1 ตุลาคม 2569: ยื่นแล้วเมื่อ 30 ธ.ค. 2569"],
+    ["CERT 2026 EMP-2026-0002: no longer marked as sent in", "50 ทวิ ปี 2569 EMP-2026-0002: ยกเลิกที่บันทึกไว้"],
     ["Sign-in refused from 10.0.0.5: wrong password", "เข้าระบบไม่ผ่าน จาก 10.0.0.5: รหัสผ่านผิด"],
   ])("puts %j into Thai", (text, thai) => {
     expect(th(text)).toBe(thai);

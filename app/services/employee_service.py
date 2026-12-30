@@ -17,6 +17,7 @@ from app.core import batch_eligibility
 from app.core.document_numbers import allocate_number
 from app.core.exceptions import AppException
 from app.core.pagination import phase8_json
+from app.core.thai_address import AddressParts, compose_address
 from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, Employee, EmployeePayRate, PayRun, PayRunItem, User
 from app.schemas.payroll_schema import EmployeeCreate, EmployeeInput, PayRateInput
@@ -95,7 +96,7 @@ def employee_detail(db: Session, employee: Employee) -> dict:
     pays = db.execute(select(PayRun, PayRunItem).join(PayRunItem, PayRunItem.pay_run_id == PayRun.id)
                       .where(PayRunItem.employee_id == employee.id, PayRun.status == "PAID")
                       .order_by(PayRun.period_month.desc(), PayRun.id.desc()).limit(24)).all()
-    fields = ("title", "first_name", "last_name", "national_id", "phone", "address", "bank_name", "bank_account_no",
+    fields = ("title", "first_name", "last_name", "national_id", "phone", "address", "address_parts", "bank_name", "bank_account_no",
               "user_id", "sso_insured", "tax_allowances", "notes", "created_at", "updated_at")
     return phase8_json({
         **_summary(employee, batch_eligibility.business_today()),
@@ -141,7 +142,9 @@ def _values(data: EmployeeInput) -> dict:
     """The columns; what is the same as nothing claimed is stored as nothing."""
     claimed = {name: value for name, value in data.tax_allowances.model_dump(mode="json").items()
                if value and value != "0.00"}
-    return {**data.model_dump(exclude={"pay_basis", "amount", "tax_allowances"}), "tax_allowances": claimed}
+    parts = {name: value for name, value in (data.address_parts or AddressParts()).model_dump().items() if value}
+    return {**data.model_dump(exclude={"pay_basis", "amount", "tax_allowances", "address_parts"}),
+            "tax_allowances": claimed, "address_parts": parts or None, "address": compose_address(data.address_parts, "th")}
 
 
 def create_employee_service(db: Session, data: EmployeeCreate, user: User) -> dict:
@@ -173,7 +176,7 @@ def update_employee_service(db: Session, employee_id: int, data: EmployeeInput, 
             setattr(employee, name, new[name])
         if changed:
             employee.updated_at = func.now()
-            _audit(db, user, "UPDATE_EMPLOYEE", employee, f"changed {', '.join(changed)}")
+            _audit(db, user, "UPDATE_EMPLOYEE", employee, f"changed {', '.join(name for name in changed if name != 'address_parts')}")
             pay_run_service.refresh_drafts(db, employee, reset_days=dates_changed)
     return get_employee_service(db, employee_id)
 

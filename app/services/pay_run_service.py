@@ -129,6 +129,11 @@ def _sum(extras: list[dict], *kinds: str) -> Decimal:
     return sum((Decimal(extra["amount"]) for extra in extras if extra["kind"] in kinds), ZERO)
 
 
+def special_pay(item: PayRunItem) -> Decimal:
+    """Overtime and bonus of a line: not a wage for social security."""
+    return _sum(item.extras, *SPECIAL)
+
+
 def _priced(extra: dict, basis: str, rate: Decimal) -> dict:
     """An extra as it is kept: overtime follows the rate."""
     if extra["kind"] == "OVERTIME":

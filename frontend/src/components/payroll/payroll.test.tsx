@@ -31,6 +31,7 @@ import { EmployeesView } from "./employees-view";
 import { EmployeePage } from "./employee-page";
 import { PayRunPage } from "./pay-run-page";
 import { PayRunsView } from "./pay-runs-view";
+import { PayrollFilingsView } from "./filings-view";
 import { PayrollRatesView } from "./rates-view";
 
 const access = { can_see_pay: true, can_claim: false, holders: ["owner"] };
@@ -40,7 +41,7 @@ const owner = {
   end_date: null, is_active: true, current_rate: rate,
 };
 const detail = {
-  ...owner, full_name: "นายธร ทดสอบ", title: "นาย", first_name: "ธร", last_name: "ทดสอบ", national_id: "1101700230708", phone: null, address: null, bank_name: null, bank_account_no: null,
+  ...owner, full_name: "นายธร ทดสอบ", title: "นาย", first_name: "ธร", last_name: "ทดสอบ", national_id: "1101700230708", phone: null, address: null, address_parts: null, bank_name: null, bank_account_no: null,
   user_id: null, username: null, sso_insured: false, tax_allowances: {}, notes: null, rates: [{ ...rate, can_remove: false, can_correct: false }], can_delete: false, kind_locked: true, payments: [],
 };
 const item = {
@@ -176,8 +177,8 @@ describe("the register", () => {
 
   it("checks what is typed as the server does", () => {
     expect([amountOf("30,000.50"), amountOf("0"), amountOf("1.234"), amountOf("x")]).toEqual(["30000.50", null, null, null]);
-    const base = { first_name: "a", last_name: "b", start_date: "2026-12-10", end_date: "2026-12-01", national_id: "1101700230709", bank_account_no: "12-3a", amount: "" };
-    expect(employeeProblems(base as never, false)).toEqual({ end_date: "endBeforeStart", national_id: "badNationalId", bank_account_no: "badAccount" });
+    const base = { first_name: "a", last_name: "b", start_date: "2026-12-10", end_date: "2026-12-01", national_id: "1101700230709", bank_account_no: "12-3a", amount: "", address: { postal_code: "๑๐๒๖" } };
+    expect(employeeProblems(base as never, false)).toEqual({ end_date: "endBeforeStart", national_id: "badNationalId", bank_account_no: "badAccount", address: "badPostalCode" });
   });
 });
 
@@ -375,5 +376,59 @@ describe("the rates", () => {
       kind: "TAX", source: null, effective_from: expect.stringMatching(/-01$/),
       tax: { personal: "60000", expense_percent: "50", brackets: [{ over: "0", percent: "0" }, { over: "150000", percent: "5" }, { over: "300000", percent: "10" }] },
     });
+  });
+});
+
+const october = {
+  form: "PND1", period: "2026-10-01", employee_id: null, due_on: "2026-11-09", over: true, state: "LATE", headcount: 1, income_total: "35000.00", amount_total: "414.58",
+  problems: [], filing: null,
+  lines: [{ employee_id: 2, employee_code: "EMP-2026-0002", full_name: "นก ทดสอบ", paid_on: "2026-10-30", income: "35000.00", tax: "414.58", sso_employee: "875.00", sso_employer: "875.00" }],
+};
+const whole = { ...october, form: "PND1A", period: "2026-01-01", due_on: "2027-03-01", over: false, state: "RUNNING", problems: [{ code: "ADDRESS", employee_id: 2, name: "นก ทดสอบ" }] };
+const certificate = { ...october, form: "CERT", period: "2026-01-01", employee_id: 2, due_on: "2027-02-15", over: false, state: "RUNNING" };
+const filings = (...items: unknown[]) => ({ year: 2026, today: "2026-12-30", items });
+
+describe("the forms for the tax and social security offices", () => {
+  const open = async (name: string) => {
+    await userEvent.click((await screen.findAllByRole("button", { name }))[0]); // the phone's list and the table
+    return screen.findByRole("dialog");
+  };
+
+  it("records that one was sent in, with the total that was on screen", async () => {
+    answers["GET payroll/filings"] = filings(october, whole, certificate);
+    const sentIn = { ...october, state: "SENT", filing: { id: 7, submitted_on: "2026-12-30", reference: "RD-1", income_total: "35000.00", amount_total: "414.58" } };
+    answers["POST payroll/filings"] = () => (answers["GET payroll/filings"] = filings(sentIn, whole, certificate));
+    show(<PayrollFilingsView />);
+    expect(await screen.findAllByText("Past due")).toHaveLength(2);
+    const box = await open("Open: PND 1 October 2026");
+    expect(within(box).getByRole("cell", { name: "นก ทดสอบ" })).toBeInTheDocument();
+    await userEvent.type(within(box).getByLabelText("Reference (if any)"), "RD-1");
+    await userEvent.click(within(box).getByRole("button", { name: "Record as sent in" }));
+    expect(await screen.findAllByText("Sent in")).toHaveLength(2);
+    expect(sent("POST")[0].json).toMatchObject({ form: "PND1", period: "2026-10-01", employee_id: null, reference: "RD-1", expected_total: "414.58" });
+  });
+
+  it("says what is missing and where to add it; the file waits, and so does recording it", async () => {
+    answers["GET payroll/filings"] = filings(whole, certificate);
+    show(<PayrollFilingsView />);
+    const box = await open("Open: PND 1 Kor 2026");
+    expect(within(box).getByRole("link", { name: /นก ทดสอบ: Complete the address/ })).toHaveAttribute("href", "/employees/2");
+    expect(within(box).getByRole("button", { name: "Download the file" })).toBeDisabled();
+    expect(within(box).queryByRole("button", { name: "Record as sent in" })).not.toBeInTheDocument();
+  });
+
+  it("a form whose pay was voided shows what was sent in, and can be taken back", async () => {
+    answers["GET payroll/filings"] = filings({
+      ...october, state: "CHANGED", due_on: null, headcount: 0, income_total: "0.00", amount_total: "0.00", lines: [],
+      filing: { id: 7, submitted_on: "2026-11-05", reference: null, income_total: "35000.00", amount_total: "414.58" },
+    });
+    answers["DELETE payroll/filings/7"] = () => (answers["GET payroll/filings"] = filings());
+    show(<PayrollFilingsView />);
+    const box = await open("Open: PND 1 October 2026");
+    expect(within(box).getByText(/35,000\.00 and .*414\.58/)).toBeInTheDocument();
+    await userEvent.click(within(box).getByRole("button", { name: "Take this back" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Take it back?" })).getByRole("button", { name: "Take this back" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent("DELETE")).toHaveLength(1);
   });
 });

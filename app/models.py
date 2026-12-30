@@ -3680,7 +3680,8 @@ class Employee(Base):
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=True)  # the last day of work
     phone = Column(String(50), nullable=True)
-    address = Column(Text, nullable=True)
+    address = Column(Text, nullable=True)  # as printed, written from its parts
+    address_parts = Column(JSONB, nullable=True)  # zm1a00000001
     bank_name = Column(String(100), nullable=True)
     bank_account_no = Column(String(30), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id", name="fk_employees_user"), nullable=True)
@@ -3819,6 +3820,35 @@ class PayRunItem(Base):
     net = Column(Numeric(14, 2), nullable=False)
     working = Column(JSONB, nullable=True)
     employee_snapshot = Column(JSONB, nullable=True)
+
+
+class PayrollFiling(Base):
+    """zm1a00000001: someone sent in a form about employees, or handed one their yearly certificate (CERT).
+
+    ``period``: the first day of the month, or of the year for PND1A and CERT. The totals are those of that day, so
+    a pay run voided or paid later shows. ``amount_total``: tax withheld, or both sides' social security.
+    """
+
+    __tablename__ = "payroll_filings"
+    __table_args__ = (
+        CheckConstraint("form ~ '^(PND1|SSO|PND1A|CERT)$'", name="ck_payroll_filings_form"),
+        CheckConstraint("(form = 'CERT') = (employee_id IS NOT NULL)", name="ck_payroll_filings_employee"),
+        CheckConstraint("EXTRACT(day FROM period) = 1", name="ck_payroll_filings_first_of_month"),
+        UniqueConstraint("form", "period", "employee_id", name="uq_payroll_filings_once",
+                         postgresql_nulls_not_distinct=True),
+    )
+
+    id = Column(Integer, primary_key=True)
+    form = Column(String(8), nullable=False)
+    period = Column(Date, nullable=False)
+    employee_id = Column(Integer, ForeignKey("employees.id", name="fk_payroll_filings_employee"), nullable=True)
+    submitted_on = Column(Date, nullable=False)
+    reference = Column(String(100), nullable=True)
+    headcount = Column(Integer, nullable=False)
+    income_total = Column(Numeric(14, 2), nullable=False)
+    amount_total = Column(Numeric(14, 2), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_payroll_filings_created_by"), nullable=False)
 
 
 class PayrollRuleSet(Base):

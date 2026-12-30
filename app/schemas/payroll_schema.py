@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from app.core.thai_address import AddressParts, checked_length
 from app.schemas.company_profile_schema import normalize_tax_id
 
 PayBasis = Literal["MONTHLY", "DAILY"]
@@ -57,7 +58,7 @@ class EmployeeInput(_Body):
     start_date: date
     end_date: date | None = None
     phone: _text(50) | None = None
-    address: _text(500) | None = None
+    address_parts: AddressParts | None = None
     bank_name: _text(100) | None = None
     bank_account_no: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30,
                                                       pattern=r"^[0-9 -]*$")] | None = None
@@ -74,7 +75,7 @@ class EmployeeInput(_Body):
         except ValueError:
             raise ValueError("national_id must be a valid 13-digit Thai ID number") from None
 
-    @field_validator("title", "nickname", "position", "phone", "address", "bank_name", "bank_account_no", "notes")
+    @field_validator("title", "nickname", "position", "phone", "bank_name", "bank_account_no", "notes")
     @classmethod
     def _blank_is_none(cls, value: str | None) -> str | None:
         return value or None
@@ -83,6 +84,7 @@ class EmployeeInput(_Body):
     def _dates(self):
         if self.end_date is not None and self.end_date < self.start_date:
             raise ValueError("The last day can't be before the first")
+        checked_length("address", self.address_parts, 1000, "th")
         return self
 
 
@@ -228,3 +230,22 @@ class RuleSetCheck(_Body):
     """Who looked the rates up, by name: the accountant, or whoever did."""
 
     checked_by_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class FilingInput(_Body):
+    """Someone sent this form in, or handed over a certificate. ``expected_total``: the amount the page showed."""
+
+    form: Literal["PND1", "SSO", "PND1A", "CERT"]
+    period: date
+    employee_id: int | None = Field(default=None, gt=0)
+    submitted_on: date
+    reference: _text(100) | None = None
+    expected_total: Money
+
+    _month = field_validator("period")(first_of_month)
+
+    @model_validator(mode="after")
+    def _whose(self):
+        if (self.form == "CERT") != (self.employee_id is not None):
+            raise ValueError("A certificate is one employee's, a form is everyone's")
+        return self

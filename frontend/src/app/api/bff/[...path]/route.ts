@@ -183,6 +183,10 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^payroll\/rules$/ },
   { method: "POST", pattern: /^payroll\/rules(\/\d+\/check)?$/ },
   { method: "DELETE", pattern: /^payroll\/rules\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/filings(\/(PND1|SSO|PND1A)\/\d{4}-\d{2}-\d{2}\/file)?$/ },
+  { method: "POST", pattern: /^payroll\/filings$/ },
+  { method: "DELETE", pattern: /^payroll\/filings\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/certificates\/\d{4}\/\d+$/ },
   { method: "GET", pattern: /^payroll\/runs(\/\d+)?$/ },
   { method: "POST", pattern: /^payroll\/runs$/ },
   { method: "PUT", pattern: /^payroll\/runs\/\d+$/ },
@@ -499,6 +503,9 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
       status: upstream.status,
       headers: { "content-type": upstreamContentType },
     });
+    // a text file for the Revenue Department: its name is part of the format
+    const named = upstream.headers.get("content-disposition");
+    if (named) res.headers.set("content-disposition", named);
     if (rid) res.headers.set("x-request-id", rid);
     return res;
   } catch (e) {

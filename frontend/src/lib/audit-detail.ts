@@ -127,6 +127,9 @@ const RULES: Rule[] = [
   [/^(SSO|TAX) from (\d{4}-\d\d): (.*)$/, (kind, month, what) =>
     `อัตรา${kind === "SSO" ? "ประกันสังคม" : "ภาษี"}ที่เริ่ม ${monthName(month)}: ${what
       .replace(/^checked by (.*)$/, "ตรวจแล้วโดย $1").replace("corrected; to be checked", "แก้ไข รอตรวจ").replace("added; to be checked", "เพิ่มใหม่ รอตรวจ").replace(/^removed$/, "ลบ")}`],
+  [/^(PND1|SSO|PND1A|CERT) (\d{4})(-\d\d)?(?: (EMP-\S+))?: (?:sent in on (\S+)|no longer marked as sent in)$/, (form, year, month, no, day) =>
+    `${({ PND1: "ภ.ง.ด.1", SSO: "สปส. 1-10", PND1A: "ภ.ง.ด.1ก", CERT: "50 ทวิ" })[form]} ${month ? monthName(year + month) : `ปี ${Number(year) + 543}`}${no ? ` ${no}` : ""}: ${
+      day ? `${form === "CERT" ? "ให้แล้ว" : "ยื่นแล้ว"}เมื่อ ${day}` : "ยกเลิกที่บันทึกไว้"}`],
   [/^(\d+) people$/, (n) => `${n} คน`],
   [/^draft removed$/, () => "ลบฉบับร่าง"],
   [/^back to draft$/, () => "ดึงกลับมาแก้"],

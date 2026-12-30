@@ -6,7 +6,6 @@ import {
   CalendarCheck,
   FileMinus,
   FileSpreadsheet,
-  FileUp,
   Files,
   FolderTree,
   NotebookText,
@@ -32,6 +31,7 @@ import {
   Ellipsis,
   Factory,
   FileText,
+  FileUp,
   LayoutGrid,
   MessageSquareText,
   Layers,
@@ -43,6 +43,7 @@ import {
   ScanBarcode,
   ScanLine,
   ScrollText,
+  Stamp,
   Ruler,
   Send,
   ShoppingCart,
@@ -83,7 +84,7 @@ export const NAV_GROUPS: NavGroup<MainGroupKey>[] = [
   { key: "tasks", labelKey: "groups.tasks", items: ["stock-in", "stock-out", "picking", "packing", "shipping"] },
   { key: "inventory", labelKey: "groups.inventory", items: ["products", "stock", "transfers", "stock-adjustments", "inventory-ledger"] },
   { key: "accounting", labelKey: "groups.accounting", items: ["money", "bank", "journal", "accounting-reports", "month-end", "accounting-pack"] },
-  { key: "people", labelKey: "groups.people", items: ["employees", "pay-runs", "pay-rates"] },
+  { key: "people", labelKey: "groups.people", items: ["employees", "pay-runs", "pay-forms", "pay-rates"] },
   { key: "reports", labelKey: "groups.reports", items: ["owner-summary", "gross-profit", "reports"] },
 ];
 
@@ -189,6 +190,7 @@ export const NAV_ITEMS: NavItem[] = [
   // What people earn: also needs the right to see pay (the backend is require_pay_access).
   { key: "employees", labelKey: "nav.employees", href: "/employees", icon: IdCard, group: "people", adminOnly: true },
   { key: "pay-runs", labelKey: "nav.payRuns", href: "/payroll", icon: WalletCards, group: "people", adminOnly: true },
+  { key: "pay-forms", labelKey: "nav.payForms", href: "/payroll/filings", icon: Stamp, group: "people", adminOnly: true },
   { key: "pay-rates", labelKey: "nav.payRates", href: "/payroll/rates", icon: Percent, group: "people", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "system", adminOnly: true },
 ];

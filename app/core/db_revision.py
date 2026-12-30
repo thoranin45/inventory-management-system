@@ -51,7 +51,8 @@ from sqlalchemy.engine import URL, Connection, make_url
 # Facebook Messenger beside LINE: zj1a00000001
 # Employees and pay runs: zk1a00000001
 # What is withheld from employees: zl1a00000001
-EXPECTED_ALEMBIC_HEAD = "zl1a00000001"
+# Forms for the tax and social security offices: zm1a00000001
+EXPECTED_ALEMBIC_HEAD = "zm1a00000001"
 
 
 def current_db_revision(connection: Connection) -> str | None:

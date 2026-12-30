@@ -18,7 +18,7 @@ from app.models import (
     StockAdjustmentRequest,
     SupplierBill,
 )
-from app.services import invoice_service, payables_service
+from app.services import invoice_service, payables_service, payroll_filing_service
 
 QUEUE_TYPES = {
     "low_stock",
@@ -116,7 +116,8 @@ def _money_attention(db) -> list[tuple[str, int]]:
     ]
 
 
-def get_attention_bell_service(db, balance_repo, sales_repo, po_repo, transfer_repo, *, admin: bool) -> dict:
+def get_attention_bell_service(db, balance_repo, sales_repo, po_repo, transfer_repo, *, admin: bool,
+                               pay: bool = False) -> dict:
     """The topbar bell: what waits for this person now, most urgent first, nothing that is zero.
 
     Counts of things as they are, not a log of events: a line goes away by
@@ -131,7 +132,8 @@ def get_attention_bell_service(db, balance_repo, sales_repo, po_repo, transfer_r
         ("TRANSFERS", figures["transfers_in_transit"] + figures["transfers_partially_received"]),
     ]
     planning = [("NEAR_EXPIRY", figures["near_expiry_products"]), ("LOW_STOCK", figures["low_operational_stock"])]
-    lines = [*stock, *(_money_attention(db) if admin else []), *work, *planning]
+    forms = [("PAYROLL_FORMS", payroll_filing_service.waiting_count(db))] if admin and pay else []
+    lines = [*stock, *forms, *(_money_attention(db) if admin else []), *work, *planning]
     return {
         "success": True,
         "message": "Attention list retrieved successfully",

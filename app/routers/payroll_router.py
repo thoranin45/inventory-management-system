@@ -3,9 +3,9 @@
 Every route needs an admin who may see pay (``users.can_see_pay``), except the two about that right itself.
 """
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import Response
 
 from app.core.dependencies import DatabaseSession, require_admin, require_pay_access
@@ -15,6 +15,7 @@ from app.schemas.invoice_schema import VoidInput
 from app.schemas.payroll_schema import (
     EmployeeCreate,
     EmployeeInput,
+    FilingInput,
     PayRateInput,
     PayRunConfirm,
     PayRunCreate,
@@ -23,7 +24,7 @@ from app.schemas.payroll_schema import (
     RuleSetCheck,
     RuleSetInput,
 )
-from app.services import employee_service, pay_run_service, payroll_rule_service, user_admin_service
+from app.services import employee_service, pay_run_service, payroll_filing_service, payroll_rule_service, user_admin_service
 from app.services.company_profile_service import get_company_logo_png
 
 access_router = APIRouter(prefix="/payroll/access", tags=["Payroll"])
@@ -165,3 +166,36 @@ def pay_slip(run_id: int, item_id: int, db: DatabaseSession):
     content, name = pay_run_service.slip_service(db, run_id, item_id, get_company_logo_png(db))
     return Response(content=content, media_type="application/pdf", headers={
         "Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------- forms for the tax and social security offices
+
+
+def _download(content: bytes, name: str, media_type: str, disposition: str = "attachment") -> Response:
+    return Response(content=content, media_type=media_type, headers={
+        "Content-Disposition": f'{disposition}; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@router.get("/filings")
+def list_filings(db: DatabaseSession, year: int = Query(..., ge=2020, le=2100)):
+    return _ok("Forms of the year retrieved", payroll_filing_service.year_service(db, year))
+
+
+@router.post("/filings")
+def submit_filing(data: FilingInput, db: DatabaseSession, user: PayUser):
+    return _ok("Marked as sent in", payroll_filing_service.submit_service(db, data, user))
+
+
+@router.delete("/filings/{filing_id}")
+def withdraw_filing(filing_id: int, db: DatabaseSession, user: PayUser):
+    return _ok("No longer marked as sent in", payroll_filing_service.withdraw_service(db, filing_id, user))
+
+
+@router.get("/filings/{form}/{period}/file")
+def filing_file(form: Literal["PND1", "SSO", "PND1A"], period: date, db: DatabaseSession):
+    return _download(*payroll_filing_service.file_service(db, form, period))
+
+
+@router.get("/certificates/{year}/{employee_id}")
+def certificate(year: Annotated[int, Path(ge=2020, le=2100)], employee_id: int, db: DatabaseSession):
+    return _download(*payroll_filing_service.certificate_service(db, year, employee_id), "application/pdf", "inline")

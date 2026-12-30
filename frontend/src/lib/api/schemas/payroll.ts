@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AddressPartsValue } from "@/lib/thai-address";
 import { apiEnvelope, decimalString, paginated } from "./common";
 import type { PAYMENT_METHODS } from "./payments";
 
@@ -50,7 +51,9 @@ export const employeeDetailSchema = employeeRowSchema.extend({
   last_name: z.string(),
   national_id: z.string().nullable(),
   phone: z.string().nullable(),
+  /** as printed; the parts are what is typed */
   address: z.string().nullable(),
+  address_parts: z.record(z.string(), z.string().nullable()).nullable(),
   bank_name: z.string().nullable(),
   bank_account_no: z.string().nullable(),
   user_id: z.number().nullable(),
@@ -100,7 +103,7 @@ export interface EmployeePayload {
   start_date: string;
   end_date: string | null;
   phone: string | null;
-  address: string | null;
+  address_parts: Partial<AddressPartsValue> | null;
   bank_name: string | null;
   bank_account_no: string | null;
   user_id: number | null;
@@ -289,4 +292,41 @@ export interface PayRunPayment {
   pay_date: string;
   method: (typeof PAYMENT_METHODS)[number];
   reference: string | null;
+}
+
+/** Forms for the tax and social security offices, and the yearly certificates (payroll_filing_service.py). */
+export const filingSchema = z.object({
+  form: z.enum(["PND1", "SSO", "PND1A", "CERT"]),
+  /** first day of the month, or of the year */
+  period: z.string(),
+  employee_id: z.number().nullable(),
+  due_on: z.string().nullable(),
+  /** nothing more is expected in the month or year */
+  over: z.boolean(),
+  state: z.enum(["RUNNING", "READY", "LATE", "SENT", "CHANGED"]),
+  headcount: z.number(),
+  income_total: decimalString,
+  amount_total: decimalString,
+  problems: z.array(z.object({ code: z.enum(["SHOP_TAX_ID", "SHOP_ADDRESS", "NATIONAL_ID", "ADDRESS"]), employee_id: z.number().nullable(), name: z.string().nullable() })),
+  /** what was sent in, with the totals of that day */
+  filing: z.object({ id: z.number(), submitted_on: z.string(), reference: z.string().nullable(), income_total: decimalString, amount_total: decimalString }).nullable(),
+  lines: z.array(
+    z.object({
+      employee_id: z.number(), employee_code: z.string(), full_name: z.string(), paid_on: z.string(), income: decimalString, tax: decimalString, sso_employee: decimalString,
+      sso_employer: decimalString,
+    }),
+  ),
+});
+export type Filing = z.infer<typeof filingSchema>;
+export type FilingState = Filing["state"];
+export const filingsSchema = z.object({ year: z.number(), today: z.string(), items: z.array(filingSchema) });
+export type Filings = z.infer<typeof filingsSchema>;
+export const filingsEnvelope = apiEnvelope(filingsSchema);
+export interface FilingPayload {
+  form: Filing["form"];
+  period: string;
+  employee_id: number | null;
+  submitted_on: string;
+  reference: string | null;
+  expected_total: string;
 }

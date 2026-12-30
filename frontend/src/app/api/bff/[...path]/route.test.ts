@@ -39,12 +39,13 @@ describe("BFF allow-list", () => {
     for (const [method, path] of [
       ["GET", "payroll/access"], ["POST", "payroll/access/claim"], ["GET", "payroll/employees"], ["POST", "payroll/employees"], ["GET", "payroll/employees/3"],
       ["PUT", "payroll/employees/3"], ["DELETE", "payroll/employees/3"], ["POST", "payroll/employees/3/rates"], ["DELETE", "payroll/employees/3/rates/8"],
-      ["GET", "payroll/candidates"], ["GET", "payroll/rules"], ["POST", "payroll/rules"], ["POST", "payroll/rules/2/check"], ["DELETE", "payroll/rules/2"], ["GET", "payroll/runs"], ["POST", "payroll/runs"], ["GET", "payroll/runs/4"], ["PUT", "payroll/runs/4"], ["DELETE", "payroll/runs/4"],
+      ["GET", "payroll/candidates"], ["GET", "payroll/rules"], ["POST", "payroll/rules"], ["POST", "payroll/rules/2/check"], ["DELETE", "payroll/rules/2"], ["GET", "payroll/filings"], ["POST", "payroll/filings"], ["DELETE", "payroll/filings/2"],
+      ["GET", "payroll/filings/PND1A/2026-01-01/file"], ["GET", "payroll/certificates/2026/3"], ["GET", "payroll/runs"], ["POST", "payroll/runs"], ["GET", "payroll/runs/4"], ["PUT", "payroll/runs/4"], ["DELETE", "payroll/runs/4"],
       ["POST", "payroll/runs/4/confirm"], ["POST", "payroll/runs/4/reopen"], ["POST", "payroll/runs/4/pay"], ["POST", "payroll/runs/4/void"], ["GET", "payroll/runs/4/items/9/slip"],
     ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(true);
     for (const [method, path] of [
       ["GET", "payroll"], ["DELETE", "payroll/access"], ["PATCH", "payroll/employees/3"], ["GET", "payroll/employees/3/rates"], ["POST", "payroll/runs/4/delete"],
-      ["GET", "payroll/runs/4/items"], ["PUT", "payroll/rules/2"], ["POST", "payroll/rules/2"], ["POST", "payroll/runs/4/items/9/slip"], ["GET", "payroll/runs/x"],
+      ["GET", "payroll/runs/4/items"], ["PUT", "payroll/filings/2"], ["GET", "payroll/filings/CERT/2026-01-01/file"], ["GET", "payroll/certificates/2026"], ["PUT", "payroll/rules/2"], ["POST", "payroll/rules/2"], ["POST", "payroll/runs/4/items/9/slip"], ["GET", "payroll/runs/x"],
     ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(false);
   });
 
@@ -608,4 +609,12 @@ describe("BFF upstream timeout (S1)", () => {
     const res = await POST(stockOut(), ctx(["stock", "out-fifo"]));
     expect(res.status).toBe(502);
   });
+});
+
+it("keeps the name of a text file: it is part of the Revenue Department's format", async () => {
+  const named = 'attachment; filename="PND1_1_000000_2569_10_00_00.txt"';
+  vi.mocked(rawRequest).mockResolvedValue(new Response("H|สำนักงานใหญ่\r\n", { headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": named } }));
+  const path = ["payroll", "filings", "PND1", "2026-10-01", "file"];
+  const res = await GET(new Request(`http://localhost/api/bff/${path.join("/")}`), { params: Promise.resolve({ path }) });
+  expect([res.headers.get("content-disposition"), await res.text()]).toEqual([named, "H|สำนักงานใหญ่\r\n"]);
 });

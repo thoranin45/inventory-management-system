@@ -89,6 +89,40 @@ The migration brings: social security 5% each on 1,650 to 17,500 baht from Janua
 2029 and 23,000 from 2032; and the tax rates and allowances for 2026. The social security figures
 were read in a news report, **not in the Royal Gazette**; the source is shown beside each set.
 
+## Forms for the tax and social security offices
+
+`/payroll/filings` (`payroll_filing_service.py`) works the forms out from the pay runs that were paid.
+**The system sends nothing in**: someone does, and then records the day and the reference here. The
+owner is in none of them.
+
+| Form | What it counts | Due | File |
+|---|---|---|---|
+| PND 1 | Paid in the month, by the day of payment | 7th of the next month | Text, Revenue Department format V2 |
+| SSO 1-10 | Wages of the month worked, insured people only, without overtime and bonus | 15th of the month after it was withheld | Excel for the employers' site |
+| PND 1 Kor | Everyone paid in the year | End of February | Text, as PND 1 |
+| 50 bis | One certificate a person a year, two copies in one PDF, to print and sign | 15 February, or a month after leaving | PDF |
+
+- A due day of a form on a Saturday or Sunday moves to Monday. Public holidays are not known, and the
+  longer time for sending in online is not counted.
+- The bell shows how many are due within 7 days, late or changed, only to someone who may see pay.
+- What was sent in is kept with its totals. When a run is voided or paid afterwards the form says
+  "changed since", and it can be recorded again. A month or year can be recorded only once it is over.
+- A file is refused (409) while something it needs is missing: the shop's tax ID, an ID card number, or
+  for PND 1 Kor the district, province and postal code. The page names what and links to where.
+- Before the year is over (or the person has left) the certificate carries the "draft" mark.
+
+**Where the formats come from**
+
+- PND 1 and PND 1 Kor: *Format PND1 V2* of 10 June 2025, <https://www.rd.go.th/63724.html>. Two fields
+  are our reading, because the document doesn't settle them for this case: `USER_ID` holds the shop's
+  tax ID, and the tax rate is `0.00` because the tax is progressive. `/` is not allowed in the file, so
+  "99/1" is written "99-1". The free line of an address ("more details") has no field and is left out.
+  Check the first file with the department's own program before it is sent in.
+- SSO 1-10: the columns are those in a municipality's published manual for the e-Service; the office's
+  own document could not be opened. Check the first file on the site before it is sent in.
+- 50 bis: the text of the form in the Director-General's Notification on Income Tax (no. 100),
+  <https://rd.go.th/2914.html>. The number is the Buddhist year and the employee's code.
+
 ## In the books
 
 One entry when the run is paid, with totals only and no names:
@@ -123,7 +157,16 @@ from the template it adds account 2116, fills in the new posting rules and point
 entries for PND 1 and social security at what is owed (they went to costs). Entries already posted
 are not changed. The downgrade refuses once an employee was in a pay run.
 
+## Migration zm1a00000001
+
+New table `payroll_filings` and the column `employees.address_parts`; an address already written
+becomes the "more details" line of its parts. The downgrade refuses once a form was recorded as sent in.
+
 ## Known limits
+
+- One branch: SSO 1-10 is for the head office (`000000`), and the number of the shop's social security
+  account is not kept. No supplementary PND 1 file: its number is always `00`.
+- Whether a month in which no tax was withheld needs a PND 1 is for the accountant to say.
 
 - Tax is right only if the whole tax year is in the system. For someone paid elsewhere, or outside
   the system, earlier in the year, it counts too little income: start with January's pay.

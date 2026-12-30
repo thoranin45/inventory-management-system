@@ -4,6 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { Field, inputCls } from "@/components/invoices/doc-parts";
+import { AddressFields } from "@/components/ui/address-fields";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -24,6 +25,7 @@ import { isZero } from "@/lib/decimal";
 import { useT } from "@/lib/i18n/client";
 import { useSaveEmployee, useSavePayRate } from "@/lib/query/payroll";
 import { useUsers } from "@/lib/query/users";
+import { ADDRESS_PART_NAMES, addressPartsToForm, toAsciiDigits, type AddressPartsValue } from "@/lib/thai-address";
 import { cleanTaxId, isValidThaiTaxId } from "@/lib/thai-tax-id";
 import { MonthSelect, PayrollError } from "./payroll-parts";
 
@@ -35,13 +37,14 @@ export function amountOf(text: string): string | null {
   return /^\d{1,12}(\.\d{1,2})?$/.test(value) && !isZero(value) ? value : null;
 }
 
-const TEXTS = ["title", "first_name", "last_name", "nickname", "national_id", "position", "phone", "address", "bank_name", "bank_account_no", "notes"] as const;
+const TEXTS = ["title", "first_name", "last_name", "nickname", "national_id", "position", "phone", "bank_name", "bank_account_no", "notes"] as const;
 type TextField = (typeof TEXTS)[number];
 /** Who is claimed for on form L.Y.01, and how many at most. */
 export const ALLOWED = { spouse: 1, children: 20, children_double: 20, parents: 4, disabled: 20 } as const;
 export type Counted = keyof typeof ALLOWED;
 export const COUNTED = Object.keys(ALLOWED) as Counted[];
 type Values = Record<TextField | Counted | "other_amount", string> & {
+  address: AddressPartsValue;
   sso_insured: boolean;
   kind: EmployeeKind;
   start_date: string;
@@ -56,6 +59,7 @@ function startValues(employee: EmployeeDetail | null, kind: EmployeeKind): Value
     ...(Object.fromEntries(TEXTS.map((name) => [name, employee?.[name] ?? ""])) as Record<TextField, string>),
     ...(Object.fromEntries(COUNTED.map((name) => [name, String(employee?.tax_allowances[name] || "")])) as Record<Counted, string>),
     other_amount: isZero(employee?.tax_allowances.other_amount ?? "0") ? "" : employee!.tax_allowances.other_amount!,
+    address: addressPartsToForm(employee?.address_parts),
     sso_insured: employee?.sso_insured ?? true,
     kind: employee?.kind ?? kind,
     start_date: employee?.start_date ?? "",
@@ -66,8 +70,9 @@ function startValues(employee: EmployeeDetail | null, kind: EmployeeKind): Value
   };
 }
 
-type Problem = "required" | "badNationalId" | "badAmount" | "badAccount" | "endBeforeStart" | "badCount";
+type Problem = "required" | "badPostalCode" | "badNationalId" | "badAmount" | "badAccount" | "endBeforeStart" | "badCount";
 
+const postalCode = (v: Values) => toAsciiDigits(v.address.postal_code.trim());
 const counted = (text: string, max: number) => /^\d{0,2}$/.test(text.trim()) && Number(text) <= max;
 
 export function employeeProblems(v: Values, isNew: boolean): Partial<Record<keyof Values, Problem>> {
@@ -81,6 +86,7 @@ export function employeeProblems(v: Values, isNew: boolean): Partial<Record<keyo
     ...(/^[\d -]*$/.test(v.bank_account_no.trim()) ? {} : { bank_account_no: "badAccount" }),
     ...(v.kind === "EMPLOYEE" ? Object.fromEntries(COUNTED.filter((name) => !counted(v[name], ALLOWED[name])).map((name) => [name, "badCount"])) : {}),
     ...(v.kind === "EMPLOYEE" && v.other_amount.trim() && !amountOf(v.other_amount) && !/^0*(\.0*)?$/.test(v.other_amount.trim()) ? { other_amount: "badAmount" } : {}),
+    ...(/^(\d{5})?$/.test(postalCode(v)) ? {} : { address: "badPostalCode" }),
     ...(isNew && !amountOf(v.amount) ? { amount: "badAmount" } : {}),
   };
 }
@@ -100,7 +106,7 @@ function payloadOf(v: Values, isNew: boolean): EmployeePayload {
     start_date: v.start_date,
     end_date: v.end_date || null,
     phone: text("phone"),
-    address: text("address"),
+    address_parts: { ...Object.fromEntries(ADDRESS_PART_NAMES.map((name) => [name, v.address[name].trim()]).filter(([, part]) => part)), ...(postalCode(v) ? { postal_code: postalCode(v) } : {}) },
     bank_name: text("bank_name"),
     bank_account_no: text("bank_account_no"),
     user_id: v.user_id ? Number(v.user_id) : null,
@@ -256,7 +262,15 @@ function EmployeeForm({ employee, kind, onClose, onSaved }: {
         {text("bank_name", t("payroll.bankName"), 100)}
         {text("bank_account_no", t("payroll.bankAccount"), 30, { inputMode: "numeric" })}
       </div>
-      {text("address", t("payroll.address"), 500)}
+      <AddressFields
+        idPrefix="emp-address"
+        legend={t("payroll.address")}
+        hint={values.kind === "EMPLOYEE" ? t("payroll.addressHint") : undefined}
+        style="th"
+        value={values.address}
+        errors={errorOf("address") ? { postal_code: errorOf("address") } : {}}
+        onChange={(next) => set("address", next)}
+      />
       <Field label={t("payroll.systemUser")} hint={t("payroll.systemUserHint")} htmlFor="emp-user">
         <Select
           id="emp-user"
