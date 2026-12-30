@@ -79,10 +79,10 @@ beforeEach(() => {
 describe("not enough stock for a chat order", () => {
   const lines = [{ text: "น้ำดื่ม", quantity: "2", unit: "ลัง" }, { text: "น้ำตาล", quantity: "1", unit: "กก." }, { text: "เกลือ", quantity: "3", unit: null }];
   const reach = { recipient: "LINKED", mode: "live", ready: true, sent: [] };
-  const ask = async () => {
-    const { user, drawer } = await open({ lines });
+  const ask = async (extra: Partial<ChatOrderDetail> = {}, app = "LINE") => {
+    const { user, drawer } = await open({ lines, ...extra });
     await user.click(drawer.getByRole("button", { name: "Tell the customer there is not enough" }));
-    return { user, dialog: within(await screen.findByRole("dialog", { name: /in LINE there is not enough/ })) };
+    return { user, dialog: within(await screen.findByRole("dialog", { name: `Tell the customer in ${app} there is not enough` })) };
   };
 
   it("asks the customer about the chosen lines, with how many are left when that is known", async () => {
@@ -105,13 +105,26 @@ describe("not enough stock for a chat order", () => {
   it("shows what was asked before, and why the customer can't be asked", async () => {
     line.news = { ...reach, recipient: "NONE", sent: [{ id: 1, text: "• น้ำดื่ม หมด", status: "SENT", last_error: null, created_at: "2026-12-27T03:00:00Z", sent_at: null }] };
     const { dialog } = await ask();
-    expect(dialog.getByText(/no LINE account to write to/)).toBeInTheDocument();
+    expect(dialog.getByText(/no LINE or Messenger account to write to/)).toBeInTheDocument();
     expect(dialog.getByText("• น้ำดื่ม หมด")).toBeInTheDocument();
     expect(dialog.queryByRole("checkbox")).toBeNull();
   });
 
+  it("asks in Messenger too, until 24 hours after the customer last wrote", async () => {
+    line.news = { ...reach, channel: "FACEBOOK", until: "2026-12-28T03:00:00Z" };
+    const { user, dialog } = await ask({ channel: "FACEBOOK" }, "Messenger");
+    await user.click(dialog.getByRole("checkbox", { name: /เกลือ/ }));
+    await user.click(dialog.getByRole("button", { name: "Send in Messenger" }));
+    expect(line.send).toHaveBeenCalledWith([{ position: 2 }], expect.anything());
+    cleanup();
+    line.news = { ...reach, channel: "FACEBOOK", recipient: "LATE", until: "2026-12-28T03:00:00Z" };
+    const late = await ask({ channel: "FACEBOOK" }, "Messenger");
+    expect(late.dialog.getByText(/answer by hand in the Page's inbox/)).toBeInTheDocument();
+    expect(late.dialog.queryByRole("checkbox")).toBeNull();
+  });
+
   it("is not there for a typed message, another chat, or an order already handled", async () => {
-    for (const extra of [{ lines: [] }, { lines, channel: "FACEBOOK" as const }, { lines, status: "ORDERED" as const }]) {
+    for (const extra of [{ lines: [] }, { lines, channel: "OTHER" as const }, { lines, status: "ORDERED" as const }]) {
       const { drawer } = await open(extra);
       expect(drawer.queryByRole("button", { name: "Tell the customer there is not enough" })).toBeNull();
       cleanup();
@@ -136,6 +149,24 @@ describe("whose order it is", () => {
     await page.user.type(card.getByLabelText("Customer name"), " Jai");
     expect(await create(page)).toMatchObject({ new_customer: { customer_name: "Khun Mae Jai", phone: "0811111111", address_parts: parts }, link_line: true });
     expect(state.save.mock.lastCall![0]).not.toHaveProperty("customer_id");
+  });
+
+  it("does the same with the Facebook account of an order from Messenger", async () => {
+    const facebook = { channel: "FACEBOOK" as const, messenger_account: true, messenger_name: "Som Tam" };
+    const page = await open({ ...facebook, customer: null });
+    expect(page.drawer.getByText("Name in Facebook: Som Tam")).toBeInTheDocument();
+    expect(page.drawer.getByRole("checkbox", { name: 'Link the Facebook account "Som Tam" to this customer' })).toBeChecked();
+    const sent = await create(page);
+    expect(sent).toMatchObject({ new_customer: { customer_name: "Khun Mae" }, link_messenger: true });
+    expect(sent).not.toHaveProperty("link_line");
+    cleanup();
+    const known = await open({ ...facebook, customer: { ...MAE, messenger_status: "NONE", line_status: "LINKED" } });
+    await known.user.click(known.drawer.getByRole("checkbox", { name: /^Link the Facebook account/ }));
+    expect(await create(known)).toMatchObject({ customer_id: 3, link_messenger: true });
+    cleanup();
+    const linked = await open({ ...facebook, customer: { ...MAE, messenger_status: "LINKED", why: "FACEBOOK" } });
+    expect(linked.drawer.getByText("Matched by the Facebook account this customer linked")).toBeInTheDocument();
+    expect(linked.drawer.queryByRole("checkbox", { name: /^Link/ })).toBeNull();
   });
 
   it("keeps only what the person who checks it leaves ticked, and needs a name", async () => {
@@ -195,7 +226,7 @@ describe("whose order it is", () => {
     await page.user.click(page.drawer.getAllByText("Mae Shop")[0]);
     await page.user.click(await screen.findByRole("button", { name: /Walk-in/ }));
     expect(page.drawer.queryByRole("checkbox")).toBeNull();
-    expect(page.drawer.getByText(/can't keep an address or a LINE account/)).toBeInTheDocument();
+    expect(page.drawer.getByText(/can't keep an address or a chat account/)).toBeInTheDocument();
     const sent = await create(page);
     expect(sent.customer_id).toBe(1);
     expect(sent).not.toHaveProperty("customer_contact");

@@ -1,7 +1,7 @@
 """What a customer can look up about an order they sent from a chat or the order page.
 
 The permission is either the order's own link, which holds an HMAC of its number like a document
-link does, or the LINE account that sent the order. Neither shows a name, a phone number, an
+link does, or the LINE or Facebook account that sent the order. Neither shows a name, a phone number, an
 address or the shop's notes: a link can be passed on.
 """
 from datetime import timedelta
@@ -14,10 +14,12 @@ from app.core.exceptions import AppException
 from app.core.config import settings
 from app.models import ChatOrder, Product, SalesOrder, SalesOrderItem
 from app.services import line_service, order_payment_service
+from app.services.customer_chat import FACEBOOK, LINE, Account
 
 LINK_DAYS = 90  # after the customer sent the order
 MY_ORDERS = 20
-SHOP_SOURCE = "LINE order page"  # ChatOrder.source of an order from our own page
+SHOP_SOURCE = {LINE: "LINE order page", FACEBOOK: "Messenger order page"}  # ChatOrder.source of an order from our own page
+ORDER_LINK = "{}/shop?view=order&order="  # the token ends it, so that a template of Meta can have it
 _PURPOSE = "ims-order-status"
 _STAGES = {"DRAFT": "RECEIVED", "CONFIRMED": "PREPARING", "PICKING": "PREPARING", "PACKING": "PREPARING",
            "READY_TO_SHIP": "READY", "SHIPPED": "SENT", "COMPLETED": "SENT", "CANCELLED": "CANCELLED"}
@@ -28,12 +30,16 @@ def order_token(chat_order_id: int) -> str:
 
 
 def order_url(chat_order_id: int) -> str:
-    return f"{settings.public_base_url}/shop?view=order&order={order_token(chat_order_id)}"
+    return f"{ORDER_LINK.format(settings.public_base_url)}{order_token(chat_order_id)}"
+
+
+def pay_url(chat_order_id: int) -> str:
+    return f"{settings.public_base_url}/shop?view=pay&order={order_token(chat_order_id)}"
 
 
 def is_pickup(row: ChatOrder) -> bool:
     """The order page asks for an address unless the customer comes for the goods."""
-    return row.source == SHOP_SOURCE and row.address is None
+    return row.source in SHOP_SOURCE.values() and row.address is None
 
 
 def _stage(row: ChatOrder, order: SalesOrder | None) -> str:
@@ -99,9 +105,9 @@ def status_service(db: Session, token: str) -> dict:
     return _view(db, *find_order(db, token))
 
 
-def my_orders_service(db: Session, line_user_id: str) -> list[dict]:
-    """The newest orders this LINE account sent, with what it takes to order the same again."""
-    rows = (_rows(db).filter(ChatOrder.channel == "LINE", ChatOrder.sender_id == line_user_id)
+def my_orders_service(db: Session, account: Account) -> list[dict]:
+    """The newest orders this account sent, with what it takes to order the same again."""
+    rows = (_rows(db).filter(ChatOrder.channel == account.channel, ChatOrder.sender_id == account.user_id)
             .order_by(ChatOrder.id.desc()).limit(MY_ORDERS))
     return [{**_view(db, row, order), "sales_order_id": row.sales_order_id,
              "again": [{"product_id": line["product_id"], "unit_id": line.get("unit_id"), "quantity": line["quantity"],

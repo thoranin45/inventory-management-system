@@ -12,7 +12,7 @@ from tests.database_support import migration_config
 from tests.test_migrations import migration_engine, upgrade
 
 PHASE7 = "e61a00000001"
-HEAD = "zi1a00000001"
+HEAD = "zj1a00000001"
 
 _EXPECTED_INDEXES = {
     "sales_orders": "ix_sales_orders_status_created_at",
@@ -90,6 +90,8 @@ _ADDED_COLUMNS["customers"] |= {"is_walk_in"}
 _ADDED_COLUMNS["sales_orders"] |= {"prices_include_vat"}
 # zg1a00000001: no existing order has a delivery fee
 _ADDED_COLUMNS["sales_orders"] |= {"delivery_fee"}
+# zj1a00000001: no existing customer is linked to Facebook.
+_ADDED_COLUMNS["customers"] |= {"messenger_user_id", "messenger_linked_at"}
 
 
 def _columns(conn, table):

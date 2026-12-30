@@ -39,7 +39,7 @@ import {
 } from "@/lib/query/integrations";
 import { cn } from "@/lib/utils";
 import { EmailSettingsPanel } from "./document-email";
-import { LineSettingsPanel } from "./line-document";
+import { LineSettingsPanel, MessengerSettingsPanel } from "./line-document";
 import { ApiKeysPanel } from "./api-keys-panel";
 import { ConfirmDialog, SecretDialog } from "./dialogs";
 import { errorOf, FormAlert, MessageStatus, ModeNotice, STATUS_VIEW, type FormError, type T } from "./parts";
@@ -67,12 +67,16 @@ const EVENT_LABEL: Record<string, MessageKey> = {
   "line.reply": "integrations.evLineReply",
   "line.order": "integrations.evLineOrder",
   "line.payment": "integrations.evLinePayment",
+  "messenger.reply": "integrations.evMessengerReply",
+  "messenger.order": "integrations.evMessengerOrder",
+  "messenger.payment": "integrations.evMessengerPayment",
 };
 
-/** Where a message goes: the webhook's name, an email's addresses, or a LINE customer. */
+/** Where a message goes: the webhook's name, an email's addresses, a LINE customer, or Messenger. */
 function destination(m: OutboxMessage): string {
   if (m.webhook_name) return m.webhook_name;
   const payload = m.payload as { to?: unknown; customer_name?: unknown } | null;
+  if (m.event_type.startsWith("messenger.")) return "Messenger";
   if (m.event_type.startsWith("line.")) {
     return typeof payload?.customer_name === "string" ? `LINE · ${payload.customer_name}` : "LINE";
   }
@@ -557,6 +561,7 @@ export function IntegrationsView() {
 
       <EmailSettingsPanel email={status.data?.email} />
       <LineSettingsPanel line={status.data?.line} />
+      <MessengerSettingsPanel messenger={status.data?.messenger} />
 
       <ApiKeysPanel />
 

@@ -55,7 +55,9 @@ export const noticeDetailSchema = noticeSchema.extend({
   /** receipts of these bills that answer no notice yet */
   receipts: z.array(numbered.extend({ amount: decimalString, received_date: z.string() })),
   also_on: z.array(z.object({ document_type: z.enum(ATTACHMENT_DOCUMENTS), id: z.number(), number: z.string().nullable() })),
-  recipient: z.enum(["LINKED", "BLOCKED", "NONE"]),
+  /** whether the customer gets the answer in their chat (LATE: more than 24 hours after they last wrote in Messenger) */
+  recipient: z.enum(["LINKED", "BLOCKED", "NONE", "LATE"]),
+  recipient_channel: z.enum(["LINE", "FACEBOOK"]).nullish(),
 });
 export type PaymentNoticeDetail = z.infer<typeof noticeDetailSchema>;
 

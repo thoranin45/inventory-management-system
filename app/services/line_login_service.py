@@ -25,7 +25,8 @@ import httpx
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.schemas.chat_order_schema import _clean
-from app.services.line_service import LINE_API, _USER_ID_RE
+from app.services.customer_chat import LINE_USER_ID
+from app.services.line_service import LINE_API
 
 AUTHORIZE_URL = "https://access.line.me/oauth2/v2.1/authorize"
 ISSUER = "https://access.line.me"
@@ -97,7 +98,7 @@ def finish_service(code: str, state: str, transport: Transport | None = None) ->
     status_code, who = call("/oauth2/v2.1/verify", {"id_token": id_token, "client_id": channel, "nonce": _nonce(state)})
     user_id = who.get("sub")
     if not (status_code == 200 and who.get("iss") == ISSUER and str(who.get("aud")) == channel
-            and isinstance(user_id, str) and _USER_ID_RE.fullmatch(user_id)):
+            and isinstance(user_id, str) and LINE_USER_ID.fullmatch(user_id)):
         raise AppException("LINE did not accept this sign-in", 502 if status_code >= 500 else 400)
     return {"session": _signed("ims-line-session", user_id + _packed(who.get("name")), SESSION_SECONDS),
             "seconds": SESSION_SECONDS}
@@ -117,10 +118,6 @@ def account_of(session: str | None) -> tuple[str | None, str | None]:
         return None, None
     packed = value[USER_ID_LENGTH:]
     return value[:USER_ID_LENGTH], base64.urlsafe_b64decode(packed + "=" * (-len(packed) % 4)).decode() or None
-
-
-def user_of(session: str | None) -> str | None:
-    return account_of(session)[0]
 
 
 def http_transport(path: str, form: dict) -> tuple[int, dict]:

@@ -1,6 +1,7 @@
 """I0: /api/v1/integrations — webhooks, the outbound message log, and API keys (Admin only).
 I1: /api/v1/integrations/email — email a document (PDF attached), its history, a test email.
-I2: /api/v1/integrations/line — link customers to LINE, send documents (a link to the PDF), the links."""
+I2: /api/v1/integrations/line — link customers to LINE, send documents (a link to the PDF), the links.
+/api/v1/integrations/messenger — undo the link of a customer to a Facebook account."""
 from fastapi import APIRouter, Depends, Query
 
 from app.core.dependencies import DatabaseSession, require_admin
@@ -10,8 +11,9 @@ from app.schemas.chat_order_schema import ApiKeyCreate
 from app.schemas.outbox_schema import (
     DocumentEmailCreate, LineDocumentCreate, TestEmailCreate, WebhookCreate, WebhookUpdate,
 )
-from app.services import api_key_service, email_service, line_service
+from app.services import api_key_service, email_service, line_service, messenger_service
 from app.services import outbox_service as service
+from app.services.customer_chat import FACEBOOK
 
 router = APIRouter(dependencies=[Depends(require_admin)], prefix="/integrations", tags=["Integrations"])
 
@@ -23,7 +25,8 @@ def _ok(message: str, data) -> dict:
 @router.get("/status")
 def integration_status():
     return _ok("Integration status retrieved", {**service.status_service(), "email": email_service.email_status(),
-                                                "line": line_service.line_status()})
+                                                "line": line_service.line_status(),
+                                                "messenger": messenger_service.messenger_status()})
 
 
 @router.get("/webhooks")
@@ -127,6 +130,11 @@ def create_line_link_code(customer_id: int, db: DatabaseSession, user: User = De
 @router.delete("/line/customers/{customer_id}/link")
 def remove_line_link(customer_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
     return _ok("LINE link removed", line_service.unlink_service(db, customer_id, user))
+
+
+@router.delete("/messenger/customers/{customer_id}/link")
+def remove_messenger_link(customer_id: int, db: DatabaseSession, user: User = Depends(require_admin)):
+    return _ok("Messenger link removed", line_service.unlink_service(db, customer_id, user, FACEBOOK))
 
 
 @router.get("/line/defaults")

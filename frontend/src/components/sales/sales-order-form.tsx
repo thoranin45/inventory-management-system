@@ -279,7 +279,7 @@ function ProductLine({
 }
 
 /* ---------------- form ---------------- */
-const GUESSED_BY = { LINE: "chatOrders.guessLine", BEFORE: "chatOrders.guessBefore", PHONE: "chatOrders.guessPhone" } as const;
+const GUESSED_BY = { LINE: "chatOrders.guessLine", FACEBOOK: "chatOrders.guessFacebook", BEFORE: "chatOrders.guessBefore", PHONE: "chatOrders.guessPhone" } as const;
 
 export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | ChatSource | null; onClose: () => void; onSaved: (r: SalesMutationResult) => void }) {
   const t = useT();
@@ -339,7 +339,7 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
     if (next.isNew !== buyer?.isNew) setValue("customer_id", next.isNew ? null : (next.known?.id ?? 0));
   };
   const pickCustomer = (item: ComboboxItem | null, row?: CustomerRow) => {
-    // whose LINE account it is was said of the one before
+    // whose account it is was said of the one before
     if (buyer) setBuyer({ ...buyer, known: row ?? null, link: false });
     // the address an order started with was for its own customer
     if (!chat && start.shipTo && item && item.id !== customer?.id) setShipElsewhere(false);

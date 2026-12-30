@@ -57,6 +57,7 @@ const sendMut = { mutateAsync: vi.fn(), isPending: false };
 const revokeMut = { mutateAsync: vi.fn(), isPending: false };
 const codeMut = { mutateAsync: vi.fn(), isPending: false };
 const unlinkMut = { mutateAsync: vi.fn(), isPending: false };
+const unlinkFacebook = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }));
 vi.mock("@/lib/query/integrations", () => ({
   useLineDefaults: () => defaults,
   useLineMessages: () => history,
@@ -66,10 +67,11 @@ vi.mock("@/lib/query/integrations", () => ({
   useCustomerLine: () => customerLine,
   useCreateLineLinkCode: () => codeMut,
   useRemoveLineLink: () => unlinkMut,
+  useRemoveMessengerLink: () => unlinkFacebook,
 }));
 
 import { CustomerLinePanel } from "./customer-line";
-import { LineDocument, LineSettingsPanel } from "./line-document";
+import { LineDocument, LineSettingsPanel, MessengerSettingsPanel } from "./line-document";
 
 beforeEach(() => {
   me.role = "ADMIN";
@@ -82,7 +84,7 @@ beforeEach(() => {
   defaults.isError = false;
   history.data = [];
   links.data = [];
-  Object.assign(customerLine.data, { status: "NONE", linked_at: null, open_code_expires_at: null });
+  Object.assign(customerLine.data, { status: "NONE", linked_at: null, open_code_expires_at: null, messenger: undefined });
   toast.success.mockReset();
   for (const m of [sendMut, revokeMut, codeMut, unlinkMut]) m.mutateAsync.mockReset().mockResolvedValue({ id: 1 });
 });
@@ -243,6 +245,52 @@ describe("CustomerLinePanel", () => {
     Object.assign(customerLine.data, { status: "NONE", open_code_expires_at: "2026-12-26T10:00:00Z" });
     render(<CustomerLinePanel customerId={3} customerName="คุณสมศรี" />);
     expect(screen.getByText(/A code made earlier works until/)).toBeInTheDocument();
+  });
+});
+
+describe("the customer's Facebook account", () => {
+  const messenger = { configured: true, status: "LINKED", linked_at: "2026-12-30T03:00:00Z", name: "Som Tam" };
+  const panel = () => within(screen.getByRole("group", { name: "Facebook Messenger" }));
+
+  it("asks before unlinking", async () => {
+    Object.assign(customerLine.data, { messenger });
+    unlinkFacebook.mutate.mockReset();
+    const user = userEvent.setup();
+    render(<CustomerLinePanel customerId={3} customerName="คุณสมศรี" />);
+    expect(panel().getByText("Som Tam")).toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: "Unlink Facebook" }));
+    expect(panel().getByText(/can no longer open their bills/)).toBeInTheDocument();
+    expect(unlinkFacebook.mutate).not.toHaveBeenCalled();
+    await user.click(panel().getByRole("button", { name: "Unlink Facebook" }));
+    expect(unlinkFacebook.mutate).toHaveBeenCalledWith(3, expect.anything());
+  });
+
+  it("says how to link one, and is not there on a server without Messenger", () => {
+    Object.assign(customerLine.data, { messenger: { ...messenger, status: "NONE", linked_at: null, name: null } });
+    const { unmount } = render(<CustomerLinePanel customerId={3} customerName="คุณสมศรี" />);
+    expect(panel().getByText(/of an order from Messenger/)).toBeInTheDocument();
+    unmount();
+    Object.assign(customerLine.data, { messenger: { ...messenger, status: "NONE", configured: false } });
+    render(<CustomerLinePanel customerId={3} customerName="คุณสมศรี" />);
+    expect(screen.queryByRole("group", { name: "Facebook Messenger" })).toBeNull();
+  });
+});
+
+describe("MessengerSettingsPanel", () => {
+  const ready = { mode: "live", configured: true, page_id: "1234", webhook_url: "https://shop.example.com/api/messenger/webhook", templates_approved: false };
+
+  it("shows the Page, the address for Meta, and whether the approved messages are in use", () => {
+    render(<MessengerSettingsPanel messenger={ready} />);
+    expect(screen.getByRole("link", { name: "1234" })).toHaveAttribute("href", "https://www.facebook.com/1234");
+    expect(screen.getByText(ready.webhook_url)).toBeInTheDocument();
+    expect(screen.getByText("Not in use yet")).toBeInTheDocument();
+    expect(screen.queryByText(/MESSENGER_PAGE_ID/)).toBeNull();
+  });
+
+  it("says what to set when Messenger is not set up", () => {
+    render(<MessengerSettingsPanel messenger={{ ...ready, configured: false, page_id: null, webhook_url: null }} />);
+    expect(screen.getByText("Not set up")).toBeInTheDocument();
+    expect(screen.getByText(/MESSENGER_PAGE_ID, MESSENGER_PAGE_ACCESS_TOKEN/)).toBeInTheDocument();
   });
 });
 

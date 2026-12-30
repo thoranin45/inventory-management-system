@@ -6,8 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { bffJson } from "@/lib/api/browser";
+import { accountApp } from "@/lib/api/schemas/chat-orders";
 import { apiEnvelope } from "@/lib/api/schemas/common";
-import { myOrdersEnvelope, priced, type Catalogue, type MyOrders, type OrderStatus, type Wanted } from "@/lib/api/schemas/shop";
+import { knowsPeople, myOrdersEnvelope, priced, type Catalogue, type MyOrders, type OrderStatus, type Wanted } from "@/lib/api/schemas/shop";
 import { plainNumber } from "@/lib/api/schemas/units";
 import { formatMoney } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
@@ -18,13 +19,13 @@ import { BigButton, Card, Notice, SignInLink, Top, useOrderDate } from "./parts"
 
 const MY_ORDERS_KEY = ["shop", "mine"];
 export const SIGN_IN = "/api/public/line-login";
-const NOBODYS: MyOrders = { signed_in: false, orders: [] };
+const NOBODYS: MyOrders = { signed_in: false, channel: null, name: null, orders: [] };
 
-/** The orders of the LINE account that signed in, where the shop has that. */
-export function useMyOrders(lineLogin: boolean) {
+/** The orders of the account that opened the page, where the shop can know it. */
+export function useMyOrders(knows: boolean) {
   return useQuery({
     queryKey: MY_ORDERS_KEY,
-    enabled: lineLogin,
+    enabled: knows,
     queryFn: async ({ signal }) => (await bffJson("/api/public/shop/orders", myOrdersEnvelope, { signal })).data,
     refetchOnWindowFocus: "always",
     retry: false,
@@ -46,6 +47,40 @@ export function pastOrders(mine: MyOrders, past: ShopMemory["past"]): Past[] {
   return [...known, ...past.filter((p) => !known.some((k) => k.id === p.id))].sort((a, b) => b.id - a.id);
 }
 
+/** The ways to be known: LINE's sign-in, and the button in the Messenger chat. */
+export function WaysIn({ catalogue, view }: { catalogue: Catalogue; view: "again" | "bills" }) {
+  const t = useT();
+  return (
+    <>
+      {catalogue.line_login ? <SignInLink href={`${SIGN_IN}?back=${view}`}>{t("shop.signIn")}</SignInLink> : null}
+      {catalogue.messenger ? <SignInLink href={catalogue.messenger}>{t("shop.openMessenger")}</SignInLink> : null}
+    </>
+  );
+}
+
+/**
+ * Whose order this will be, for a page opened from Messenger: the way in is an address, and somebody may have
+ * passed it on. LINE's sign-in is the phone's own.
+ */
+export function OrderingAs({ catalogue }: { catalogue: Catalogue }) {
+  const t = useT();
+  const client = useQueryClient();
+  const mine = useMyOrders(knowsPeople(catalogue)).data;
+  const leave = useMutation({
+    mutationFn: () => bffJson(SIGN_IN, apiEnvelope(z.null()), { method: "DELETE" }),
+    onSettled: () => client.invalidateQueries({ queryKey: MY_ORDERS_KEY }),
+  });
+  if (mine?.channel !== "FACEBOOK") return null;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] py-1 pl-4 pr-1 text-[15px]">
+      <span className="min-w-0 break-words">{mine.name ? t("shop.orderingAs", { name: mine.name }) : t("shop.orderingAsSomeone")}</span>
+      <button type="button" disabled={leave.isPending} onClick={() => leave.mutate()} className="min-h-11 flex-none px-3 font-semibold underline">
+        {t("shop.notMe")}
+      </button>
+    </div>
+  );
+}
+
 /** Past orders: where each is, and the same once more, with today's products and prices. */
 export function MyOrdersView({ catalogue, onBack, onCart, onOrder, onBills }: {
   catalogue: Catalogue;
@@ -58,9 +93,9 @@ export function MyOrdersView({ catalogue, onBack, onCart, onOrder, onBills }: {
   const date = useOrderDate();
   const client = useQueryClient();
   const { past } = useShopMemory();
-  const mine = useMyOrders(catalogue.line_login);
+  const mine = useMyOrders(knowsPeople(catalogue));
   const [forgetting, setForgetting] = React.useState(false);
-  const { signed_in: signedIn } = mine.data ?? NOBODYS;
+  const { signed_in: signedIn, channel } = mine.data ?? NOBODYS;
   const orders = pastOrders(mine.data ?? NOBODYS, past);
   const forget = useMutation({
     mutationFn: async () => {
@@ -127,10 +162,8 @@ export function MyOrdersView({ catalogue, onBack, onCart, onOrder, onBills }: {
             </Card>
           );
         })}
-        {catalogue.line_login && mine.data && !signedIn ? (
-          <SignInLink href={`${SIGN_IN}?back=again`}>{t("shop.signIn")}</SignInLink>
-        ) : null}
-        {orders.length ? <p className="text-[14px] text-[var(--muted)]">{t(signedIn ? "shop.lineNote" : "shop.memoryNote")}</p> : null}
+        {mine.data && !signedIn ? <WaysIn catalogue={catalogue} view="again" /> : null}
+        {orders.length ? <p className="text-[14px] text-[var(--muted)]">{signedIn ? t("shop.lineNote", { app: accountApp(channel) }) : t("shop.memoryNote")}</p> : null}
         {past.length || signedIn ? (
           <>
             {forget.isError ? <Notice tone="danger">{t("shop.errForget")}</Notice> : null}
@@ -142,7 +175,7 @@ export function MyOrdersView({ catalogue, onBack, onCart, onOrder, onBills }: {
                 setForgetting(!forgetting);
               }}
             >
-              {t(forgetting ? "shop.forgetSure" : signedIn ? "shop.forgetSignOut" : "shop.forget")}
+              {forgetting ? t("shop.forgetSure") : signedIn ? t("shop.forgetSignOut", { app: accountApp(channel) }) : t("shop.forget")}
             </BigButton>
           </>
         ) : null}

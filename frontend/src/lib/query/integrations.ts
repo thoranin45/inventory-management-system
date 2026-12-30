@@ -215,6 +215,12 @@ export function useCreateLineLinkCode() {
   );
 }
 
+export function useRemoveMessengerLink() {
+  return useLineLinkMutation<number, CustomerLine>(async (customerId) =>
+    (await bffJson(`/api/bff/integrations/messenger/customers/${customerId}/link`, customerLineEnvelope, { method: "DELETE" })).data,
+  );
+}
+
 export function useRemoveLineLink() {
   return useLineLinkMutation<number, CustomerLine>(async (customerId) =>
     (await bffJson(`/api/bff/integrations/line/customers/${customerId}/link`, customerLineEnvelope, { method: "DELETE" })).data,

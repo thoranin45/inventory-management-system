@@ -209,7 +209,8 @@ def _walk_in_customer(db: Session) -> Customer:
         named = db.scalar(select(func.min(Customer.id)).where(Customer.customer_name == WALK_IN_NAME))
         if named is not None:
             db.execute(update(Customer).where(Customer.id == named)
-                       .values(is_walk_in=True, line_user_id=None, line_linked_at=None, line_unfollowed_at=None)
+                       .values(is_walk_in=True, line_user_id=None, line_linked_at=None, line_unfollowed_at=None,
+                               messenger_user_id=None, messenger_linked_at=None)
                        .execution_options(synchronize_session=False))
         else:
             db.execute(insert(Customer).values(customer_name=WALK_IN_NAME, customer_type="INDIVIDUAL", is_walk_in=True)

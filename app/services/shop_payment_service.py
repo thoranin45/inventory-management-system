@@ -1,8 +1,8 @@
 """What a customer has to pay, and telling the shop that it is paid (Next.js: /shop?view=bills and view=pay).
 
 Two things can be paid: an order the shop has confirmed, by whoever has the order's link; and bills, by the
-LINE account that is linked to the customer. Only a link code from the shop links an account: a phone number
-or an order sent from LINE never does.
+LINE or Facebook account that is linked to the customer. Only the shop links an account, with a link code or
+while checking an order: a phone number or an order by itself never does.
 
 A slip sent here makes a :class:`~app.models.PaymentNotice` and nothing else. No balance, paid mark or receipt
 changes until a person has seen the money (payment_notice_service).
@@ -29,6 +29,7 @@ from app.services import (
     order_status_service,
     payment_notice_service,
 )
+from app.services.customer_chat import FACEBOOK, LINE, Account, linked_to
 from app.services.document_pdf import KINDS, promptpay_for
 from app.services.promptpay import png
 from app.services.slip_qr import Slip
@@ -45,12 +46,11 @@ def _error(message: str, code: int = 409) -> NoReturn:
 # ---------------------------------------------------------------- what is there to pay
 
 
-def _linked(db: Session, line_user_id: str | None) -> dict[int, str]:
-    """The customers this LINE account is linked to, usually one."""
-    if line_user_id is None:
+def _linked(db: Session, account: Account | None) -> dict[int, str]:
+    """The customers this account is linked to, usually one."""
+    if account is None:
         return {}
-    return dict(db.execute(select(Customer.id, Customer.customer_name)
-                           .where(Customer.line_user_id == line_user_id)).all())
+    return dict(db.execute(select(Customer.id, Customer.customer_name).where(linked_to(account))).all())
 
 
 def _told(db: Session, invoice: Invoice) -> dict:
@@ -59,9 +59,9 @@ def _told(db: Session, invoice: Invoice) -> dict:
     return order_payment_service.told_to_customer(db, order_payment_service.left_on_invoice(db, invoice), about)
 
 
-def bills_service(db: Session, line_user_id: str | None) -> dict:
-    """Confirmed orders this LINE account sent that are not paid, and the unpaid bills of its customers."""
-    customers = _linked(db, line_user_id)
+def bills_service(db: Session, account: Account | None) -> dict:
+    """Confirmed orders this account sent that are not paid, and the unpaid bills of its customers."""
+    customers = _linked(db, account)
     today = batch_eligibility.business_today()
     invoices = db.scalars(select(Invoice).where(
         Invoice.customer_id.in_(customers), Invoice.status == "ISSUED", invoice_service.balance_expression() > 0)
@@ -73,15 +73,15 @@ def bills_service(db: Session, line_user_id: str | None) -> dict:
     billed = {i.sales_order_id for i in invoices}
     orders = [{"id": o["id"], "token": o["token"], "so_number": o["so_number"], "received_at": o["received_at"],
                **o["payment"]}
-              for o in (order_status_service.my_orders_service(db, line_user_id) if line_user_id else [])
+              for o in (order_status_service.my_orders_service(db, account) if account else [])
               if o["payment"] and o["payment"]["state"] != "PAID" and o["sales_order_id"] not in billed]
-    return {"signed_in": line_user_id is not None, "linked": bool(customers), "orders": orders,
+    return {"signed_in": account is not None, "linked": bool(customers), "orders": orders,
             "bills": [b for b in bills if b["state"] != "PAID"]}
 
 
-def _bills(db: Session, line_user_id: str | None, invoice_ids: list[int]) -> list[Invoice]:
+def _bills(db: Session, account: Account | None, invoice_ids: list[int]) -> list[Invoice]:
     """The chosen bills, when every one is this customer's and still to be paid."""
-    customers = _linked(db, line_user_id)
+    customers = _linked(db, account)
     found = db.scalars(select(Invoice).where(Invoice.id.in_(invoice_ids), Invoice.customer_id.in_(customers),
                                              Invoice.status == "ISSUED").order_by(Invoice.id)).all() if customers else []
     if not found or len(found) != len(set(invoice_ids)):
@@ -91,21 +91,21 @@ def _bills(db: Session, line_user_id: str | None, invoice_ids: list[int]) -> lis
     return list(found)
 
 
-def bill_pdf_service(db: Session, line_user_id: str | None, invoice_id: int) -> tuple[bytes, str]:
-    (invoice,) = _bills(db, line_user_id, [invoice_id])
+def bill_pdf_service(db: Session, account: Account | None, invoice_id: int) -> tuple[bytes, str]:
+    (invoice,) = _bills(db, account, [invoice_id])
     return KINDS["invoice"].render(db, invoice), f"{invoice.invoice_number}.pdf"
 
 
-def link_service(db: Session, line_user_id: str | None, code: str) -> dict:
+def link_service(db: Session, account: Account | None, code: str) -> dict:
     """The shop's link code typed on the page does what sending it in the chat does."""
-    if line_user_id is None:
-        _error("Sign in with LINE first", 401)
+    if account is None:
+        _error("Sign in first", 401)
     parsed = line_service.parse_code(code)
     with UnitOfWork(db):
-        outcome = line_service.use_link_code(db, line_user_id, parsed[0], "line-page") if parsed else "unknown"
+        outcome = line_service.use_link_code(db, account, parsed[0], f"{account.channel.lower()}-page") if parsed else "unknown"
     if outcome not in ("linked", "already"):
         _error("This code is wrong or no longer works. Ask the shop for a new one", 422)
-    return bills_service(db, line_user_id)
+    return bills_service(db, account)
 
 
 # ---------------------------------------------------------------- paying
@@ -118,7 +118,7 @@ def _payable_order(db: Session, token: str) -> tuple[int, SalesOrder]:
     return row.id, order
 
 
-def ask_service(db: Session, line_user_id: str | None, token: str | None, invoice_ids: list[int]) -> dict:
+def ask_service(db: Session, account: Account | None, token: str | None, invoice_ids: list[int]) -> dict:
     """How much, to which PromptPay, and whether the shop is already looking at a slip."""
     if token is not None:
         order_id, order = _payable_order(db, token)
@@ -126,7 +126,7 @@ def ask_service(db: Session, line_user_id: str | None, token: str | None, invoic
             db, order_payment_service.left_on_order(db, order), order_payment_service.notices_of_order(order.id))
         about = {"order_id": order_id, "numbers": [order.so_number]}
     else:
-        bills = _bills(db, line_user_id, invoice_ids)
+        bills = _bills(db, account, invoice_ids)
         each = [_told(db, invoice) for invoice in bills]
         left = sum((one["left"] for one in each), Decimal("0.00"))
         states = {one["state"] for one in each}
@@ -143,7 +143,7 @@ def _received(notice: PaymentNotice, repeated: bool) -> dict:
     return {"id": notice.id, "repeated": repeated}
 
 
-def send_slip_service(db: Session, line_user_id: str | None, token: str | None, invoice_ids: list[int],
+def send_slip_service(db: Session, account: Account | None, token: str | None, invoice_ids: list[int],
                       amount: Decimal, paid_on: date, file: UploadFile) -> dict:
     """The same slip for the same thing again, as after a lost answer, is the notice already there. A slip
     the shop has for anything else is refused."""
@@ -158,7 +158,7 @@ def send_slip_service(db: Session, line_user_id: str | None, token: str | None, 
                 about = {"sales_order_id": order.id}
                 db.execute(select(SalesOrder.id).where(SalesOrder.id == order.id).with_for_update())
             else:
-                bills = _bills(db, line_user_id, invoice_ids)
+                bills = _bills(db, account, invoice_ids)
                 about = {"customer_id": bills[0].customer_id}
                 db.execute(select(Customer.id).where(Customer.id == about["customer_id"]).with_for_update())
             same = PaymentNotice.sha256 == kept["sha256"]
@@ -177,8 +177,10 @@ def send_slip_service(db: Session, line_user_id: str | None, token: str | None, 
                 getattr(PaymentNotice, name) == value, PaymentNotice.status == "WAITING"))
             if waiting >= MAX_WAITING:
                 _error("The shop has several slips from you to check. Wait for an answer first")
-            notice = PaymentNotice(**about, **kept, line_user_id=line_user_id, amount=amount, paid_on=paid_on,
-                                   status="WAITING", invoices=bills)
+            notice = PaymentNotice(
+                **about, **kept, amount=amount, paid_on=paid_on, status="WAITING", invoices=bills,
+                line_user_id=account.user_id if account and account.channel == LINE else None,
+                messenger_user_id=account.user_id if account and account.channel == FACEBOOK else None)
             db.add(notice)
             db.flush()
             payment_notice_service.tell_slip(db, notice)

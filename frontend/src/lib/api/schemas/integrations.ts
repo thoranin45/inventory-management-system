@@ -39,6 +39,16 @@ export const lineStatusSchema = z.object({
 });
 export type LineStatus = z.infer<typeof lineStatusSchema>;
 
+/** The server's settings for the shop's Facebook Page (never the secret, the token or the verify token). */
+export const messengerStatusSchema = z.object({
+  mode: z.string(),
+  configured: z.boolean(),
+  page_id: z.string().nullish(),
+  webhook_url: z.string().nullish(),
+  templates_approved: z.boolean(),
+});
+export type MessengerStatus = z.infer<typeof messengerStatusSchema>;
+
 export const integrationStatusSchema = z.object({
   outbound_mode: z.string(),
   event_types: z.array(z.string()),
@@ -46,6 +56,7 @@ export const integrationStatusSchema = z.object({
   signature_header: z.string(),
   email: emailStatusSchema.optional(),
   line: lineStatusSchema.optional(),
+  messenger: messengerStatusSchema.optional(),
 });
 export type IntegrationStatus = z.infer<typeof integrationStatusSchema>;
 
@@ -239,6 +250,9 @@ export const customerLineSchema = z.object({
   /** false for the walk-in customer */
   can_link: z.boolean().nullish(),
   line: lineStatusSchema,
+  messenger: z
+    .object({ configured: z.boolean(), status: z.enum(["NONE", "LINKED"]), linked_at: z.string().nullish(), name: z.string().nullish() })
+    .optional(),
 });
 export type CustomerLine = z.infer<typeof customerLineSchema>;
 

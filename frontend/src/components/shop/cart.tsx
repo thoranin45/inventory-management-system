@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { addPast, remember, useShopMemory, type ShopMemory } from "@/lib/shop-memory";
 import { cn } from "@/lib/utils";
+import { OrderingAs } from "./my-orders";
 import { BigButton, Field, Notice, Stepper, Top, useUnitText } from "./parts";
 
 export const CATALOGUE_KEY = ["shop", "catalogue"];
@@ -133,6 +134,7 @@ export function Cart({ catalogue, onBack, onSent }: { catalogue: Catalogue; onBa
           </BigButton>
         </section>
 
+        <OrderingAs catalogue={catalogue} />
         {lines.length ? (
           <>
             <fieldset className="grid grid-cols-2 gap-2">

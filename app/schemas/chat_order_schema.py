@@ -79,6 +79,7 @@ class ChatSalesOrderCreate(SalesOrderCreate):
         default=None, description="Kept with the customer where the phone number or the address is still empty")
     link_line: bool = Field(default=False, description="The LINE account the order came from is this customer's: "
                                                        "it sees their bills from now on")
+    link_messenger: bool = Field(default=False, description="The same for the Facebook account it came from")
 
     @model_validator(mode="after")
     def _one_customer(self):
@@ -104,7 +105,7 @@ class ShortLine(BaseModel):
 
 
 class ShortStock(BaseModel):
-    """What to ask the customer about in LINE."""
+    """What to ask the customer about in their chat."""
 
     model_config = ConfigDict(extra="forbid")
 

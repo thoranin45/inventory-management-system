@@ -135,6 +135,7 @@ class CustomerResponse(BaseModel):
     # I2: whether a person linked LINE to this customer (the LINE user id itself
     # is never returned). NONE / LINKED / BLOCKED (they blocked the shop's OA).
     line_status: Literal["NONE", "LINKED", "BLOCKED"] | None = "NONE"
+    messenger_status: Literal["NONE", "LINKED"] | None = "NONE"
     line_linked_at: datetime | None = None
     # The walk-in customer: many people under one name, so never linked to LINE.
     stands_for_everybody: bool = False
@@ -151,7 +152,7 @@ class CustomerResponse(BaseModel):
 # They still see the ship-to of each order they pack and ship.
 PERSONAL_FIELDS = (
     "phone", "email", "address", "billing_address", "address_parts", "billing_address_parts",
-    "tax_id", "line_id", "facebook", "line_status", "line_linked_at",
+    "tax_id", "line_id", "facebook", "line_status", "line_linked_at", "messenger_status",
 )
 
 

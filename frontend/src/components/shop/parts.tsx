@@ -104,7 +104,7 @@ export function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** Leaves for LINE, so it is a link and not a button. */
+/** Leaves for LINE or Messenger, so it is a link and not a button. */
 export function SignInLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <a href={href} className="flex min-h-12 w-full items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-center font-semibold">

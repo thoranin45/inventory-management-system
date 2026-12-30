@@ -1,4 +1,4 @@
-# Integrations: outbox queue, signed webhooks (I0), email (I1) and LINE (I2)
+# Integrations: outbox queue, signed webhooks (I0), email (I1), LINE (I2) and Facebook Messenger
 
 IMS can tell other systems (n8n, an accounting connector, a chat bot) when
 something happens in the business: an invoice is issued, a payment is
@@ -428,7 +428,7 @@ and "track my order" buttons, and `/shop?view=bills` opens what is left to pay, 
   counts, and the customer is told.
 - **Order again:** the customer's own phone remembers the last 10 orders, name, phone and address,
   and can clear them. The server never gives out a name, phone or address. Whoever signed in with
-  LINE also sees the last 20 orders of that LINE account, on any phone.
+  LINE, or opened the page from Messenger, also sees the last 20 orders of that account, on any phone.
 
 | Address (Next.js) | FastAPI | Limit per address |
 |---|---|---|
@@ -442,10 +442,11 @@ and "track my order" buttons, and `/shop?view=bills` opens what is left to pay, 
 | `GET /api/public/shop/bills/{id}` (the invoice as PDF) | `GET /api/v1/public/shop-bills/{id}/pdf` | 30 calls a minute |
 | `GET`, `POST /api/public/shop/pay` (what to pay; sending the slip, at most 10 MB) | `GET`, `POST /api/v1/public/shop-payments` | 30 calls a minute |
 | `GET /api/public/line-login` (and `/callback`), `DELETE` signs out | `POST /api/v1/public/line-login/start` and `/finish` | 30 calls a minute |
+| `GET /api/public/messenger-login` | `POST /api/v1/public/messenger-login` | 30 calls a minute |
 
 The 30 calls a minute are counted together per address. If only customers' pages are published, `/shop`,
-`/api/public/shop` (and below),
-`/api/public/line-login` (and below) and `/_next/static` are enough for this one.
+`/api/public/shop` (and below), `/api/public/line-login` (and below), `/api/public/messenger-login`
+and `/_next/static` are enough for this one, with `/api/line/webhook` and `/api/messenger/webhook` for the chats.
 
 Migration `zf1a00000001` adds `products.sell_in_line`. Its downgrade stops while a product is on.
 
@@ -520,7 +521,7 @@ LINE messages. Its downgrade stops while an order has a fee.
 | What | Who sees it |
 |---|---|
 | An order the shop has confirmed: what is left, the QR, sending the slip | whoever has the order's link |
-| The unpaid invoices of a customer, each as PDF; one or more paid at once | only a LINE account linked to that customer |
+| The unpaid invoices of a customer, each as PDF; one or more paid at once | only a LINE or Facebook account linked to that customer |
 
 An account is linked with the code staff make on the customer's page, sent in the chat or typed on
 the bills page, or by the person who checks an order sent from it (see "Who becomes a customer"). A phone
@@ -545,7 +546,7 @@ into the bank within 7 days and belongs to no document yet, from the imported st
 | **Make the receipt** beside the money | the statement has it | an ordinary receipt for those invoices, matched to that bank transaction; the amounts must agree |
 | **This slip is receipt ...** | someone recorded the money before | the notice points to that receipt |
 | **Mark the order as paid** | the order has no invoice yet | the paid mark of the order, after ticking that the money was seen; no receipt, nothing in the ledger |
-| **Can't confirm it** | the money is not there | a reason, which the customer reads in LINE and on the page |
+| **Can't confirm it** | the money is not there | a reason, which the customer reads in their chat and on the page |
 
 `POST /api/v1/payment-receipts` with a `payment_notice_id` needs a `bank_transaction_id` too, so a slip alone
 never makes a receipt: a slip can be forged, money in the bank can't. The slip is then kept with the receipt or the order.
@@ -553,8 +554,104 @@ never makes a receipt: a slip can be forged, money in the bank can't. The slip i
 Migration `zh1a00000001` adds `payment_notices` and `payment_notice_invoices`. Its downgrade stops
 while a notice is kept.
 
+## Facebook Messenger
+
+Customers of the shop's Facebook Page order on the same page (`/shop`) and get the same messages, in the
+Page's Messenger chat. Everything above about the order page, the link of an order, bills and slips holds
+for them too. LINE keeps working beside it; either one can be set up without the other.
+
+Written from Meta's documentation as read on 30 December 2026 (Messenger Platform, Graph API v26.0) and
+tested against a stand-in. **Nothing has been tried against Meta itself yet**: try it with a test Page on
+UAT first.
+
+### In the chat
+
+| The customer | Gets |
+|---|---|
+| presses **Get Started** | a greeting with buttons: order, my orders, talk to the shop |
+| presses **สั่งสินค้า** (the menu, or the order page's link `m.me/{page}?ref=order`) | a button of their own that opens the order page |
+| presses **ออเดอร์ของฉัน** | where the latest order is, with a button to it |
+| presses **ชำระเงินและแจ้งโอน** | what is left to pay, with a button to pay |
+| sends a link code (`IMS-...`) | their account is linked to the customer, as in LINE |
+| writes anything else | nothing from IMS: staff answer in the Page's inbox |
+
+Answers are queued (channel `messenger`, event `messenger.reply`), put together when they are sent, and
+dropped after 15 minutes. `simulate` calls nobody, so on UAT the buttons get no answer.
+
+**Who orders.** Messenger has no sign-in like LINE's. The button's address holds a key, signed with
+`SECRET_KEY`, that says which account it was made for. It opens the page as that account for 24 hours and
+leaves a 12 hour cookie, like the LINE sign-in. Somebody who passes the address on lets others order in
+their name and see their orders, and their bills once they are linked. So the cart says whose name it is, with a way out (**Not me**), and
+the "order received" message in Messenger leaves the address out. No script of Meta runs on the page (Messenger
+Extensions is not used), so the content security policy is unchanged.
+
+**The name on Facebook** is read after the first answer and shown on **Chat orders**, when Meta lets the
+app ask for it (*Business Asset User Profile Access*). Without it everything else works.
+
+### The 24 hours
+
+| Since the customer last wrote or pressed a button | What can be sent |
+|---|---|
+| less than 24 hours | any message, with buttons |
+| more | only message templates Meta has approved: order received, total, shipped, slip received, money received, money not found |
+
+- `messenger_contacts.last_message_at` keeps when that was. The order page of staff says until when any
+  message can go, and shows the words that would really be sent.
+- **Not enough stock** has no template, because it asks for an answer: later than 24 hours staff
+  ask by hand in the Page's inbox, which Meta allows for 7 days.
+- Until `MESSENGER_TEMPLATES_APPROVED=true` nothing goes out after the 24 hours: a person who presses the
+  button is told why, and a message the system sends by itself is left out (or **Cancelled**, if the time
+  passed while it waited).
+- Meta has no key against sending twice: when its answer to a message gets lost, the retry can arrive a second time.
+
+### Setting it up
+
+Who can be reached grows in two steps. With *standard access* only people who have a role in the Meta app
+(administrator, developer, tester) can use it: enough for UAT. For real customers Meta asks for *advanced
+access* to `pages_messaging`: App Review, and business verification. App Review also asks for a privacy policy
+address and a way for people to ask for their data to be deleted; that page is not part of IMS yet.
+
+1. At Meta for Developers, make an app of type Business, add **Messenger**, and connect the shop's Page. Take the
+   Page access token (it needs `pages_messaging`, `pages_manage_metadata` and, for the templates, the
+   permission Meta's page calls `page_utility_messaging`) and the app secret.
+2. Put the settings below in the server's environment file and restart the API.
+3. In the app's Messenger settings, set the callback URL to `PUBLIC_BASE_URL/api/messenger/webhook` (the
+   Integrations page shows it) with the verify token. It must be reachable from the internet over https. Subscribe to
+   `messages`, `messaging_postbacks` and `messaging_referrals`.
+4. Run `python -m app.messenger_setup` once in the API container. It sets the greeting, the Get Started button
+   and the menu, subscribes the Page, and sends Meta the templates that are missing. `--check` changes nothing and says
+   how far Meta is.
+5. When every template is `APPROVED`, set `MESSENGER_TEMPLATES_APPROVED=true` and restart the API.
+
+| Setting | Meaning |
+|---|---|
+| `MESSENGER_PAGE_ID` | the number of the Page |
+| `MESSENGER_PAGE_ACCESS_TOKEN` | sends messages as the Page. Only ever sent in a header, never in an address |
+| `MESSENGER_APP_SECRET` | checks `X-Hub-Signature-256` on every webhook call |
+| `MESSENGER_VERIFY_TOKEN` | a word of your own that Meta repeats when the callback URL is set |
+| `MESSENGER_TEMPLATES_APPROVED` | `false` until step 5 |
+
+Set the first four together, with `PUBLIC_BASE_URL`, or none: production refuses to start with some of them. An
+approved template can't be changed here: new words need a new name in `app/services/messenger_api.py` and a
+new approval.
+
+Meta's answers: a refused token, a person who blocked the Page and a refused request fail at once, with
+the reason in the log; a busy server, a rate limit or a timeout is retried like a webhook. If the webhook fails for an
+hour Meta stops calling it, and it has to be switched on again in the app.
+
+### What is kept
+
+`messenger_contacts`: the account's number at this Page, the name Facebook gave, and when they last wrote. What people
+write is not kept. The number is never shown to staff; the only place it leaves the server is inside the signed key
+of that person's own button, and it works at this Page only. A customer can be
+linked to one Facebook account beside a LINE one (`customers.messenger_user_id`), never the walk-in
+customer; **Unlink Facebook** on the customer's page undoes it.
+
+Migration `zj1a00000001` adds `messenger_contacts`, `customers.messenger_user_id` and `messenger_linked_at`,
+`payment_notices.messenger_user_id` and the outbox channel `messenger`. It changes no data. Its downgrade stops
+once somebody has written to the Page or a Messenger message was queued.
+
 ## Not yet
 
-IMS does not read LINE or Facebook messages by itself: a program such as n8n has to hand them in,
-and it needs a way to reach this address. Sending documents by Facebook Messenger is a later step
-(I7).
+IMS does not turn what people type in LINE or Facebook into orders by itself: a program such as n8n has to hand
+those in, and it needs a way to reach this address. Documents (PDF links) go by email and LINE, not by Messenger.

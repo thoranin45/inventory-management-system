@@ -30,7 +30,8 @@ from tests.test_stock import _create_product
 # Include every business route, including aliases, exports, labels, and invoices.
 # Expectations below are independent of the application's dependency declarations.
 # I2: the LINE webhook checks LINE's signature and a document link checks its
-# token instead of a sign-in (tests/test_line_oa.py covers both). Chat orders come
+# token instead of a sign-in (tests/test_line_oa.py covers both). The webhook of the Facebook Page checks
+# Meta's, and a person's own button its key (tests/test_messenger.py). Chat orders come
 # in with an API key (tests/test_chat_orders.py). The order page for customers shows
 # only what the shop put on it (tests/test_shop.py).
 PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
@@ -40,7 +41,8 @@ PUBLIC_PATHS = {"/api/v1/auth/login", "/api/v1/auth/token", "/api/v1/health/",
                 "/api/v1/public/shop-orders/{token}",
                 "/api/v1/public/shop-bills", "/api/v1/public/shop-bills/link", "/api/v1/public/shop-bills/{invoice_id}/pdf",
                 "/api/v1/public/shop-payments",
-                "/api/v1/public/line-login/start", "/api/v1/public/line-login/finish"}
+                "/api/v1/public/line-login/start", "/api/v1/public/line-login/finish",
+                "/api/v1/messenger/webhook", "/api/v1/public/messenger-login"}
 # app.routes holds the included routers, not their routes: iter_route_contexts opens them up.
 BUSINESS_ROUTES = sorted({
     (method, route.path)
