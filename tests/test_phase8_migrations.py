@@ -90,6 +90,8 @@ _ADDED_COLUMNS["customers"] |= {"is_walk_in"}
 _ADDED_COLUMNS["sales_orders"] |= {"prices_include_vat"}
 # zg1a00000001: no existing order has a delivery fee
 _ADDED_COLUMNS["sales_orders"] |= {"delivery_fee"}
+# zj1a00000001: no existing customer is linked to Facebook.
+_ADDED_COLUMNS["customers"] |= {"messenger_user_id", "messenger_linked_at"}
 
 
 def _columns(conn, table):
