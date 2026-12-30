@@ -11,12 +11,14 @@ import {
   FolderTree,
   NotebookText,
   Hourglass,
+  IdCard,
   Landmark,
   TrendingUp,
   FileCheck2,
   FileInput,
   HandCoins,
   CalendarClock,
+  WalletCards,
   Wallet,
   ReceiptText,
   ArrowLeftRight,
@@ -61,7 +63,7 @@ import type { MessageKey } from "@/lib/i18n/translate";
  * needed. The sidebar shows one at a time and swaps them. Within the main menu
  * the money that comes in has a group of its own, apart from selling.
  */
-export type MainGroupKey = "overview" | "sales" | "receivables" | "purchasing" | "tasks" | "inventory" | "accounting" | "reports";
+export type MainGroupKey = "overview" | "sales" | "receivables" | "purchasing" | "tasks" | "inventory" | "accounting" | "people" | "reports";
 export type SettingsGroupKey = "business" | "catalog" | "selling" | "finance" | "system";
 export type NavGroupKey = MainGroupKey | SettingsGroupKey;
 
@@ -80,6 +82,7 @@ export const NAV_GROUPS: NavGroup<MainGroupKey>[] = [
   { key: "tasks", labelKey: "groups.tasks", items: ["stock-in", "stock-out", "picking", "packing", "shipping"] },
   { key: "inventory", labelKey: "groups.inventory", items: ["products", "stock", "transfers", "stock-adjustments", "inventory-ledger"] },
   { key: "accounting", labelKey: "groups.accounting", items: ["money", "bank", "journal", "accounting-reports", "month-end", "accounting-pack"] },
+  { key: "people", labelKey: "groups.people", items: ["employees", "pay-runs"] },
   { key: "reports", labelKey: "groups.reports", items: ["owner-summary", "gross-profit", "reports"] },
 ];
 
@@ -182,6 +185,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "month-end", labelKey: "nav.monthEnd", href: "/month-end", icon: CalendarCheck, group: "accounting", adminOnly: true },
   // F5: one workbook per period for the accountant.
   { key: "accounting-pack", labelKey: "nav.accountingPack", href: "/accounting-pack", icon: FileSpreadsheet, group: "accounting", adminOnly: true },
+  // What people earn: also needs the right to see pay (the backend is require_pay_access).
+  { key: "employees", labelKey: "nav.employees", href: "/employees", icon: IdCard, group: "people", adminOnly: true },
+  { key: "pay-runs", labelKey: "nav.payRuns", href: "/payroll", icon: WalletCards, group: "people", adminOnly: true },
   { key: "audit", labelKey: "nav.audit", href: "/audit", icon: ScrollText, group: "system", adminOnly: true },
 ];
 

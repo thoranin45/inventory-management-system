@@ -367,8 +367,9 @@ def billable_pos_service(db: Session, supplier_id: int) -> dict:
 
 def _expense_accounts():
     """Accounts a free line can name: in use, not a group, not money, and not kept by another posting rule
-    (stock, VAT, receivables ... are booked by their own documents)."""
-    kept = select(GlPostingRule.account_id).where(GlPostingRule.role != "BILL_EXPENSE")
+    (stock, VAT, receivables ... are booked by their own documents). Wages stay a choice: a bill from an
+    agency for its workers is one."""
+    kept = select(GlPostingRule.account_id).where(GlPostingRule.role.not_in(("BILL_EXPENSE", "WAGES")))
     return select(GlAccount).where(
         GlAccount.is_active, GlAccount.is_group.is_(False), GlAccount.is_money.is_(False),
         GlAccount.account_type.in_(gl_rules.ROLE_BY_KEY["BILL_EXPENSE"].types), GlAccount.id.not_in(kept))

@@ -1,0 +1,299 @@
+"use client";
+
+import * as React from "react";
+import { toast } from "sonner";
+
+import { Field, inputCls } from "@/components/invoices/doc-parts";
+import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
+import {
+  EMPLOYEE_KINDS,
+  PAY_BASES,
+  type EmployeeDetail,
+  type EmployeeKind,
+  type EmployeePayload,
+  type EmployeeRate,
+  type PayBasis,
+} from "@/lib/api/schemas/payroll";
+import { businessToday } from "@/lib/business-date";
+import { addMonths } from "@/lib/date-text";
+import { isZero } from "@/lib/decimal";
+import { useT } from "@/lib/i18n/client";
+import { useSaveEmployee, useSavePayRate } from "@/lib/query/payroll";
+import { useUsers } from "@/lib/query/users";
+import { cleanTaxId, isValidThaiTaxId } from "@/lib/thai-tax-id";
+import { MonthSelect, PayrollError } from "./payroll-parts";
+
+export const DIALOG = "w-[min(620px,94vw)]";
+
+/** "30,000" and " 30000.5 " → what the API takes, or null when it is not an amount above 0. */
+export function amountOf(text: string): string | null {
+  const value = text.replace(/[,\s]/g, "");
+  return /^\d{1,12}(\.\d{1,2})?$/.test(value) && !isZero(value) ? value : null;
+}
+
+const TEXTS = ["title", "first_name", "last_name", "nickname", "national_id", "position", "phone", "address", "bank_name", "bank_account_no", "notes"] as const;
+type TextField = (typeof TEXTS)[number];
+type Values = Record<TextField, string> & {
+  kind: EmployeeKind;
+  start_date: string;
+  end_date: string;
+  user_id: string;
+  pay_basis: PayBasis;
+  amount: string;
+};
+
+function startValues(employee: EmployeeDetail | null, kind: EmployeeKind): Values {
+  return {
+    ...(Object.fromEntries(TEXTS.map((name) => [name, employee?.[name] ?? ""])) as Record<TextField, string>),
+    kind: employee?.kind ?? kind,
+    start_date: employee?.start_date ?? "",
+    end_date: employee?.end_date ?? "",
+    user_id: employee?.user_id ? String(employee.user_id) : "",
+    pay_basis: "MONTHLY",
+    amount: "",
+  };
+}
+
+type Problem = "required" | "badNationalId" | "badAmount" | "badAccount" | "endBeforeStart";
+
+export function employeeProblems(v: Values, isNew: boolean): Partial<Record<keyof Values, Problem>> {
+  const id = cleanTaxId(v.national_id);
+  return {
+    ...(v.first_name.trim() ? {} : { first_name: "required" }),
+    ...(v.last_name.trim() ? {} : { last_name: "required" }),
+    ...(v.start_date ? {} : { start_date: "required" }),
+    ...(v.end_date && v.start_date && v.end_date < v.start_date ? { end_date: "endBeforeStart" } : {}),
+    ...(id && !isValidThaiTaxId(id) ? { national_id: "badNationalId" } : {}),
+    ...(/^[\d -]*$/.test(v.bank_account_no.trim()) ? {} : { bank_account_no: "badAccount" }),
+    ...(isNew && !amountOf(v.amount) ? { amount: "badAmount" } : {}),
+  };
+}
+
+function payloadOf(v: Values, isNew: boolean): EmployeePayload {
+  const text = (name: TextField) => v[name].trim() || null;
+  return {
+    kind: v.kind,
+    title: text("title"),
+    first_name: v.first_name.trim(),
+    last_name: v.last_name.trim(),
+    nickname: text("nickname"),
+    national_id: cleanTaxId(v.national_id),
+    position: text("position"),
+    start_date: v.start_date,
+    end_date: v.end_date || null,
+    phone: text("phone"),
+    address: text("address"),
+    bank_name: text("bank_name"),
+    bank_account_no: text("bank_account_no"),
+    user_id: v.user_id ? Number(v.user_id) : null,
+    notes: text("notes"),
+    ...(isNew ? { pay_basis: v.pay_basis, amount: amountOf(v.amount)! } : {}),
+  };
+}
+
+function Buttons({ busy, onCancel, label }: { busy: boolean; onCancel: () => void; label?: string }) {
+  const t = useT();
+  return (
+    <div className="flex justify-end gap-2">
+      <Button variant="ghost" onClick={onCancel}>{t("payroll.cancel")}</Button>
+      <Button type="submit" variant="primary" disabled={busy}>{busy ? t("payroll.saving") : (label ?? t("payroll.save"))}</Button>
+    </div>
+  );
+}
+
+function BasisAndAmount({ basis, amount, error, onBasis, onAmount }: {
+  basis: PayBasis;
+  amount: string;
+  error?: string;
+  onBasis: (basis: PayBasis) => void;
+  onAmount: (amount: string) => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      <Field label={t("payroll.colBasis")} htmlFor="emp-basis">
+        <Select id="emp-basis" value={basis} onChange={(v) => onBasis(v as PayBasis)} options={PAY_BASES.map((b) => ({ value: b, label: t(`payroll.basis_${b}`) }))} />
+      </Field>
+      <Field label={t(`payroll.amount_${basis}`)} error={error} htmlFor="emp-amount">
+        <input id="emp-amount" inputMode="decimal" placeholder="0.00" aria-invalid={!!error} className={inputCls} value={amount} onChange={(e) => onAmount(e.currentTarget.value)} />
+      </Field>
+    </>
+  );
+}
+
+function EmployeeForm({ employee, kind, onClose, onSaved }: {
+  employee: EmployeeDetail | null;
+  kind: EmployeeKind;
+  onClose: () => void;
+  onSaved?: (saved: EmployeeDetail) => void;
+}) {
+  const t = useT();
+  const save = useSaveEmployee();
+  const users = useUsers();
+  const isNew = employee === null;
+  const [values, setValues] = React.useState(() => startValues(employee, kind));
+  const [tried, setTried] = React.useState(false);
+  const problems = employeeProblems(values, isNew);
+  const set = <K extends keyof Values>(name: K, value: Values[K]) => setValues((v) => ({ ...v, [name]: value }));
+  const errorOf = (name: keyof Values) => (tried && problems[name] ? t(`payroll.${problems[name]}`) : undefined);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (Object.keys(problems).length) return;
+    save.mutate(
+      { id: employee?.id ?? null, payload: payloadOf(values, isNew) },
+      {
+        onSuccess: (saved) => {
+          toast.success(isNew ? t("payroll.added", { name: saved.full_name }) : t("payroll.saved"));
+          onClose();
+          onSaved?.(saved);
+        },
+      },
+    );
+  };
+  const text = (name: TextField, label: string, max: number, extra?: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <Field label={label} error={errorOf(name)} htmlFor={`emp-${name}`}>
+      <input
+        id={`emp-${name}`}
+        autoComplete="off"
+        maxLength={max}
+        aria-invalid={!!errorOf(name)}
+        className={inputCls}
+        value={values[name]}
+        onChange={(e) => set(name, e.currentTarget.value)}
+        {...extra}
+      />
+    </Field>
+  );
+  const two = "grid grid-cols-1 gap-3 min-[560px]:grid-cols-2";
+  const start = (
+    <Field label={t("payroll.startDate")} error={errorOf("start_date")} htmlFor="emp-start">
+      <DateInput id="emp-start" value={values.start_date} onChange={(v) => set("start_date", v)} invalid={!!errorOf("start_date")} />
+    </Field>
+  );
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <Field
+        label={t("payroll.kind")}
+        hint={t(employee?.kind_locked ? "payroll.kindLocked" : values.kind === "OWNER" ? "payroll.kindOwnerHint" : "payroll.kindEmployeeHint")}
+        htmlFor="emp-kind"
+      >
+        <Select
+          id="emp-kind"
+          value={values.kind}
+          onChange={(v) => set("kind", v as EmployeeKind)}
+          disabled={employee?.kind_locked}
+          options={EMPLOYEE_KINDS.map((k) => ({ value: k, label: t(`payroll.kind_${k}`) }))}
+        />
+      </Field>
+      <div className={two}>
+        {text("first_name", t("payroll.firstName"), 100)}
+        {text("last_name", t("payroll.lastName"), 100)}
+        {start}
+        {isNew ? (
+          text("position", t("payroll.position"), 100)
+        ) : (
+          <Field label={t("payroll.endDate")} hint={t("payroll.endDateHint")} error={errorOf("end_date")} htmlFor="emp-end">
+            <DateInput id="emp-end" value={values.end_date} onChange={(v) => set("end_date", v)} min={values.start_date || undefined} invalid={!!errorOf("end_date")} />
+          </Field>
+        )}
+        {isNew ? (
+          <BasisAndAmount basis={values.pay_basis} amount={values.amount} error={errorOf("amount")} onBasis={(v) => set("pay_basis", v)} onAmount={(v) => set("amount", v)} />
+        ) : (
+          text("position", t("payroll.position"), 100)
+        )}
+      </div>
+      <h3 className="border-t border-[var(--border)] pt-4 text-[13px] font-semibold">{t("payroll.moreFields")}</h3>
+      <div className={two}>
+        {text("national_id", t("payroll.nationalId"), 20, { inputMode: "numeric" })}
+        {text("title", t("payroll.personTitle"), 30)}
+        {text("nickname", t("payroll.nickname"), 50)}
+        {text("phone", t("payroll.phone"), 50, { inputMode: "tel" })}
+        {text("bank_name", t("payroll.bankName"), 100)}
+        {text("bank_account_no", t("payroll.bankAccount"), 30, { inputMode: "numeric" })}
+      </div>
+      {text("address", t("payroll.address"), 500)}
+      <Field label={t("payroll.systemUser")} hint={t("payroll.systemUserHint")} htmlFor="emp-user">
+        <Select
+          id="emp-user"
+          value={values.user_id}
+          onChange={(v) => set("user_id", v)}
+          options={[{ value: "", label: t("payroll.noUser") }, ...(users.data ?? []).map((u) => ({ value: String(u.id), label: u.username }))]}
+        />
+      </Field>
+      {text("notes", t("payroll.notes"), 2000)}
+      <PayrollError error={save.error} />
+      <Buttons busy={save.isPending} onCancel={onClose} />
+    </form>
+  );
+}
+
+/** Add someone (with their first rate), or change what is written about them. */
+export function EmployeeDialog({ open, employee, kind = "EMPLOYEE", onClose, onSaved }: {
+  open: boolean;
+  employee: EmployeeDetail | null;
+  /** what a new person starts as */
+  kind?: EmployeeKind;
+  onClose: () => void;
+  onSaved?: (saved: EmployeeDetail) => void;
+}) {
+  const t = useT();
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
+      <DialogContent title={employee ? t("payroll.editTitle", { name: employee.full_name }) : t("payroll.addTitle")} className={DIALOG}>
+        <EmployeeForm employee={employee} kind={kind} onClose={onClose} onSaved={onSaved} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RateForm({ employee, rate, onClose }: { employee: EmployeeDetail; rate: EmployeeRate | null; onClose: () => void }) {
+  const t = useT();
+  const save = useSavePayRate(employee.id);
+  const thisMonth = `${businessToday().slice(0, 8)}01`;
+  const [month, setMonth] = React.useState(rate?.effective_from ?? thisMonth);
+  const [basis, setBasis] = React.useState<PayBasis>(rate?.pay_basis ?? employee.current_rate?.pay_basis ?? "MONTHLY");
+  const [amount, setAmount] = React.useState(rate?.amount ?? "");
+  const [tried, setTried] = React.useState(false);
+  const value = amountOf(amount);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!value) return;
+    save.mutate({ effective_from: month, pay_basis: basis, amount: value }, {
+      onSuccess: () => {
+        toast.success(t("payroll.saved"));
+        onClose();
+      },
+    });
+  };
+  const start = `${employee.start_date.slice(0, 8)}01`;
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <Field label={t("payroll.rateFrom")} htmlFor="rate-month">
+        <MonthSelect id="rate-month" value={month} onChange={setMonth} from={start} to={addMonths(thisMonth > start ? thisMonth : start, 12)} disabled={rate !== null} />
+      </Field>
+      <BasisAndAmount basis={basis} amount={amount} error={tried && !value ? t("payroll.badAmount") : undefined} onBasis={setBasis} onAmount={setAmount} />
+      <PayrollError error={save.error} />
+      <Buttons busy={save.isPending} onCancel={onClose} />
+    </form>
+  );
+}
+
+/** A new rate from a month on, or the correction of one. */
+export function RateDialog({ open, employee, rate, onClose }: { open: boolean; employee: EmployeeDetail; rate: EmployeeRate | null; onClose: () => void }) {
+  const t = useT();
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
+      <DialogContent title={t(rate ? "payroll.correctRateTitle" : "payroll.newRateTitle")} description={t("payroll.ratesHint")}>
+        <RateForm employee={employee} rate={rate} onClose={onClose} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export { Buttons as FormButtons };

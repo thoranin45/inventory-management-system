@@ -65,6 +65,8 @@ ROLES: tuple[Role, ...] = (
     Role("STOCK_ISSUED", "STOCK", PROFIT_AND_LOSS, "5103"),
     Role("STOCK_WITHOUT_PO", "STOCK", (*PROFIT_AND_LOSS, "LIABILITY"), "5103"),
     Role("OPENING_STOCK", "STOCK", ("EQUITY",), "3009"),
+    Role("OWNER_DRAWINGS", "PAYROLL", ("EQUITY",), "3004"),
+    Role("WAGES", "PAYROLL", ("EXPENSE",), "5201"),
     Role("CASH", "MONEY", ("ASSET",), "1101"),
     Role("BANK_TRANSFER", "MONEY", ("ASSET",), "1103"),
     Role("CHEQUE_RECEIVED", "MONEY", ("ASSET",), "1105"),

@@ -35,6 +35,19 @@ describe("BFF allow-list", () => {
     expect(isAllowed("DELETE", "attachments/12/file")).toBe(false);
   });
 
+  it("allows the register, pay runs and slips, and nothing wider", () => {
+    for (const [method, path] of [
+      ["GET", "payroll/access"], ["POST", "payroll/access/claim"], ["GET", "payroll/employees"], ["POST", "payroll/employees"], ["GET", "payroll/employees/3"],
+      ["PUT", "payroll/employees/3"], ["DELETE", "payroll/employees/3"], ["POST", "payroll/employees/3/rates"], ["DELETE", "payroll/employees/3/rates/8"],
+      ["GET", "payroll/candidates"], ["GET", "payroll/runs"], ["POST", "payroll/runs"], ["GET", "payroll/runs/4"], ["PUT", "payroll/runs/4"], ["DELETE", "payroll/runs/4"],
+      ["POST", "payroll/runs/4/confirm"], ["POST", "payroll/runs/4/reopen"], ["POST", "payroll/runs/4/pay"], ["POST", "payroll/runs/4/void"], ["GET", "payroll/runs/4/items/9/slip"],
+    ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(true);
+    for (const [method, path] of [
+      ["GET", "payroll"], ["DELETE", "payroll/access"], ["PATCH", "payroll/employees/3"], ["GET", "payroll/employees/3/rates"], ["POST", "payroll/runs/4/delete"],
+      ["GET", "payroll/runs/4/items"], ["POST", "payroll/runs/4/items/9/slip"], ["GET", "payroll/runs/x"],
+    ]) expect(isAllowed(method, path), `${method} ${path}`).toBe(false);
+  });
+
   it("I6: allows the bank statement routes and nothing wider", () => {
     for (const [method, path] of [
       ["GET", "bank/accounts"], ["POST", "bank/accounts"], ["PUT", "bank/accounts/3"],

@@ -36,6 +36,14 @@ describe("auditDetailText", () => {
     ["SO-000007: SHIPPED -> SHIPPED. Carrier: none -> Flash Express; Tracking: none -> TH0123", "SO-000007: SHIPPED · แก้ ขนส่ง ไม่มี → Flash Express, เลขพัสดุ ไม่มี → TH0123"],
     ["SO-000007: DRAFT -> DRAFT. Customer PO: PO-9 -> none; Promised date: none -> 2026-12-25; Notes", "SO-000007: DRAFT · แก้ เลข PO ลูกค้า PO-9 → ไม่มี, วันนัดส่ง ไม่มี → 25 ธ.ค. 2569, หมายเหตุ"],
     ["SO-000007: DRAFT -> DRAFT. Paid: none -> 700.00 on 2026-12-23, TRANSFER", "SO-000007: DRAFT · จ่ายแล้ว ไม่มี → 700.00 เมื่อ 23 ธ.ค. 2569 (โอน)"],
+    ["User nok: may see pay", "ผู้ใช้ nok: ให้เห็นเงินเดือน"],
+    ["User owner: took the right to see pay (nobody had it)", "ผู้ใช้ owner: รับสิทธิ์ดูเงินเดือน (ยังไม่มีใครมี)"],
+    ["EMP-2026-0001: added as OWNER", "EMP-2026-0001: เพิ่มเป็นเจ้าของ"],
+    ["EMP-2026-0001: changed bank_name, end_date", "EMP-2026-0001: แก้ ธนาคาร, วันทำงานวันสุดท้าย"],
+    ["EMP-2026-0001: new rate from 2027-01", "EMP-2026-0001: อัตราใหม่ เริ่ม มกราคม 2570"],
+    ["draft #3 (2027-01): 1 people", "ฉบับร่าง #3 (มกราคม 2570): 1 คน"],
+    ["PAY-2027-0001 (2027-01): paid on 2027-01-29, TRANSFER", "PAY-2027-0001 (มกราคม 2570): จ่ายเมื่อ 29 ม.ค. 2570 (โอน)"],
+    ["PAY-2027-0001 (2027-01): Reason: โอนผิด", "PAY-2027-0001 (มกราคม 2570): เหตุผล: โอนผิด"],
     ["Sign-in refused from 10.0.0.5: wrong password", "เข้าระบบไม่ผ่าน จาก 10.0.0.5: รหัสผ่านผิด"],
   ])("puts %j into Thai", (text, thai) => {
     expect(th(text)).toBe(thai);

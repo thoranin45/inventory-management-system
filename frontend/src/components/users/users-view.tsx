@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Ellipsis, KeyRound, ScanBarcode, ShieldCheck, Shuffle, UserCheck, UserPlus, UserX, Warehouse } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, KeyRound, ScanBarcode, ShieldCheck, Shuffle, UserCheck, UserPlus, UserX, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 
 import { ChangePasswordDialog } from "@/components/account/change-password-dialog";
@@ -46,6 +46,7 @@ type Pending =
   | { kind: "create" }
   | { kind: "role"; user: UserRow; role: UserRole }
   | { kind: "status"; user: UserRow; active: boolean }
+  | { kind: "pay"; user: UserRow; allow: boolean }
   | { kind: "reset"; user: UserRow }
   | { kind: "own-password" }
   | null;
@@ -349,8 +350,8 @@ function ResetPasswordDialog({ user, onClose }: { user: UserRow; onClose: () => 
   );
 }
 
-/** Confirm a role or status change (both sign the user out). */
-function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, { kind: "role" | "status" }>; onClose: () => void }) {
+/** Confirm a role or status change (both sign the user out), or who may see pay. */
+function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, { kind: "role" | "status" | "pay" }>; onClose: () => void }) {
   const { t } = useI18n();
   const update = useUpdateUser();
   const [formError, setFormError] = React.useState<FormError | null>(null);
@@ -361,6 +362,9 @@ function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, {
   if (pending.kind === "role") {
     title = t(MAKE[pending.role].question, { name });
     body = t("users.confirmRoleBody", { name }) + (pending.role === "CASHIER" ? ` ${t("users.cashierHint")}` : "");
+  } else if (pending.kind === "pay") {
+    title = t(pending.allow ? "users.confirmAllowPayTitle" : "users.confirmDenyPayTitle", { name });
+    body = t(pending.allow ? "users.confirmAllowPayBody" : "users.confirmDenyPayBody", { name });
   } else if (pending.active) {
     title = t("users.confirmActivateTitle", { name });
     body = t("users.confirmActivateBody", { name });
@@ -374,7 +378,8 @@ function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, {
     try {
       await update.mutateAsync({
         id: pending.user.id,
-        changes: pending.kind === "role" ? { role: pending.role } : { is_active: pending.active },
+        changes:
+          pending.kind === "role" ? { role: pending.role } : pending.kind === "pay" ? { can_see_pay: pending.allow } : { is_active: pending.active },
       });
       toast.success(t("users.updated", { name }));
       onClose();
@@ -399,7 +404,7 @@ function ConfirmChangeDialog({ pending, onClose }: { pending: Extract<Pending, {
   );
 }
 
-function RowActions({ user, self, onPick }: { user: UserRow; self: boolean; onPick: (p: Pending) => void }) {
+function RowActions({ user, self, seesPay, onPick }: { user: UserRow; self: boolean; seesPay: boolean; onPick: (p: Pending) => void }) {
   const { t } = useI18n();
   if (self) {
     return (
@@ -440,6 +445,16 @@ function RowActions({ user, self, onPick }: { user: UserRow; self: boolean; onPi
             )}
             {user.is_active ? t("users.deactivate") : t("users.activate")}
           </DropdownMenu.Item>
+          {seesPay && user.role.toUpperCase() === "ADMIN" ? (
+            <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "pay", user, allow: !user.can_see_pay })}>
+              {user.can_see_pay ? (
+                <EyeOff aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+              ) : (
+                <Eye aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
+              )}
+              {t(user.can_see_pay ? "users.denyPay" : "users.allowPay")}
+            </DropdownMenu.Item>
+          ) : null}
           <DropdownMenu.Item className={MENU_ITEM} onSelect={() => onPick({ kind: "reset", user })}>
             <KeyRound aria-hidden className="h-4 w-4 flex-none text-[var(--muted)]" />
             {t("users.resetPassword")}
@@ -473,6 +488,12 @@ export function UsersView() {
       {u.id === me.id ? <StatusBadge tone="accent" label={t("users.you")} /> : null}
     </span>
   );
+  const roleCell = (u: UserRow) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {roleText(t, u.role)}
+      {u.can_see_pay ? <StatusBadge tone="info" label={t("users.seesPay")} /> : null}
+    </span>
+  );
   const statusCell = (u: UserRow) => (
     <StatusBadge tone={u.is_active ? "success" : "neutral"} label={u.is_active ? t("users.active") : t("users.inactive")} />
   );
@@ -484,11 +505,11 @@ export function UsersView() {
     ) : (
       <span className="text-[var(--faint)]">{t("users.notSetInApp")}</span>
     );
-  const actionsCell = (u: UserRow) => <RowActions user={u} self={u.id === me.id} onPick={setPending} />;
+  const actionsCell = (u: UserRow) => <RowActions user={u} self={u.id === me.id} seesPay={me.can_see_pay} onPick={setPending} />;
 
   const columns: Column<UserRow>[] = [
     { key: "user", header: t("users.colUser"), cell: nameCell, sortVal: (u) => u.username.toLowerCase() },
-    { key: "role", header: t("users.colRole"), cell: (u) => roleText(t, u.role), sortVal: (u) => u.role.toUpperCase() },
+    { key: "role", header: t("users.colRole"), cell: (u) => roleCell(u), sortVal: (u) => u.role.toUpperCase() },
     { key: "status", header: t("users.colStatus"), cell: statusCell },
     { key: "password", header: t("users.colPassword"), cell: passwordCell, secondary: true },
     { key: "actions", header: t("users.colActions"), cell: actionsCell, align: "right" },
@@ -521,7 +542,7 @@ export function UsersView() {
           badge: statusCell(u),
           meta: (
             <>
-              <span>{roleText(t, u.role)}</span>
+              {roleCell(u)}
               {passwordCell(u)}
               <span className="ml-auto">{actionsCell(u)}</span>
             </>
@@ -532,7 +553,7 @@ export function UsersView() {
       <Dialog open={pending !== null && pending.kind !== "own-password"} onOpenChange={(open) => (open ? null : close())}>
         {pending?.kind === "create" ? <CreateUserDialog onClose={close} /> : null}
         {pending?.kind === "reset" ? <ResetPasswordDialog user={pending.user} onClose={close} /> : null}
-        {pending?.kind === "role" || pending?.kind === "status" ? <ConfirmChangeDialog pending={pending} onClose={close} /> : null}
+        {pending?.kind === "role" || pending?.kind === "status" || pending?.kind === "pay" ? <ConfirmChangeDialog pending={pending} onClose={close} /> : null}
       </Dialog>
       <ChangePasswordDialog open={pending?.kind === "own-password"} onOpenChange={(open) => (open ? null : close())} />
     </div>

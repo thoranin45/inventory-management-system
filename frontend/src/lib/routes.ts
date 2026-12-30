@@ -55,6 +55,10 @@ const RULES: [RegExp, string, (Leaf | typeof OWN_TRAIL)?][] = [
   [/^\/settings\/discount-limit$/, "discount-limit"],
   [/^\/settings\/bank-accounts$/, "bank-accounts"],
   [/^\/users$/, "users"],
+  [/^\/employees$/, "employees"],
+  [/^\/employees\/[^/]+$/, "employees", OWN_TRAIL],
+  [/^\/payroll$/, "pay-runs"],
+  [/^\/payroll\/[^/]+$/, "pay-runs", OWN_TRAIL],
   [/^\/imports$/, "imports"],
   [/^\/integrations$/, "integrations"],
   [/^\/stock$/, "stock"],
@@ -123,6 +127,6 @@ export const REGISTERED_ROUTE_EXAMPLES = [
   "/", "/dashboard", "/products", "/categories", "/units", "/brands", "/customers", "/suppliers", "/company-profile", "/imports", "/settings", "/settings/discount-limit", "/settings/bank-accounts", "/stock", "/warehouses", "/inventory/ledger",
   "/stock-in", "/stock-out", "/stock-adjustments", "/stock-adjustments/new",
   "/counter", "/counter-shifts", "/sales", "/sales/7", "/quotations", "/quotations/7", "/invoices", "/invoices/7", "/adjustment-notes", "/adjustment-notes/7", "/payment-receipts", "/payment-receipts/7", "/billing-notes", "/billing-notes/7", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/bank/import", "/accounting-reports", "/month-end", "/accounting-pack", "/picking", "/picking/12", "/packing", "/packing/12", "/shipping", "/purchase-orders", "/purchase-orders/7",
-  "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit",
+  "/purchase-orders/7/receive", "/supplier-bills", "/payment-vouchers", "/transfers", "/transfers/3/receive", "/reports", "/audit", "/employees", "/employees/7", "/payroll", "/payroll/7",
   ...Object.keys(REPORT_LEAF).map((slug) => `/reports/${slug}`),
 ];

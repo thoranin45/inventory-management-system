@@ -126,10 +126,12 @@ export const POSTING_ROLES = [
   "OTHER_MONEY",
   "WHT_RECEIVABLE",
   "WHT_PAYABLE",
+  "OWNER_DRAWINGS",
+  "WAGES",
 ] as const;
 export type PostingRole = (typeof POSTING_ROLES)[number];
 
-export const ROLE_GROUPS = ["SALES", "PURCHASES", "STOCK", "MONEY"] as const;
+export const ROLE_GROUPS = ["SALES", "PURCHASES", "STOCK", "MONEY", "PAYROLL"] as const;
 
 export const postingSetupSchema = z.object({
   enabled: z.boolean(),
@@ -162,6 +164,7 @@ export const SOURCE_TYPES = [
   "STOCK_IN",
   "STOCK_OUT",
   "OPENING_STOCK",
+  "PAY_RUN",
 ] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 

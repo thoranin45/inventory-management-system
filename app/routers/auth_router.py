@@ -246,7 +246,7 @@ def read_current_user(
 ) -> UserMe:
     """Frontend session bootstrap: who am I and what may I do.
 
-    Returns only id / username / role / is_active / must_change_password —
+    Returns only id / username / role / is_active / must_change_password / can_see_pay —
     never the password hash or any token material. It answers even when the
     user must change their password, so the frontend can send them to the
     change-password screen.
@@ -261,6 +261,7 @@ def read_current_user(
         role=role,
         is_active=bool(getattr(current_user, "is_active", True)),
         must_change_password=getattr(current_user, "must_change_password", False) is True,
+        can_see_pay=getattr(current_user, "can_see_pay", False) is True,
     )
 
 

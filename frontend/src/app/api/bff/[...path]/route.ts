@@ -170,6 +170,23 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PATCH", pattern: /^users\/\d+$/ },
   { method: "POST", pattern: /^users\/\d+\/reset-password$/ },
 
+  // Employees and pay runs: the backend wants an admin who may see pay (only `access` is open to any admin).
+  { method: "GET", pattern: /^payroll\/access$/ },
+  { method: "POST", pattern: /^payroll\/access\/claim$/ },
+  { method: "GET", pattern: /^payroll\/employees(\/\d+)?$/ },
+  { method: "POST", pattern: /^payroll\/employees$/ },
+  { method: "PUT", pattern: /^payroll\/employees\/\d+$/ },
+  { method: "DELETE", pattern: /^payroll\/employees\/\d+$/ },
+  { method: "POST", pattern: /^payroll\/employees\/\d+\/rates$/ },
+  { method: "DELETE", pattern: /^payroll\/employees\/\d+\/rates\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/candidates$/ },
+  { method: "GET", pattern: /^payroll\/runs(\/\d+)?$/ },
+  { method: "POST", pattern: /^payroll\/runs$/ },
+  { method: "PUT", pattern: /^payroll\/runs\/\d+$/ },
+  { method: "DELETE", pattern: /^payroll\/runs\/\d+$/ },
+  { method: "POST", pattern: /^payroll\/runs\/\d+\/(confirm|reopen|pay|void)$/ },
+  { method: "GET", pattern: /^payroll\/runs\/\d+\/items\/\d+\/slip$/ },
+
   // F0b — seller company profile (GET: signed-in; PUT: require_admin).
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },

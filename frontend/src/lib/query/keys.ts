@@ -158,6 +158,16 @@ export const queryKeys = {
   users: {
     all: ["users"] as const,
   },
+  /** Employees and pay runs (admins who may see pay). */
+  payroll: {
+    all: ["payroll"] as const,
+    access: ["payroll", "access"] as const,
+    employees: ["payroll", "employees"] as const,
+    employee: (id: number) => ["payroll", "employees", id] as const,
+    runs: (query: Record<string, unknown>) => ["payroll", "runs", "list", query] as const,
+    run: (id: number) => ["payroll", "runs", "detail", id] as const,
+    candidates: (month: string) => ["payroll", "candidates", month] as const,
+  },
   /** GL0-GL2: chart of accounts, fiscal years, posting rules, the journal and opening balances (Admin only). */
   gl: {
     all: ["gl"] as const,

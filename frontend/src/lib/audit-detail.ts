@@ -1,4 +1,5 @@
 import { formatDisplayDate } from "@/lib/business-date";
+import { formatMonthTitle } from "@/lib/date-text";
 
 /**
  * The detail line of a history entry, in Thai.
@@ -18,6 +19,8 @@ const FIELD: Record<string, string> = {
   phone: "โทรศัพท์", price: "ราคา", prices_include_vat: "ราคารวม VAT", promptpay_id: "พร้อมเพย์", sku: "SKU", stock: "คงเหลือ", stock_qty: "คงเหลือ",
   tax_id: "เลขผู้เสียภาษี", unit: "หน่วยนับ", url: "ที่อยู่ปลายทาง", vat_rate: "อัตรา VAT", vat_registered: "จด VAT", warehouse_code: "รหัสคลัง",
   warehouse_name: "ชื่อคลัง", website: "เว็บไซต์",
+  kind: "เจ้าของหรือลูกจ้าง", title: "คำนำหน้า", first_name: "ชื่อ", last_name: "นามสกุล", nickname: "ชื่อเล่น", national_id: "เลขบัตรประชาชน", position: "ตำแหน่ง",
+  start_date: "วันเริ่มงาน", end_date: "วันทำงานวันสุดท้าย", bank_name: "ธนาคาร", bank_account_no: "เลขบัญชี", user_id: "ผู้ใช้ในระบบ", notes: "หมายเหตุ",
 };
 const field = (name: string) => FIELD[name.trim()] ?? name.trim();
 const fields = (list: string) => list.split(",").map(field).join(", ");
@@ -33,6 +36,9 @@ const label = (text: string) => text.replace(/^draft #/, "ฉบับร่า�
 /** SRR-84f3713555944f2b8866121b492708bc → SRR-84F37135, as on every other page */
 const receipt = (text: string) => text.replace(/\b([A-Z]{3})-([0-9a-f]{8})[0-9a-f]{24}\b/g, (_, p: string, h: string) => `${p}-${h.toUpperCase()}`);
 
+/** "2027-01" → "มกราคม 2570" */
+const monthName = (month: string) => formatMonthTitle(Number(month.slice(0, 4)), Number(month.slice(5)), "th");
+
 const NOUN: Record<string, string> = {
   Product: "สินค้า", Category: "หมวดหมู่", Unit: "หน่วยนับ", Brand: "ยี่ห้อ", warehouse: "คลัง", location: "ตำแหน่งเก็บ",
   products: "สินค้า", customers: "ลูกค้า", suppliers: "ผู้จำหน่าย", "opening stock": "ยอดยกมา",
@@ -47,7 +53,9 @@ const orderDetails = (text: string) =>
 const METHOD: Record<string, string> = { CASH: "เงินสด", TRANSFER: "โอน", CHEQUE: "เช็ค", OTHER: "อื่น ๆ" };
 /** "700.00 on 2026-12-23, TRANSFER" → "700.00 เมื่อ 23 ธ.ค. 2569 (โอน)" */
 const paid = (text: string) => value(text.replace(/^(\S+) on (\S+), (\w+)$/, (_, amount: string, day: string, how: string) => `${amount} เมื่อ ${formatDisplayDate(day, "th")} (${METHOD[how] ?? how})`));
-const USER_CHANGE: Record<string, string> = { activated: "เปิดใช้งาน", deactivated: "ปิดใช้งาน" };
+const USER_CHANGE: Record<string, string> = {
+  activated: "เปิดใช้งาน", deactivated: "ปิดใช้งาน", "may see pay": "ให้เห็นเงินเดือน", "may no longer see pay": "เลิกให้เห็นเงินเดือน",
+};
 
 type Rule = [pattern: RegExp, thai: (...groups: string[]) => string];
 
@@ -109,6 +117,18 @@ const RULES: Rule[] = [
   [/^(\d+) attached file\(s\) removed with it$/, (n) => `ลบไฟล์แนบ ${n} ไฟล์ไปด้วย`],
   [/^(.+?): (attached|removed) (.*) \((\d+) bytes, sha256 \w+\)(?:, slip (.*))?$/s, (no, done, file, _bytes, slip) =>
     `${label(no)}: ${done === "attached" ? "แนบไฟล์" : "ลบไฟล์"} ${file}${slip ? ` สลิป ${slip}` : ""}`],
+  // employees and pay runs
+  [/^(EMP-\S+): added as (OWNER|EMPLOYEE)$/, (no, kind) => `${no}: เพิ่มเป็น${kind === "OWNER" ? "เจ้าของ" : "ลูกจ้าง"}`],
+  [/^(EMP-\S+): changed ([a-z_, ]+)$/, (no, names) => `${no}: แก้ ${fields(names)}`],
+  [/^(EMP-\S+): removed$/, (no) => `${no}: ลบออกจากทะเบียน`],
+  [/^(EMP-\S+): (new rate|corrected the rate|removed the rate) from (\d{4}-\d\d)$/, (no, what, month) =>
+    `${no}: ${({ "new rate": "อัตราใหม่", "corrected the rate": "แก้อัตรา", "removed the rate": "ลบอัตรา" })[what]} เริ่ม ${monthName(month)}`],
+  [/^(PAY-\S+|draft #\d+) \((\d{4}-\d\d)\): (.*)$/s, (no, month, what) => `${label(no)} (${monthName(month)}): ${thai(what)}`],
+  [/^(\d+) people$/, (n) => `${n} คน`],
+  [/^draft removed$/, () => "ลบฉบับร่าง"],
+  [/^back to draft$/, () => "ดึงกลับมาแก้"],
+  [/^paid on (\S+), (\w+)$/, (day, how) => `จ่ายเมื่อ ${day} (${METHOD[how] ?? how})`],
+  [/^User (\S+): took the right to see pay \(nobody had it\)$/, (name) => `ผู้ใช้ ${name}: รับสิทธิ์ดูเงินเดือน (ยังไม่มีใครมี)`],
   // money and ledger
   [/^(.*) \(…(\S*)\), (on|off)$/s, (name, tail, on) => `${name} (…${tail}) ${on === "on" ? "เปิดใช้งาน" : "ปิดใช้งาน"}`],
   [/^(.*): (\d+) new, (\d+) known, (\S+) to (\S+), (.*)$/s, (name, fresh, known, from, to, file) => `${name}: รายการใหม่ ${fresh} มีอยู่แล้ว ${known} ช่วง ${from} ถึง ${to} ไฟล์ ${file}`],
@@ -138,8 +158,8 @@ const RULES: Rule[] = [
   [/^PNG (\d+x\d+), \d+ bytes, sha256 \w+$/, (size) => `รูปขนาด ${size}`],
   [/^Removed PNG (\d+x\d+)$/, (size) => `ลบรูปขนาด ${size}`],
   [/^Created user (\S+) with role (\w+)(; must choose a new password at first sign-in)?$/, (name, role, must) => `สร้างผู้ใช้ ${name} สิทธิ์ ${role}${must ? " ต้องตั้งรหัสผ่านใหม่เมื่อเข้าครั้งแรก" : ""}`],
-  [/^User (\S+): (.*); sessions ended$/, (name, what) =>
-    `ผู้ใช้ ${name}: ${what.split(", ").map((c) => USER_CHANGE[c] ?? c.replace(/^role (\S+) -> (\S+)$/, "เปลี่ยนสิทธิ์ $1 → $2")).join(", ")} ออกจากระบบทุกเครื่องแล้ว`],
+  [/^User (\S+): (.*?)(; sessions ended)?$/, (name, what, ended) =>
+    `ผู้ใช้ ${name}: ${what.split(", ").map((c) => USER_CHANGE[c] ?? c.replace(/^role (\S+) -> (\S+)$/, "เปลี่ยนสิทธิ์ $1 → $2")).join(", ")}${ended ? " ออกจากระบบทุกเครื่องแล้ว" : ""}`],
   [/^Password of (\S+) reset by an admin; sessions ended(; must choose a new password at next sign-in)?$/, (name, must) =>
     `Admin ตั้งรหัสผ่านใหม่ให้ ${name} ออกจากระบบทุกเครื่องแล้ว${must ? " ต้องตั้งรหัสผ่านใหม่เมื่อเข้าครั้งหน้า" : ""}`],
   [/^Password changed by its owner; other sessions ended$/, () => "เจ้าของบัญชีเปลี่ยนรหัสผ่านเอง เครื่องอื่นออกจากระบบแล้ว"],

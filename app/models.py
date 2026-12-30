@@ -637,6 +637,9 @@ class User(Base):
         server_default=text("false"),
     )
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    # zk1a00000001: may open the employee register and pay runs. Only an admin can hold it, and only
+    # someone who holds it can give it (app/services/user_admin_service.py).
+    can_see_pay = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
 
 class ProductBatch(Base):
@@ -3643,3 +3646,156 @@ class CounterSettings(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=False)
     cashier_discount_percent = Column(Numeric(5, 2), nullable=False)
+
+
+class Employee(Base):
+    """zk1a00000001: someone the shop pays each month: the owner, or an employee.
+
+    Both go through the same pay runs. The shop is a sole proprietor's, so the owner is not employed by it:
+    ``kind`` OWNER is posted as the owner's drawings instead of wages, with nothing withheld.
+    """
+
+    __tablename__ = "employees"
+    __table_args__ = (
+        UniqueConstraint("employee_code", name="uq_employees_employee_code"),
+        UniqueConstraint("user_id", name="uq_employees_user"),
+        CheckConstraint("kind = 'OWNER' OR kind = 'EMPLOYEE'", name="ck_employees_kind"),
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="ck_employees_dates"),
+        CheckConstraint("national_id ~ '^[0-9]{13}$'", name="ck_employees_national_id_format"),
+        # A sole proprietor is one person.
+        Index("uq_employees_one_owner", "kind", unique=True, postgresql_where=text("kind = 'OWNER'")),
+        Index("uq_employees_national_id", "national_id", unique=True,
+              postgresql_where=text("national_id IS NOT NULL")),
+    )
+
+    id = Column(Integer, primary_key=True)
+    employee_code = Column(String(20), nullable=False)
+    kind = Column(String(16), nullable=False)
+    title = Column(String(30), nullable=True)
+    first_name = Column(String(100), nullable=False)
+    last_name = Column(String(100), nullable=False)
+    nickname = Column(String(50), nullable=True)
+    national_id = Column(String(13), nullable=True)
+    position = Column(String(100), nullable=True)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=True)  # the last day of work
+    phone = Column(String(50), nullable=True)
+    address = Column(Text, nullable=True)
+    bank_name = Column(String(100), nullable=True)
+    bank_account_no = Column(String(30), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id", name="fk_employees_user"), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_employees_created_by"), nullable=False)
+
+    rates = relationship("EmployeePayRate", order_by="EmployeePayRate.effective_from.desc()",
+                         cascade="all, delete-orphan", passive_deletes=True)
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.title or ''}{self.first_name} {self.last_name}"
+
+
+class EmployeePayRate(Base):
+    """zk1a00000001: what someone earns from a month on. A raise is a new row, so earlier slips keep theirs."""
+
+    __tablename__ = "employee_pay_rates"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "effective_from", name="uq_employee_pay_rates_from"),
+        CheckConstraint("pay_basis = 'MONTHLY' OR pay_basis = 'DAILY'", name="ck_employee_pay_rates_basis"),
+        CheckConstraint("amount > 0", name="ck_employee_pay_rates_amount_positive"),
+        CheckConstraint("EXTRACT(day FROM effective_from) = 1", name="ck_employee_pay_rates_first_of_month"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(Integer, ForeignKey("employees.id", name="fk_employee_pay_rates_employee",
+                                             ondelete="CASCADE"), nullable=False)
+    effective_from = Column(Date, nullable=False)
+    pay_basis = Column(String(8), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_employee_pay_rates_created_by"),
+                                nullable=False)
+
+
+class PayRun(Base):
+    """zk1a00000001: the pay of one month for one or more people (PAY-2027-0001).
+
+    DRAFT (follows the register, can be deleted) -> CONFIRMED (numbered, amounts fixed, can be reopened)
+    -> PAID (posted to the ledger, never changes) -> VOID. A CONFIRMED run can also be voided.
+    """
+
+    __tablename__ = "pay_runs"
+    __table_args__ = (
+        UniqueConstraint("run_number", name="uq_pay_runs_run_number"),
+        CheckConstraint("status ~ '^(DRAFT|CONFIRMED|PAID|VOID)$'", name="ck_pay_runs_status"),
+        CheckConstraint("status = 'DRAFT' OR run_number IS NOT NULL", name="ck_pay_runs_number_once_confirmed"),
+        CheckConstraint("status <> 'PAID' OR (pay_date IS NOT NULL AND method IS NOT NULL AND paid_at IS NOT NULL)",
+                        name="ck_pay_runs_paid_details"),
+        CheckConstraint("status <> 'VOID' OR (voided_at IS NOT NULL AND void_reason IS NOT NULL)",
+                        name="ck_pay_runs_void_details"),
+        CheckConstraint("method ~ '^(CASH|TRANSFER|CHEQUE|OTHER)$'", name="ck_pay_runs_method"),
+        CheckConstraint("EXTRACT(day FROM period_month) = 1", name="ck_pay_runs_first_of_month"),
+        CheckConstraint("gross_total >= 0 AND net_total >= 0", name="ck_pay_runs_totals_nonnegative"),
+        Index("ix_pay_runs_period_month", "period_month", "id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    run_number = Column(String(20), nullable=True)
+    status = Column(String(16), nullable=False, default="DRAFT", server_default="DRAFT")
+    period_month = Column(Date, nullable=False)  # the first day of the month worked
+    gross_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    net_total = Column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default=text("0"))
+    pay_date = Column(Date, nullable=True)
+    method = Column(String(16), nullable=True)
+    reference = Column(String(100), nullable=True)
+    notes = Column(Text, nullable=True)
+    seller_snapshot = Column(JSONB, nullable=True)
+    void_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_pay_runs_created_by"), nullable=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    confirmed_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_pay_runs_confirmed_by"), nullable=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    paid_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_pay_runs_paid_by"), nullable=True)
+    voided_at = Column(DateTime(timezone=True), nullable=True)
+    voided_by_user_id = Column(Integer, ForeignKey("users.id", name="fk_pay_runs_voided_by"), nullable=True)
+
+    items = relationship("PayRunItem", order_by="PayRunItem.line_no", cascade="all, delete-orphan",
+                         passive_deletes=True)
+
+
+class PayRunItem(Base):
+    """zk1a00000001: one person's pay in a run, and what their slip shows.
+
+    The rate and the amounts are copied here. ``days``: days worked for a daily rate; for a monthly one,
+    empty for the whole month, else days out of 30. ``employee_snapshot`` is filled when the run is confirmed.
+    """
+
+    __tablename__ = "pay_run_items"
+    __table_args__ = (
+        UniqueConstraint("pay_run_id", "employee_id", name="uq_pay_run_items_run_employee"),
+        UniqueConstraint("pay_run_id", "line_no", name="uq_pay_run_items_run_line"),
+        CheckConstraint("kind = 'OWNER' OR kind = 'EMPLOYEE'", name="ck_pay_run_items_kind"),
+        CheckConstraint("pay_basis = 'MONTHLY' OR pay_basis = 'DAILY'", name="ck_pay_run_items_basis"),
+        CheckConstraint("days >= 0 AND days <= 31", name="ck_pay_run_items_days_range"),
+        CheckConstraint("pay_basis = 'MONTHLY' OR days IS NOT NULL", name="ck_pay_run_items_daily_has_days"),
+        CheckConstraint("gross >= 0 AND net >= 0 AND net <= gross", name="ck_pay_run_items_amounts"),
+        Index("ix_pay_run_items_employee_id", "employee_id"),
+        Index("ix_pay_run_items_pay_rate_id", "pay_rate_id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    pay_run_id = Column(Integer, ForeignKey("pay_runs.id", name="fk_pay_run_items_run", ondelete="CASCADE"),
+                        nullable=False)
+    line_no = Column(SmallInteger, nullable=False)
+    employee_id = Column(Integer, ForeignKey("employees.id", name="fk_pay_run_items_employee"), nullable=False)
+    kind = Column(String(16), nullable=False)
+    pay_rate_id = Column(Integer, ForeignKey("employee_pay_rates.id", name="fk_pay_run_items_rate"), nullable=False)
+    pay_basis = Column(String(8), nullable=False)
+    rate = Column(Numeric(14, 2), nullable=False)
+    days = Column(Numeric(5, 2), nullable=True)
+    gross = Column(Numeric(14, 2), nullable=False)
+    net = Column(Numeric(14, 2), nullable=False)
+    employee_snapshot = Column(JSONB, nullable=True)

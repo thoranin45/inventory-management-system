@@ -69,7 +69,7 @@ def _admin_only(method: str, path: str) -> bool:
         "/api/v1/audit-logs", "/api/v1/quotations", "/api/v1/invoices", "/api/v1/adjustment-notes",
         "/api/v1/payment-receipts", "/api/v1/billing-notes", "/api/v1/supplier-bills", "/api/v1/payment-vouchers",
         "/api/v1/accounting-pack", "/api/v1/users", "/api/v1/imports", "/api/v1/integrations", "/api/v1/gl", "/api/v1/bank",
-        "/api/v1/payment-notices",
+        "/api/v1/payment-notices", "/api/v1/payroll",
         "/api/v1/chat-orders",
         "/api/v1/counter-sales", "/api/v1/counter-shifts",  # a cashier too: tests/test_counter_sales.py
     )) or path in {
@@ -116,8 +116,11 @@ def test_business_routes_reject_anonymous(client: TestClient, method: str, path:
 
 @pytest.mark.parametrize("method,path", BUSINESS_ROUTES)
 def test_business_route_permission_matrix(
-    client: TestClient, admin_headers, warehouse_headers, method: str, path: str,
+    client: TestClient, admin_headers, warehouse_headers, admin_user, db_session, method: str, path: str,
 ):
+    if path.startswith("/api/v1/payroll"):  # an admin without this right: tests/test_payroll.py
+        admin_user.can_see_pay = True
+        db_session.commit()
     # Missing resources/bodies safely exercise authorization without mutations.
     url = _missing_resource_url(path)
     admin_response = client.request(method, url, headers=admin_headers)

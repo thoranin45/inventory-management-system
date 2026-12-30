@@ -27,16 +27,16 @@ describe("Concept B navigation model", () => {
     expect(NAV_ITEMS.map((n) => n.href)).toEqual([
       "/dashboard", "/products", "/categories", "/units", "/brands", "/stock", "/warehouses", "/inventory/ledger", "/stock-in", "/stock-out",
       "/stock-adjustments", "/counter", "/counter-shifts", "/chat-orders", "/sales", "/quotations", "/invoices", "/adjustment-notes", "/payment-notices", "/payment-receipts", "/billing-notes", "/picking", "/packing", "/shipping",
-      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/settings/discount-limit", "/settings/bank-accounts", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/audit",
+      "/purchase-orders", "/supplier-bills", "/payment-vouchers", "/transfers", "/customers", "/suppliers", "/company-profile", "/accounting-setup", "/settings/discount-limit", "/settings/bank-accounts", "/users", "/imports", "/integrations", "/reports", "/ar-aging", "/ap-aging", "/gross-profit", "/owner-summary", "/money", "/bank", "/accounting-reports", "/journal", "/month-end", "/accounting-pack", "/employees", "/payroll", "/audit",
     ]);
     expect(NAV_ITEMS.filter((n) => n.adminOnly).map((n) => n.key)).toEqual([
-      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "payment-notices", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "audit",
+      "categories", "units", "brands", "warehouses", "counter", "counter-shifts", "chat-orders", "quotations", "invoices", "adjustments", "payment-notices", "receipts", "billing", "supplier-bills", "payment-vouchers", "company-profile", "accounting-setup", "discount-limit", "bank-accounts", "users", "imports", "integrations", "ar-aging", "ap-aging", "gross-profit", "owner-summary", "money", "bank", "accounting-reports", "journal", "month-end", "accounting-pack", "employees", "pay-runs", "audit",
     ]);
   });
 
   it("assigns every item to one section of one of the two menus, listed once in its order", () => {
     expect(NAV_GROUPS.map((g) => en(g.labelKey))).toEqual([
-      "Overview", "Sales", "Money in", "Purchasing", "Warehouse tasks", "Products & stock", "Accounting & bank", "Reports",
+      "Overview", "Sales", "Money in", "Purchasing", "Warehouse tasks", "Products & stock", "Accounting & bank", "People & pay", "Reports",
     ]);
     expect(SETTINGS_GROUPS.map((g) => en(g.labelKey))).toEqual([
       "Business and people", "Products and warehouses", "Counter", "Money and accounting", "System",
@@ -60,8 +60,8 @@ function group(name: string) {
   return { g, head: within(g).getByRole("button", { name }) };
 }
 
-describe("SidebarNav — Dashboard and seven folding groups", () => {
-  it("admin: Dashboard first, then seven labelled groups in order, every item once in its own group, Settings last", () => {
+describe("SidebarNav — Dashboard and eight folding groups", () => {
+  it("admin: Dashboard first, then eight labelled groups in order, every item once in its own group, Settings last", () => {
     render(<SidebarNav />);
     const nav = screen.getByRole("navigation");
     expect(within(nav).getAllByRole("link")[0]).toHaveAccessibleName("Dashboard");

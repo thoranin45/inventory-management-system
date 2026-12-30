@@ -60,6 +60,7 @@ class UserMe(BaseModel):
     role: str | None = None
     is_active: bool = True
     must_change_password: bool = False
+    can_see_pay: bool = False
 
 
 class PasswordChange(BaseModel):
@@ -79,6 +80,7 @@ class UserOut(BaseModel):
     role: str
     is_active: bool
     must_change_password: bool
+    can_see_pay: bool = False
     password_changed_at: datetime | None = None
 
     @field_validator("role", mode="before")
@@ -119,12 +121,13 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    """Body of ``PATCH /users/{id}`` (Admin only): role and/or status."""
+    """Body of ``PATCH /users/{id}`` (Admin only): role, status, may see pay."""
 
     model_config = ConfigDict(extra="forbid")
 
     role: Role | None = None
     is_active: bool | None = None
+    can_see_pay: bool | None = None
 
     @field_validator("role", mode="before")
     @classmethod
@@ -133,8 +136,8 @@ class UserUpdate(BaseModel):
 
     @model_validator(mode="after")
     def require_a_change(self):
-        if self.role is None and self.is_active is None:
-            raise ValueError("Nothing to update: send role or is_active")
+        if self.role is None and self.is_active is None and self.can_see_pay is None:
+            raise ValueError("Nothing to update: send role, is_active or can_see_pay")
         return self
 
 

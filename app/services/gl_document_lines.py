@@ -16,6 +16,7 @@ from the posting rules later. Every amount comes from the document itself
                        other lines (each can name its own
                        account), input VAT (+/- price difference)
     PAYMENT_VOUCHER    trade payable (per bill)                  cash / bank / cheque, WHT payable
+    PAY_RUN            wages, owner's drawings                   cash / bank / cheque
     SHIPMENT           cost of sales at the frozen cost          inventory
     SALES_RETURN       inventory                                 cost of sales, same frozen cost
     STOCK_ADJUSTMENT   inventory (or stock adjustment)           stock adjustment (or inventory)
@@ -48,6 +49,7 @@ from app.models import (
     Invoice,
     PaymentReceipt,
     PaymentVoucher,
+    PayRun,
     Product,
     ProductBatch,
     PurchaseOrder,
@@ -242,6 +244,17 @@ def _payment_voucher(db: Session, source_id: int) -> Built:
     return built
 
 
+def _pay_run(db: Session, source_id: int) -> Built:
+    """What the owner takes is not a cost of a sole proprietor's shop: it lowers equity. No names: every admin
+    can read the journal, not everyone may see who is paid what."""
+    run = db.get(PayRun, source_id)
+    built = Built(run.pay_date, run.run_number, f"รอบเดือน {run.period_month:%m}/{run.period_month.year + 543}")
+    for item in run.items:
+        built.lines.debit("OWNER_DRAWINGS" if item.kind == "OWNER" else "WAGES", item.gross)
+        built.lines.credit(PAID_FROM[run.method], item.net)
+    return built
+
+
 # ================================================================ stock
 
 
@@ -409,6 +422,7 @@ SOURCES: dict[str, Source] = {
                              CounterRefund.id.is_not(None)),
     "PAYMENT_VOUCHER": Source(_payment_voucher, PaymentVoucher, PaymentVoucher.paid_date,
                               PaymentVoucher.status == "ISSUED", voidable=True),
+    "PAY_RUN": Source(_pay_run, PayRun, PayRun.pay_date, PayRun.status == "PAID", voidable=True),
     "STOCK_ADJUSTMENT": Source(_stock_adjustment, StockAdjustmentRequest,
                                _sql_day(StockAdjustmentRequest.completed_at),
                                StockAdjustmentRequest.status == "APPROVED", live_cost=True),
