@@ -6,7 +6,7 @@ import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualStep
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { InvoicesTable } from "@/components/document-page/invoices-table";
 import { linkedNumber } from "@/components/document-page/kinds";
-import { Cards, Notes, Row, Section } from "@/components/document-page/parts";
+import { Notes, Sections, type Fact } from "@/components/document-page/parts";
 import type { Step } from "@/components/document-page/status-line";
 import { previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
@@ -73,6 +73,10 @@ function Loaded({ note }: { note: BillingDetail }) {
     ...(allowed.remove ? [{ label: t("billing.delete"), icon: Trash2, onSelect: () => ask("delete"), danger: true }] : []),
   ];
 
+  const facts: Fact[] = [
+    { label: t("invoices.issueDate"), value: note.issue_date ? formatDocDate(note.issue_date, locale) : null },
+    { label: t("billing.paymentDueDate"), value: note.payment_due_date ? formatDocDate(note.payment_due_date, locale) : null },
+  ];
   return (
     <>
       <FinancePage
@@ -96,6 +100,7 @@ function Loaded({ note }: { note: BillingDetail }) {
         next={t(next.text, { amount: formatMoney(next.owed), due: formatDocDate(note.payment_due_date, locale) })}
         buttons={<StepButtons next={next} actions={actions} />}
         danger={danger}
+        facts={facts}
       >
         <InvoicesTable
           title={t("billing.invoices")}
@@ -113,13 +118,9 @@ function Loaded({ note }: { note: BillingDetail }) {
           foot={[{ label: t("billing.total"), value: <MoneyDisplay value={note.total_amount} /> }]}
           note={t("billing.infoOnly")}
         />
-        <Cards>
-          <Section title={t("docPage.details")}>
-            <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date, locale)}</Row>
-            <Row label={t("billing.paymentDueDate")}>{formatDocDate(note.payment_due_date, locale)}</Row>
-          </Section>
+        <Sections>
           <Notes title={t("payments.notes")} text={note.notes} />
-        </Cards>
+        </Sections>
       </FinancePage>
       {finance.drawers}
       {question}

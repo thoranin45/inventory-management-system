@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatQty, formatQtyDelta, formatMoney, formatCount, qtyScaleAnomaly, formatFileSize, shortReceiptRef } from "./format";
+import { formatQty, formatPlainQty, formatQtyDelta, formatShortDateTime, formatMoney, formatCount, qtyScaleAnomaly, formatFileSize, shortReceiptRef } from "./format";
 import { sumDecimals, compareDecimals, isZero, ratio } from "./decimal";
 
 describe("formatQty — Concept B fixed 3-decimal inventory quantity, exact (D-R4-1)", () => {
@@ -41,6 +41,35 @@ describe("formatQty — Concept B fixed 3-decimal inventory quantity, exact (D-R
     expect(formatQty("abc")).toBe("abc");
     expect(formatQty("1.")).toBe("1.");
   });
+});
+
+describe("formatPlainQty — on a document: only the decimals a quantity has", () => {
+  it.each([
+    ["20.000", "20"],
+    ["100", "100"], // zeros before the point stay
+    ["1.500", "1.5"],
+    ["1.125", "1.125"],
+    ["0.001", "0.001"], // a small nonzero quantity never shows as zero
+    ["0.000", "0"],
+    ["6700.000", "6,700"],
+    ["-42.500", "−42.5"],
+    ["0.0009", "0.0009"], // never rounded
+  ])("formatPlainQty(%s) -> %s", (input, expected) => {
+    expect(formatPlainQty(input)).toBe(expected);
+  });
+  it("empty", () => expect(formatPlainQty(null)).toBe("—"));
+});
+
+describe("formatShortDateTime — the year only when it is another one", () => {
+  const shown = (iso: string | null, locale: "en" | "th", today: string) => formatShortDateTime(iso, locale, today).replace(/\u00a0/g, " ");
+  it("this year: the day and the clock in Bangkok", () => {
+    expect(shown("2026-12-24T18:30:00Z", "th", "2026-12-30")).toBe("25 ธ.ค. 01:30");
+  });
+  it("another year is said, also when only Bangkok has got there", () => {
+    expect(shown("2026-12-24T18:30:00Z", "th", "2027-01-02")).toContain("2569");
+    expect(shown("2026-12-31T18:30:00Z", "th", "2027-01-02")).toBe("1 ม.ค. 01:30");
+  });
+  it("empty", () => expect(shown(null, "en", "2026-12-30")).toBe("—"));
 });
 
 describe("formatQtyDelta — signed quantity changes", () => {

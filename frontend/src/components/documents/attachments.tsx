@@ -10,6 +10,7 @@ import type { Attachment, AttachmentDocument } from "@/lib/api/schemas/attachmen
 import { businessDayAndTime, formatDocDate, formatFileSize } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { attachmentUrl, useAttachFiles, useAttachments, useRemoveAttachment, type RefusedFile } from "@/lib/query/attachments";
+import { cn } from "@/lib/utils";
 import { DocPane, useDocPane } from "./doc-preview";
 import { AlsoOn, FileDrop, fileProblem, SlipLine } from "./file-parts";
 
@@ -88,7 +89,7 @@ export function AttachmentsSection({
   type: AttachmentDocument;
   id: number;
   status: string;
-  /** a card of its own, as the parts of an order's page are */
+  /** a part of a document's page */
   card?: boolean;
 }) {
   const t = useT();
@@ -135,14 +136,14 @@ export function AttachmentsSection({
   return (
     <section
       aria-label={t("files.title")}
-      className={card ? "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] px-5 pb-5 pt-4" : undefined}
+      className={card ? "min-w-0 bg-[var(--surface)] px-6 pb-5 pt-4" : undefined}
     >
       <h3 className={card ? "mb-2 text-[14px] font-semibold" : "wc-section-label mb-2"}>
         {t("files.title")}
         {items.length > 0 ? ` (${items.length})` : null}
       </h3>
       {items.length > 0 ? (
-        <ul className="mb-2 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3">
+        <ul className={cn("mb-2", !card && "rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3")}>
           {items.map((file) => {
             const open = shownKey === String(file.id);
             return (
@@ -158,7 +159,7 @@ export function AttachmentsSection({
           })}
         </ul>
       ) : null}
-      {canAdd && items.length < maxFiles ? <FileDrop onFiles={add} disabled={attach.isPending} /> : null}
+      {canAdd && items.length < maxFiles ? <FileDrop onFiles={add} disabled={attach.isPending} slim={card} /> : null}
       {canAdd && items.length >= maxFiles ? (
         <p className="text-[12px] text-[var(--muted)]">{t("files.full", { n: maxFiles })}</p>
       ) : null}

@@ -73,9 +73,9 @@ describe("FinancePage", () => {
     history = [RECEIVED, ISSUED, event({})];
     show({ at: "PAID" });
     expect(steps().map((s) => s.textContent)).toEqual([
-      expect.stringMatching(/^Draftmae · /),
-      expect.stringMatching(/^Issuedmae · /),
-      expect.stringMatching(/^Paid in fullnok · .*Done$/),
+      expect.stringMatching(/^Draft Done mae · /),
+      expect.stringMatching(/^Issued Done mae · /),
+      expect.stringMatching(/^Paid in full Done nok · /),
     ]);
   });
 
@@ -96,7 +96,7 @@ describe("FinancePage", () => {
   it("leads to the documents it belongs with", () => {
     links = [{ kind: "SALES_ORDER", id: 63, number: "SO-000063", status: "SHIPPED", amount: "700.00", balance: null, payment_status: null, is_overdue: false, due_date: null }];
     show();
-    const link = within(screen.getByRole("region", { name: "Documents it belongs with" })).getByRole("link");
+    const link = within(screen.getByRole("region", { name: "Linked documents" })).getByRole("link");
     expect(link).toHaveAttribute("href", "/sales/63");
     expect(link).toHaveTextContent(/Sales orderSO-000063Shipped/);
   });

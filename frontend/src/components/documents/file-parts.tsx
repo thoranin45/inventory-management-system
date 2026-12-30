@@ -35,7 +35,12 @@ export function fileProblem(t: ReturnType<typeof useT>, error: unknown): string 
 }
 
 /** Where files are dropped or chosen. A phone or tablet also gets a button that opens its camera. */
-export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[]) => void; disabled?: boolean }) {
+export function FileDrop({ onFiles, disabled = false, slim = false }: {
+  onFiles: (files: File[]) => void;
+  disabled?: boolean;
+  /** one line, where there is room beside each other */
+  slim?: boolean;
+}) {
   const t = useT();
   const [over, setOver] = React.useState(false);
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -49,7 +54,7 @@ export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[
   return (
     <div className={cn("flex gap-2", disabled && "pointer-events-none opacity-60")}>
       <label
-        className={cn(target, "flex flex-1 flex-col gap-[2px] py-3", over && "border-[var(--accent)] bg-[var(--accent-subtle)]")}
+        className={cn(target, "flex flex-1 gap-x-3 gap-y-[2px]", slim ? "flex-wrap py-2" : "flex-col py-3", over && "border-[var(--accent)] bg-[var(--accent-subtle)]")}
         onDragOver={(event) => {
           event.preventDefault();
           setOver(true);

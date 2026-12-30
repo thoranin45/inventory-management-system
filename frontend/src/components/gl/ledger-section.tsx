@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import * as onPage from "@/components/document-page/parts";
 import * as inPanel from "@/components/invoices/doc-parts";
+import { FoldSection } from "@/components/ui/fold";
 import type { SourceType } from "@/lib/api/schemas/gl";
 import { useI18n } from "@/lib/i18n/client";
 import { useDocumentPostings } from "@/lib/query/gl";
@@ -23,21 +24,22 @@ export function LedgerSection({
   type: SourceType;
   id: number;
   status: string;
-  /** a card of its own, as the parts of a document's page are */
+  /** at the foot of a document's page: one line until it is pressed, open by itself when something is wrong */
   card?: boolean;
 }) {
   const { t, locale } = useI18n();
   const { data } = useDocumentPostings(type, id, status);
   if (!data || data.state === "OFF" || data.state === "NOT_DUE") return null;
 
-  const { Row, Section } = card ? onPage : inPanel;
+  const { Section } = inPanel;
+  const { Row } = card ? onPage : inPanel;
   const entry = (entryId: number, number: string | null) => (
     <Link href={`/journal?open=${entryId}`} className="mono underline">
       {number}
     </Link>
   );
-  return (
-    <Section title={t("posting.docTitle")}>
+  const body = (
+    <>
       {data.state === "NOT_RECORDED" ? <p className="py-2 text-[13px]">{t("posting.docNotRecorded")}</p> : null}
       {data.state === "BEFORE_START" ? (
         <p className="py-2 text-[13px] text-[var(--muted)]">{t("posting.docBeforeStart")}</p>
@@ -64,6 +66,13 @@ export function LedgerSection({
           ) : null}
         </div>
       ))}
-    </Section>
+    </>
+  );
+  if (!card) return <Section title={t("posting.docTitle")}>{body}</Section>;
+  const numbers = data.postings.map((p) => p.entry_number).filter(Boolean).join(", ");
+  return (
+    <FoldSection label={t("posting.docTitle")} value={numbers} forced={numbers === "" || data.postings.some((p) => p.problem !== null)}>
+      {body}
+    </FoldSection>
   );
 }

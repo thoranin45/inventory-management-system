@@ -23,7 +23,8 @@ export interface GoodsRow {
 }
 
 const PROGRESS = { all: "font-medium text-[var(--success)]", part: "font-medium text-[var(--warning)]", none: "text-[var(--muted)]" };
-export const TH = "px-2 py-3 text-right text-[12px] font-medium text-[var(--muted)]";
+export const HEAD = "border-b border-[var(--border)] bg-[var(--surface-sunken)]";
+export const TH = "px-2 py-2 text-right text-[12px] font-medium text-[var(--muted)]";
 export const TD = "px-2 py-3 text-right align-top";
 
 /** What the lines come to. */
@@ -34,13 +35,13 @@ export interface FootLine {
   strong?: boolean;
 }
 
-/** The lines of a document in a card, with what they come to under them. */
-export function LinesCard({ title, foot, note, children }: { title: string; foot: FootLine[]; note?: React.ReactNode; children: React.ReactNode }) {
+/** The lines of a document, with what they come to under them. */
+export function LinesPart({ title, foot, note, children }: { title: string; foot: FootLine[]; note?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="@container overflow-hidden rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)]">
+    <section aria-label={title} className="@container">
       <table className="tnum w-full border-collapse text-[13px]">{children}</table>
       {/* not table feet: the label may be wider than the columns above it */}
-      <dl className="tnum flex flex-col items-end gap-1 px-5 py-3 text-[13px]">
+      <dl className="tnum flex flex-col items-end gap-1 px-6 py-3 text-[13px]">
         {foot.map((f, i) => (
           <div key={f.label} className={cn("flex items-baseline gap-6", f.strong || i === foot.length - 1 ? "font-semibold" : "text-[var(--muted)]")}>
             <dt>{f.label}</dt>
@@ -48,7 +49,7 @@ export function LinesCard({ title, foot, note, children }: { title: string; foot
           </div>
         ))}
       </dl>
-      {note ? <p className="border-t border-[var(--border)] px-5 py-3 text-[12px] text-[var(--muted)]">{note}</p> : null}
+      {note ? <p className="px-6 pb-3 text-[12px] text-[var(--muted)]">{note}</p> : null}
     </section>
   );
 }
@@ -74,10 +75,10 @@ export function GoodsTable({
   const t = useT();
   const heading = title ?? t("docPage.goods");
   return (
-    <LinesCard title={heading} foot={foot} note={note}>
+    <LinesPart title={heading} foot={foot} note={note}>
       <thead>
-        <tr className="border-b border-[var(--border)]">
-          <th scope="col" className={cn(TH, "pl-5 text-left")}>
+        <tr className={HEAD}>
+          <th scope="col" className={cn(TH, "pl-6 text-left")}>
             {heading}
           </th>
           <th scope="col" className={cn(TH, "hidden @min-[600px]:table-cell")}>
@@ -91,7 +92,7 @@ export function GoodsTable({
           <th scope="col" className={cn(TH, "hidden @min-[600px]:table-cell")}>
             {t("docPage.colPrice")}
           </th>
-          <th scope="col" className={cn(TH, "pr-5")}>
+          <th scope="col" className={cn(TH, "pr-6")}>
             {t("docPage.colTotal")}
           </th>
         </tr>
@@ -99,7 +100,7 @@ export function GoodsTable({
       <tbody>
         {rows.map((row, i) => (
           <tr key={row.id} className="border-b border-[var(--border)]">
-            <td className="py-3 pl-5 pr-2 align-top">
+            <td className="py-3 pl-6 pr-2 align-top">
               <div className="font-medium">{row.name}</div>
               {/* its line is there before the product codes are */}
               {row.under ? <div className="min-h-[1.5em] text-[12px] text-[var(--muted)]">{row.under}</div> : null}
@@ -117,10 +118,10 @@ export function GoodsTable({
               );
             })}
             <td className={cn(TD, "hidden whitespace-nowrap @min-[600px]:table-cell")}>{row.price}</td>
-            <td className={cn(TD, "whitespace-nowrap pr-5 font-medium")}>{row.total}</td>
+            <td className={cn(TD, "whitespace-nowrap pr-6 font-medium")}>{row.total}</td>
           </tr>
         ))}
       </tbody>
-    </LinesCard>
+    </LinesPart>
   );
 }

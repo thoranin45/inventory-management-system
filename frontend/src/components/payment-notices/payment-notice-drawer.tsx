@@ -6,7 +6,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { DocLink } from "@/components/document-page/doc-trail";
-import { Row, Section } from "@/components/document-page/parts";
+import { Card as Section, Row } from "@/components/document-page/parts";
 import { AlsoOn, SlipLine } from "@/components/documents/file-parts";
 import { PaymentDialog, type BankReceipt } from "@/components/payments/receipt-form";
 import { detailInputCls, Labelled } from "@/components/sales/order-details";

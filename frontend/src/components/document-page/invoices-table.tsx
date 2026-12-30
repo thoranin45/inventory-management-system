@@ -5,7 +5,7 @@ import * as React from "react";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { DocLink } from "./doc-trail";
-import { LinesCard, TD, TH, type FootLine } from "./goods-table";
+import { HEAD, LinesPart, TD, TH, type FootLine } from "./goods-table";
 
 export interface InvoiceLine {
   id: number;
@@ -23,14 +23,14 @@ export function InvoicesTable({ title, rows, columns, foot, note }: { title: str
   const last = columns.length - 1;
   const wide = (i: number) => i < last && "hidden @min-[600px]:table-cell";
   return (
-    <LinesCard title={title} foot={foot} note={note}>
+    <LinesPart title={title} foot={foot} note={note}>
       <thead>
-        <tr className="border-b border-[var(--border)]">
-          <th scope="col" className={cn(TH, "pl-5 text-left")}>
+        <tr className={HEAD}>
+          <th scope="col" className={cn(TH, "pl-6 text-left")}>
             {t("docPage.kind_INVOICE")}
           </th>
           {columns.map((c, i) => (
-            <th key={c} scope="col" className={cn(TH, wide(i), i === last && "pr-5")}>
+            <th key={c} scope="col" className={cn(TH, wide(i), i === last && "pr-6")}>
               {c}
             </th>
           ))}
@@ -39,7 +39,7 @@ export function InvoicesTable({ title, rows, columns, foot, note }: { title: str
       <tbody>
         {rows.map((row) => (
           <tr key={row.id} className="border-b border-[var(--border)]">
-            <td className="py-3 pl-5 pr-2 align-top">
+            <td className="py-3 pl-6 pr-2 align-top">
               <DocLink stop={{ kind: "INVOICE", id: row.invoiceId }} className="mono font-medium underline underline-offset-2">
                 {row.number ?? `#${row.invoiceId}`}
               </DocLink>
@@ -53,13 +53,13 @@ export function InvoicesTable({ title, rows, columns, foot, note }: { title: str
               )}
             </td>
             {row.cells.map((cell, i) => (
-              <td key={columns[i]} className={cn(TD, "whitespace-nowrap", wide(i), i === last && "pr-5 font-medium")}>
+              <td key={columns[i]} className={cn(TD, "whitespace-nowrap", wide(i), i === last && "pr-6 font-medium")}>
                 {cell}
               </td>
             ))}
           </tr>
         ))}
       </tbody>
-    </LinesCard>
+    </LinesPart>
   );
 }

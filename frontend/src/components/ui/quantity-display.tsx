@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ArrowRight } from "lucide-react";
 
-import { formatMoney, formatQty, formatQtyDelta, qtyScaleAnomaly } from "@/lib/format";
+import { formatMoney, formatPlainQty, formatQty, formatQtyDelta, qtyScaleAnomaly } from "@/lib/format";
 import type { DecimalString } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
 import { Msg } from "./msg";
@@ -11,18 +11,20 @@ import { Msg } from "./msg";
  * decimals, exact, never rounded (`formatQty`). The RAW value is preserved on
  * `data-raw` and `title`. A value with more than 3 decimals is shown in full
  * and flagged with `data-scale-anomaly` (it should not occur; nothing is
- * hidden). `signed` shows an explicit +/− for changes. Tabular + plain-zero
- * via the `.qty` class.
+ * hidden). `signed` shows an explicit +/− for changes, `plain` leaves out
+ * decimals that are zero ("20", "1.5"). Tabular + plain-zero via the `.qty` class.
  */
 export function QuantityDisplay({
   value,
   className,
   signed = false,
+  plain = false,
   as: Tag = "span",
 }: {
   value: DecimalString | number | null | undefined;
   className?: string;
   signed?: boolean;
+  plain?: boolean;
   as?: React.ElementType;
 }) {
   const raw = value === null || value === undefined ? "" : String(value);
@@ -33,7 +35,7 @@ export function QuantityDisplay({
       data-scale-anomaly={qtyScaleAnomaly(value) ? "true" : undefined}
       title={raw || undefined}
     >
-      {signed && typeof value !== "number" ? formatQtyDelta(value) : formatQty(value)}
+      {signed && typeof value !== "number" ? formatQtyDelta(value) : plain ? formatPlainQty(value) : formatQty(value)}
     </Tag>
   );
 }

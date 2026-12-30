@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { DocumentPage, OpenDocument, StatusCard, StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type GoodsColumn } from "@/components/document-page/goods-table";
-import { DocumentHistory } from "@/components/document-page/history";
+import { DocumentHistory, madeOn } from "@/components/document-page/history";
 import { linkedNumber } from "@/components/document-page/kinds";
 import { LinkedButton, LinkedDocuments, LinkedPlace } from "@/components/document-page/linked-documents";
 import type { Step } from "@/components/document-page/status-line";
@@ -25,7 +25,7 @@ import { Banner } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrintPreview } from "@/components/work/print-preview";
 import { isApiError } from "@/lib/api/errors";
-import type { LinkedDocument } from "@/lib/api/schemas/document-trail";
+import type { HistoryEvent, LinkedDocument } from "@/lib/api/schemas/document-trail";
 import type { NewsKind } from "@/lib/api/schemas/line-orders";
 import { SHIP_TO_EDITABLE_STATUSES, type SalesOrderDetail } from "@/lib/api/schemas/sales";
 import { isAdmin, type Role } from "@/lib/auth/permissions";
@@ -37,7 +37,7 @@ import { attentionMessage } from "@/lib/order-copy";
 import { useDocumentTrail } from "@/lib/query/document-trail";
 import { useCreateInvoiceFromOrder } from "@/lib/query/invoices";
 import { useProductLookup, useSalesOrder, useUpdateShipTo } from "@/lib/query/sales";
-import { Row, Section } from "@/components/document-page/parts";
+import { Facts, Row, Section, Sections } from "@/components/document-page/parts";
 import { canCancelSale, canReturn, nextSalesStep, type SalesStep } from "./next-step";
 import { DeliveryButton, DetailsButton, OrderNotes, PromisedDate } from "./order-details";
 import { OrderLineSection } from "./order-line";
@@ -163,7 +163,6 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
             badge={<StatusBadge status={status} />}
             party={customer}
             total={{ label: t(vat ? "docPage.totalWithVat" : "sales.totalAmount"), value: <MoneyDisplay value={due ?? order.total_amount} /> }}
-            actions={<Papers links={links} />}
             linked={
               <LinkedDocuments links={links}>
                 {status === "PICKING" ? (
@@ -200,26 +199,23 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
                   amount: about?.balance ? formatMoney(about.balance) : "",
                   due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
                 })}
+                paper={<Papers links={links} />}
                 // what comes next with the money depends on the documents: no button before they are known
                 buttons={admin && SENT.includes(status) && !trail.data ? null : <StepButtons next={next} actions={actions} />}
                 menu={menu}
               />
             }
+            facts={<OrderFacts order={order} role={role} status={status} history={history} />}
             history={<DocumentHistory kind="SALES_ORDER" id={order.id} />}
           >
             <Goods order={order} status={status} productOf={productOf} due={differs ? due : undefined} vat={vat} />
-            <div className="grid grid-cols-1 items-start gap-4 @min-[720px]:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-4">
-                <ShipToCard order={order} role={role} />
-                <DetailsCard order={order} role={role} status={status} />
-              </div>
-              <div className="flex min-w-0 flex-col gap-4">
-                <OrderLineSection order={order} role={role} telling={telling} onTelling={setTelling} />
-                <PaymentSection order={order} role={role} />
-                {/* the slip, or the customer's own PO: finance files, so for admins */}
-                {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
-              </div>
-            </div>
+            <Sections>
+              <ShipTo order={order} role={role} />
+              <PaymentSection order={order} role={role} />
+              <OrderLineSection order={order} role={role} telling={telling} onTelling={setTelling} />
+              {/* the slip, or the customer's own PO: finance files, so for admins */}
+              {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
+            </Sections>
           </DocumentPage>
       </OnPage>
 
@@ -257,7 +253,7 @@ function Papers({ links }: { links: readonly LinkedDocument[] }) {
     if (l.kind === "QUOTATION") return [{ key: `qt-${l.id}`, label: previewLabel(t, "quotation", l.number), path: `/api/bff/quotations/${l.id}/pdf`, version }];
     return [];
   });
-  return <DocPreview docs={docs.sort((a, b) => a.key.localeCompare(b.key))} />;
+  return <DocPreview docs={docs.sort((a, b) => a.key.localeCompare(b.key))} className="h-10" />;
 }
 
 function Goods({
@@ -280,7 +276,7 @@ function Goods({
     const item = order.items[row];
     const done = sumDecimals(item.fulfillment_allocations.map((a) => a[field]), 3);
     const state = compareDecimals(done, item.quantity) >= 0 ? "all" : compareDecimals(done, "0") > 0 ? "part" : "none";
-    return { state, text: <UnitQuantity value={done} unit={item} /> };
+    return { state, text: <UnitQuantity value={done} unit={item} plain /> };
   };
   // only while it is being picked and packed: before that nothing is, after it everything is
   const columns: GoodsColumn[] =
@@ -312,7 +308,7 @@ function Goods({
               ) : null}
             </>
           ),
-          ordered: <UnitQuantity value={item.quantity} unit={item} />,
+          ordered: <UnitQuantity value={item.quantity} unit={item} plain />,
           price: <MoneyDisplay value={item.unit_price} />,
           total: <MoneyDisplay value={item.total_price} />,
         };
@@ -333,7 +329,7 @@ function Goods({
 }
 
 /** C1: who and where the order ships, with the courier; an admin can change the address until it ships. */
-function ShipToCard({ order, role }: { order: SalesOrderDetail; role: Role }) {
+function ShipTo({ order, role }: { order: SalesOrderDetail; role: Role }) {
   const t = useT();
   const save = useUpdateShipTo();
   const [editing, setEditing] = React.useState(false);
@@ -342,12 +338,15 @@ function ShipToCard({ order, role }: { order: SalesOrderDetail; role: Role }) {
     <Section
       title={t("sales.shipTo")}
       action={
-        editable ? (
-          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-            <MapPin aria-hidden className="h-4 w-4" />
-            {t("sales.shipToEdit")}
-          </Button>
-        ) : null
+        <div className="-mr-2 flex flex-wrap">
+          {editable ? (
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              <MapPin aria-hidden className="h-4 w-4" />
+              {t("sales.shipToEdit")}
+            </Button>
+          ) : null}
+          <DeliveryButton order={order} />
+        </div>
       }
     >
       <div className="pb-2">
@@ -364,9 +363,6 @@ function ShipToCard({ order, role }: { order: SalesOrderDetail; role: Role }) {
           <span className="mono select-all">{order.tracking_number}</span>
         </Row>
       ) : null}
-      <div className="flex justify-end empty:hidden">
-        <DeliveryButton order={order} />
-      </div>
       <Dialog open={editing} onOpenChange={setEditing}>
         {editing ? <ShipToDialog orderId={order.id} shipTo={order.ship_to} save={save} onClose={() => setEditing(false)} /> : null}
       </Dialog>
@@ -374,18 +370,19 @@ function ShipToCard({ order, role }: { order: SalesOrderDetail; role: Role }) {
   );
 }
 
-function DetailsCard({ order, role, status }: { order: SalesOrderDetail; role: Role; status: string }) {
-  const t = useT();
+function OrderFacts({ order, role, status, history }: { order: SalesOrderDetail; role: Role; status: string; history: readonly HistoryEvent[] }) {
+  const { t, locale } = useI18n();
   return (
-    <Section title={t("docPage.details")} action={<DetailsButton order={order} role={role} />}>
-      <Row label={t("sales.channel")}>{t(channelLabelKey(order.sales_channel))}</Row>
-      <Row label={t("sales.customerReference")}>
-        {order.customer_reference ? <span className="mono">{order.customer_reference}</span> : <span className="text-[var(--faint)]">—</span>}
-      </Row>
-      <Row label={t("sales.promisedDate")}>
-        {order.promised_date ? <PromisedDate iso={order.promised_date} status={status} /> : <span className="text-[var(--faint)]">—</span>}
-      </Row>
-      {order.fulfillment_holder?.username ? <Row label={t("sales.workedOnBy")}>{order.fulfillment_holder.username}</Row> : null}
-    </Section>
+    <Facts
+      label={t("docPage.details")}
+      facts={[
+        { label: t("docPage.ordered"), value: madeOn(history, locale) },
+        { label: t("sales.promisedDate"), value: order.promised_date ? <PromisedDate iso={order.promised_date} status={status} /> : null },
+        { label: t("sales.customerReference"), value: order.customer_reference ? <span className="mono">{order.customer_reference}</span> : null },
+        { label: t("sales.channel"), value: t(channelLabelKey(order.sales_channel)) },
+        { label: t("sales.workedOnBy"), value: order.fulfillment_holder?.username },
+      ]}
+      action={<DetailsButton order={order} role={role} />}
+    />
   );
 }

@@ -12,13 +12,32 @@ with, and who did what. A row of its list opens it.
 Supplier bills and payment vouchers still open in a panel beside their list, or over the page of
 the purchase order. Links from before the pages (`/invoices?open=5`) lead to them.
 
+## One sheet
+
+Every document has the same parts in the same order (`components/document-page/`), so what is
+learnt on one is found on all of them:
+
+1. The sheet (`DocumentPage`, `FinancePage`): kind, number, state and party at the left, the total
+   at the right; the steps; what to do next, with every button in one row; the days and terms
+   (`Facts`); the lines and their totals; the other sections, two beside each other (`Sections`);
+   and at the foot what is seldom needed, one line each until it is pressed (`Folded`): cost and
+   profit, the journal entries.
+2. Beside it, or under it in a narrow window: the linked documents and the history.
+
+The parts are divided by lines, not framed one by one, and one that is empty is left out with its
+line. Nothing is said twice: an amount or a state that is at the top is not repeated below.
+Quantities leave out decimals that are zero ("20", "1.125"); the exact value is in the title of
+the cell, and nothing about how it is stored or counted is different.
+
 ## What is on it
 
 - **Trail.** The list and the documents opened on the way, at most the last three; older ones
   fold into "…". Going back to one cuts the trail there. It is kept per browser tab
   (`lib/doc-trail.ts`) and holds only the kind, id and number of each document. These
   pages have no breadcrumb in the top bar.
-- **Status line.** The steps of the document, each with who and when. Picking, packing and ready
+- **Status line.** The steps of the document. Who and when is in the history; on the line it is
+  the hint of a step, and read out by a screen reader. A narrow window shows only the step it is
+  at, and "step 2 of 5". Picking, packing and ready
   are one step ("packing the goods") here; the statuses in the database are unchanged. "Paid" on
   an invoice and "collected" on a billing note are no statuses either: they follow from the
   receipts. A receipt is made in one go, so it has no steps.
@@ -27,7 +46,7 @@ the purchase order. Links from before the pages (`/invoices?open=5`) lead to the
   offered, and the API checks it again.
 - **Linked documents.** What it was made from and what was made from it, shown once they exist,
   with number and state.
-- **History.** Newest four, the rest folded, with notes for the team.
+- **History.** Newest four, the rest folded. "Write a note" opens the box for a note to the team.
 - The page waits for the history and the links before it shows anything, so nothing is pushed
   down when they come.
 

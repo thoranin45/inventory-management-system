@@ -2,17 +2,18 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Ban, BookOpen, PackageCheck } from "lucide-react";
+import { Ban, BookOpen, Mail, PackageCheck } from "lucide-react";
 
 import { PanelHostProvider } from "@/components/document-page/doc-trail";
 import { DocumentPage, OpenDocument, StatusCard, StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type GoodsColumn } from "@/components/document-page/goods-table";
-import { DocumentHistory } from "@/components/document-page/history";
+import { DocumentHistory, madeOn } from "@/components/document-page/history";
 import { linkedNumber } from "@/components/document-page/kinds";
 import { LinkedDocuments, LinkedPlace } from "@/components/document-page/linked-documents";
+import { Facts } from "@/components/document-page/parts";
 import type { Step } from "@/components/document-page/status-line";
 import { DocPreview, OnPage, previewLabel, previewVersion } from "@/components/documents/doc-preview";
-import { EmailDocumentButton } from "@/components/integrations/document-email";
+import { EmailDocument } from "@/components/integrations/document-email";
 import { UnitQuantity } from "@/components/orders/unit-quantity";
 import { usePayablesDrawers } from "@/components/payables/payables-drawers";
 import { useSession } from "@/components/session-provider";
@@ -65,6 +66,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
   const history = trail.data?.history ?? [];
   const payables = usePayablesDrawers(stop);
   const [dialog, setDialog] = React.useState<PurchaseDialog | null>(null);
+  const [emailing, setEmailing] = React.useState(false);
 
   const next = nextPurchaseStep(status, links, role);
   const about = next.invoice;
@@ -87,6 +89,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
     },
   };
   const menu: MenuEntry[] = [
+    ...(admin && canEmail("purchase_order", status) ? [{ label: t("integrations.emailButton"), icon: Mail, onSelect: () => setEmailing(true) }] : []),
     // receipts carry the order's number
     ...(["PARTIALLY_RECEIVED", "RECEIVED"].includes(status) && order.po_number
       ? [
@@ -115,21 +118,6 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
             badge={<StatusBadge status={status} />}
             party={supplier}
             total={{ label: t("po.total"), value: <MoneyDisplay value={order.total_amount} /> }}
-            actions={
-              <>
-                <DocPreview
-                  docs={[
-                    {
-                      key: `po-${order.id}`,
-                      label: previewLabel(t, "purchaseOrder", order.po_number),
-                      path: `/api/bff/purchase-orders/${order.id}/pdf`,
-                      version: previewVersion(status),
-                    },
-                  ]}
-                />
-                {admin && canEmail("purchase_order", status) ? <EmailDocumentButton kind="purchase_order" docId={order.id} /> : null}
-              </>
-            }
             linked={
               <LinkedDocuments links={links}>
                 {RECEIVING.includes(status) ? (
@@ -153,6 +141,19 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
                   amount: about?.balance ? formatMoney(about.balance) : "",
                   due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
                 })}
+                paper={
+                  <DocPreview
+                    className="h-10"
+                    docs={[
+                      {
+                        key: `po-${order.id}`,
+                        label: previewLabel(t, "purchaseOrder", order.po_number),
+                        path: `/api/bff/purchase-orders/${order.id}/pdf`,
+                        version: previewVersion(status),
+                      },
+                    ]}
+                  />
+                }
                 // the bill comes next, or its payment: no button before the documents are known
                 buttons={
                   <StepButtons
@@ -163,6 +164,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
                 menu={menu}
               />
             }
+            facts={<Facts label={t("docPage.details")} facts={[{ label: t("docPage.ordered"), value: madeOn(history, locale) }]} />}
             history={<DocumentHistory kind="PURCHASE_ORDER" id={order.id} />}
           >
             <Goods order={order} status={status} />
@@ -170,6 +172,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
         </PanelHostProvider>
       </OnPage>
       {payables.drawers}
+      <EmailDocument kind="purchase_order" docId={order.id} open={emailing} onOpenChange={setEmailing} />
       <PurchaseDialogs id={order.id} poNumber={number} open={dialog} onOpen={setDialog} />
     </>
   );
@@ -192,10 +195,10 @@ function Goods({ order, status }: { order: PurchaseOrderDetail; status: string }
                 state,
                 text: (
                   <>
-                    <UnitQuantity value={item.received_quantity} unit={item} />
+                    <UnitQuantity value={item.received_quantity} unit={item} plain />
                     {state === "part" ? (
                       <div className="text-[12px] font-normal text-[var(--muted)]">
-                        {t("docPage.stillToCome")} <UnitQuantity value={item.remaining_quantity} unit={item} />
+                        {t("docPage.stillToCome")} <UnitQuantity value={item.remaining_quantity} unit={item} plain />
                       </div>
                     ) : null}
                   </>
@@ -218,7 +221,7 @@ function Goods({ order, status }: { order: PurchaseOrderDetail; status: string }
               {product?.track_batch ? <span> · {t(product.track_expiry ? "po.trackBatchExpiry" : "po.trackBatch")}</span> : null}
             </>
           ),
-          ordered: <UnitQuantity value={item.quantity} unit={item} />,
+          ordered: <UnitQuantity value={item.quantity} unit={item} plain />,
           price: <MoneyDisplay value={item.unit_price} />,
           total: <MoneyDisplay value={item.total_price} />,
         };

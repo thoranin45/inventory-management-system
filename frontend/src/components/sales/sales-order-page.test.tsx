@@ -179,13 +179,15 @@ describe("SalesOrderPage: what the order says", () => {
     expect(screen.queryByText("Total with VAT")).toBeNull();
   });
 
-  it("quantities have three decimals, the lot is one a person can read, and packing shows how far it is", () => {
+  it("quantities show only the decimals they have, the lot is one a person can read, and packing shows how far it is", () => {
     show();
     expect(screen.getByText("Sea Salt 500g")).toBeInTheDocument();
     expect(screen.getByText(/lot L2612-01/)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Packed" })).toBeInTheDocument();
-    expect(screen.getAllByText("2.500").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("1.000").length).toBeGreaterThan(0);
+    const row = screen.getByRole("row", { name: /Sea Salt 500g/ });
+    // the stored value keeps its three decimals
+    expect(within(row).getAllByText("2.5")[0]).toHaveAttribute("data-raw", "2.500");
+    expect(within(row).getByText("1")).toHaveAttribute("data-raw", "1.000");
   });
 
   it("a discount given at the counter is on its line, an order without one says nothing", () => {
@@ -342,14 +344,14 @@ describe("SalesOrderPage: linked documents", () => {
   it("each shows its number and where it stands, and leads to its page", () => {
     links = [invoice(), { ...invoice({ kind: "PAYMENT_RECEIPT", id: 4, number: "RC-2026-0009", amount: "100.00", balance: null, payment_status: null }) }];
     show({ status: "SHIPPED" });
-    const place = within(screen.getByRole("region", { name: "Documents it belongs with" }));
+    const place = within(screen.getByRole("region", { name: "Linked documents" }));
     expect(place.getByRole("link", { name: /INV-2026-0004/ })).toHaveTextContent("Unpaid ฿1,337.50");
     expect(place.getByRole("link", { name: /RC-2026-0009/ })).toHaveAttribute("href", "/payment-receipts/4");
   });
 
   it("nothing is there before it exists", () => {
     show({ status: "DRAFT" });
-    expect(screen.getByRole("region", { name: "Documents it belongs with" })).toBeEmptyDOMElement();
+    expect(screen.queryByRole("region", { name: "Linked documents" })).toBeNull();
   });
 
   it("the packing slip and the label, once it is packed", async () => {
@@ -521,11 +523,11 @@ describe("SalesOrderPage: history and notes", () => {
       event({ id: 1 }),
     ];
     show({ status: "SHIPPED" });
-    const panel = within(screen.getByRole("complementary", { name: "History" }));
+    const panel = within(screen.getByRole("region", { name: "History" }));
     const items = panel.getAllByRole("listitem");
     expect(items).toHaveLength(4);
     expect(items[0]).toHaveTextContent("Deliver before 2 pm");
-    expect(items[2]).toHaveTextContent(/nok.*Packing.*Shipped/);
+    expect(items[2]).toHaveTextContent(/^Shippednok · /);
     expect(panel.getByRole("link", { name: "INV-2026-0004" })).toHaveAttribute("href", "/invoices/12");
     await userEvent.click(panel.getByRole("button", { name: "Show 2 more" }));
     expect(panel.getAllByRole("listitem")).toHaveLength(6);
@@ -534,22 +536,29 @@ describe("SalesOrderPage: history and notes", () => {
   it("saves a note for the team and empties the box; an empty one can't be saved", async () => {
     addNote.mutate.mockImplementation((_text, { onSuccess }) => onSuccess());
     show({}, "WAREHOUSE");
+    const write = screen.getByRole("button", { name: "Write a note" });
+    expect(write).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(write);
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
     const box = screen.getByLabelText("Write a note for the team");
+    expect(box).toHaveFocus();
     await userEvent.type(box, "  Call the customer first ");
     await userEvent.click(save);
     expect(addNote.mutate).toHaveBeenCalledWith("Call the customer first", expect.anything());
     expect(box).toHaveValue("");
+    expect(write).toHaveAttribute("aria-expanded", "false"); // done: the box closes
   });
 
   it("keeps the text of a note that was not saved", async () => {
     addNote.mutate.mockImplementation((_text, { onError }) => onError(new ApiError({ status: 500, message: "x" })));
     show();
+    await userEvent.click(screen.getByRole("button", { name: "Write a note" }));
     const box = screen.getByLabelText("Write a note for the team");
     await userEvent.type(box, "Call first");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(box).toHaveValue("Call first");
+    expect(screen.getByRole("button", { name: "Write a note" })).toHaveAttribute("aria-expanded", "true");
     expect(toast.error).toHaveBeenCalled();
   });
 });

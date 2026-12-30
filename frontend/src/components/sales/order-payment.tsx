@@ -143,10 +143,28 @@ export function PaymentSection({ order, role }: { order: SalesOrderDetail; role:
 
   return (
     <>
-      <Section title={t("sales.payment")}>
-        <Row label={t("sales.amountDue")}>
-          <MoneyDisplay value={payment.amount_due} />
-        </Row>
+      <Section
+        title={t("sales.payment")}
+        action={
+          canMark || (admin && paid) ? (
+            <div className="-mr-2 flex flex-wrap">
+              {admin && paid ? (
+                <Button size="sm" variant="ghost" className="flex-none" onClick={() => setClearing(true)}>
+                  <X aria-hidden className="h-4 w-4" />
+                  {t("sales.paidClear")}
+                </Button>
+              ) : null}
+              {canMark ? (
+                <Button size="sm" variant="ghost" className="flex-none" onClick={() => setEditing(true)}>
+                  {paid ? <Pencil aria-hidden className="h-4 w-4" /> : <Banknote aria-hidden className="h-4 w-4" />}
+                  {t(paid ? "sales.paidChange" : "sales.paidMark")}
+                </Button>
+              ) : null}
+            </div>
+          ) : null
+        }
+      >
+        {!paid && receipts.length === 0 ? <p className="py-1 text-[13px] text-[var(--muted)]">{t("sales.paidNothing")}</p> : null}
         {paid ? (
           <Row label={t(state === "PART" ? "sales.paidPart" : "sales.paidMarked")}>
             <MoneyDisplay value={paid.amount} className="font-semibold" />
@@ -176,22 +194,6 @@ export function PaymentSection({ order, role }: { order: SalesOrderDetail; role:
           <p className={cn("py-2 text-[12px]", cancelled ? "text-[var(--warning)]" : "text-[var(--muted)]")}>
             {t(cancelled ? "sales.paidCancelled" : "sales.paidNotPosted")}
           </p>
-        ) : null}
-        {canMark || (admin && paid) ? (
-          <div className="flex flex-wrap justify-end">
-            {admin && paid ? (
-              <Button size="sm" variant="ghost" className="flex-none" onClick={() => setClearing(true)}>
-                <X aria-hidden className="h-4 w-4" />
-                {t("sales.paidClear")}
-              </Button>
-            ) : null}
-            {canMark ? (
-              <Button size="sm" variant="ghost" className="flex-none" onClick={() => setEditing(true)}>
-                {paid ? <Pencil aria-hidden className="h-4 w-4" /> : <Banknote aria-hidden className="h-4 w-4" />}
-                {t(paid ? "sales.paidChange" : "sales.paidMark")}
-              </Button>
-            ) : null}
-          </div>
         ) : null}
       </Section>
 

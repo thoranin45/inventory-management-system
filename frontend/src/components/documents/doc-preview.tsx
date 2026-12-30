@@ -88,7 +88,7 @@ export function useDocPane(key: string) {
  * button was: the pane is positioned against the drawer, not its parent. On a
  * page (`OnPage`) it covers the right half of the window instead.
  */
-export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
+export function DocPreview({ docs, className }: { docs: PreviewDoc[]; className?: string }) {
   const t = useT();
   const paneId = React.useId();
   const pane = useDocPane(docs.map((d) => d.key).join("|"));
@@ -97,6 +97,7 @@ export function DocPreview({ docs }: { docs: PreviewDoc[] }) {
     <>
       <Button
         variant="secondary"
+        className={className}
         aria-expanded={pane.open}
         aria-controls={pane.phase ? paneId : undefined}
         onClick={() => (pane.open ? pane.hide() : pane.show())}

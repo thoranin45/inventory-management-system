@@ -84,7 +84,7 @@ describe("StatusLine", () => {
     show("PACKING", [moved("PACKING", "somchai"), CREATED]);
     const items = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     expect(items[2]).toHaveAttribute("aria-current", "step");
-    expect(items[2]).toHaveTextContent(/Pick and pack· Packingsomchai · /);
+    expect(items[2]).toHaveTextContent(/Pick and pack · Packing somchai · /);
     expect(items.filter((i) => i.hasAttribute("aria-current"))).toHaveLength(1);
   });
 
@@ -95,8 +95,9 @@ describe("StatusLine", () => {
     expect(items[2]).not.toHaveTextContent("Done");
   });
 
-  it("a cancelled order says who cancelled it, and no step looks finished", () => {
+  it("a cancelled order says who cancelled it, and has no steps left to show", () => {
     show("CANCELLED", [moved("CANCELLED", "mae"), CREATED]);
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.getByText("Cancelled").parentElement).toHaveTextContent(/mae · /);
     expect(screen.queryByText("Done")).toBeNull();
   });

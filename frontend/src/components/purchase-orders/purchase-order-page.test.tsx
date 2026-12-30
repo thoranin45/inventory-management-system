@@ -52,6 +52,10 @@ vi.mock("@/components/documents/doc-preview", async (original) => ({
   ...(await original<typeof import("@/components/documents/doc-preview")>()),
   DocPreview: ({ docs }: { docs: { label: string; path: string }[] }) => <div>{docs.map((d) => `${d.label} ${d.path}`).join()}</div>,
 }));
+// sending has its own suite: here only which document it is for
+vi.mock("@/components/integrations/document-email", () => ({
+  EmailDocument: ({ kind, docId, open }: { kind: string; docId: number; open: boolean }) => (open ? <div data-testid="email">{`${kind} ${docId}`}</div> : null),
+}));
 
 import { PurchaseOrderPage } from "./purchase-order-page";
 
@@ -104,7 +108,7 @@ describe("PurchaseOrderPage", () => {
     const [, coffee, sugar] = screen.getAllByRole("row");
     expect(coffee).toHaveTextContent(/Arabica 1kg/);
     expect(coffee).toHaveTextContent(/lot \+ manufacturing \+ expiry date required/i);
-    expect(coffee).toHaveTextContent(/2\.000.*still to come.*3\.000/);
+    expect(coffee).toHaveTextContent(/5 × ฿100\.0052still to come 3฿100\.00/);
     expect(sugar).toHaveTextContent(/WH-SUGAR/);
     expect(sugar).not.toHaveTextContent(/still to come/); // nothing has come: the ordered quantity says it all
   });
@@ -165,7 +169,7 @@ describe("PurchaseOrderPage: the next step", () => {
     second.unmount();
     show("PARTIALLY_RECEIVED");
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Stock movements"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Email", "Stock movements"]);
   });
 
   it("RECEIVED: the supplier's bill is filled in from this order", async () => {
@@ -198,19 +202,23 @@ describe("PurchaseOrderPage: linked documents and email", () => {
   it("a bill opens over this page", async () => {
     links = [bill()];
     show("RECEIVED");
-    const place = within(screen.getByRole("region", { name: "Documents it belongs with" }));
+    const place = within(screen.getByRole("region", { name: "Linked documents" }));
     await userEvent.click(place.getByRole("link", { name: /BL-2026-0005/ }));
     expect(payables.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "SUPPLIER_BILL", id: 5 }));
   });
 
-  it("I1: an admin can email a confirmed purchase order to the supplier; warehouse staff cannot", () => {
+  it("I1: an admin can email a confirmed purchase order to the supplier; warehouse staff cannot", async () => {
     const { unmount } = show("CONFIRMED");
-    expect(button("Email")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Email" }));
+    expect(screen.getByTestId("email")).toHaveTextContent("purchase_order 1");
     unmount();
     const second = show("DRAFT");
-    expect(button("Email")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("menuitem", { name: "Email" })).toBeNull();
     second.unmount();
     show("CONFIRMED", "WAREHOUSE");
-    expect(button("Email")).toBeNull();
+    expect(button("More")).toBeNull();
+    expect(screen.queryByTestId("email")).toBeNull();
   });
 });

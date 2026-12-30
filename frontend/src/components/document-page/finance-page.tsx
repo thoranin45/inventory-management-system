@@ -24,6 +24,7 @@ import { DocumentPage, OpenDocument, StatusCard, type MenuEntry } from "./frame"
 import { DocumentHistory } from "./history";
 import { KIND_LABEL } from "./kinds";
 import { LinkedDocuments } from "./linked-documents";
+import { Facts, type Fact } from "./parts";
 import type { Step } from "./status-line";
 
 /** The documents of the office: only an admin opens them. */
@@ -71,6 +72,7 @@ export function FinancePage({
   buttons,
   menu = [],
   danger = [],
+  facts = [],
   children,
 }: {
   stop: TrailStop & { kind: FinanceKind };
@@ -90,6 +92,7 @@ export function FinancePage({
   menu?: MenuEntry[];
   /** last in the menu */
   danger?: MenuEntry[];
+  facts?: readonly Fact[];
   children: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -114,7 +117,6 @@ export function FinancePage({
         badge={badge}
         party={party}
         total={total}
-        actions={<DocPreview docs={docs} />}
         linked={<LinkedDocuments links={trail.data?.links ?? []} />}
         banner={banner}
         status={
@@ -125,10 +127,12 @@ export function FinancePage({
             label={t("docPage.documentStatus")}
             caption={steps ? undefined : made ? `${made.username} · ${formatBusinessDateTime(made.at, locale)}` : " "}
             next={next}
+            paper={<DocPreview docs={docs} className="h-10" />}
             buttons={buttons}
             menu={entries}
           />
         }
+        facts={<Facts label={t("docPage.details")} facts={facts} />}
         history={<DocumentHistory kind={kind} id={id} />}
       >
         {children}
