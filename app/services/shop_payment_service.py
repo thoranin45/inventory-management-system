@@ -21,7 +21,14 @@ from app.core import batch_eligibility
 from app.core.exceptions import AppException
 from app.core.unit_of_work import UnitOfWork
 from app.models import Customer, Invoice, PaymentNotice, SalesOrder
-from app.services import attachment_service, invoice_service, line_service, order_payment_service, order_status_service
+from app.services import (
+    attachment_service,
+    invoice_service,
+    line_service,
+    order_payment_service,
+    order_status_service,
+    payment_notice_service,
+)
 from app.services.document_pdf import KINDS, promptpay_for
 from app.services.promptpay import png
 from app.services.slip_qr import Slip
@@ -174,6 +181,7 @@ def send_slip_service(db: Session, line_user_id: str | None, token: str | None, 
                                    status="WAITING", invoices=bills)
             db.add(notice)
             db.flush()
+            payment_notice_service.tell_slip(db, notice)
             return _received(notice, False)
     except IntegrityError:  # the same slip, sent twice at the same moment
         _error(ALREADY)

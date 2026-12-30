@@ -1,11 +1,15 @@
 """Orders written in a chat: a program hands them in with a key, an admin turns them into draft sales orders."""
 from fastapi import APIRouter, Depends, Header, Response, status
 
-from app.core.dependencies import DatabaseSession, SalesOrderRepositoryDependency, require_admin
+from app.core.dependencies import (
+    CustomerRepositoryDependency,
+    DatabaseSession,
+    SalesOrderRepositoryDependency,
+    require_admin,
+)
 from app.core.pagination import ListParams, list_params, phase8_json
 from app.models import ApiKey, User
-from app.schemas.chat_order_schema import ChatOrderReceive, ShortStock
-from app.schemas.sales_order_schema import SalesOrderCreate
+from app.schemas.chat_order_schema import ChatOrderReceive, ChatSalesOrderCreate, ShortStock
 from app.services import api_key_service, line_order_service
 from app.services import chat_order_service as service
 
@@ -44,9 +48,11 @@ def get_chat_order(chat_order_id: int, db: DatabaseSession):
 
 
 @router.post("/{chat_order_id}/sales-order", status_code=status.HTTP_201_CREATED)
-def order_chat_order(chat_order_id: int, data: SalesOrderCreate, db: DatabaseSession,
-                     sales_order_repo: SalesOrderRepositoryDependency, user: User = Depends(require_admin)):
-    return _ok("Sales order created", service.create_order_service(db, sales_order_repo, chat_order_id, data, user))
+def order_chat_order(chat_order_id: int, data: ChatSalesOrderCreate, db: DatabaseSession,
+                     sales_order_repo: SalesOrderRepositoryDependency, customer_repo: CustomerRepositoryDependency,
+                     user: User = Depends(require_admin)):
+    return _ok("Sales order created", service.create_order_service(
+        db, sales_order_repo, customer_repo, chat_order_id, data, user))
 
 
 @router.get("/{chat_order_id}/line")

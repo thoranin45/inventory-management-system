@@ -364,7 +364,8 @@ do no harm.
 ### What IMS fills in, and what it leaves empty
 
 - **Customer:** the one linked to that LINE account; else the one an earlier order from the same
-  sender was made for; else the only one with that phone number.
+  sender was made for; else the only one with that phone number. Never the walk-in customer
+  ("ลูกค้าทั่วไป"), who is nobody in particular.
 - **Product:** the one with that SKU or bar code; else the only active product whose name fits.
 - **Unit:** the product's own unit, or one of its packs. A unit the product doesn't have leaves
   the quantity empty.
@@ -372,6 +373,30 @@ do no harm.
 
 Where more than one answer fits, the field stays empty for the person. The customer's own words
 stand beside every line.
+
+### Who becomes a customer
+
+Nobody becomes a customer by ordering: anybody can type any name and number on the order page. The person who
+checks the order decides, and pressing **Create draft order** does it all in one step. If the draft can't be
+made, no customer is made either.
+
+- **Nobody we know:** the form starts with a **New customer** card: the name and phone number from the
+  order, the ship-to address as the customer's address, and the LINE account linked. Each can be changed or
+  unticked, or a customer we have chosen instead. A name the shop has already is refused.
+- **A customer we have:** a phone number or an address the customer does not have yet is kept with them,
+  unless that is unticked. What is there is never changed.
+- **Linking LINE:** offered for an order from the order page whose sender signed in with LINE, or from another
+  program that hands in the LINE user id. Whoever uses that account sees every bill of the customer from then
+  on, so for a customer we have it is off until a person ticks it. It is refused when the customer is linked
+  to another account, and it ends link codes that were still open.
+- **The walk-in customer** takes no contact details and no LINE account, here or with a link code: whoever was
+  linked to it would see other people's bills. A database constraint (`ck_customers_walk_in_not_linked`) makes sure.
+
+The history of the order says `New customer N` or `Contact details kept with customer N`, and a link is in the
+customer's own history as `LINE_LINKED`.
+
+Migration `zi1a00000001` adds `chat_orders.line_name` and that constraint. It first unlinks a walk-in customer
+that was linked. Its downgrade drops the names.
 
 A person can also set a message aside ("Not an order") and open it again. A chat order that
 became a sales order names it; `from chat order N` is in that order's history.
@@ -427,10 +452,13 @@ Migration `zf1a00000001` adds `products.sell_in_line`. Its downgrade stops while
 ### Signing in with LINE (optional)
 
 With `LINE_LOGIN_CHANNEL_ID` and `LINE_LOGIN_CHANNEL_SECRET` set, an order carries the LINE account
-that sent it. Then staff see which customer it is once that customer has linked LINE or ordered
-before, the shop can write to the customer about the order, and the customer sees their orders on
-any phone.
+that sent it, and what the person calls themselves in LINE. Then staff see which customer it is once that
+customer has linked LINE or ordered before, the shop can write to the customer about the order, and the
+customer sees their orders on any phone.
 
+- It asks LINE for `openid` and `profile`. Of the profile only the display name is used: it is shown beside
+  the typed name on **Chat orders** and kept there. Somebody who gave permission before the name was asked
+  for is asked by LINE once more.
 - Inside LINE the page signs in by itself (LINE asks once for permission); in another browser it is
   a button on "my orders". Whoever says no can still order: staff find them by phone number.
 - The browser goes to LINE and back with a one-time code. Only the server trades it, with the
@@ -458,19 +486,24 @@ cancelled.
 
 | Message | When | Who sends it |
 |---|---|---|
+| Order received | the order page took an order in: the goods with their prices, where it goes, that the total comes later and not to pay yet, link | the order itself |
 | The total | the sales order is confirmed: goods, delivery fee, VAT, total, link | a person, in a preview that opens after **Confirm** |
 | Not enough stock | the chat order still waits: the chosen lines and how many are left | a person, on the chat order; the customer answers in the chat |
 | Shipped | the goods ship: courier, parcel number, link | the shipment itself; again by a person if the number changes later |
+| Slip received | a slip was sent on the page: amount, what it pays, that the shop is checking | the slip itself |
 | Money received | a payment notice is closed with a receipt or the paid mark: amount, what it paid, link | the closing itself |
 | Money not found | a payment notice is refused: amount, the reason staff wrote | the refusal itself |
 
-Each is one row in the outbox (channel `line`, event `line.order`, or `line.payment` for the last two) and follows
+Each is one row in the outbox (channel `line`, event `line.order`, or `line.payment` for the last three) and follows
 [the sending mode](#sending-mode-outbound_mode): UAT (`simulate`) only records it. The same words
 for the same order are queued once, however often the button is pressed; a unique event id in the
 database makes sure. A message goes to the account that sent the order, or else to the one linked to
 its customer. If there is none, or the person blocked the shop, nothing is sent and the order page
-says why. Shipping never fails because of a message. An order that is cancelled before the message
-leaves cancels the message. Each message counts in the OA's monthly quota.
+says why. An order without a LINE sign-in on the page gets no "order received",
+and one LINE account gets at most five of those in 24 hours, so nobody can use up the quota by ordering. Ordering, sending a slip and
+shipping never fail because of a message. An order that is cancelled before the message
+leaves cancels the message. Each message counts in the OA's monthly quota: up to five for an order that is
+paid with a slip and shipped.
 
 ### The delivery fee
 
@@ -490,7 +523,8 @@ LINE messages. Its downgrade stops while an order has a fee.
 | The unpaid invoices of a customer, each as PDF; one or more paid at once | only a LINE account linked to that customer |
 
 An account is linked with the code staff make on the customer's page, sent in the chat or typed on
-the bills page. A phone number, or an order sent from that account, never opens anybody's bills.
+the bills page, or by the person who checks an order sent from it (see "Who becomes a customer"). A phone
+number, or an order nobody has linked, never opens anybody's bills.
 
 - **The QR** holds the exact amount left and the company's PromptPay (company profile). It is there
   only when PromptPay is set; the page asks the customer to check the name in the bank app.

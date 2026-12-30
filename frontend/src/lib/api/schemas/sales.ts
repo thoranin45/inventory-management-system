@@ -297,6 +297,20 @@ export const createSalesOrderInput = z.object({
 });
 export type CreateSalesOrderInput = z.infer<typeof createSalesOrderInput>;
 
+/** Whose order a chat order is: one of the two customers. */
+const chatContactInput = z.object({ phone: nullableText(50, "Phone").optional(), address_parts: addressPartsField.optional() });
+const chatBuyerInput = z.object({
+  customer_id: createSalesOrderInput.shape.customer_id.optional(),
+  new_customer: chatContactInput.extend({ customer_name: z.string().trim().min(1).max(255) }).optional(),
+  /** kept with the customer where that is still empty */
+  customer_contact: chatContactInput.optional(),
+  link_line: z.boolean().optional(),
+});
+export type ChatBuyerInput = z.infer<typeof chatBuyerInput>;
+/** POST /chat-orders/{id}/sales-order */
+export const createChatSalesOrderInput = createSalesOrderInput.omit({ customer_id: true }).extend(chatBuyerInput.shape);
+export type CreateChatSalesOrderInput = z.infer<typeof createChatSalesOrderInput>;
+
 /* ---------------- GET /sales-orders/availability ---------------- */
 /** What confirming an order could reserve now, in the unit the stock is counted in. */
 export const sellableStockEnvelope = apiEnvelope(z.array(z.object({ product_id: z.number(), available: numeric })));
@@ -308,6 +322,9 @@ export const customerRowSchema = z.object({
   phone: z.string().nullish(),
   email: z.string().nullish(),
   address: z.string().nullish(),
+  line_status: z.enum(["NONE", "LINKED", "BLOCKED"]).nullish(),
+  /** the walk-in customer: no contact details and no LINE account can be its own */
+  stands_for_everybody: z.boolean().nullish(),
 });
 export type CustomerRow = z.infer<typeof customerRowSchema>;
 export const customerListEnvelope = apiEnvelope(paginated(customerRowSchema));

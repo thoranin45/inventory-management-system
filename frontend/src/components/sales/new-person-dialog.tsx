@@ -11,20 +11,15 @@ import { splitThaiAddress } from "@/lib/split-thai-address";
 import { flatAddressForm } from "@/lib/thai-address";
 import { detailInputCls, Labelled, SaveDialog } from "./order-details";
 
-/** What a chat or a phone call tells about a person who buys for the first time. */
-export interface PersonForm {
-  name: string;
-  phone: string;
-  address: string;
-}
+const EMPTY = { name: "", phone: "", address: "" };
 
 /** Add a customer (a person) without leaving the order. A company, with its tax details, is added on the customers page. */
-export function NewPersonDialog({ start, onSaved, onClose }: { start: PersonForm; onSaved: (customer: CustomerRow) => void; onClose: () => void }) {
+export function NewPersonDialog({ onSaved, onClose }: { onSaved: (customer: CustomerRow) => void; onClose: () => void }) {
   const t = useT();
   const create = useCreateCustomer();
-  const [value, setValue] = React.useState(start);
+  const [value, setValue] = React.useState(EMPTY);
   const [error, setError] = React.useState<string>();
-  const field = (name: keyof PersonForm) => ({
+  const field = (name: keyof typeof EMPTY) => ({
     id: `new-person-${name}`,
     value: value[name],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValue({ ...value, [name]: e.currentTarget.value }),

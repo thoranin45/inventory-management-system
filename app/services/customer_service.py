@@ -20,11 +20,8 @@ from app.schemas.customer_schema import (
 _CUSTOMER_SORTS = {"id": Customer.id, "customer_name": Customer.customer_name}
 
 
-def create_customer_service(
-    db: Session,
-    customer_repo: CustomerRepository,
-    data: CustomerCreate,
-) -> Customer:
+def add_customer(customer_repo: CustomerRepository, data: CustomerCreate) -> Customer:
+    """A new customer. The caller owns the transaction."""
     existing_customer = customer_repo.get_by_name(
         data.customer_name
     )
@@ -46,8 +43,16 @@ def create_customer_service(
         **address_changes(data, "billing_address"),
     )
 
+    return customer_repo.create(customer)
+
+
+def create_customer_service(
+    db: Session,
+    customer_repo: CustomerRepository,
+    data: CustomerCreate,
+) -> Customer:
     with UnitOfWork(db) as uow:
-        customer_repo.create(customer)
+        customer = add_customer(customer_repo, data)
 
     uow.refresh(customer)
 

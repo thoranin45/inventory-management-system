@@ -236,6 +236,8 @@ export const customerLineSchema = z.object({
   linked_at: z.string().nullish(),
   unfollowed_at: z.string().nullish(),
   open_code_expires_at: z.string().nullish(),
+  /** false for the walk-in customer */
+  can_link: z.boolean().nullish(),
   line: lineStatusSchema,
 });
 export type CustomerLine = z.infer<typeof customerLineSchema>;

@@ -46,7 +46,7 @@ def get_picture(product_id: int, db: DatabaseSession):
 @order_router.post("", status_code=status.HTTP_201_CREATED)
 def create_order(data: ShopOrderCreate, response: Response, db: DatabaseSession, session: ShopSession = None):
     """Lands on Chat orders for a person to check. It never makes a sales order and never touches stock."""
-    received = service.order_service(db, data, line_login_service.user_of(session))
+    received = service.order_service(db, data, *line_login_service.account_of(session))
     if received["repeated"]:
         response.status_code = status.HTTP_200_OK
     return _ok("Already received" if received["repeated"] else "Order received", received)

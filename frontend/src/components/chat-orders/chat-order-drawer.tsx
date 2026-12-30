@@ -17,6 +17,7 @@ import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useChatOrder, useSetChatOrderAside } from "@/lib/query/chat-orders";
 import { ShortStockButton } from "./short-stock";
+import { LineName } from "./line-name";
 import { ChatOrderStatusBadge } from "./status-badge";
 
 type OpenOrder = (order: SalesMutationResult) => void;
@@ -31,6 +32,7 @@ function Message({ chat, action }: { chat: ChatOrder; action?: React.ReactNode }
           <MessageSquareText aria-hidden className="h-4 w-4 flex-none" />
           <span className="text-[13px] font-semibold text-[var(--foreground)]">{chat.sender_name ?? t("chatOrders.noName")}</span>
           <ChannelChip channel={chat.channel} />
+          <LineName chat={chat} />
           <span className="tnum">{formatBusinessDateTime(chat.received_at, locale)}</span>
           {action ? <span className="ml-auto">{action}</span> : null}
         </div>

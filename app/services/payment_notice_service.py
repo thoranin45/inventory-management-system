@@ -8,7 +8,8 @@ recorded as always (payment_service), here only together with a bank transaction
 closes the notice. A receipt someone recorded before can close it too. An order that has no invoice yet gets
 its paid mark (order_payment_service), which is no receipt and stays out of the ledger.
 
-The slip is then kept with the receipt or the order, and the customer is told in LINE what came of it.
+The slip is then kept with the receipt or the order. The customer is told in LINE that the slip is in, and
+what came of it.
 
 Locks: the document first (order, invoices, receipt, bank transaction), the notice last.
 """
@@ -318,13 +319,20 @@ def _sends() -> bool:
     return line_order_service._can_send()
 
 
-def _tell(db: Session, notice: PaymentNotice, user: User, kind: str, lines: list[str]) -> None:
-    """Part of the decision's transaction. A notice is handled once, so its customer is told once. Says
-    nothing where the customer can't be reached, and never stands in the way."""
+def tell_slip(db: Session, notice: PaymentNotice) -> None:
+    """Part of the customer's own sending: the slip is in, and nobody has looked at the bank yet."""
+    _tell(db, notice, None, "slip", [
+        f"ได้รับสลิปแล้วครับ {line_order_service._baht(notice.amount)}", _about_text(db, notice),
+        "\nร้านกำลังตรวจว่าเงินเข้าแล้ว เสร็จแล้วจะแจ้งในแชตนี้ครับ"])
+
+
+def _tell(db: Session, notice: PaymentNotice, user: User | None, kind: str, lines: list[str]) -> None:
+    """Part of the decision's transaction. A notice comes in once and is handled once, so its customer is told
+    each once. Says nothing where the customer can't be reached, and never stands in the way."""
     if _sends() and _recipient(db, notice)[1] == "LINKED":
-        db.add(OutboxMessage(channel="line", event_type=PAYMENT_EVENT, event_id=uuid.uuid5(_NAMESPACE, str(notice.id)),
+        db.add(OutboxMessage(channel="line", event_type=PAYMENT_EVENT, event_id=uuid.uuid5(_NAMESPACE, f"{notice.id}:slip" if kind == "slip" else str(notice.id)),
                              payload={"kind": kind, "payment_notice_id": notice.id, "text": "\n".join(lines),
-                                      "requested_by": user.username}))
+                                      "requested_by": user.username if user else None}))
 
 
 def build_push(db: Session, payload: dict) -> tuple[str, str]:

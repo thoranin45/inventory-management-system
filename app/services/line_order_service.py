@@ -1,7 +1,8 @@
 """News of an order to the customer who sent it in LINE.
 
-Three things are told, and only about an order that came from a chat or the order page:
+Four things are told, and only about an order that came from a chat or the order page:
 
+* ``received``: the order from the order page is in, with what was asked. Queued by the order itself.
 * ``total``: the shop confirmed the order, and this is what it comes to. A person sends it.
 * ``short``: some goods are not enough; the customer answers in the chat. A person sends it.
 * ``shipped``: the goods left, with the parcel's number. Queued by the shipment itself; sent again
@@ -13,14 +14,16 @@ the customer once, while other words (a corrected parcel number) are a new messa
 kept with the row: what the person saw is what is sent.
 """
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import AppException
+from app.core.money import line_amount
 from app.core.unit_of_work import UnitOfWork
 from app.models import AuditLog, ChatOrder, Customer, OutboxMessage, SalesOrder, User
 from app.schemas.chat_order_schema import ShortStock
@@ -28,7 +31,9 @@ from app.services import line_service
 from app.services.order_status_service import amounts, is_pickup, order_url
 
 ORDER_EVENT = "line.order"
-TOTAL, SHORT, SHIPPED = "total", "short", "shipped"
+RECEIVED, TOTAL, SHORT, SHIPPED = "received", "total", "short", "shipped"
+RECEIVED_A_DAY = 5  # to one LINE account
+RECEIVED_LINES = 12  # LINE takes 5,000 characters, and a product's name can have 255
 TELLABLE = {TOTAL: ("CONFIRMED", "PICKING", "PACKING", "READY_TO_SHIP"), SHIPPED: ("SHIPPED", "COMPLETED")}
 FAILED = ("DEAD", "CANCELLED")
 _NAMESPACE = uuid.UUID("5b0f1c52-6a53-4a5e-9a0b-6f1f0c2c7d11")
@@ -44,9 +49,8 @@ def _order_of(db: Session, row: ChatOrder) -> SalesOrder | None:
 def _recipient(db: Session, row: ChatOrder) -> tuple[str | None, str]:
     """``(LINE user id, LINKED | BLOCKED | NONE)``: the account that sent the order, else the one linked
     to its customer. Whether a person blocked the shop is known only of a linked account."""
-    if row.channel == "LINE" and line_service._USER_ID_RE.fullmatch(row.sender_id or ""):
-        user_id = row.sender_id
-    else:
+    user_id = line_service.account_of_order(row)
+    if user_id is None:
         order = _order_of(db, row)
         customer = db.get(Customer, order.customer_id) if order and order.customer_id else None
         user_id = customer.line_user_id if customer else None
@@ -62,6 +66,24 @@ def _recipient(db: Session, row: ChatOrder) -> tuple[str | None, str]:
 
 def _baht(value: Decimal) -> str:
     return f"{line_service._money(value)} บาท"
+
+
+def _quantity(line: dict) -> str:
+    return f"{Decimal(line['quantity']).normalize():,f} {line['unit'] or ''}".rstrip()
+
+
+def _received_text(row: ChatOrder) -> str:
+    each = [line_amount(Decimal(line["quantity"]), Decimal(line["unit_price"])) for line in row.lines]
+    more = len(each) - RECEIVED_LINES
+    return "\n".join(filter(None, (
+        f"ได้รับออเดอร์เลขที่ {row.id} แล้วครับ",
+        *(f"• {line['text']} {_quantity(line)} = {_baht(amount)}"
+          for line, amount in zip(row.lines[:RECEIVED_LINES], each)),
+        f"และอีก {more} รายการ" if more > 0 else None,
+        f"รวมค่าสินค้า {_baht(sum(each))}",
+        "มารับเองที่ร้าน" if is_pickup(row) else f"จัดส่งที่ {row.address}",
+        f"\nร้านกำลังเช็กของ แล้วจะแจ้งยอดรวม{'' if is_pickup(row) else 'กับค่าส่ง'}ในแชตนี้ ยังไม่ต้องโอนตอนนี้ครับ",
+        f"\nดูสถานะออเดอร์: {order_url(row.id)}")))
 
 
 def _total_text(db: Session, row: ChatOrder, order: SalesOrder) -> str:
@@ -112,9 +134,10 @@ def _sent(db: Session, row: ChatOrder, kind: str) -> list[OutboxMessage]:
     ).order_by(OutboxMessage.id.desc())))
 
 
-def _queue(db: Session, row: ChatOrder, kind: str, words: str, username: str) -> bool:
+def _queue(db: Session, row: ChatOrder, kind: str, words: str, username: str | None) -> bool:
     """False when the customer has been told exactly this, or is about to be. One that failed may be
-    sent again. The caller owns the transaction."""
+    sent again. ``username`` is the person of the shop who did it, None for what the customer did
+    themselves. The caller owns the transaction."""
     failed = sum(m.payload["text"] == words and m.status in FAILED for m in _sent(db, row, kind))
     new_id = db.execute(
         insert(OutboxMessage).values(
@@ -126,8 +149,9 @@ def _queue(db: Session, row: ChatOrder, kind: str, words: str, username: str) ->
         .returning(OutboxMessage.id)).scalar_one_or_none()
     if new_id is None:
         return False
-    db.add(AuditLog(username=username, action="LINE_ORDER_MESSAGE", table_name="chat_orders", record_id=row.id,
-                    description=f"Queued '{kind}' of chat order {row.id} to LINE (outbox message {new_id})"))
+    if username is not None:
+        db.add(AuditLog(username=username, action="LINE_ORDER_MESSAGE", table_name="chat_orders", record_id=row.id,
+                        description=f"Queued '{kind}' of chat order {row.id} to LINE (outbox message {new_id})"))
     return True
 
 
@@ -208,12 +232,25 @@ def send_short_service(db: Session, chat_order_id: int, data: ShortStock, user: 
     return short_news_service(db, chat_order_id)
 
 
-# ---------------------------------------------------------------- by itself, when the goods leave
+# ---------------------------------------------------------------- by itself: the order is in, the goods left
 
 
 def _can_send() -> bool:
     return bool(settings.public_base_url and settings.outbound_mode != "off"
                 and (settings.outbound_mode == "simulate" or settings.line_configured))
+
+
+def tell_received(db: Session, row: ChatOrder) -> None:
+    """Part of the customer's own order. Says nothing where they did not sign in with LINE, and never
+    stands in the way of ordering. Nobody of the shop is in between, so one account can't use up the
+    messages the shop has for the month."""
+    if not _can_send() or _recipient(db, row)[1] != "LINKED":
+        return
+    today = db.scalar(select(func.count()).select_from(ChatOrder).where(
+        ChatOrder.channel == row.channel, ChatOrder.sender_id == row.sender_id,
+        ChatOrder.received_at > func.now() - timedelta(days=1)))
+    if today <= RECEIVED_A_DAY:
+        _queue(db, row, RECEIVED, _received_text(row), None)
 
 
 def tell_shipped(db: Session, order: SalesOrder, user: User) -> None:

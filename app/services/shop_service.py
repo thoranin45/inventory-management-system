@@ -22,6 +22,7 @@ from app.core.unit_of_work import UnitOfWork
 from app.models import ChatOrder, CompanyProfile, Product
 from app.repositories.product_repository import ProductRepository
 from app.schemas.shop_schema import ShopOrderCreate
+from app.services import line_order_service
 from app.services.order_status_service import SHOP_SOURCE, order_token
 from app.services.product_unit_service import list_price
 
@@ -116,10 +117,12 @@ def _is_same(row: ChatOrder, contact: dict, data: ShopOrderCreate) -> bool:
     return kept == sent and all(getattr(row, name) == value for name, value in contact.items())
 
 
-def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None = None) -> dict:
-    """``line_user_id``: the LINE account that signed in on the page, if any. The same key again makes no
-    second order, whatever happened to prices since. ``changed`` tells a customer who edited the cart and
-    sent it again that the shop has the first version."""
+def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None = None,
+                  line_name: str | None = None) -> dict:
+    """``line_user_id``, ``line_name``: the LINE account that signed in on the page, if any. It is told what
+    the shop received. The same key again makes no second order and no second message, whatever happened to
+    prices since. ``changed`` tells a customer who edited the cart and sent it again that the shop has the
+    first version."""
     message_id = f"shop:{data.order_key}"
     contact = {"sender_name": data.name, "phone": data.phone, "address": data.address,
                "note": " · ".join(filter(None, (PICKUP if data.pickup else None, data.note))) or None}
@@ -129,9 +132,12 @@ def order_service(db: Session, data: ShopOrderCreate, line_user_id: str | None =
             lines = _lines(db, data)
             new_id = db.execute(
                 insert(ChatOrder).values(channel=CHANNEL, message_id=message_id, source=SHOP_SOURCE,
-                                         sender_id=line_user_id, **contact, lines=lines, message=_message(data, lines))
+                                         sender_id=line_user_id, line_name=line_name, **contact, lines=lines,
+                                         message=_message(data, lines))
                 .on_conflict_do_nothing(constraint="uq_chat_orders_message").returning(ChatOrder.id)
             ).scalar_one_or_none()
             row = _received(db, message_id)
+        if new_id is not None:
+            line_order_service.tell_received(db, row)
         return {"id": row.id, "repeated": new_id is None, "changed": not _is_same(row, contact, data),
                 "token": order_token(row.id)}

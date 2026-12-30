@@ -211,6 +211,14 @@ describe("CustomerLinePanel", () => {
     expect(within(panel).getByRole("button", { name: "Make a new code" })).toBeInTheDocument();
   });
 
+  it("has no code for the walk-in customer", () => {
+    Object.assign(customerLine.data, { can_link: false });
+    render(<CustomerLinePanel customerId={3} customerName="ลูกค้าทั่วไป" />);
+    expect(screen.getByText(/would see other people's bills/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    Object.assign(customerLine.data, { can_link: true });
+  });
+
   it("asks before unlinking a linked customer", async () => {
     Object.assign(customerLine.data, { status: "LINKED", linked_at: "2026-12-19T03:00:00Z" });
     const user = userEvent.setup();

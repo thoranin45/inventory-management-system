@@ -31,6 +31,7 @@ import { useCustomerSearch, useSaveSalesOrder, useSellableStock } from "@/lib/qu
 import {
   createSalesOrderInput,
   decimalInput,
+  type CustomerRow,
   type OrderDetails,
   type SalesChannel,
   type SalesMutationResult,
@@ -39,12 +40,14 @@ import {
 import type { ChatOrderDetail } from "@/lib/api/schemas/chat-orders";
 import { baseQuantity, toApiLine, toFormUnit } from "@/lib/api/schemas/units";
 import { cn } from "@/lib/utils";
-import { NewPersonDialog, type PersonForm } from "./new-person-dialog";
+import { buyerInput, ChatBuyer, startBuyer, type Buyer } from "./chat-buyer";
+import { NewPersonDialog } from "./new-person-dialog";
 import { detailInputCls, detailsOf, Labelled, NO_DETAILS, OrderDetailsFields } from "./order-details";
 import { ChannelSelect, emptyShipToForm, parseShipTo, ShipToFields, shipToForm, type ShipToForm } from "./ship-to-fields";
 
 // C1: channel, ship-to and details live beside the react-hook-form values and join them on submit.
-const orderLinesInput = createSalesOrderInput.pick({ customer_id: true, items: true });
+// customer_id: null for a customer who is made with the order of a chat.
+const orderLinesInput = z.object({ customer_id: createSalesOrderInput.shape.customer_id.nullable(), items: createSalesOrderInput.shape.items });
 type FormValues = z.infer<typeof orderLinesInput>;
 const feeInput = decimalInput(2, "Delivery fee");
 
@@ -70,8 +73,6 @@ interface FormStart {
   lines: FormValues["items"];
   /** beside each line: the product as the search box shows it, and the customer's own words */
   picked: Picked[];
-  /** a new customer's details, as far as they are known */
-  person: PersonForm;
 }
 interface Picked {
   product: ComboboxItem | null;
@@ -79,7 +80,6 @@ interface Picked {
 }
 
 const NOTHING_PICKED: Picked = { product: null };
-const NOBODY: PersonForm = { name: "", phone: "", address: "" };
 
 /**
  * The PO number and the promised date belong to one order, so a repeat starts
@@ -87,7 +87,7 @@ const NOBODY: PersonForm = { name: "", phone: "", address: "" };
  * copied again; one typed for the order is kept.
  */
 function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof useT>): FormStart {
-  const empty: FormStart = { customer: null, channel: "DIRECT", details: NO_DETAILS, shipTo: null, deliveryFee: "", lines: [{ ...EMPTY_LINE }], picked: [], person: NOBODY };
+  const empty: FormStart = { customer: null, channel: "DIRECT", details: NO_DETAILS, shipTo: null, deliveryFee: "", lines: [{ ...EMPTY_LINE }], picked: [] };
   if (!source) return empty;
   if (source.mode === "chat") return { ...empty, ...startFromChat(source.chat) };
   const { order, mode, productOf } = source;
@@ -112,13 +112,13 @@ function startFrom(source: OrderSource | ChatSource | null, t: ReturnType<typeof
  * customer is, and the customer's note goes with it. Without one the note is kept in our own notes.
  */
 function startFromChat(chat: ChatOrderDetail): Partial<FormStart> {
-  const { sender_name: name, phone, address, address_parts, note, customer, guesses } = chat;
+  const { phone, address, address_parts, note, customer, guesses } = chat;
+  const name = chat.sender_name ?? chat.line_name;
   return {
     customer: customer ? { id: customer.id, label: customer.customer_name } : null,
     channel: chat.channel,
     shipTo: address ? shipToForm({ name: name ?? customer?.customer_name ?? "", phone, address, address_parts, note }) : null,
     ...(note && !address ? { details: { ...NO_DETAILS, notes: note } } : {}),
-    person: { name: name ?? "", phone: phone ?? "", address: address ?? "" },
     ...(guesses.length
       ? {
           lines: guesses.map((g) => ({
@@ -150,14 +150,14 @@ function Field({ label, error, children, htmlFor }: { label: string; error?: str
 function CustomerField({
   value,
   onPick,
-  person,
+  onNew,
   hint,
   error,
 }: {
   value: ComboboxItem | null;
-  onPick: (item: ComboboxItem | null) => void;
-  /** what is known of a customer we don't have yet */
-  person: PersonForm;
+  onPick: (item: ComboboxItem | null, customer?: CustomerRow) => void;
+  /** a new customer is made with the order, not before it */
+  onNew?: () => void;
   hint?: string;
   error?: string;
 }) {
@@ -178,7 +178,7 @@ function CustomerField({
           id="so-customer"
           ariaLabel={t("sales.searchCustomers")}
           value={value}
-          onChange={onPick}
+          onChange={(item) => onPick(item, data?.find((c) => c.id === item?.id))}
           onSearch={setTerm}
           items={items}
           loading={isFetching}
@@ -187,14 +187,14 @@ function CustomerField({
         />
       </Field>
       {hint ? <span className="text-[12px] text-[var(--muted)]">{hint}</span> : null}
-      {value ? null : (
-        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAdding(true)}>
+      {value && !onNew ? null : (
+        <Button variant="ghost" size="sm" className="self-start" onClick={onNew ?? (() => setAdding(true))}>
           <UserPlus aria-hidden className="h-4 w-4" />
-          {t("sales.addPerson")}
+          {t(value ? "chatOrders.newInstead" : "sales.addPerson")}
         </Button>
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
-        <NewPersonDialog start={person} onClose={() => setAdding(false)} onSaved={(c) => onPick({ id: c.id, label: c.customer_name })} />
+        <NewPersonDialog onClose={() => setAdding(false)} onSaved={(c) => onPick({ id: c.id, label: c.customer_name })} />
       </Dialog>
     </div>
   );
@@ -285,6 +285,9 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
   const t = useT();
   const [start] = React.useState(() => startFrom(source, t));
   const editing = source?.mode === "edit";
+  const chat = source?.mode === "chat" ? source.chat : null;
+  const [buyer, setBuyer] = React.useState<Buyer | null>(() => chat && startBuyer(chat));
+  const [nameMissing, setNameMissing] = React.useState(false);
   const copy = useOrderCopy();
   const {
     control,
@@ -295,11 +298,11 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(orderLinesInput),
-    defaultValues: { customer_id: start.customer?.id ?? 0, items: start.lines },
+    defaultValues: { customer_id: buyer?.isNew ? null : (start.customer?.id ?? 0), items: start.lines },
     mode: "onBlur",
   });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
-  const save = useSaveSalesOrder(source?.mode === "edit" ? source.order.id : source?.mode === "chat" ? { chatOrder: source.chat.id } : null);
+  const save = useSaveSalesOrder(source?.mode === "edit" ? source.order.id : chat ? { chatOrder: chat.id } : null);
   const listPrice = useListPriceFill();
 
   const [customer, setCustomer] = React.useState(start.customer);
@@ -330,9 +333,16 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
         }
       : undefined;
 
-  const pickCustomer = (item: ComboboxItem | null) => {
+  const changeBuyer = (next: Buyer) => {
+    setBuyer(next);
+    setNameMissing(false);
+    if (next.isNew !== buyer?.isNew) setValue("customer_id", next.isNew ? null : (next.known?.id ?? 0));
+  };
+  const pickCustomer = (item: ComboboxItem | null, row?: CustomerRow) => {
+    // whose LINE account it is was said of the one before
+    if (buyer) setBuyer({ ...buyer, known: row ?? null, link: false });
     // the address an order started with was for its own customer
-    if (source?.mode !== "chat" && start.shipTo && item && item.id !== customer?.id) setShipElsewhere(false);
+    if (!chat && start.shipTo && item && item.id !== customer?.id) setShipElsewhere(false);
     setCustomer(item);
     setValue("customer_id", item?.id ?? 0, { shouldValidate: true });
   };
@@ -357,7 +367,12 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
   const rootError = errors.items?.root?.message ?? errors.items?.message;
 
   // one submit → one un-keyed request, never retried; what is left blank is left out
-  const onSubmit = (values: FormValues) => {
+  const onSubmit = ({ customer_id, ...values }: FormValues) => {
+    if (buyer?.isNew && !buyer.name.trim()) {
+      setNameMissing(true);
+      document.getElementById("so-buyer-name")?.focus();
+      return;
+    }
     let shipTo;
     if (shipElsewhere) {
       const parsed = parseShipTo(shipForm);
@@ -371,7 +386,8 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
     }
     // DIRECT and "the customer's details" are the API defaults: the request then stays as it always was.
     const told = Object.fromEntries(Object.entries(details).filter(([, v]) => v.trim() !== ""));
-    save.mutate({ ...values, items: values.items.map(toApiLine), ...told, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}), ...(fee ? { delivery_fee: fee } : {}) }, {
+    const who = chat && buyer ? buyerInput(buyer, customer_id, chat, shipElsewhere ? shipForm : null, shipTo) : { customer_id: customer_id ?? 0 };
+    save.mutate({ ...who, items: values.items.map(toApiLine), ...told, ...(channel !== "DIRECT" ? { sales_channel: channel } : {}), ...(shipTo ? { ship_to: shipTo } : {}), ...(fee ? { delivery_fee: fee } : {}) }, {
       onSuccess: (data) => {
         const order = data.so_number ?? t("sales.draft");
         toast.success(t(editing ? "sales.updatedToast" : "sales.createdToast", { order }), { description: t("sales.createdHint") });
@@ -386,19 +402,28 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
   };
 
   const apiErr = save.isError && isApiError(save.error) ? save.error : null;
+  const customerField = (
+    <CustomerField
+      value={customer}
+      onPick={pickCustomer}
+      onNew={buyer ? () => changeBuyer({ ...buyer, isNew: true, link: true }) : undefined}
+      hint={chat?.customer && customer?.id === chat.customer.id ? t(GUESSED_BY[chat.customer.why]) : undefined}
+      error={errors.customer_id?.message}
+    />
+  );
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4">
       {source?.mode === "repeat" ? (
         <p className="rounded-[var(--r-md)] bg-[var(--accent-subtle)] p-3 text-[13px]">{t("sales.repeatNote", { order: source.order.so_number ?? "" })}</p>
       ) : null}
-      <CustomerField
-        value={customer}
-        onPick={pickCustomer}
-        person={start.person}
-        hint={source?.mode === "chat" && source.chat.customer && customer?.id === source.chat.customer.id ? t(GUESSED_BY[source.chat.customer.why]) : undefined}
-        error={errors.customer_id?.message}
-      />
+      {chat && buyer ? (
+        <ChatBuyer chat={chat} buyer={buyer} onChange={changeBuyer} shipTo={shipElsewhere ? shipForm : null} nameMissing={nameMissing}>
+          {customerField}
+        </ChatBuyer>
+      ) : (
+        customerField
+      )}
       <ChannelSelect id="so-channel" value={channel} onChange={setChannel} />
 
       {/* C1: where this order ships (default: the customer's own details, copied when the order is created) */}
@@ -487,7 +512,7 @@ export function OrderForm({ source, onClose, onSaved }: { source: OrderSource | 
       </Labelled>
 
       {/* D-R5-1: an inline summary, not a review step */}
-      <OrderSummary partyLabel={t("sales.customer")} partyName={customer?.label ?? null} lines={items ?? []} grandTotal={grandTotal} note={t("sales.draftNote")} />
+      <OrderSummary partyLabel={t("sales.customer")} partyName={buyer?.isNew ? buyer.name.trim() || null : (customer?.label ?? null)} lines={items ?? []} grandTotal={grandTotal} note={t("sales.draftNote")} />
 
       {rootError ? <ActionError message={copy(formMessage(rootError))} /> : null}
       {apiErr ? (

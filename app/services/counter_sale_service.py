@@ -34,6 +34,7 @@ from app.core.exceptions import AppException
 from app.core.money import Line, document_totals, line_amount, round_money, share_discount
 from app.core.unit_of_work import UnitOfWork
 from app.models import (
+    WALK_IN_NAME,
     AuditLog,
     CompanyProfile,
     CounterQuickProduct,
@@ -70,7 +71,6 @@ from app.services import (
 from app.services.adjustment_visibility import is_admin
 from app.services.company_profile_service import PROFILE_ID
 
-WALK_IN_NAME = "ลูกค้าทั่วไป"
 QUICK_PRODUCTS = 6
 QUICK_DAYS = 90
 FOUND_PRODUCTS = 8
@@ -208,7 +208,8 @@ def _walk_in_customer(db: Session) -> Customer:
     if found is None:
         named = db.scalar(select(func.min(Customer.id)).where(Customer.customer_name == WALK_IN_NAME))
         if named is not None:
-            db.execute(update(Customer).where(Customer.id == named).values(is_walk_in=True)
+            db.execute(update(Customer).where(Customer.id == named)
+                       .values(is_walk_in=True, line_user_id=None, line_linked_at=None, line_unfollowed_at=None)
                        .execution_options(synchronize_session=False))
         else:
             db.execute(insert(Customer).values(customer_name=WALK_IN_NAME, customer_type="INDIVIDUAL", is_walk_in=True)

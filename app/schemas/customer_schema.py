@@ -136,6 +136,8 @@ class CustomerResponse(BaseModel):
     # is never returned). NONE / LINKED / BLOCKED (they blocked the shop's OA).
     line_status: Literal["NONE", "LINKED", "BLOCKED"] | None = "NONE"
     line_linked_at: datetime | None = None
+    # The walk-in customer: many people under one name, so never linked to LINE.
+    stands_for_everybody: bool = False
     # C1 (PDPA): True when contact details of a person were left out because
     # the viewer does not need them (warehouse staff; see customer_view).
     personal_data_hidden: bool = False

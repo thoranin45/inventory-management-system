@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { bffJson } from "@/lib/api/browser";
 import {
   completeFulfillmentInput,
+  createChatSalesOrderInput,
   createSalesOrderInput,
   customerListEnvelope,
   deliveryInput,
@@ -23,6 +24,7 @@ import {
   shippingLabelDataEnvelope,
   shipToInput,
   type CompleteFulfillmentInput,
+  type CreateChatSalesOrderInput,
   type CreateSalesOrderInput,
   type CustomerRow,
   type DeliveryInput,
@@ -142,9 +144,10 @@ function useSalesInvalidation() {
 export function useSaveSalesOrder(target: number | null | { chatOrder: number }) {
   const invalidate = useSalesInvalidation();
   const qc = useQueryClient();
-  return useMutation<SalesMutationResult, unknown, CreateSalesOrderInput>({
+  const fromChat = target !== null && typeof target !== "number";
+  return useMutation<SalesMutationResult, unknown, CreateSalesOrderInput | CreateChatSalesOrderInput>({
     mutationFn: async (input) => {
-      const json = createSalesOrderInput.parse(input);
+      const json = (fromChat ? createChatSalesOrderInput : createSalesOrderInput).parse(input);
       const env =
         target === null
           ? await bffJson("/api/bff/sales-orders", salesMutationEnvelope, { method: "POST", json })
@@ -156,7 +159,8 @@ export function useSaveSalesOrder(target: number | null | { chatOrder: number })
     retry: false,
     onSuccess: (data) => {
       invalidate(data.sales_order_id);
-      if (target !== null && typeof target !== "number") {
+      if (fromChat) {
+        void qc.invalidateQueries({ queryKey: queryKeys.customers.all });
         void qc.invalidateQueries({ queryKey: queryKeys.chatOrders.all });
         void qc.invalidateQueries({ queryKey: queryKeys.attentionBell });
       }

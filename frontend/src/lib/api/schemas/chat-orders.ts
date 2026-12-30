@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Tone } from "@/lib/status";
 import type { AddressPartsValue } from "@/lib/thai-address";
 import { apiEnvelope, decimalString, paginated } from "./common";
+import { customerRowSchema } from "./sales";
 
 /** Orders customers wrote in a chat (Admin only). Mirrors app/services/chat_order_service.py. */
 
@@ -16,6 +17,8 @@ export const chatOrderSchema = z.object({
   /** the name of the key it came in with */
   source: z.string(),
   sender_name: z.string().nullish(),
+  /** what they call themselves in LINE, when they signed in on the order page */
+  line_name: z.string().nullish(),
   phone: z.string().nullish(),
   address: z.string().nullish(),
   note: z.string().nullish(),
@@ -45,7 +48,9 @@ const guessSchema = z.object({
 });
 
 export const chatOrderDetailSchema = chatOrderSchema.extend({
-  customer: z.object({ id: z.number(), customer_name: z.string(), why: z.enum(["LINE", "BEFORE", "PHONE"]) }).nullable(),
+  /** it came from a LINE account that can be linked to its customer */
+  line_account: z.boolean().nullish(),
+  customer: customerRowSchema.extend({ why: z.enum(["LINE", "BEFORE", "PHONE"]) }).nullable(),
   guesses: z.array(guessSchema),
 });
 /** With the address in the fields of the form, as far as it could be read (useChatOrder). */

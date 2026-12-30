@@ -4,6 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from app.core.thai_address import AddressParts, checked_length
+from app.schemas.sales_order_schema import SalesOrderCreate
+
 ChatChannel = Literal["LINE", "FACEBOOK", "OTHER"]
 
 
@@ -44,6 +47,45 @@ class ChatOrderReceive(BaseModel):
     def _says_something(self):
         if self.message is None and not self.lines:
             raise ValueError("Send the message, the lines, or both")
+        return self
+
+
+class ChatContact(BaseModel):
+    """What the customer told us with the order, to keep with the customer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phone: Text = Field(default=None, max_length=50)
+    address_parts: AddressParts | None = None
+
+    @model_validator(mode="after")
+    def _printed_length(self):
+        checked_length("address", self.address_parts, 500)
+        return self
+
+
+class ChatBuyer(ChatContact):
+    """Somebody (a person) who orders for the first time."""
+
+    customer_name: Annotated[str, BeforeValidator(_clean)] = Field(max_length=255)
+
+
+class ChatSalesOrderCreate(SalesOrderCreate):
+    """The draft a chat order becomes, for a customer we have or one made with it."""
+
+    customer_id: int | None = Field(default=None, gt=0)
+    new_customer: ChatBuyer | None = None
+    customer_contact: ChatContact | None = Field(
+        default=None, description="Kept with the customer where the phone number or the address is still empty")
+    link_line: bool = Field(default=False, description="The LINE account the order came from is this customer's: "
+                                                       "it sees their bills from now on")
+
+    @model_validator(mode="after")
+    def _one_customer(self):
+        if (self.customer_id is None) == (self.new_customer is None):
+            raise ValueError("Choose a customer or add a new one")
+        if self.new_customer and self.customer_contact:
+            raise ValueError("A new customer brings their own contact details")
         return self
 
 
