@@ -59,7 +59,7 @@ function Loaded({ e }: { e: EmployeeDetail }) {
           <div className="min-w-0">
             <p className="text-[13px] text-[var(--muted)]"><span className="mono">{e.employee_code}</span>{e.position ? ` · ${e.position}` : ""}</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-[24px] font-semibold tracking-[-0.01em]">{e.title}{e.full_name}</h1>
+              <h1 className="text-[24px] font-semibold tracking-[-0.01em]">{e.full_name}</h1>
               <OwnerBadge kind={e.kind} />
               <StatusBadge tone={e.is_active ? "success" : "neutral"} label={t(e.is_active ? "payroll.working" : "payroll.left")} />
             </div>

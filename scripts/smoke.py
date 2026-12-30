@@ -60,8 +60,8 @@ def _auth_headers(ctx):
 
 
 _ME_REQUIRED = {"id", "username", "role", "is_active"}
-# Go-live G2 added must_change_password; older APIs (a rollback) omit it.
-_ME_ALLOWED = _ME_REQUIRED | {"must_change_password"}
+# Go-live G2 added must_change_password, payroll can_see_pay; older APIs (a rollback) omit them.
+_ME_ALLOWED = _ME_REQUIRED | {"must_change_password", "can_see_pay"}
 
 
 def _check_auth_me(ctx):

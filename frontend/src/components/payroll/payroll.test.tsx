@@ -39,7 +39,7 @@ const owner = {
   end_date: null, is_active: true, current_rate: rate,
 };
 const detail = {
-  ...owner, title: null, first_name: "ธร", last_name: "ทดสอบ", national_id: "1101700230708", phone: null, address: null, bank_name: null, bank_account_no: null,
+  ...owner, full_name: "นายธร ทดสอบ", title: "นาย", first_name: "ธร", last_name: "ทดสอบ", national_id: "1101700230708", phone: null, address: null, bank_name: null, bank_account_no: null,
   user_id: null, username: null, notes: null, rates: [{ ...rate, can_remove: false, can_correct: false }], can_delete: false, kind_locked: true, payments: [],
 };
 const item = {
@@ -130,6 +130,7 @@ describe("the register", () => {
     show(<EmployeePage id={1} />);
     expect(await screen.findByText("x-xxxx-xxxxx-70-8")).toBeInTheDocument();
     expect(screen.queryByText(/1101700230708/)).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^นายธร ทดสอบ$/); // the title is part of the name
     expect(screen.getByText("A confirmed pay run used it")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Correct" })).toBeNull();
   });

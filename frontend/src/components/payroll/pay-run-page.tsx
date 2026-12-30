@@ -132,7 +132,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
           </div>
           <div className="ml-auto text-right">
             <div className="text-[12px] text-[var(--muted)]">{t(run.status === "PAID" ? "payroll.totalPaid" : "payroll.totalToPay")}</div>
-            <div className="tnum text-[28px] font-semibold tracking-[-0.01em]"><MoneyDisplay value={run.net_total} /></div>
+            <div className="tnum text-[26px] font-semibold tracking-[-0.01em]"><MoneyDisplay value={run.net_total} /></div>
           </div>
         </header>
         <div className="flex flex-col gap-4 px-6 py-4 max-[559.98px]:px-4">
