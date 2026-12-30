@@ -18,8 +18,9 @@ export interface GoodsRow {
   /** the product code, its lots, how it is tracked */
   under?: React.ReactNode;
   ordered: React.ReactNode;
-  price: React.ReactNode;
-  total: React.ReactNode;
+  /** none of the rows has these when goods only move */
+  price?: React.ReactNode;
+  total?: React.ReactNode;
 }
 
 const PROGRESS = { all: "font-medium text-[var(--success)]", part: "font-medium text-[var(--warning)]", none: "text-[var(--muted)]" };
@@ -36,12 +37,12 @@ export interface FootLine {
 }
 
 /** The lines of a document, with what they come to under them. */
-export function LinesPart({ title, foot, note, children }: { title: string; foot: FootLine[]; note?: React.ReactNode; children: React.ReactNode }) {
+export function LinesPart({ title, foot = [], note, children }: { title: string; foot?: FootLine[]; note?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="@container">
       <table className="tnum w-full border-collapse text-[13px]">{children}</table>
       {/* not table feet: the label may be wider than the columns above it */}
-      <dl className="tnum flex flex-col items-end gap-1 px-6 py-3 text-[13px]">
+      <dl className="tnum flex flex-col items-end gap-1 px-6 py-3 text-[13px] empty:hidden">
         {foot.map((f, i) => (
           <div key={f.label} className={cn("flex items-baseline gap-6", f.strong || i === foot.length - 1 ? "font-semibold" : "text-[var(--muted)]")}>
             <dt>{f.label}</dt>
@@ -49,7 +50,7 @@ export function LinesPart({ title, foot, note, children }: { title: string; foot
           </div>
         ))}
       </dl>
-      {note ? <p className="px-6 pb-3 text-[12px] text-[var(--muted)]">{note}</p> : null}
+      {note ? <div className={cn("px-6 pb-3 text-[12px] text-[var(--muted)]", foot.length === 0 && "pt-3")}>{note}</div> : null}
     </section>
   );
 }
@@ -69,11 +70,12 @@ export function GoodsTable({
   quantity?: string;
   rows: GoodsRow[];
   columns?: GoodsColumn[];
-  foot: FootLine[];
+  foot?: FootLine[];
   note?: React.ReactNode;
 }) {
   const t = useT();
   const heading = title ?? t("docPage.goods");
+  const priced = rows.some((row) => row.total !== undefined);
   return (
     <LinesPart title={heading} foot={foot} note={note}>
       <thead>
@@ -81,20 +83,24 @@ export function GoodsTable({
           <th scope="col" className={cn(TH, "pl-6 text-left")}>
             {heading}
           </th>
-          <th scope="col" className={cn(TH, "hidden @min-[600px]:table-cell")}>
+          <th scope="col" className={cn(TH, priced ? "hidden @min-[600px]:table-cell" : "last:pr-6")}>
             {quantity ?? t("docPage.colOrdered")}
           </th>
           {columns.map((c) => (
-            <th key={c.label} scope="col" className={TH}>
+            <th key={c.label} scope="col" className={cn(TH, "last:pr-6")}>
               {c.label}
             </th>
           ))}
-          <th scope="col" className={cn(TH, "hidden @min-[600px]:table-cell")}>
-            {t("docPage.colPrice")}
-          </th>
-          <th scope="col" className={cn(TH, "pr-6")}>
-            {t("docPage.colTotal")}
-          </th>
+          {priced ? (
+            <>
+              <th scope="col" className={cn(TH, "hidden @min-[600px]:table-cell")}>
+                {t("docPage.colPrice")}
+              </th>
+              <th scope="col" className={cn(TH, "pr-6")}>
+                {t("docPage.colTotal")}
+              </th>
+            </>
+          ) : null}
         </tr>
       </thead>
       <tbody>
@@ -104,21 +110,27 @@ export function GoodsTable({
               <div className="font-medium">{row.name}</div>
               {/* its line is there before the product codes are */}
               {row.under ? <div className="min-h-[1.5em] text-[12px] text-[var(--muted)]">{row.under}</div> : null}
-              <div className="mt-1 text-[12px] @min-[600px]:hidden">
-                {row.ordered} × {row.price}
-              </div>
+              {priced ? (
+                <div className="mt-1 text-[12px] @min-[600px]:hidden">
+                  {row.ordered} × {row.price}
+                </div>
+              ) : null}
             </td>
-            <td className={cn(TD, "hidden @min-[600px]:table-cell")}>{row.ordered}</td>
+            <td className={cn(TD, priced ? "hidden @min-[600px]:table-cell" : "last:pr-6")}>{row.ordered}</td>
             {columns.map((c) => {
               const { text, state } = c.cell(i);
               return (
-                <td key={c.label} className={cn(TD, PROGRESS[state])}>
+                <td key={c.label} className={cn(TD, "last:pr-6", PROGRESS[state])}>
                   {text}
                 </td>
               );
             })}
-            <td className={cn(TD, "hidden whitespace-nowrap @min-[600px]:table-cell")}>{row.price}</td>
-            <td className={cn(TD, "whitespace-nowrap pr-6 font-medium")}>{row.total}</td>
+            {priced ? (
+              <>
+                <td className={cn(TD, "hidden whitespace-nowrap @min-[600px]:table-cell")}>{row.price}</td>
+                <td className={cn(TD, "whitespace-nowrap pr-6 font-medium")}>{row.total}</td>
+              </>
+            ) : null}
           </tr>
         ))}
       </tbody>

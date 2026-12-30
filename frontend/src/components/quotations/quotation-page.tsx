@@ -4,7 +4,7 @@ import * as React from "react";
 import { Ban, Pencil, RefreshCw, ThumbsDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { FinanceDocument, FinancePage, useAdminId, useGoTo, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useGoTo, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -128,7 +128,7 @@ function Loaded({ q }: { q: QuotationDetail }) {
   const vatOn = vatRegistered(q.seller_snapshot, q.vat_amount);
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={q.status}
         badge={<QuotationStatusBadge status={q.status} isExpired={q.is_expired} />}
@@ -174,7 +174,7 @@ function Loaded({ q }: { q: QuotationDetail }) {
         <Sections>
           <Notes title={t("quotations.notes")} text={q.notes} />
         </Sections>
-      </FinancePage>
+      </SheetPage>
       {question}
       <QuotationFormDrawer open={editing} onOpenChange={(open) => (open ? undefined : close())} draft={draft} onSaved={close} />
     </>

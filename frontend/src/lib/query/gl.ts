@@ -227,9 +227,10 @@ export function useJournalEntries(query: Query, enabled: boolean) {
   });
 }
 
-export function useJournalEntry(id: number) {
+export function useJournalEntry(id: number | null) {
   return useQuery<JournalEntryDetail>({
-    queryKey: queryKeys.gl.journalEntry(id),
+    queryKey: queryKeys.gl.journalEntry(id ?? 0),
+    enabled: id !== null,
     queryFn: async ({ signal }) => (await bffJson(`/api/bff/gl/journal-entries/${id}`, journalEntryEnvelope, { signal })).data,
     retry: RETRY_ONCE_NOT_AUTH,
   });

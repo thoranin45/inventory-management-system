@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 
-import type { DocKind, PageKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
 import {
   documentHref,
   followTrail,
@@ -144,7 +144,7 @@ export function useNeighbours(stop: TrailStop) {
 }
 
 /** For a list whose rows open a page: notes the list, then goes there. */
-export function useOpenDocument(kind: PageKind) {
+export function useOpenDocument(kind: DocKind) {
   const router = useRouter();
   return (id: number, rows: { id: number }[] = []) => {
     startTrail(kind, rows);
@@ -158,7 +158,7 @@ export function useOpenDocument(kind: PageKind) {
  */
 export function useShowSaved(page: TrailStop | null) {
   const router = useRouter();
-  return (kind: PageKind, id: number) => {
+  return (kind: DocKind, id: number) => {
     if (page && same(page, { kind, id })) return;
     if (page) followTrail();
     else startTrail(kind);

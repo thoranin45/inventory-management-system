@@ -38,7 +38,13 @@ export function formatQty(value: DecimalString | number | null | undefined): str
 
 /** The same number without decimals that are zero: "20.000" → "20", "1.500" → "1.5". Exact too. */
 export function formatPlainQty(value: DecimalString | number | null | undefined): string {
-  return formatQty(value).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return withoutZeros(formatQty(value));
+}
+const withoutZeros = (quantity: string) => quantity.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+
+/** A quantity change with its sign, without decimals that are zero: "+12", "−0.005". */
+export function formatPlainDelta(value: DecimalString | null | undefined): string {
+  return withoutZeros(formatQtyDelta(value));
 }
 
 /**

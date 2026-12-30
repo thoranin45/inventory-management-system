@@ -141,7 +141,7 @@ describe("BFF allow-list", () => {
   });
 
   it("allows the history and the notes of a document with a page, and nothing wider", () => {
-    for (const type of ["SALES_ORDER", "PURCHASE_ORDER", "QUOTATION", "INVOICE", "ADJUSTMENT_NOTE", "BILLING_NOTE", "PAYMENT_RECEIPT", "SUPPLIER_BILL", "PAYMENT_VOUCHER"]) {
+    for (const type of ["SALES_ORDER", "PURCHASE_ORDER", "QUOTATION", "INVOICE", "ADJUSTMENT_NOTE", "BILLING_NOTE", "PAYMENT_RECEIPT", "SUPPLIER_BILL", "PAYMENT_VOUCHER", "TRANSFER", "STOCK_ADJUSTMENT", "JOURNAL_ENTRY"]) {
       expect(isAllowed("GET", `documents/${type}/7/trail`)).toBe(true);
       expect(isAllowed("POST", `documents/${type}/7/notes`)).toBe(true);
       expect(isAllowed("POST", `documents/${type}/7/trail`)).toBe(false);
@@ -149,7 +149,7 @@ describe("BFF allow-list", () => {
       expect(isAllowed("DELETE", `documents/${type}/7/notes`)).toBe(false);
       expect(isAllowed("GET", `documents/${type}/x/trail`)).toBe(false);
     }
-    expect(isAllowed("GET", "documents/JOURNAL_ENTRY/7/trail")).toBe(false);
+    expect(isAllowed("GET", "documents/COUNTER_SALE/7/trail")).toBe(false);
     expect(isAllowed("GET", "documents/INVOICES/7/trail")).toBe(false);
     expect(isAllowed("GET", "documents/INVOICE/7/trail/extra")).toBe(false);
   });

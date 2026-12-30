@@ -46,6 +46,9 @@ const LIST_PATH: Record<DocKind, string> = {
   PAYMENT_RECEIPT: "/payment-receipts",
   SUPPLIER_BILL: "/supplier-bills",
   PAYMENT_VOUCHER: "/payment-vouchers",
+  TRANSFER: "/transfers",
+  STOCK_ADJUSTMENT: "/stock-adjustments",
+  JOURNAL_ENTRY: "/journal",
 };
 export const listPath = (kind: DocKind) => LIST_PATH[kind];
 export const documentHref = (kind: DocKind, id: number) => `${LIST_PATH[kind]}/${id}`;

@@ -3,7 +3,7 @@
 import { Ban, Trash2 } from "lucide-react";
 
 import { DocLink } from "@/components/document-page/doc-trail";
-import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type FootLine } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -89,7 +89,7 @@ function Loaded({ bill }: { bill: BillDetail }) {
   ];
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={bill.status}
         badge={
@@ -119,7 +119,7 @@ function Loaded({ bill }: { bill: BillDetail }) {
         <Folded>
           <LedgerSection type="SUPPLIER_BILL" id={bill.id} status={bill.status} card />
         </Folded>
-      </FinancePage>
+      </SheetPage>
       {payables.drawers}
       {question}
     </>

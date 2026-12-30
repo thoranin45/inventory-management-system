@@ -129,6 +129,7 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
           }
           status={
             <StatusCard
+              kind="PURCHASE_ORDER"
               steps={STEPS}
               status={status}
               history={history}

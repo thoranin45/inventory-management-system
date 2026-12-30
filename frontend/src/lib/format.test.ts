@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatQty, formatPlainQty, formatQtyDelta, formatShortDateTime, formatMoney, formatCount, qtyScaleAnomaly, formatFileSize, shortReceiptRef } from "./format";
+import { formatQty, formatPlainDelta, formatPlainQty, formatQtyDelta, formatShortDateTime, formatMoney, formatCount, qtyScaleAnomaly, formatFileSize, shortReceiptRef } from "./format";
 import { sumDecimals, compareDecimals, isZero, ratio } from "./decimal";
 
 describe("formatQty — Concept B fixed 3-decimal inventory quantity, exact (D-R4-1)", () => {
@@ -124,6 +124,13 @@ describe("Decimal-safe helpers (scaled BigInt, no parseFloat)", () => {
   it("ratio for a bar width, clamped end conversion", () => {
     expect(ratio("6172.000", "6892.000")).toBeCloseTo(0.8955, 3);
     expect(ratio("5", "0")).toBe(0);
+  });
+});
+
+describe("formatPlainDelta", () => {
+  it("keeps the sign and leaves out decimals that are zero", () => {
+    expect(["12.000", "-0.200", "-0.005", "0.000", "1200.500"].map(formatPlainDelta)).toEqual(["+12", "−0.2", "−0.005", "0", "+1,200.5"]);
+    expect(formatPlainDelta(null)).toBe("—");
   });
 });
 

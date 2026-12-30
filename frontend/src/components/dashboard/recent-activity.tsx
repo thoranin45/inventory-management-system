@@ -52,11 +52,11 @@ function WhenCell({ row, t, locale }: { row: LedgerItem; t: T; locale: Locale })
   );
 }
 
-/** The source document; list pages open filtered to it, anything else is shown as text. */
+/** The source document, which leads to its page; anything else is shown as text. */
 function Reference({ row, t }: { row: LedgerItem; t: T }) {
   const link = sourceLink(row);
   const label = sourceLabelText(t, row);
-  return link.kind === "list" ? (
+  return link.href ? (
     <Link
       href={link.href}
       title={label}

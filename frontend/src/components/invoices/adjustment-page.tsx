@@ -2,7 +2,7 @@
 
 import { Ban, Trash2 } from "lucide-react";
 
-import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -97,7 +97,7 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
   const vatOn = vatRegistered(note.seller_snapshot, note.vat_amount);
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={note.status}
         badge={<FinanceStatusBadge status={note.status} />}
@@ -144,7 +144,7 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
         <Folded>
           <LedgerSection type="ADJUSTMENT_NOTE" id={note.id} status={note.status} card />
         </Folded>
-      </FinancePage>
+      </SheetPage>
       {finance.drawers}
       {question}
     </>

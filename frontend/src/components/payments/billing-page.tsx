@@ -3,7 +3,7 @@
 import { Ban, Trash2 } from "lucide-react";
 
 import { DocumentsTable } from "@/components/document-page/documents-table";
-import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { linkedNumber } from "@/components/document-page/kinds";
 import { Notes, Sections, type Fact } from "@/components/document-page/parts";
@@ -79,7 +79,7 @@ function Loaded({ note }: { note: BillingDetail }) {
   ];
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={note.status}
         badge={<FinanceStatusBadge status={note.status} />}
@@ -121,7 +121,7 @@ function Loaded({ note }: { note: BillingDetail }) {
         <Sections>
           <Notes title={t("payments.notes")} text={note.notes} />
         </Sections>
-      </FinancePage>
+      </SheetPage>
       {finance.drawers}
       {question}
     </>

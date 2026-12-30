@@ -2,7 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Banknote, ChevronRight, ClipboardList, FileMinus, FileText, ReceiptText, ShoppingCart } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Banknote,
+  ChevronRight,
+  ClipboardList,
+  ClipboardPen,
+  FileMinus,
+  FileText,
+  NotebookText,
+  ReceiptText,
+  ShoppingCart,
+} from "lucide-react";
 
 import type { DocKind, LinkedDocument } from "@/lib/api/schemas/document-trail";
 import { useT } from "@/lib/i18n/client";
@@ -22,6 +33,9 @@ const ICON: Record<DocKind, Icon> = {
   PAYMENT_RECEIPT: Banknote,
   SUPPLIER_BILL: ReceiptText,
   PAYMENT_VOUCHER: Banknote,
+  TRANSFER: ArrowLeftRight,
+  STOCK_ADJUSTMENT: ClipboardPen,
+  JOURNAL_ENTRY: NotebookText,
 };
 
 const TONE: Record<Tone, string> = {

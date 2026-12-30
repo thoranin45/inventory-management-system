@@ -38,8 +38,7 @@ const LIST_KEY: Record<AttachmentDocument, readonly string[]> = {
   SUPPLIER_BILL: [...queryKeys.bills.all, "list"],
   PAYMENT_VOUCHER: [...queryKeys.vouchers.all, "list"],
   PAYMENT_RECEIPT: [...queryKeys.receipts.all, "list"],
-  // the request's own history names its files too
-  STOCK_ADJUSTMENT: queryKeys.stockAdjustmentRequests.all,
+  STOCK_ADJUSTMENT: [...queryKeys.stockAdjustmentRequests.all, "list"],
   JOURNAL_ENTRY: [...queryKeys.gl.all, "journal"],
   SALES_ORDER: [...queryKeys.sales.all, "list"],
 };
@@ -48,6 +47,7 @@ function filesChanged(qc: QueryClient, type: AttachmentDocument) {
   // every document: the same file elsewhere is named on both sides
   void qc.invalidateQueries({ queryKey: queryKeys.attachments.all });
   void qc.invalidateQueries({ queryKey: LIST_KEY[type] });
+  void qc.invalidateQueries({ queryKey: queryKeys.documentTrails(type) }); // it says who attached and removed what
   void qc.invalidateQueries({ queryKey: queryKeys.audit.all });
 }
 

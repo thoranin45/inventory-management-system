@@ -5,7 +5,7 @@ import * as React from "react";
 import { useShowSaved } from "@/components/document-page/doc-trail";
 import { BillingFormDrawer } from "@/components/payments/billing-form";
 import { PaymentDialog, type PaymentPreset } from "@/components/payments/receipt-form";
-import type { PageKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
 import type { AdjustmentDetail } from "@/lib/api/schemas/invoices";
 import type { BillingDetail } from "@/lib/api/schemas/payments";
 import type { TrailStop } from "@/lib/doc-trail";
@@ -30,7 +30,7 @@ export function useFinanceDrawers(page: TrailStop | null = null) {
   const [billingDraft, setBillingDraft] = React.useState<BillingDetail | null>(null);
   const close = (v: boolean) => (v ? undefined : setOpen(null));
 
-  const goTo = (kind: PageKind, id: number) => {
+  const goTo = (kind: DocKind, id: number) => {
     setOpen(null);
     show(kind, id);
   };

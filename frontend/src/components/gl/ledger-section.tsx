@@ -34,7 +34,7 @@ export function LedgerSection({
   const { Section } = inPanel;
   const { Row } = card ? onPage : inPanel;
   const entry = (entryId: number, number: string | null) => (
-    <Link href={`/journal?open=${entryId}`} className="mono underline">
+    <Link href={`/journal/${entryId}`} className="mono underline">
       {number}
     </Link>
   );

@@ -68,7 +68,8 @@ const R4_SCOPE = [
   "components/transfers/transfer-receiving-console.tsx",
   "components/transfers/transfer-route.tsx",
   "components/stock-adjustments/exact-balance-picker.tsx",
-  "components/stock-adjustments/request-detail.tsx",
+  "app/(app)/stock-adjustments/[id]/page.tsx",
+  "components/stock-adjustments/request-page.tsx",
   "components/stock-adjustments/request-form.tsx",
   "components/stock-adjustments/request-list.tsx",
 ];
@@ -133,6 +134,10 @@ const R5_SCOPE = [
   "components/payables/bill-page.tsx",
   "components/payables/voucher-page.tsx",
   "components/payables/voucher-form.tsx",
+  "app/(app)/journal/[id]/page.tsx",
+  "components/gl/entry-page.tsx",
+  "components/gl/entry-accounts.tsx",
+  "components/gl/reverse-dialog.tsx",
   "components/ui/fold.tsx",
   "components/document-page/finance-page.tsx",
   "components/document-page/documents-table.tsx",
@@ -217,9 +222,8 @@ const R6_SCOPE = [
   "components/inventory-ledger/ledger-filters.tsx",
   "components/inventory-ledger/ledger-view.tsx",
   "components/transfers/create-transfer.tsx",
-  "components/transfers/transfer-actions.tsx",
-  "components/transfers/transfer-detail.tsx",
-  "components/transfers/transfer-lifecycle.tsx",
+  "app/(app)/transfers/[id]/page.tsx",
+  "components/transfers/transfer-page.tsx",
   "components/transfers/transfers-view.tsx",
 ];
 

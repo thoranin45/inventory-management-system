@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { nextPurchaseStep, canCancelPurchase } from "@/components/purchase-orders/next-step";
-import type { LinkedDocument, LinkedKind } from "@/lib/api/schemas/document-trail";
+import type { LinkedDocument, DocKind } from "@/lib/api/schemas/document-trail";
 import { canCancelSale, canReturn, currentInvoice, nextSalesStep } from "./next-step";
 
-const doc = (kind: LinkedKind, id: number, over: Partial<LinkedDocument> = {}): LinkedDocument => ({
+const doc = (kind: DocKind, id: number, over: Partial<LinkedDocument> = {}): LinkedDocument => ({
   kind, id, number: `N-${id}`, status: "ISSUED", amount: "100.00", balance: "100.00", payment_status: "UNPAID", is_overdue: false, due_date: "2027-01-17", ...over,
 });
 const DRAFT = { status: "DRAFT", number: null, balance: null, payment_status: null };

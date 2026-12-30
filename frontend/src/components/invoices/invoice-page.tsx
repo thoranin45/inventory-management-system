@@ -4,7 +4,7 @@ import * as React from "react";
 import { Ban, FileMinus, Trash2 } from "lucide-react";
 
 import { DocLink } from "@/components/document-page/doc-trail";
-import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type FootLine } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
@@ -105,7 +105,7 @@ function Loaded({ invoice }: { invoice: InvoiceDetail }) {
   const vatOn = vatRegistered(invoice.seller_snapshot, invoice.vat_amount);
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={invoice.status}
         badge={
@@ -163,7 +163,7 @@ function Loaded({ invoice }: { invoice: InvoiceDetail }) {
             </Folded>
           </div>
         )}
-      </FinancePage>
+      </SheetPage>
       {finance.drawers}
       {question}
     </>

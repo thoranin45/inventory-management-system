@@ -3,12 +3,12 @@
 import * as React from "react";
 import { Ban, Check } from "lucide-react";
 
-import { useStatusLabel } from "@/components/orders/status-label";
-import type { HistoryEvent } from "@/lib/api/schemas/document-trail";
+import type { DocKind, HistoryEvent } from "@/lib/api/schemas/document-trail";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
+import { useKindStatus } from "./kinds";
 
 /** One step of the line. It may stand for several statuses of the document. */
 export interface Step {
@@ -26,7 +26,7 @@ export interface StepState {
   skipped: boolean;
 }
 
-/** It ended before the last step: called off, or turned down by the customer. */
+/** It ended before the last step: called off, or turned down. */
 const STOPPED = ["CANCELLED", "VOID", "REJECTED"];
 
 /** Where the document stands on the line. One that was stopped keeps the steps it had reached. */
@@ -56,9 +56,21 @@ export function stepStates(steps: readonly Step[], status: string, history: read
  * where the document is, and the other names are left to a screen reader. One that
  * was stopped has no steps left to show: it says who stopped it, and when.
  */
-export function StatusLine({ steps, status, history, label }: { steps: readonly Step[]; status: string; history: readonly HistoryEvent[]; label: string }) {
+export function StatusLine({
+  kind,
+  steps,
+  status,
+  history,
+  label,
+}: {
+  kind: DocKind;
+  steps: readonly Step[];
+  status: string;
+  history: readonly HistoryEvent[];
+  label: string;
+}) {
   const { t, locale } = useI18n();
-  const statusLabel = useStatusLabel();
+  const statusLabel = useKindStatus(kind);
   const stopped = STOPPED.includes(status);
   const end = stopped ? history.find((e) => e.document === null && e.to_status === status) : undefined;
   const line = (e: { username: string; at: string }) => `${e.username} · ${formatBusinessDateTime(e.at, locale)}`;
@@ -66,7 +78,7 @@ export function StatusLine({ steps, status, history, label }: { steps: readonly 
     return (
       <p className="flex flex-wrap items-center gap-x-2 px-6 pb-1 pt-4 text-[13px] text-[var(--danger)]">
         <Ban aria-hidden className="h-4 w-4 flex-none" />
-        <span className="font-semibold">{status === "REJECTED" ? t("docPage.quoteRejected") : statusLabel(status)}</span>
+        <span className="font-semibold">{statusLabel(status)}</span>
         {end ? <span className="tnum">{line(end)}</span> : null}
       </p>
     );

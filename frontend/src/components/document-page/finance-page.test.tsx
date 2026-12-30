@@ -32,7 +32,7 @@ vi.mock("@/components/documents/doc-preview", async (original) => ({
   DocPreview: () => null,
 }));
 
-import { FinanceDocument, FinancePage, useAdminId, useLeave } from "./finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave } from "./finance-page";
 import { OpenDocument } from "./frame";
 import type { Step } from "./status-line";
 
@@ -48,11 +48,11 @@ const event = (over: Partial<HistoryEvent>): HistoryEvent => ({
 const RECEIVED = event({ id: 3, username: "nok", at: "2026-12-20T03:00:00Z", action: "CREATE_RECEIPT", document: { kind: "PAYMENT_RECEIPT", id: 9, number: "RC-2026-0009" } });
 const ISSUED = event({ id: 2, action: "ISSUE_INVOICE", from_status: "DRAFT", to_status: "ISSUED" });
 
-const show = (over: Partial<React.ComponentProps<typeof FinancePage>> = {}) =>
+const show = (over: Partial<React.ComponentProps<typeof SheetPage>> = {}) =>
   render(
-    <FinancePage stop={INVOICE} status="ISSUED" badge={null} party="Acme Foods" total={{ label: "Total", value: "฿700.00" }} docs={[]} steps={STEPS} next="Do this" {...over}>
+    <SheetPage stop={INVOICE} status="ISSUED" badge={null} party="Acme Foods" total={{ label: "Total", value: "฿700.00" }} docs={[]} steps={STEPS} next="Do this" {...over}>
       <p>lines</p>
-    </FinancePage>,
+    </SheetPage>,
   );
 const steps = () => within(screen.getByRole("list", { name: "Status of the document" })).getAllByRole("listitem");
 
@@ -68,7 +68,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/invoices?q=mae");
 });
 
-describe("FinancePage", () => {
+describe("SheetPage", () => {
   it("the last step of a paid invoice says who took the money", () => {
     history = [RECEIVED, ISSUED, event({})];
     show({ at: "PAID" });

@@ -8,7 +8,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { isApiError } from "@/lib/api/errors";
-import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
+import type { HistoryEvent, DocKind } from "@/lib/api/schemas/document-trail";
 import { listPath, type TrailStop } from "@/lib/doc-trail";
 import { useT } from "@/lib/i18n/client";
 import { useDocumentTrail } from "@/lib/query/document-trail";
@@ -115,7 +115,7 @@ export function OpenDocument<T>({
   query,
   children,
 }: {
-  kind: PageKind;
+  kind: DocKind;
   id: number;
   query: { data: T | undefined; isError: boolean; error: unknown; refetch: () => unknown };
   children: (document: T) => React.ReactNode;
@@ -187,6 +187,7 @@ export function StepButtons<S extends string>({ next, actions }: { next: { main?
  * document that is made in one go has no steps: `caption` then says who made it and when.
  */
 export function StatusCard({
+  kind,
   steps,
   status,
   history,
@@ -197,6 +198,7 @@ export function StatusCard({
   buttons,
   menu,
 }: {
+  kind: DocKind;
   steps?: readonly Step[];
   status: string;
   history: readonly HistoryEvent[];
@@ -213,7 +215,7 @@ export function StatusCard({
   const t = useT();
   return (
     <section aria-label={label}>
-      {steps ? <StatusLine steps={steps} status={status} history={history} label={label} /> : null}
+      {steps ? <StatusLine kind={kind} steps={steps} status={status} history={history} label={label} /> : null}
       <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 pb-4", steps ? "pt-1" : "pt-4")}>
         <div aria-live="polite" className="min-w-0 flex-[1_1_260px]">
           {caption ? <div className="tnum text-[12px] text-[var(--muted)]">{caption}</div> : <span className="sr-only">{t("docPage.nextStep")}: </span>}

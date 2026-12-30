@@ -84,9 +84,6 @@ export function FileDrop({ onFiles, disabled = false, slim = false }: {
   );
 }
 
-const documentHref = (doc: OtherDocument) =>
-  doc.document_type === "JOURNAL_ENTRY" ? `/journal?open=${doc.id}` : sourceHref(doc.document_type, doc.id, doc.number);
-
 /** Other documents that hold the same file or record the same transfer: most often one thing entered twice. */
 export function AlsoOn({ slip, documents }: { slip: boolean; documents: OtherDocument[] }) {
   const t = useT();
@@ -97,7 +94,7 @@ export function AlsoOn({ slip, documents }: { slip: boolean; documents: OtherDoc
       <span>
         {t(slip ? "files.sameSlip" : "files.sameFile")}{" "}
         {documents.map((doc, index) => {
-          const href = documentHref(doc);
+          const href = sourceHref(doc.document_type, doc.id, doc.number);
           const label = doc.number ?? t("payables.draftRef", { id: doc.id });
           return (
             <React.Fragment key={`${doc.document_type}-${doc.id}`}>

@@ -138,33 +138,27 @@ export function isRedacted(row: LedgerItem): boolean {
 }
 
 /**
- * Where a row's source reference leads (D6: existing filtered list pages,
- * no cross-page drawers). Adjustment requests open in place, and only when
- * the backend says this viewer may see the detail.
+ * Where a row's source reference leads: the page of that document. A request to
+ * adjust stock only when the backend says this viewer may see it.
  */
-export type SourceLink =
-  | { kind: "adjustment"; requestId: number; label: string }
-  | { kind: "list"; href: string; label: string }
-  | { kind: "text"; label: string };
+export type SourceLink = { href: string | null; label: string };
 
 export function sourceLink(row: LedgerItem): SourceLink {
   const { type, id, number } = row.source;
   if (type === "STOCK_ADJUSTMENT_REQUEST") {
     const label = row.adjustment?.reference_number ?? number ?? `Request #${id}`;
     if (row.adjustment?.can_view_detail && row.adjustment.request_id !== null) {
-      return { kind: "adjustment", requestId: row.adjustment.request_id, label };
+      return { href: `/stock-adjustments/${row.adjustment.request_id}`, label };
     }
-    return { kind: "text", label };
+    return { href: null, label };
   }
-  const listPath: Record<string, string> = {
+  const page: Record<string, string> = {
     PURCHASE_ORDER: "/purchase-orders",
     SALES_ORDER: "/sales",
     INVENTORY_TRANSFER: "/transfers",
   };
-  if (type && listPath[type] && number) {
-    return { kind: "list", href: `${listPath[type]}?search=${encodeURIComponent(number)}`, label: number };
-  }
-  if (row.movement_type === "STOCK_ADJUST") return { kind: "text", label: "Adjustment (unlinked)" };
-  if (type === "STOCK_TRANSACTION") return { kind: "text", label: number ?? `TX-${id}` };
-  return { kind: "text", label: number ?? "—" };
+  if (type && page[type] && id !== null && number) return { href: `${page[type]}/${id}`, label: number };
+  if (row.movement_type === "STOCK_ADJUST") return { href: null, label: "Adjustment (unlinked)" };
+  if (type === "STOCK_TRANSACTION") return { href: null, label: number ?? `TX-${id}` };
+  return { href: null, label: number ?? "—" };
 }

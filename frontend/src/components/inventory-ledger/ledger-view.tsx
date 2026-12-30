@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { SignedQuantity } from "@/components/ui/signed-quantity";
 import { EmptyState } from "@/components/ui/states";
 import { useSession } from "@/components/session-provider";
-import { StockAdjustmentRequestDetailBody } from "@/components/stock-adjustments/request-detail";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime, formatSignedQty, formatStoredWallClock, shortReceiptRef } from "@/lib/format";
 import { useMediaQuery } from "@/lib/hooks/use-viewport";
@@ -109,26 +108,14 @@ export function RedactedIndicator() {
   );
 }
 
-function SourceCell({ row, onOpenRequest }: { row: LedgerItem; onOpenRequest: (id: number) => void }) {
+function SourceCell({ row }: { row: LedgerItem }) {
   const t = useT();
   const link = sourceLink(row);
   const label = sourceLabelText(t, row);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <span className="flex flex-col gap-0.5">
-      {link.kind === "adjustment" ? (
-        <button
-          type="button"
-          className="mono text-left font-medium text-[var(--accent)] underline-offset-2 hover:underline"
-          onClick={(e) => {
-            stop(e);
-            onOpenRequest(link.requestId);
-          }}
-          onKeyDown={stop}
-        >
-          {link.label}
-        </button>
-      ) : link.kind === "list" ? (
+      {link.href ? (
         <Link
           href={link.href}
           onClick={stop}
@@ -179,7 +166,6 @@ export function InventoryLedgerView() {
   const pg = q.data?.pagination;
 
   const [detail, setDetail] = React.useState<LedgerItem | null>(null);
-  const [requestId, setRequestId] = React.useState<number | null>(null);
 
   const columns: Column<LedgerItem>[] = [
     {
@@ -215,7 +201,7 @@ export function InventoryLedgerView() {
         </span>
       ),
     },
-    { key: "source", header: t("reports.colReference"), cell: (r) => <SourceCell row={r} onOpenRequest={setRequestId} /> },
+    { key: "source", header: t("reports.colReference"), cell: (r) => <SourceCell row={r} /> },
     {
       key: "by",
       header: t("ledger.by"),
@@ -310,7 +296,7 @@ export function InventoryLedgerView() {
                 {whereLabel(r)}
                 {r.batch ? <span className="mono"> · {lotLabel(t, r)}</span> : null}
               </span>
-              <SourceCell row={r} onOpenRequest={setRequestId} />
+              <SourceCell row={r} />
               <span className="mono text-[var(--muted)]">
                 <When row={r} /> · {r.created_by?.username ?? t("ledger.system")}
               </span>
@@ -328,10 +314,6 @@ export function InventoryLedgerView() {
                 rp.setParams(patch);
                 setDetail(null);
               }}
-              onOpenRequest={(id) => {
-                setDetail(null);
-                setRequestId(id);
-              }}
             />
           ) : (
             <EmptyState message={t("ledger.noMovement")} />
@@ -339,15 +321,6 @@ export function InventoryLedgerView() {
         </DrawerContent>
       </Drawer>
 
-      <Drawer open={requestId !== null} onOpenChange={(open) => (open ? null : setRequestId(null))}>
-        <DrawerContent title={t("ledger.adjustmentRequest")}>
-          {requestId !== null ? (
-            <StockAdjustmentRequestDetailBody id={requestId} role={user.role} currentUserId={user.id} onDone={() => setRequestId(null)} />
-          ) : (
-            <EmptyState message={t("ledger.noRequest")} />
-          )}
-        </DrawerContent>
-      </Drawer>
     </div>
   );
 }
@@ -364,11 +337,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function LedgerRowDetail({
   row,
   onFilter,
-  onOpenRequest,
 }: {
   row: LedgerItem;
   onFilter: (patch: Partial<Record<ReportParamKey, string | null>>) => void;
-  onOpenRequest: (id: number) => void;
 }) {
   const { t, locale } = useI18n();
   const link = sourceLink(row);
@@ -402,11 +373,7 @@ export function LedgerRowDetail({
           </span>
         </Row>
         <Row label={t("reports.colReference")}>
-          {link.kind === "adjustment" ? (
-            <button type="button" className="mono text-[var(--accent)] hover:underline" onClick={() => onOpenRequest(link.requestId)}>
-              {link.label}
-            </button>
-          ) : link.kind === "list" ? (
+          {link.href ? (
             <Link href={link.href} className="mono text-[var(--accent)] hover:underline">
               {link.label}
             </Link>

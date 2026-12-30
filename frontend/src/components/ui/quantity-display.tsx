@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ArrowRight } from "lucide-react";
 
-import { formatMoney, formatPlainQty, formatQty, formatQtyDelta, qtyScaleAnomaly } from "@/lib/format";
+import { formatMoney, formatPlainDelta, formatPlainQty, formatQty, formatQtyDelta, qtyScaleAnomaly } from "@/lib/format";
 import type { DecimalString } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
 import { Msg } from "./msg";
@@ -35,7 +35,7 @@ export function QuantityDisplay({
       data-scale-anomaly={qtyScaleAnomaly(value) ? "true" : undefined}
       title={raw || undefined}
     >
-      {signed && typeof value !== "number" ? formatQtyDelta(value) : plain ? formatPlainQty(value) : formatQty(value)}
+      {signed && typeof value !== "number" ? (plain ? formatPlainDelta : formatQtyDelta)(value) : (plain ? formatPlainQty : formatQty)(value)}
     </Tag>
   );
 }
@@ -48,21 +48,24 @@ export function QuantityChange({
   before,
   after,
   estimate = false,
+  plain = false,
   className,
 }: {
   before: DecimalString | null | undefined;
   after: DecimalString | null | undefined;
   estimate?: boolean;
+  /** as in `QuantityDisplay` */
+  plain?: boolean;
   className?: string;
 }) {
   return (
     <span className={cn("inline-flex flex-wrap items-baseline gap-x-[6px]", className)}>
-      <QuantityDisplay value={before} />
+      <QuantityDisplay value={before} plain={plain} />
       <ArrowRight aria-hidden className="h-3.5 w-3.5 self-center text-[var(--muted)]" />
       <span className="sr-only">
         <Msg k="qty.becomes" />
       </span>
-      <QuantityDisplay value={after} className="font-semibold" />
+      <QuantityDisplay value={after} plain={plain} className="font-semibold" />
       {estimate ? (
         <span className="text-[12px] font-normal text-[var(--muted)]">
           (<Msg k="qty.estimate" />)

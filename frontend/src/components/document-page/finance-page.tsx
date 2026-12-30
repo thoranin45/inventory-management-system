@@ -12,7 +12,7 @@ import { ConfirmAction, errorText } from "@/components/invoices/doc-parts";
 import { useSession } from "@/components/session-provider";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
-import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
+import type { HistoryEvent, DocKind } from "@/lib/api/schemas/document-trail";
 import { canEmail, canSendLine, type LineKind } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
 import { documentHref, followTrail, listPath, useDocTrail, type TrailStop } from "@/lib/doc-trail";
@@ -28,7 +28,7 @@ import { Facts, type Fact } from "./parts";
 import type { Step } from "./status-line";
 
 /** The documents of the office: only an admin opens them. */
-export type FinanceKind = Exclude<PageKind, "SALES_ORDER" | "PURCHASE_ORDER">;
+export type FinanceKind = Exclude<DocKind, "SALES_ORDER" | "PURCHASE_ORDER" | "TRANSFER" | "STOCK_ADJUSTMENT">;
 
 /** For everybody else the page says so. `useAdminId` then asks the server for nothing. */
 export function FinanceDocument<T>({ kind, ...open }: { kind: FinanceKind } & Omit<React.ComponentProps<typeof OpenDocument<T>>, "kind">) {
@@ -57,14 +57,25 @@ function withPaid(history: readonly HistoryEvent[]): readonly HistoryEvent[] {
   return last ? [{ ...last, document: null, from_status: null, to_status: "PAID" }, ...history] : history;
 }
 
-/** A page of the office: its paper, the ways to send it, its steps and its history are the same for all. */
-export function FinancePage({
+/** Papers of ours that can be sent to whoever they are for. A supplier's bill came from them. */
+const PAPER: Partial<Record<DocKind, LineKind | "payment_voucher">> = {
+  QUOTATION: "quotation",
+  INVOICE: "invoice",
+  ADJUSTMENT_NOTE: "adjustment_note",
+  BILLING_NOTE: "billing_note",
+  PAYMENT_RECEIPT: "payment_receipt",
+  PAYMENT_VOUCHER: "payment_voucher",
+};
+
+/** The page of a document: its paper, the ways to send it, its steps and its history are the same for all. */
+export function SheetPage({
   stop,
   status,
   badge,
   party,
   total,
   docs = [],
+  places,
   banner,
   steps,
   at = status,
@@ -75,13 +86,15 @@ export function FinancePage({
   facts = [],
   children,
 }: {
-  stop: TrailStop & { kind: FinanceKind };
+  stop: TrailStop;
   status: string;
   badge: React.ReactNode;
-  party: string;
+  party: React.ReactNode;
   total: { label: string; value: React.ReactNode };
   /** the paper of it; none when it came on somebody else's */
   docs?: PreviewDoc[];
+  /** where work on it goes on, listed with the documents it belongs with */
+  places?: React.ReactNode;
   banner?: React.ReactNode;
   /** none: it is made in one go, and the page says who made it and when instead */
   steps?: readonly Step[];
@@ -101,8 +114,7 @@ export function FinancePage({
   const trail = useDocumentTrail(kind, id);
   const history = trail.data?.history ?? [];
   const [sending, setSending] = React.useState<"email" | "line" | null>(null);
-  // a supplier's bill came from them: there is nothing of ours to send
-  const paper = kind === "SUPPLIER_BILL" ? null : (kind.toLowerCase() as LineKind);
+  const paper = PAPER[kind];
   const made = history.findLast((e) => e.document === null);
 
   const entries: MenuEntry[] = [
@@ -119,10 +131,11 @@ export function FinancePage({
         badge={badge}
         party={party}
         total={total}
-        linked={<LinkedDocuments links={trail.data?.links ?? []} />}
+        linked={<LinkedDocuments links={trail.data?.links ?? []}>{places}</LinkedDocuments>}
         banner={banner}
         status={
           <StatusCard
+            kind={kind}
             steps={steps}
             status={at}
             history={at === "PAID" ? withPaid(history) : history}
@@ -142,7 +155,9 @@ export function FinancePage({
       {paper ? (
         <>
           <EmailDocument kind={paper} docId={id} open={sending === "email"} onOpenChange={(open) => setSending(open ? "email" : null)} />
-          <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
+          {paper === "payment_voucher" ? null : (
+            <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
+          )}
         </>
       ) : null}
     </OnPage>
@@ -152,7 +167,7 @@ export function FinancePage({
 /** From one document to another: what is opened next is added to the trail. */
 export function useGoTo() {
   const router = useRouter();
-  return (kind: PageKind, id: number) => {
+  return (kind: DocKind, id: number) => {
     followTrail();
     router.push(documentHref(kind, id));
   };
@@ -199,12 +214,19 @@ export function useSteps<S extends string>({
   words,
   failed,
   reference,
+  about,
+  explain,
   run,
 }: {
   words: Record<S, StepWords>;
-  failed: MessageKey;
+  /** said when it did not work */
+  failed: MessageKey | Record<S, MessageKey>;
   /** the number, or which draft */
   reference: string;
+  /** what else the questions name */
+  about?: MessageVars;
+  /** the reason it did not work, where the words of the server are not enough */
+  explain?: (error: unknown) => ReturnType<typeof errorText>;
   run: (step: S, reason: string) => Promise<MessageVars | void>;
 }) {
   const t = useT();
@@ -221,9 +243,9 @@ export function useSteps<S extends string>({
       setAsked(null);
       toast.success(t(words[asked].done, vars ?? {}));
     } catch (e) {
-      const said = errorText(e, t("sales.somethingWrong"));
+      const said = explain?.(e) ?? errorText(e, t("sales.somethingWrong"));
       setError(said);
-      toast.error(t(failed), { description: said.message });
+      toast.error(t(typeof failed === "string" ? failed : failed[asked]), { description: said.message });
     } finally {
       setBusy(false);
     }
@@ -239,7 +261,7 @@ export function useSteps<S extends string>({
         open={asked !== null}
         onOpenChange={(open) => (open ? undefined : setAsked(null))}
         title={w ? t(w.title, { ref: reference }) : ""}
-        body={w ? t(w.body) : ""}
+        body={w ? t(w.body, about) : ""}
         button={w ? t(w.button) : ""}
         danger={w?.danger}
         needsReason={w?.reason !== undefined}

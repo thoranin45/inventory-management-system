@@ -3,7 +3,7 @@
 import { Ban } from "lucide-react";
 
 import { DocumentsTable } from "@/components/document-page/documents-table";
-import { FinanceDocument, FinancePage, useAdminId, useSteps, type StepWords } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useSteps, type StepWords } from "@/components/document-page/finance-page";
 import type { MenuEntry } from "@/components/document-page/frame";
 import { Folded, Notes, Sections, type Fact } from "@/components/document-page/parts";
 import { AttachmentsSection } from "@/components/documents/attachments";
@@ -59,7 +59,7 @@ function Loaded({ voucher }: { voucher: VoucherDetail }) {
   ];
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={{ kind: "PAYMENT_VOUCHER", id: voucher.id, number: voucher.voucher_number }}
         status={voucher.status}
         badge={<FinanceStatusBadge status={voucher.status} />}
@@ -121,7 +121,7 @@ function Loaded({ voucher }: { voucher: VoucherDetail }) {
         <Folded>
           <LedgerSection type="PAYMENT_VOUCHER" id={voucher.id} status={voucher.status} card />
         </Folded>
-      </FinancePage>
+      </SheetPage>
       {question}
     </>
   );

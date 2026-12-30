@@ -4,11 +4,10 @@ import * as React from "react";
 import { PenLine, StickyNote } from "lucide-react";
 import { toast } from "sonner";
 
-import { useStatusLabel } from "@/components/orders/status-label";
 import { Button } from "@/components/ui/button";
 import { Fold } from "@/components/ui/fold";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import { NOTE_MAX, type HistoryEvent, type PageKind } from "@/lib/api/schemas/document-trail";
+import { NOTE_MAX, type HistoryEvent, type DocKind } from "@/lib/api/schemas/document-trail";
 import { auditActionText } from "@/lib/audit-copy";
 import { historyDetail } from "@/lib/document-history";
 import { plainNumber } from "@/lib/api/schemas/units";
@@ -18,7 +17,7 @@ import { useI18n, useT } from "@/lib/i18n/client";
 import { useAddNote, useDocumentTrail } from "@/lib/query/document-trail";
 import { cn } from "@/lib/utils";
 import { DocLink } from "./doc-trail";
-import { linkedNumber } from "./kinds";
+import { linkedNumber, useKindStatus } from "./kinds";
 
 /** The day a document was made, for one that keeps no date of its own. */
 export function madeOn(history: readonly HistoryEvent[], locale: DateLocale): string | null {
@@ -30,7 +29,7 @@ export function madeOn(history: readonly HistoryEvent[], locale: DateLocale): st
 const NEWEST = 4;
 
 /** Who did what, newest first; a note for the team is one press away. */
-export function DocumentHistory({ kind, id }: { kind: PageKind; id: number }) {
+export function DocumentHistory({ kind, id }: { kind: DocKind; id: number }) {
   const t = useT();
   const trail = useDocumentTrail(kind, id);
   const [all, setAll] = React.useState(false);
@@ -69,10 +68,9 @@ export function DocumentHistory({ kind, id }: { kind: PageKind; id: number }) {
 }
 
 /** What happened, then who and when. The dots are joined by a line, down to the last one shown. */
-function Entry({ event, of }: { event: HistoryEvent; of: PageKind }) {
+function Entry({ event, of }: { event: HistoryEvent; of: DocKind }) {
   const { t, locale } = useI18n();
-  const statusLabel = useStatusLabel();
-  const status = (code: string) => (of === "QUOTATION" && code === "REJECTED" ? t("docPage.quoteRejected") : statusLabel(code));
+  const status = useKindStatus(of);
   const detail = historyDetail(event, locale);
   const note = event.action === "ADD_NOTE";
   return (
@@ -118,7 +116,7 @@ function Entry({ event, of }: { event: HistoryEvent; of: PageKind }) {
   );
 }
 
-function NoteBox({ kind, id, open, onSaved }: { kind: PageKind; id: number; open: boolean; onSaved: () => void }) {
+function NoteBox({ kind, id, open, onSaved }: { kind: DocKind; id: number; open: boolean; onSaved: () => void }) {
   const t = useT();
   const fieldId = React.useId();
   const add = useAddNote(kind, id);

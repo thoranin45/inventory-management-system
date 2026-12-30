@@ -41,8 +41,6 @@ vi.mock("@/lib/query/gl", () => ({
 }));
 const exporter = vi.hoisted(() => ({ running: false, run: vi.fn() }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => exporter }));
-vi.mock("../journal-entry-drawer", () => ({ JournalEntryDrawer: ({ id }: { id: number | null }) => (id ? <p>Entry {id}</p> : null) }));
-vi.mock("../manual-entry-drawer", () => ({ ManualEntryDrawer: () => null }));
 
 import { AccountingReportsView } from "./accounting-reports-view";
 
@@ -212,7 +210,7 @@ describe("Accounting reports", () => {
     expect(screen.getAllByText("5.00").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Cr").length).toBeGreaterThan(0); // below zero is a credit balance
     await userEvent.click(screen.getByText("JV-2027-0007"));
-    expect(screen.getByText("Entry 7")).toBeInTheDocument();
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/journal/7");
   });
 
   it("lists VAT documents, and says when the ledger holds something else", () => {

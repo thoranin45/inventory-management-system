@@ -6,6 +6,8 @@ import {
   type JournalSource,
   type PostingRole,
 } from "@/lib/api/schemas/gl";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
+import { documentHref } from "@/lib/doc-trail";
 import { formatDocDate } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 import type { T } from "./parts";
@@ -20,26 +22,33 @@ export function sourceLabel(t: T, sourceType: string): string {
   return VOID.test(sourceType) ? t("posting.voidOf", { doc }) : doc;
 }
 
-/** The page that shows the document, or null when it has none of its own. */
+/** Sources that have a page of their own. */
+const PAGE_OF: Record<string, DocKind> = {
+  INVOICE: "INVOICE",
+  ADJUSTMENT_NOTE: "ADJUSTMENT_NOTE",
+  PAYMENT_RECEIPT: "PAYMENT_RECEIPT",
+  SUPPLIER_BILL: "SUPPLIER_BILL",
+  PAYMENT_VOUCHER: "PAYMENT_VOUCHER",
+  SALES_ORDER: "SALES_ORDER",
+  SHIPMENT: "SALES_ORDER", // its id is the order's
+  STOCK_ADJUSTMENT: "STOCK_ADJUSTMENT",
+  JOURNAL_ENTRY: "JOURNAL_ENTRY",
+};
+export function sourceStop(sourceType: string, sourceId: number | null): { kind: DocKind; id: number } | null {
+  const kind = PAGE_OF[sourceType.replace(VOID, "")];
+  return kind && sourceId !== null ? { kind, id: sourceId } : null;
+}
+
+/** The page that shows the document, or the list with it alone; null when neither has it. */
 export function sourceHref(sourceType: string, sourceId: number | null, documentNumber: string | null): string | null {
   if (sourceId === null) return null;
+  const page = sourceStop(sourceType, sourceId);
+  if (page) return documentHref(page.kind, page.id);
   const search = documentNumber ? `?search=${encodeURIComponent(documentNumber)}` : "";
   switch (sourceType.replace(VOID, "")) {
-    case "INVOICE":
-      return `/invoices/${sourceId}`;
-    case "ADJUSTMENT_NOTE":
-      return `/adjustment-notes/${sourceId}`;
     case "COUNTER_REFUND": // it is named after its adjustment note
       return `/adjustment-notes${search}`;
-    case "PAYMENT_RECEIPT":
-      return `/payment-receipts/${sourceId}`;
-    case "SUPPLIER_BILL":
-      return `/supplier-bills/${sourceId}`;
-    case "PAYMENT_VOUCHER":
-      return `/payment-vouchers/${sourceId}`;
-    case "SHIPMENT":
     case "SALES_RETURN":
-    case "SALES_ORDER":
       return `/sales${search}`;
     case "GOODS_RECEIPT":
       return `/purchase-orders${search}`;

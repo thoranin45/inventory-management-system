@@ -8,18 +8,8 @@ import { apiEnvelope, decimalString } from "./common";
  * app/services/document_trail_service.py.
  */
 
-/** The documents with a page of their own, which shows their history. */
-export type PageKind =
-  | "SALES_ORDER"
-  | "PURCHASE_ORDER"
-  | "QUOTATION"
-  | "INVOICE"
-  | "ADJUSTMENT_NOTE"
-  | "BILLING_NOTE"
-  | "PAYMENT_RECEIPT"
-  | "SUPPLIER_BILL"
-  | "PAYMENT_VOUCHER";
-export const LINKED_KINDS = [
+/** The documents: each has a page of its own, with its history and those it belongs with. */
+export const DOC_KINDS = [
   "SALES_ORDER",
   "PURCHASE_ORDER",
   "QUOTATION",
@@ -29,13 +19,14 @@ export const LINKED_KINDS = [
   "PAYMENT_RECEIPT",
   "SUPPLIER_BILL",
   "PAYMENT_VOUCHER",
+  "TRANSFER",
+  "STOCK_ADJUSTMENT",
+  "JOURNAL_ENTRY",
 ] as const;
-export type LinkedKind = (typeof LINKED_KINDS)[number];
-/** Every document that has a page or a panel of its own. */
-export type DocKind = PageKind | LinkedKind;
+export type DocKind = (typeof DOC_KINDS)[number];
 
 const linkedDocumentSchema = z.object({
-  kind: z.enum(LINKED_KINDS),
+  kind: z.enum(DOC_KINDS),
   id: z.number(),
   /** null: a draft */
   number: z.string().nullable(),
@@ -55,7 +46,7 @@ const historyEventSchema = z.object({
   username: z.string(),
   action: z.string(),
   /** null: the document itself */
-  document: z.object({ kind: z.enum(LINKED_KINDS), id: z.number(), number: z.string().nullable() }).nullable(),
+  document: z.object({ kind: z.enum(DOC_KINDS), id: z.number(), number: z.string().nullable() }).nullable(),
   /** set when the document moved to another status */
   from_status: z.string().nullable(),
   to_status: z.string().nullable(),

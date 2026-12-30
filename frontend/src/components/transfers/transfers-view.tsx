@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { useOpenDocument, useShowSaved } from "@/components/document-page/doc-trail";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { SearchInput } from "@/components/ui/search-input";
@@ -14,7 +15,6 @@ import { useListParams } from "@/lib/list-params";
 import { useTransfers, useWarehouseNames } from "@/lib/query/transfers";
 import { formatIsoDate } from "@/lib/format";
 import { TRANSFER_FILTER_TABS, TRANSFER_STATUS_LABEL, type TransferDetail, type TransferRow } from "@/lib/api/schemas/transfers";
-import { TransferDetailDrawer } from "./transfer-detail";
 import { CreateTransferDrawer } from "./create-transfer";
 import { useI18n } from "@/lib/i18n/client";
 import { statusText } from "@/lib/reports/report-copy";
@@ -50,37 +50,13 @@ export function TransfersView() {
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useTransfers(query);
   const rows = data?.items ?? [];
 
-  const [selected, setSelected] = React.useState<TransferRow | null>(null);
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const openTransfer = useOpenDocument("TRANSFER");
+  const showSaved = useShowSaved(null);
   const [createOpen, setCreateOpen] = React.useState(false);
 
-  const openRow = (r: TransferRow) => {
-    setSelected(r);
-    setDrawerOpen(true);
-  };
-
-  const onCreated = (d: TransferDetail) => {
+  const onCreated = (created: TransferDetail) => {
     setCreateOpen(false);
-    void refetch();
-    setSelected({
-      id: d.id,
-      transfer_number: d.transfer_number,
-      source_warehouse_id: d.source_warehouse_id,
-      source_warehouse_name: null,
-      destination_warehouse_id: d.destination_warehouse_id,
-      destination_warehouse_name: null,
-      status: d.status,
-      line_count: d.items.length,
-      total_quantity: "0",
-      dispatched_quantity: "0",
-      received_quantity: "0",
-      outstanding_quantity: "0",
-      progress_pct: 0,
-      dispatched_at: null,
-      latest_receipt_at: null,
-      legacy_completed: d.legacy_completed,
-    });
-    setDrawerOpen(true);
+    showSaved("TRANSFER", created.id);
   };
 
   // Directory names first (inactive ones labelled), then the row's own name.
@@ -209,7 +185,7 @@ export function TransfersView() {
         // 12 columns and long transfer numbers: on a mid-size desktop the secondary
         // columns give way so Latest receipt is not cut off (UI-QA-1).
         fitColumns
-        onRowActivate={openRow}
+        onRowActivate={(r) => openTransfer(r.id, rows)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -251,7 +227,6 @@ export function TransfersView() {
         })}
       />
 
-      <TransferDetailDrawer row={selected} open={drawerOpen} onOpenChange={setDrawerOpen} />
       <CreateTransferDrawer open={createOpen} onOpenChange={setCreateOpen} onCreated={onCreated} />
     </div>
   );
