@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import type { ComboboxItem } from "@/components/ui/combobox";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
@@ -107,7 +107,7 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
         <textarea id="bn-notes" className={`${inputCls} min-h-[64px] py-2`} {...register("notes")} />
       </Field>
 
-      <section aria-label={t("billing.totalPreview")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
+      <section aria-label={t("billing.totalPreview")} className="wc-form-total rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
         <div className="flex items-baseline justify-between">
           <span className="font-semibold">{t("billing.totalPreview")}</span>
           <MoneyDisplay value={total} className="text-[15px] font-semibold" />
@@ -116,12 +116,12 @@ function InvoicesForm({ customerId, invoices, draft, onCancel, onSaved }: {
       </section>
 
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
         <Button type="submit" variant="primary" disabled={save.isPending}>
           {save.isPending ? t("masterData.saving") : t("billing.saveDraft")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

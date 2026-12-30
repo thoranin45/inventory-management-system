@@ -68,12 +68,12 @@ describe("AttachmentsSection", () => {
     expect(rows[1]).toHaveTextContent("made smaller, from 3.8 MB");
   });
 
-  it("opens a photo beside the drawer, sizes it to the pane, and puts it away with the same button", async () => {
+  it("opens a photo in the centre, sizes it to the box, and puts it away", async () => {
     show();
     const open = await screen.findByRole("button", { name: "Open slip.jpg" });
     await userEvent.click(open);
     expect(api.binary).toHaveBeenCalledWith("/api/bff/attachments/2/file");
-    const pane = screen.getByRole("region", { name: "Document preview" });
+    const pane = screen.getByRole("dialog", { name: "Document preview" });
     const image = await within(pane).findByAltText("slip.jpg");
     Object.defineProperty(image, "naturalWidth", { value: 2200 });
     fireEvent.load(image);
@@ -82,19 +82,20 @@ describe("AttachmentsSection", () => {
     expect(image).toHaveStyle({ width: "880px" });
     expect(within(pane).getByRole("tab", { name: "slip.jpg" })).toHaveAttribute("aria-selected", "true");
 
-    await userEvent.click(screen.getByRole("button", { name: "Hide slip.jpg" }));
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+    await userEvent.click(within(pane).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(open).toHaveFocus();
   });
 
-  it("shows one document at a time: opening a file puts the document's own PDF away, and the other way round", async () => {
+  it("shows one document at a time: with a file open, the document's own PDF is out of reach until it is closed", async () => {
     show("ISSUED", <DocPreview docs={[{ key: "pv-1", label: "Voucher", path: "/api/bff/payment-vouchers/1/pdf" }]} />);
-    await userEvent.click(screen.getByRole("button", { name: "View document" }));
     await userEvent.click(await screen.findByRole("button", { name: "Open slip.jpg" }));
-    expect(screen.getAllByRole("region", { name: "Document preview" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "View document" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("dialog", { name: "Document preview" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "View document" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(screen.getByRole("button", { name: "View document" }));
-    expect(screen.getAllByRole("region", { name: "Document preview" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Open slip.jpg" })).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog", { name: "Document preview" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Voucher" })).toBeInTheDocument();
   });
 
   it("attaches several files, and names the ones that were refused without stopping", async () => {
@@ -158,7 +159,7 @@ describe("AttachmentsSection", () => {
     expect(api.json).toHaveBeenCalledWith("/api/bff/attachments/1", "DELETE");
   });
 
-  it("the drawer is out of reach while the confirm dialog is open over it", async () => {
+  it("a box is out of reach while the confirm dialog is open over it", async () => {
     show("ISSUED", null, (section) => (
       <Drawer open>
         <DrawerContent title="Supplier bill">{section}</DrawerContent>

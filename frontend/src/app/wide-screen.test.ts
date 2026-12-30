@@ -1,6 +1,6 @@
 /**
- * Wide screens (Owner 2026-12-23: a drawer takes half the window; everything is
- * one size larger on a 32-inch 2K monitor). Reads the CSS and the components as
+ * Wide screens (Owner 2026-12-23: everything is one size larger on a 32-inch 2K
+ * monitor). Reads the CSS and the components as
  * text; no browser needed. The text sizes are the part that can rot: a size
  * used in a component but missing from wide-screen.css would stay small next to
  * larger text.
@@ -44,8 +44,11 @@ describe("wide screens", () => {
     expect(globals).toMatch(/--type-scale:\s*1;/);
   });
 
-  it("a drawer takes half the window, never less than 480 px where there is room", () => {
-    expect(globals).toMatch(/--drawer-w:\s*clamp\(480px, 50vw, 1400px\)/);
-    expect(css).toMatch(/@media \(min-width: 1536px\)[\s\S]*\.wc-detail\s*\{[^}]*columns:\s*2/);
+  it("a box in the centre grows with the text and has two columns where there is room", () => {
+    const widths = [...globals.matchAll(/\.wc-box(?:\[data-size="[a-z]+"\])?\s*\{[^}]*?\n\s*width:\s*([^;]+);/g)].map((m) => m[1]);
+    expect(widths.filter((w) => w.startsWith("min(94vw, ")).every((w) => w.endsWith("rem)"))).toBe(true);
+    expect(widths.length).toBeGreaterThan(3);
+    expect(globals).toMatch(/\n\.wc-box-body\s*\{\s*container-type:\s*inline-size/);
+    expect(css).toMatch(/@container \(min-width: 640px\)[\s\S]*\.wc-detail\s*\{[^}]*columns:\s*2/);
   });
 });

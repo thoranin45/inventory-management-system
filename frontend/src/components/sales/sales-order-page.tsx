@@ -12,7 +12,7 @@ import { linkedNumber } from "@/components/document-page/kinds";
 import { LinkedButton, LinkedDocuments, LinkedPlace } from "@/components/document-page/linked-documents";
 import type { Step } from "@/components/document-page/status-line";
 import { AttachmentsSection } from "@/components/documents/attachments";
-import { DocPreview, OnPage, previewLabel, previewVersion, type PreviewDoc } from "@/components/documents/doc-preview";
+import { DocPreview, previewLabel, previewVersion, type PreviewDoc } from "@/components/documents/doc-preview";
 import { useFinanceDrawers } from "@/components/invoices/finance-drawers";
 import { useStatusLabel } from "@/components/orders/status-label";
 import { UnitQuantity } from "@/components/orders/unit-quantity";
@@ -156,69 +156,67 @@ function Loaded({ order }: { order: SalesOrderDetail }) {
 
   return (
     <>
-      <OnPage>
-          <DocumentPage
-            stop={stop}
-            kindLabel={t("sales.salesOrder")}
-            badge={<StatusBadge status={status} />}
-            party={customer}
-            total={{ label: t(vat ? "docPage.totalWithVat" : "sales.totalAmount"), value: <MoneyDisplay value={due ?? order.total_amount} /> }}
-            linked={
-              <LinkedDocuments links={links}>
-                {status === "PICKING" ? (
-                  <LinkedPlace href={`/picking/${order.id}`} icon={PackageSearch} label={t("docPage.pickJob")} state={statusLabel(status)} />
-                ) : null}
-                {status === "PACKING" ? (
-                  <LinkedPlace href={`/packing/${order.id}`} icon={Package} label={t("docPage.packJob")} state={statusLabel(status)} />
-                ) : null}
-                {papersReady ? (
-                  <LinkedButton
-                    onClick={() => setPapers(true)}
-                    icon={SENT.includes(status) ? Truck : Printer}
-                    label={t("docPage.shipPapers")}
-                    number={order.shipment_number ?? undefined}
-                    state={t("docPage.shipPapersHint")}
-                  />
-                ) : null}
-              </LinkedDocuments>
-            }
-            banner={
-              <>
-                {order.attention_reason ? <Banner tone="warning" title={copy(attentionMessage(order.attention_reason))} /> : null}
-                {order.notes ? <OrderNotes notes={order.notes} /> : null}
-              </>
-            }
-            status={
-              <StatusCard
-                kind="SALES_ORDER"
-                steps={STEPS}
-                status={status}
-                history={history}
-                label={t("orders.soLifecycle")}
-                next={t(next.text, {
-                  number: about ? linkedNumber(t, about) : "",
-                  amount: about?.balance ? formatMoney(about.balance) : "",
-                  due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
-                })}
-                paper={<Papers links={links} />}
-                // what comes next with the money depends on the documents: no button before they are known
-                buttons={admin && SENT.includes(status) && !trail.data ? null : <StepButtons next={next} actions={actions} />}
-                menu={menu}
+      <DocumentPage
+        stop={stop}
+        kindLabel={t("sales.salesOrder")}
+        badge={<StatusBadge status={status} />}
+        party={customer}
+        total={{ label: t(vat ? "docPage.totalWithVat" : "sales.totalAmount"), value: <MoneyDisplay value={due ?? order.total_amount} /> }}
+        linked={
+          <LinkedDocuments links={links}>
+            {status === "PICKING" ? (
+              <LinkedPlace href={`/picking/${order.id}`} icon={PackageSearch} label={t("docPage.pickJob")} state={statusLabel(status)} />
+            ) : null}
+            {status === "PACKING" ? (
+              <LinkedPlace href={`/packing/${order.id}`} icon={Package} label={t("docPage.packJob")} state={statusLabel(status)} />
+            ) : null}
+            {papersReady ? (
+              <LinkedButton
+                onClick={() => setPapers(true)}
+                icon={SENT.includes(status) ? Truck : Printer}
+                label={t("docPage.shipPapers")}
+                number={order.shipment_number ?? undefined}
+                state={t("docPage.shipPapersHint")}
               />
-            }
-            facts={<OrderFacts order={order} role={role} status={status} history={history} />}
-            history={<DocumentHistory kind="SALES_ORDER" id={order.id} />}
-          >
-            <Goods order={order} status={status} productOf={productOf} due={differs ? due : undefined} vat={vat} />
-            <Sections>
-              <ShipTo order={order} role={role} />
-              <PaymentSection order={order} role={role} />
-              <OrderLineSection order={order} role={role} telling={telling} onTelling={setTelling} />
-              {/* the slip, or the customer's own PO: finance files, so for admins */}
-              {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
-            </Sections>
-          </DocumentPage>
-      </OnPage>
+            ) : null}
+          </LinkedDocuments>
+        }
+        banner={
+          <>
+            {order.attention_reason ? <Banner tone="warning" title={copy(attentionMessage(order.attention_reason))} /> : null}
+            {order.notes ? <OrderNotes notes={order.notes} /> : null}
+          </>
+        }
+        status={
+          <StatusCard
+            kind="SALES_ORDER"
+            steps={STEPS}
+            status={status}
+            history={history}
+            label={t("orders.soLifecycle")}
+            next={t(next.text, {
+              number: about ? linkedNumber(t, about) : "",
+              amount: about?.balance ? formatMoney(about.balance) : "",
+              due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
+            })}
+            paper={<Papers links={links} />}
+            // what comes next with the money depends on the documents: no button before they are known
+            buttons={admin && SENT.includes(status) && !trail.data ? null : <StepButtons next={next} actions={actions} />}
+            menu={menu}
+          />
+        }
+        facts={<OrderFacts order={order} role={role} status={status} history={history} />}
+        history={<DocumentHistory kind="SALES_ORDER" id={order.id} />}
+      >
+        <Goods order={order} status={status} productOf={productOf} due={differs ? due : undefined} vat={vat} />
+        <Sections>
+          <ShipTo order={order} role={role} />
+          <PaymentSection order={order} role={role} />
+          <OrderLineSection order={order} role={role} telling={telling} onTelling={setTelling} />
+          {/* the slip, or the customer's own PO: finance files, so for admins */}
+          {admin ? <AttachmentsSection type="SALES_ORDER" id={order.id} status={order.status} card /> : null}
+        </Sections>
+      </DocumentPage>
 
       {finance.drawers}
       <SalesDialogs id={order.id} soNumber={number} paid={order.payment?.paid?.amount} open={dialog} onOpen={setDialog} onConfirmed={() => setTelling("total")} />

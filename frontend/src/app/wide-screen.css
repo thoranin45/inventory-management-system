@@ -1,8 +1,8 @@
 /**
  * Wide screens (Owner 2026-12-23: "fit a 32-inch 2K monitor", 2560 x 1440).
  *
- *  1. From 1536 px a drawer is at least 768 px wide, so its content sits in two
- *     columns: a detail's sections flow like a newspaper, a form's fields pair up.
+ *  1. Where a box or a page has 640 px or more: a detail's sections flow like a
+ *     newspaper in two columns, a form's fields pair up.
  *  2. From 2200 px everything is one size larger. A 32-inch 2K monitor has the
  *     pixel size of a 24-inch Full HD one but stands farther away, so 12 px text
  *     is hard to read there. `rem` (paddings, buttons, icons) grows with the root
@@ -12,7 +12,7 @@
  *
  * Imported after globals.css. Rules without a layer win over Tailwind's utilities.
  */
-@media (min-width: 1536px) {
+@container (min-width: 640px) {
   .wc-detail {
     display: block;
     columns: 2;
@@ -43,9 +43,13 @@
   }
   /* one labelled field takes one cell; rows of fields, lines, totals and buttons
      take the full width */
-  .wc-form > :not(label, :has(> label:first-child)),
-  .wc-drawer[data-size="small"] .wc-form > * {
+  .wc-form > :not(label, :has(> label:first-child), .wc-form-total),
+  .wc-box[data-size="small"] .wc-form > * {
     grid-column: 1 / -1;
+  }
+  /* what it comes to stands at the lower right, beside the last field */
+  .wc-form > .wc-form-total {
+    grid-column: 2;
   }
 }
 

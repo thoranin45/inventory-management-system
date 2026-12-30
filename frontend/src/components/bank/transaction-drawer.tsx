@@ -158,7 +158,7 @@ function Open({ transaction, busy, onMatch, onIgnore, onRecord }: {
         )}
       </Block>
       <Block title={t("bank.otherwise")}>
-        <div className="flex flex-col items-stretch gap-2 sm:items-start">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button disabled={busy} onClick={() => onRecord(transaction, "payment", null)}>
             {t(into ? "bank.pickCustomer" : "bank.pickSupplier")}
           </Button>
@@ -266,7 +266,7 @@ export function TransactionDrawer({ id, open, onClose, onRecord }: { id: number 
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DrawerContent title={t("bank.transaction")}>{id !== null ? <Body key={id} id={id} onDone={onClose} onRecord={onRecord} /> : null}</DrawerContent>
+      <DrawerContent size="medium" title={t("bank.transaction")}>{id !== null ? <Body key={id} id={id} onDone={onClose} onRecord={onRecord} /> : null}</DrawerContent>
     </Drawer>
   );
 }

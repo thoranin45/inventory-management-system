@@ -61,11 +61,11 @@ and four new tables. Downgrade refuses once any bill or voucher exists.
 - `/supplier-bills`: tabs All / Unpaid / Overdue / Paid / Draft / Void. "New bill" picks a
   supplier, then optionally a received PO (its lines left to bill are filled in), plus free
   lines, the supplier's invoice number and date, credit days, discount and VAT.
-  The bill drawer issues, edits, deletes (draft), voids (no issued voucher) and pays.
+  The page of a bill issues, edits, deletes (draft), voids (no issued voucher) and pays.
 - `/payment-vouchers`: "Pay bills" lists the supplier's unpaid issued bills; the voucher is
-  issued on save. The voucher drawer opens the PDF and voids.
+  issued on save. The page of a voucher opens the PDF and voids.
 - A voucher can also start from money out on a bank statement: `docs/bank-statements.md`.
-- Both drawers keep photos and PDFs of the bill or slip: `docs/attachments.md`.
+- Both pages keep photos and PDFs of the bill or slip: `docs/attachments.md`.
 - `/ap-aging`: by supplier, with an Excel export.
 - Suppliers gain optional tax ID, branch and credit term (days).
 

@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { AddressFields } from "@/components/ui/address-fields";
 import { useSession } from "@/components/session-provider";
 import { useT } from "@/lib/i18n/client";
@@ -298,7 +298,7 @@ function MasterForm<Row, Input>({
         </p>
       ) : null}
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
+      <DrawerFooter>
         {mode === "edit" && onRequestDelete && row ? (
           <Button variant="danger" className="mr-auto" onClick={() => onRequestDelete(row)}>
             {t("masterData.deleteResource", { noun: cfg.noun })}
@@ -314,7 +314,7 @@ function MasterForm<Row, Input>({
               ? t("masterData.createResource", { noun: cfg.noun })
               : t("masterData.saveChanges")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -491,7 +491,7 @@ export function MasterDataScreen<Row, Input>({ cfg }: { cfg: MasterDataConfig<Ro
         <Drawer open={formOpen} onOpenChange={setFormOpen}>
           <DrawerContent
             title={t(editing ? "masterData.editResource" : "masterData.newResource", { noun: cfg.noun })}
-            size={cfg.fields.length <= 2 ? "small" : "half"}
+            size={cfg.fields.length <= 2 ? "small" : "large"}
           >
             {formOpen ? (
               <MasterForm

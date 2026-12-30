@@ -1,15 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
-import { Download, EyeOff, FileText, Minus, Plus, Printer, X } from "lucide-react";
+import { Download, FileText, Minus, Plus, Printer, X } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 
 import { Button } from "@/components/ui/button";
+import { BoxOverlay, useReturnFocus } from "@/components/ui/drawer";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { bffBinary, type BinaryResult } from "@/lib/api/binary";
-import { useMediaQuery } from "@/lib/hooks/use-viewport";
 import { useT } from "@/lib/i18n/client";
 import { loadPdfjs } from "@/lib/pdf/pdfjs";
 import { usePrintPdf } from "@/lib/pdf/print";
@@ -25,10 +25,7 @@ export interface PreviewDoc {
   version?: string | null;
 }
 
-/** From this width the preview sits beside the drawer; narrower screens open it full screen. */
-export const PREVIEW_WIDE_QUERY = "(min-width: 1280px)";
-
-/** Zoom steps; 100% = the page at its real size, or the pane's width when the pane is narrower. */
+/** Zoom steps; 100% = the page at its real size, or the box's width when the box is narrower. */
 export const PREVIEW_ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 const ZOOM_100 = PREVIEW_ZOOMS.indexOf(1);
 /** PDF points to CSS pixels (72 → 96 dpi), as pdf.js's own viewer. */
@@ -41,163 +38,60 @@ const RETRY_ONCE_NOT_AUTH = (failureCount: number, error: unknown) => {
   return failureCount < 1;
 };
 
-/** Hides the pane that is open now: one drawer has room for one document beside it. */
-let hideOpenPane: (() => void) | null = null;
-
 /**
- * Whether a drawer's document pane is shown, and which document is in it.
- * `key` names the record: another record in the same drawer starts closed.
- */
-export function useDocPane(key: string) {
-  const [state, setState] = React.useState<{ key: string; phase: "open" | "closing"; doc: string | null } | null>(null);
-  const shown = state?.key === key ? state : null;
-  const hide = React.useCallback(() => setState((s) => (s ? { ...s, phase: "closing" } : s)), []);
-  React.useEffect(
-    () => () => {
-      if (hideOpenPane === hide) hideOpenPane = null;
-    },
-    [hide],
-  );
-  return {
-    phase: shown?.phase ?? null,
-    open: shown?.phase === "open",
-    /** null = the first document */
-    doc: shown?.doc ?? null,
-    show: (doc: string | null = null) => {
-      if (hideOpenPane !== hide) hideOpenPane?.();
-      hideOpenPane = hide;
-      setState({ key, phase: "open", doc });
-    },
-    hide,
-    // only a pane that is still closing goes away; one opened again meanwhile stays
-    gone: () => setState((s) => (s?.phase === "closing" ? null : s)),
-  };
-}
-
-/**
- * UI pack 3c (board 20): the document itself, beside its detail drawer.
+ * "View document" on a document's page, and the paper it opens.
  *
- * Owner, UAT rc.14: the document never opens by itself. The button in the
- * drawer stays where it is and toggles between "View document" and "Hide
- * document". Wide screens (≥1280px) show the pane to the left of the drawer,
- * scrolling on its own; narrower screens open it full screen with its own
- * Close. Hiding plays a short fold into the drawer before the pane goes, and
- * closing the drawer with the document open folds the document away first,
- * then the drawer (CSS in globals.css: `.wc-doc-preview`). A different record
- * in the same drawer starts closed again. Put this where the old "Open PDF"
- * button was: the pane is positioned against the drawer, not its parent. On a
- * page (`OnPage`) it covers the right half of the window instead.
+ * Owner, UAT rc.14: the paper never shows by itself. Owner 2026-12-25 and
+ * 2026-12-30: nothing slides in at the right. So it opens in the centre, over the
+ * dimmed page, and goes with its X, Esc or a click beside it.
  */
 export function DocPreview({ docs, className }: { docs: PreviewDoc[]; className?: string }) {
   const t = useT();
-  const paneId = React.useId();
-  const pane = useDocPane(docs.map((d) => d.key).join("|"));
+  const [shown, setShown] = React.useState<ShownDoc>(NONE_SHOWN);
   if (docs.length === 0) return null;
   return (
     <>
-      <Button
-        variant="secondary"
-        className={className}
-        aria-expanded={pane.open}
-        aria-controls={pane.phase ? paneId : undefined}
-        onClick={() => (pane.open ? pane.hide() : pane.show())}
-      >
-        {pane.open ? <EyeOff aria-hidden className="h-4 w-4" /> : <FileText aria-hidden className="h-4 w-4" />}
-        {pane.open ? t("preview.hideDoc") : t("preview.show")}
+      <Button variant="secondary" className={className} aria-haspopup="dialog" onClick={() => setShown({ open: true, doc: null })}>
+        <FileText aria-hidden className="h-4 w-4" />
+        {t("preview.show")}
       </Button>
-      <DocPane id={paneId} docs={docs} pane={pane} />
+      <DocBox docs={docs} shown={shown} onShown={setShown} />
     </>
   );
 }
 
-const OnPageContext = React.createContext(false);
-/** Around the documents of a page that is not a drawer: they slide over the right half of the window. */
-export function OnPage({ children }: { children: React.ReactNode }) {
-  return <OnPageContext.Provider value={true}>{children}</OnPageContext.Provider>;
+/** `doc`: the key of the paper to show, null = the first. It stays while the box fades away. */
+export interface ShownDoc {
+  open: boolean;
+  doc: string | null;
 }
+export const NONE_SHOWN: ShownDoc = { open: false, doc: null };
 
-/** The pane of `useDocPane`: beside the drawer, over half of a page, or full screen; nothing while it is hidden. */
-export function DocPane({ id, docs, pane }: { id: string; docs: PreviewDoc[]; pane: ReturnType<typeof useDocPane> }) {
-  const wide = useMediaQuery(PREVIEW_WIDE_QUERY);
-  const onPage = React.useContext(OnPageContext);
-  const { open, hide } = pane;
-  React.useEffect(() => {
-    if (!onPage || !open) return; // in a drawer, Escape closes the drawer
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) hide();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onPage, open, hide]);
-  if (!pane.phase || docs.length === 0) return null;
-  const shown = (
-    <DocPreviewPane
-      id={id}
-      docs={docs}
-      activeKey={pane.doc}
-      onActiveKey={pane.show}
-      mode={wide ? "side" : "full"}
-      onPage={onPage}
-      closing={pane.phase === "closing"}
-      onHide={pane.hide}
-      onGone={pane.gone}
-    />
+/** The papers of a document, or the photos kept with it, one at a time in a box in the centre. */
+export function DocBox({ docs, shown, onShown }: { docs: PreviewDoc[]; shown: ShownDoc; onShown: (shown: ShownDoc) => void }) {
+  const t = useT();
+  const focus = useReturnFocus();
+  return (
+    <DialogPrimitive.Root open={shown.open && docs.length > 0} onOpenChange={(open) => onShown({ ...shown, open })}>
+      <DialogPrimitive.Portal>
+        <BoxOverlay />
+        <DialogPrimitive.Content data-size="paper" className="wc-box focus:outline-none" aria-describedby={undefined} {...focus}>
+          <DialogPrimitive.Title className="sr-only">{t("preview.region")}</DialogPrimitive.Title>
+          {docs.length > 0 ? <Papers docs={docs} activeKey={shown.doc} onActiveKey={(doc) => onShown({ open: true, doc })} /> : null}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
-  return onPage ? createPortal(shown, document.body) : shown;
 }
 
-/** Longest closing animation of the pane (globals.css) plus a margin: the pane goes even if no animationend arrives. */
-const CLOSE_FALLBACK_MS = 400;
-
-function DocPreviewPane({
-  id: paneId,
-  docs,
-  activeKey,
-  onActiveKey,
-  mode,
-  onPage,
-  closing = false,
-  onHide,
-  onGone,
-}: {
-  id?: string;
+function Papers({ docs, activeKey, onActiveKey }: {
   docs: PreviewDoc[];
   /** The document to show; the first one when it is null or no longer there. */
   activeKey: string | null;
   onActiveKey: (key: string) => void;
-  mode: "side" | "full";
-  onPage: boolean;
-  /** Plays the closing animation, then calls onGone (at once when there is no animation, e.g. reduced motion). */
-  closing?: boolean;
-  onHide: () => void;
-  onGone?: () => void;
 }) {
   const t = useT();
   const id = React.useId();
-  const sectionRef = React.useRef<HTMLElement>(null);
-  const goneRef = React.useRef(onGone);
-  React.useEffect(() => {
-    goneRef.current = onGone;
-  });
-  React.useEffect(() => {
-    if (!closing) return;
-    const el = sectionRef.current;
-    const name = el ? window.getComputedStyle(el).animationName : "";
-    if (!name || name === "none") {
-      goneRef.current?.();
-      return;
-    }
-    // a native listener: React's onAnimationEnd may listen under a vendor-prefixed name
-    const onEnd = (event: Event) => {
-      if (event.target === el) goneRef.current?.();
-    };
-    el?.addEventListener("animationend", onEnd);
-    const timer = window.setTimeout(() => goneRef.current?.(), CLOSE_FALLBACK_MS);
-    return () => {
-      el?.removeEventListener("animationend", onEnd);
-      window.clearTimeout(timer);
-    };
-  }, [closing]);
   const active = docs.find((d) => d.key === activeKey) ?? docs[0];
   const [zoomIndex, setZoomIndex] = React.useState(ZOOM_100);
   const zoom = PREVIEW_ZOOMS[zoomIndex];
@@ -238,17 +132,9 @@ function DocPreviewPane({
 
   const tool = "h-8 px-[10px] text-[12px]";
   return (
-    <section
-      ref={sectionRef}
-      id={paneId}
-      className="wc-doc-preview"
-      data-mode={mode}
-      data-place={onPage ? "page" : undefined}
-      data-state={closing ? "closed" : "open"}
-      aria-label={t("preview.region")}
-    >
+    <>
       <div className="wc-doc-preview-bar">
-        <div role="tablist" aria-label={t("preview.tabs")} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+        <div role="tablist" aria-label={t("preview.tabs")} className="wc-scrollbar-none flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {docs.map((doc, index) => {
             const selected = doc.key === active.key;
             return (
@@ -300,24 +186,19 @@ function DocPreviewPane({
           >
             <Plus aria-hidden className="h-4 w-4" />
           </Button>
-          <Button variant="secondary" className={tool} disabled={!blob} onClick={() => blob && print(blob)}>
+          <Button variant="secondary" className={tool} title={t("preview.print")} disabled={!blob} onClick={() => blob && print(blob)}>
             <Printer aria-hidden className="h-4 w-4" />
-            {t("preview.print")}
+            <span className="max-sm:sr-only">{t("preview.print")}</span>
           </Button>
-          <Button variant="secondary" className={tool} disabled={!blob} onClick={download}>
+          <Button variant="secondary" className={tool} title={t("preview.download")} disabled={!blob} onClick={download}>
             <Download aria-hidden className="h-4 w-4" />
-            {t("preview.download")}
+            <span className="max-sm:sr-only">{t("preview.download")}</span>
           </Button>
-          {mode === "side" ? (
-            <Button size="icon" variant="secondary" aria-label={t("preview.hideDoc")} title={t("preview.hideDoc")} onClick={onHide}>
+          <DialogPrimitive.Close asChild>
+            <Button size="icon" variant="ghost" aria-label={t("preview.close")} title={t("preview.close")}>
               <X aria-hidden className="h-4 w-4" />
             </Button>
-          ) : (
-            <Button variant="secondary" className={tool} onClick={onHide}>
-              <X aria-hidden className="h-4 w-4" />
-              {t("preview.close")}
-            </Button>
-          )}
+          </DialogPrimitive.Close>
         </div>
       </div>
       <div
@@ -337,7 +218,7 @@ function DocPreviewPane({
           <LoadingState label={t("preview.loading")} className="m-6" />
         )}
       </div>
-    </section>
+    </>
   );
 }
 
@@ -357,7 +238,7 @@ function useBoxWidth(ref: React.RefObject<HTMLElement | null>): number {
   return width;
 }
 
-/** An attached photo: at 100% its real size, or the pane's width when it is wider. */
+/** An attached photo: at 100% its real size, or the box's width when it is wider. */
 function PhotoPage({ blob, zoom, label }: { blob: Blob; zoom: number; label: string }) {
   const t = useT();
   const box = React.useRef<HTMLDivElement>(null);

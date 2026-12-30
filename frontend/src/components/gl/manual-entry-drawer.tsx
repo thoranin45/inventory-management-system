@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { passwordFieldClass } from "@/components/account/change-password-form";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { GlAccount, JournalEntryDetail, PostingSetup } from "@/lib/api/schemas/gl";
 import { newClientRequestId } from "@/lib/api/schemas/payments";
@@ -90,15 +90,15 @@ function EntryForm({
         </p>
       ) : null}
       <FormAlert error={formError} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="mr-auto max-w-[52ch] text-[12.5px] text-[var(--muted)]">{t("entry.finalNote")}</p>
+      <DrawerFooter>
+        <p className="mr-auto max-w-[52ch] text-[12.5px] text-[var(--muted)] max-sm:basis-full">{t("entry.finalNote")}</p>
         <Button type="button" variant="ghost" onClick={onClose}>
           {t("gl.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={post.isPending}>
           {post.isPending ? t("entry.postingNow") : t("entry.post")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }
@@ -136,7 +136,7 @@ export function ManualEntryDrawer({
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      <DrawerContent title={t("entry.newTitle")} className="w-[min(max(var(--drawer-w),960px),100vw)]">
+      <DrawerContent title={t("entry.newTitle")}>
         {open ? <Loaded copy={copy} onClose={onClose} onPosted={onPosted} /> : null}
       </DrawerContent>
     </Drawer>

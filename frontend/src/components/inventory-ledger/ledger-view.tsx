@@ -306,7 +306,7 @@ export function InventoryLedgerView() {
       />
 
       <Drawer open={detail !== null} onOpenChange={(open) => (open ? null : setDetail(null))}>
-        <DrawerContent title={detail ? t("ledger.movementNo", { id: detail.id }) : t("ledger.movement")}>
+        <DrawerContent size="medium" title={detail ? t("ledger.movementNo", { id: detail.id }) : t("ledger.movement")}>
           {detail ? (
             <LedgerRowDetail
               row={detail}

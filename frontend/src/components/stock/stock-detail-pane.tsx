@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { PackagePlus, PanelRightOpen, SlidersHorizontal } from "lucide-react";
+import { ListTree, PackagePlus, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -17,7 +17,7 @@ import { statusLabelKey } from "./stock-status-labels";
  * Concept B desktop detail pane (split list/detail, ≥1200 px): the selected
  * product's status, On hand / Reserved / Available and its lots and locations
  * (verified pages, load more on request). The full product record, editing and
- * deactivation stay in the existing detail drawer ("All details").
+ * deactivation stay in the product's own box ("All details").
  * The parent keys it by product, so each newly chosen product slides softly
  * into place (`.wc-pane-in`); a refetch of the same product does not.
  */
@@ -66,7 +66,7 @@ export function StockDetailPane({ product, onOpenDetails }: { product: ProductRo
           </Link>
         </Button>
         <Button variant="ghost" size="sm" onClick={onOpenDetails}>
-          <PanelRightOpen aria-hidden className="h-4 w-4" />
+          <ListTree aria-hidden className="h-4 w-4" />
           {t("stock.allDetails")}
         </Button>
       </div>

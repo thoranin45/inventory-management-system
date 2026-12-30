@@ -32,6 +32,26 @@ line. Nothing is said twice: an amount or a state that is at the top is not repe
 Quantities leave out decimals that are zero ("20", "1.125"); the exact value is in the title of
 the cell, and nothing about how it is stored or counted is different.
 
+## The box in the middle
+
+What is not a document opens in a box in the middle of the screen, over the page it was opened
+from, dimmed: a new order or bill, a product, a customer, a shift, a bank transaction, a payment
+notice, and the paper itself after "View document". Nothing slides in at the side. On a phone the
+box is the whole screen.
+
+- `Drawer` in `components/ui/drawer.tsx` is the box; the name is from when it slid in at the
+  right. It has three widths (`size`): large for lines of goods or two columns, medium for a few
+  rows, small for one or two fields.
+- `DrawerFooter` keeps the buttons of a form in sight at its lower edge.
+- What is inside goes by the width of the box, not of the window: `.wc-form` puts fields in pairs
+  and what it comes to at the lower right (`.wc-form-total`), `.wc-detail` its sections in two
+  columns, both from 640 px. Tailwind's `@min-[…]:` works in it too.
+- It hangs from the top and grows downwards, softly, when details arrive or a line is added
+  (`lib/hooks/use-soft-height.ts`). What was in it stays while it fades away, and the reader is
+  put back where they were.
+- The lines of a form are `GoodsLine` (`components/orders/goods-line.tsx`): goods at the left,
+  amounts at the right.
+
 ## What is on it
 
 - **Trail.** The list and the documents opened on the way, at most the last three; older ones
@@ -54,7 +74,7 @@ the cell, and nothing about how it is stored or counted is different.
 - The page waits for the history and the links before it shows anything, so nothing is pushed
   down when they come.
 
-An invoice draft is edited on its page. The other forms are still panels.
+An invoice draft is edited on its page.
 
 **Taking a payment and paying a supplier** are the same box in the middle of the screen
 (`components/payments/payment-box.tsx`). From an invoice, a billing note, a bill or a purchase

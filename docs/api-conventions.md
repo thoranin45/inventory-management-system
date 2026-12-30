@@ -156,7 +156,7 @@ is exposed to browser clients.
 
 `GET /inventory-movements/daily?days=14&product_id=` (7 to 90 days, today
 included, warehouse or admin) feeds the chart on the dashboard and in the
-product drawer. Every business day in the range is returned, also the empty
+product's box. Every business day in the range is returned, also the empty
 ones.
 
 - In or out is what a ledger line did to the balance, so an adjustment or a

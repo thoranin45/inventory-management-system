@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-/* UI pack 3c (board 20): the document preview beside a drawer. pdf.js and the BFF are stubbed. */
+/* A document's paper in a box in the centre. pdf.js and the BFF are stubbed. */
 
 const binary = vi.fn();
 vi.mock("@/lib/api/binary", () => ({ bffBinary: (path: string) => binary(path) }));
@@ -13,7 +13,7 @@ const destroy = vi.fn();
 const render_ = vi.fn();
 vi.mock("@/lib/pdf/pdfjs", () => ({ loadPdfjs: async () => ({ getDocument: (...a: unknown[]) => getDocument(...a) }) }));
 
-import { DocPreview, PREVIEW_WIDE_QUERY, previewLabel, relatedInvoices, type PreviewDoc } from "./doc-preview";
+import { DocPreview, previewLabel, relatedInvoices, type PreviewDoc } from "./doc-preview";
 import { LanguageProvider } from "@/lib/i18n/client";
 import { translate } from "@/lib/i18n/translate";
 import { th } from "@/lib/i18n/dictionaries/th";
@@ -33,14 +33,7 @@ function pdfOf(pages: number) {
   };
 }
 
-function wide(on: boolean) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: on && query === PREVIEW_WIDE_QUERY,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
-}
+const paper = () => screen.queryByRole("dialog", { name: "Document preview" });
 
 let client: QueryClient;
 function tree(docs: PreviewDoc[]) {
@@ -65,9 +58,7 @@ async function showOpen(docs = DOCS) {
   return view;
 }
 
-const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
-  wide(false);
   binary.mockReset().mockImplementation(async (path: string) => ({
     blob: new Blob([`%PDF ${path}`], { type: "application/pdf" }),
     filename: path.includes("invoices") ? "INV-2569-0004.pdf" : "QT-2569-0007.pdf",
@@ -80,96 +71,37 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(848);
 });
 afterEach(() => {
-  window.matchMedia = originalMatchMedia;
   vi.restoreAllMocks();
 });
 
 describe("DocPreview", () => {
-  it("narrow screens: a button opens the document full screen, Close returns to the drawer", async () => {
+  it("never opens by itself: the button shows every page in a box, and the X puts it away", async () => {
     show();
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "View document" }));
-    const pane = screen.getByRole("region", { name: "Document preview" });
-    expect(pane).toHaveAttribute("data-mode", "full");
-    expect(pane).toHaveAttribute("data-state", "open");
-    expect(await within(pane).findByRole("img", { name: "Invoice INV-2569-0004 page 1 of 2" })).toBeInTheDocument();
-    expect(within(pane).getByRole("img", { name: "Invoice INV-2569-0004 page 2 of 2" })).toBeInTheDocument();
-    expect(binary).toHaveBeenCalledWith("/api/bff/invoices/12/pdf");
-    await userEvent.click(within(pane).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
-  });
-
-  it("wide screens: never opens by itself; the drawer button stays and toggles View / Hide document", async () => {
-    wide(true);
-    show();
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
+    expect(paper()).toBeNull();
     expect(binary).not.toHaveBeenCalled();
-    const toggle = screen.getByRole("button", { name: "View document" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-    await userEvent.click(toggle);
-    const pane = screen.getByRole("region", { name: "Document preview" });
-    expect(pane).toHaveAttribute("data-mode", "side");
-    // the same button, now the way to put the document away
-    expect(toggle).toHaveTextContent("Hide document");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle).toHaveAttribute("aria-controls", pane.id);
-    expect(screen.queryByRole("button", { name: "View document" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "View document" }));
+    const box = within(paper()!);
+    expect(await box.findByRole("img", { name: "Invoice INV-2569-0004 page 1 of 2" })).toBeInTheDocument();
+    expect(box.getByRole("img", { name: "Invoice INV-2569-0004 page 2 of 2" })).toBeInTheDocument();
+    expect(binary).toHaveBeenCalledWith("/api/bff/invoices/12/pdf");
 
-    await userEvent.click(toggle);
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    expect(toggle).toHaveTextContent("View document");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(window.localStorage.getItem("akk_doc_preview")).toBeNull();
+    await userEvent.click(box.getByRole("button", { name: "Close" }));
+    expect(paper()).toBeNull();
+    // back where the reader was
+    expect(screen.getByRole("button", { name: "View document" })).toHaveFocus();
   });
 
-  it("wide screens: the pane's own X hides it too", async () => {
-    wide(true);
+  it("stands in the centre over the dimmed page (Owner: nothing slides in at the right), and Esc closes it", async () => {
     await showOpen();
-    const pane = screen.getByRole("region", { name: "Document preview" });
-    await userEvent.click(within(pane).getByRole("button", { name: "Hide document" }));
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
-  });
-
-  it("hiding plays the closing animation before the pane goes", async () => {
-    wide(true);
-    // a browser with motion: the pane reports its closing animation until it ends
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element, pseudo?: string | null) => {
-      const style = real(el, pseudo);
-      if (el instanceof HTMLElement && el.classList.contains("wc-doc-preview") && el.dataset.state === "closed") {
-        return new Proxy(style, {
-          get: (target, prop) => {
-            if (prop === "animationName") return "wc-doc-out";
-            const value = Reflect.get(target, prop, target) as unknown;
-            return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
-          },
-        });
-      }
-      return style;
-    });
-    await showOpen();
-    await userEvent.click(screen.getByRole("button", { name: "Hide document", expanded: true }));
-    const pane = screen.getByRole("region", { name: "Document preview" });
-    expect(pane).toHaveAttribute("data-state", "closed");
-    expect(screen.getByRole("button", { name: "View document" })).toHaveAttribute("aria-expanded", "false");
-    fireEvent.animationEnd(pane);
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-  });
-
-  it("another record in the same drawer starts closed again", async () => {
-    wide(true);
-    const view = await showOpen();
-    expect(screen.getByRole("region", { name: "Document preview" })).toBeInTheDocument();
-    view.rerender(tree([DOCS[1]]));
-    expect(screen.queryByRole("region", { name: "Document preview" })).toBeNull();
-    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
+    expect(paper()).toHaveClass("wc-box");
+    expect(paper()).toHaveAttribute("data-size", "paper");
+    expect(document.querySelector(".wc-overlay[data-state='open']")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(paper()).toBeNull();
   });
 
   it("tabs switch between related documents, by click or arrow key", async () => {
-    wide(true);
     await showOpen();
     const tabs = within(screen.getByRole("tablist", { name: "Related documents" })).getAllByRole("tab");
     expect(tabs.map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
@@ -185,7 +117,6 @@ describe("DocPreview", () => {
   });
 
   it("zoom steps from 50% to 200% and redraws the pages bigger", async () => {
-    wide(true);
     await showOpen([DOCS[0]]);
     await screen.findByRole("img", { name: /page 1 of 2/ });
     await waitFor(() => expect(render_).toHaveBeenCalled());
@@ -202,7 +133,6 @@ describe("DocPreview", () => {
   });
 
   it("download saves the PDF under the server's file name", async () => {
-    wide(true);
     const created = vi.fn(() => "blob:pdf-1");
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
@@ -218,7 +148,6 @@ describe("DocPreview", () => {
   });
 
   it("a failed fetch shows the error with a retry; a PDF pdf.js cannot read says so", async () => {
-    wide(true);
     binary.mockRejectedValueOnce(Object.assign(new Error("gone"), { kind: "not_found" })); // not retried by itself
     await showOpen([DOCS[0]]);
     expect(await screen.findByRole("button", { name: /try again/i })).toBeInTheDocument();

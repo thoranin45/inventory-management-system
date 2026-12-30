@@ -105,22 +105,27 @@ function Body({ id, onClose, onOpenOrder }: { id: number; onClose: () => void; o
   }[chat.status];
 
   return (
-    <>
-      <Message chat={chat} action={button} />
-      {chat.status === "NEW" ? (
-        <>
-          <ShortStockButton chat={chat} />
-          <p className="text-[13px] text-[var(--muted)]">{t(chat.guesses.length ? "chatOrders.checkNote" : "chatOrders.typeNote")}</p>
-          <OrderForm source={{ mode: "chat", chat }} onClose={onClose} onSaved={onOpenOrder} />
-        </>
-      ) : (
-        <Handled chat={chat} onOpenOrder={onOpenOrder} />
-      )}
-    </>
+    <div className="grid items-start gap-5 @min-[860px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+      {/* the message stays in sight while the order under it is checked */}
+      <div className="flex min-w-0 flex-col gap-4 @min-[860px]:sticky @min-[860px]:top-0">
+        <Message chat={chat} action={button} />
+        {chat.status === "NEW" ? <ShortStockButton chat={chat} /> : null}
+      </div>
+      <div className="@container min-w-0">
+        {chat.status === "NEW" ? (
+          <>
+            <p className="mb-3 text-[13px] text-[var(--muted)]">{t(chat.guesses.length ? "chatOrders.checkNote" : "chatOrders.typeNote")}</p>
+            <OrderForm source={{ mode: "chat", chat }} onClose={onClose} onSaved={onOpenOrder} />
+          </>
+        ) : (
+          <Handled chat={chat} onOpenOrder={onOpenOrder} />
+        )}
+      </div>
+    </div>
   );
 }
 
-/** One chat order: the message on top, and under it the sales order it becomes, already filled in where it was clear. */
+/** One chat order: the message, and beside it the sales order it becomes, already filled in where it was clear. */
 export function ChatOrderDrawer({ id, open, onOpenChange, onOpenOrder }: { id: number | null; open: boolean; onOpenChange: (v: boolean) => void; onOpenOrder: OpenOrder }) {
   const { t } = useI18n();
   return (

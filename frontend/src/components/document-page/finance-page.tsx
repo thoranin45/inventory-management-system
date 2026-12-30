@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Mail, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
-import { DocPreview, OnPage, type PreviewDoc } from "@/components/documents/doc-preview";
+import { DocPreview, type PreviewDoc } from "@/components/documents/doc-preview";
 import { EmailDocument } from "@/components/integrations/document-email";
 import { LineDocument } from "@/components/integrations/line-document";
 import { ConfirmAction, errorText } from "@/components/invoices/doc-parts";
@@ -124,7 +124,7 @@ export function SheetPage({
     ...danger,
   ];
   return (
-    <OnPage>
+    <>
       <DocumentPage
         stop={stop}
         kindLabel={t(KIND_LABEL[kind])}
@@ -160,7 +160,7 @@ export function SheetPage({
           )}
         </>
       ) : null}
-    </OnPage>
+    </>
   );
 }
 

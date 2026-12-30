@@ -105,7 +105,7 @@ function EntryDrawer({ transaction, open, account, onClose }: {
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DrawerContent title={t(transaction?.direction === "IN" ? "bank.otherIncome" : "bank.otherCost")}>
+      <DrawerContent size="medium" title={t(transaction?.direction === "IN" ? "bank.otherIncome" : "bank.otherCost")}>
         {open && transaction ? <EntryBody transaction={transaction} account={account} onDone={onClose} /> : null}
       </DrawerContent>
     </Drawer>
