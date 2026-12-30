@@ -69,7 +69,7 @@ export function LedgerSection({
     </>
   );
   if (!card) return <Section title={t("posting.docTitle")}>{body}</Section>;
-  const numbers = data.postings.map((p) => p.entry_number).filter(Boolean).join(", ");
+  const numbers = data.postings.flatMap((p) => [p.entry_number, p.reversal_entry_number]).filter(Boolean).join(", ");
   return (
     <FoldSection label={t("posting.docTitle")} value={numbers} forced={numbers === "" || data.postings.some((p) => p.problem !== null)}>
       {body}

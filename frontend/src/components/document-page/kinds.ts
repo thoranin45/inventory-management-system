@@ -24,6 +24,8 @@ const STATUS: Record<string, [MessageKey, Tone]> = {
   PACKING: ["status.PACKING", "wait"],
   READY_TO_SHIP: ["status.READY_TO_SHIP", "wait"],
   SHIPPED: ["status.SHIPPED", "good"],
+  PARTIALLY_RECEIVED: ["status.PARTIALLY_RECEIVED", "wait"],
+  RECEIVED: ["status.RECEIVED", "good"],
   COMPLETED: ["status.COMPLETED", "good"],
   CANCELLED: ["status.CANCELLED", "plain"],
   VOID: ["status.VOID", "plain"],

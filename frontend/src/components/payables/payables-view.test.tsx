@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { resetTrail } from "@/lib/doc-trail";
+
 let search = "";
+const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace, push }),
   usePathname: () => "/supplier-bills",
   useSearchParams: () => new URLSearchParams(search),
 }));
@@ -26,6 +30,9 @@ const billDetail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 let bill: Record<string, unknown> = billDetail();
+let openBills: object[] = [billRow];
+/** the answer for another supplier is still shown while the one asked for is on its way */
+let stillOther = false;
 const voucher = {
   id: 9, voucher_number: "PV-2026-0001", status: "ISSUED", supplier_id: 2, supplier_name: "โรงงานผ้า",
   paid_date: "2026-12-02", method: "TRANSFER", reference: null, amount_total: "530.00", wht_total: "5.00",
@@ -60,10 +67,12 @@ const page = <T,>(items: T[]) => ({
   data: { items, pagination: { page: 1, page_size: 20, total_items: items.length, total_pages: 1 } },
   isLoading: false, isFetching: false, isError: false, error: undefined, refetch: vi.fn(),
 });
-const mut = () => ({ mutate: vi.fn(), isPending: false, isError: false, error: undefined });
+const mut = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false, isError: false, error: undefined });
 const saveMut = mut();
 const actionMut = mut();
 const recordMut = mut();
+const removeMut = mut();
+const voidMut = mut();
 const exportRun = vi.fn();
 const billsQuery = vi.fn();
 
@@ -74,7 +83,7 @@ vi.mock("@/components/documents/attachments", () => ({
 vi.mock("@/lib/query/payables", () => ({
   useBills: (q: Record<string, unknown>) => {
     billsQuery(q);
-    return page([billRow]);
+    return { ...page(openBills), isPlaceholderData: stillOther };
   },
   useBill: () => ({ data: bill, isLoading: false, isError: false, refetch: vi.fn() }),
   useBillablePos: () => ({
@@ -84,13 +93,12 @@ vi.mock("@/lib/query/payables", () => ({
   useExpenseAccounts: () => ({ data: expenses, isLoading: false, isError: false, refetch: vi.fn() }),
   usePoLines: (id: number | null) => ({ data: id ? poLines : undefined, isLoading: false, isError: false, refetch: vi.fn() }),
   useSaveBillDraft: () => saveMut,
-  useDeleteBillDraft: () => mut(),
+  useDeleteBillDraft: () => removeMut,
   useBillAction: () => actionMut,
   useVouchers: () => page([voucher]),
   useVoucher: () => ({ data: voucher, isLoading: false, isError: false, refetch: vi.fn() }),
   useRecordVoucher: () => recordMut,
-  useVoidVoucher: () => mut(),
-  openVoucherPdf: vi.fn(),
+  useVoidVoucher: () => voidMut,
   useApAging: () => ({
     data: {
       as_of: "2026-12-02",
@@ -103,13 +111,21 @@ vi.mock("@/lib/query/payables", () => ({
     isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
   }),
 }));
+vi.mock("@/lib/query/document-trail", () => ({
+  useDocumentTrail: () => ({ data: { links: [], history: [] }, isLoading: false, isError: false }),
+  useAddNote: () => mut(),
+}));
+const toastSuccess = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
 vi.mock("@/lib/query/purchase-orders", () => ({
   useSupplierSearch: () => ({ data: [{ id: 2, supplier_name: "โรงงานผ้า", contact_name: null, phone: null }], isFetching: false }),
 }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => ({ running: false, run: exportRun }) }));
 
 import { ApAgingView } from "./ap-aging-view";
+import { BillPage } from "./bill-page";
 import { BillsView } from "./bills-view";
+import { VoucherPage } from "./voucher-page";
 import { VouchersView } from "./vouchers-view";
 
 function wrap(ui: React.ReactNode) {
@@ -119,9 +135,16 @@ function wrap(ui: React.ReactNode) {
 
 beforeEach(() => {
   search = "";
+  openBills = [billRow];
+  stillOther = false;
+  resetTrail();
   bill = billDetail();
   expenses = expenseList();
-  for (const m of [saveMut, actionMut, recordMut]) m.mutate.mockReset();
+  for (const m of [saveMut, actionMut, recordMut, removeMut, voidMut]) {
+    m.mutate.mockReset();
+    m.mutateAsync.mockReset();
+  }
+  for (const f of [push, replace, toastSuccess]) f.mockReset();
   exportRun.mockReset();
   billsQuery.mockReset();
 });
@@ -191,15 +214,13 @@ describe("supplier bills", () => {
   });
 
   it("a draft keeps a category that was turned off since, and says to choose another", async () => {
-    search = "open=4";
     const gone = { id: 99, code: "5299", name_th: "ค่าเก่า", name_en: "Old cost", account_type: "EXPENSE" };
     bill = billDetail({ status: "DRAFT", bill_number: null, purchase_order_id: null, po_number: null, items: [
       { id: 1, line_no: 1, purchase_order_item_id: null, product_id: null, expense_account: gone, description: "x",
         quantity: "1.000", unit_price: "1.00", line_total: "1.00" }] });
-    wrap(<BillsView />);
-    const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
-    expect(detail).toHaveTextContent("Expense category: Old cost");
-    await userEvent.click(within(detail).getByRole("button", { name: "Edit" }));
+    wrap(<BillPage id={4} />);
+    expect(within(screen.getByRole("region", { name: "Lines" })).getByText("Old cost")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     const form = await screen.findByRole("dialog", { name: /^Edit/ });
     expect(within(form).getByLabelText(/^Expense category/)).toHaveTextContent("Old cost");
     expect(within(form).getByText("This category is turned off. Choose another one")).toBeInTheDocument();
@@ -222,18 +243,54 @@ describe("supplier bills", () => {
     expect(saveMut.mutate).not.toHaveBeenCalled();
   });
 
-  it("an issued bill with a balance can be paid: the voucher form opens with that bill prefilled", async () => {
-    search = "open=4";
+  it("a row opens the page of the bill, and saving a new one leads there too", async () => {
+    saveMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (b: unknown) => void }) => opts.onSuccess({ ...billDetail(), id: 12 }));
     wrap(<BillsView />);
-    const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
-    expect(within(detail).getByText("Unpaid")).toBeInTheDocument();
-    expect(within(detail).getByRole("button", { name: "Void" })).toBeInTheDocument();
-    expect(within(detail).getByTestId("files")).toHaveTextContent("SUPPLIER_BILL 4 ISSUED");
-    await userEvent.click(within(detail).getByRole("button", { name: "Pay" }));
+    await userEvent.click(screen.getByText("BL-2026-0001"));
+    expect(push).toHaveBeenCalledWith("/supplier-bills/4");
+    await userEvent.click(screen.getByRole("button", { name: "New bill" }));
+    const form = await screen.findByRole("dialog", { name: "New supplier bill" });
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
+    await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
+    await userEvent.type(within(form).getByLabelText("Description"), "Rent");
+    await userEvent.type(within(form).getByLabelText("Unit price"), "1000");
+    await userEvent.click(within(form).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith("/supplier-bills/12"));
+  });
+});
 
-    const form = await screen.findByRole("dialog", { name: "Pay supplier bills" });
+/** The box, from the blue button of the bill's page. */
+async function payFromBill() {
+  wrap(<BillPage id={4} />);
+  await userEvent.click(screen.getByRole("button", { name: "Pay the supplier" }));
+  return screen.findByRole("dialog", { name: "Pay supplier bills" });
+}
+const unfold = (form: HTMLElement, name: string) => userEvent.click(within(form).getByRole("button", { name }));
+const menu = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "More" }));
+  return within(await screen.findByRole("menu"));
+};
+
+describe("the page of a supplier's bill", () => {
+  it("shows what it says, what is still to be paid and its files", () => {
+    wrap(<BillPage id={4} />);
+    expect(screen.getByRole("heading", { level: 1, name: "BL-2026-0001" })).toBeInTheDocument();
+    expect(screen.getByText("Unpaid")).toBeInTheDocument();
+    expect(screen.getByText("฿535.00 to pay, due 31/12/2026.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Details" })).getByText("INV-99")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Lines" })).toHaveTextContent(/Subtotal฿500\.00VAT฿35\.00Total฿535\.00$/);
+    expect(screen.getByTestId("files")).toHaveTextContent("SUPPLIER_BILL 4 ISSUED");
+    // it came on the supplier's paper: there is none of ours to show
+    expect(screen.queryByRole("button", { name: "View document" })).toBeNull();
+  });
+
+  it("is paid in a box that starts from what is owed, takes the tax off and stays on the page", async () => {
+    recordMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (v: unknown) => void }) => opts.onSuccess(voucher));
+    const form = await payFromBill();
     const amount = within(form).getByLabelText("Amount paid");
     expect(amount).toHaveValue("535.00");
+    expect(within(form).getByText(/their ref INV-99/)).toBeInTheDocument();
+    await unfold(form, "We withheld tax");
     await userEvent.click(within(form).getByRole("button", { name: "3% services" })); // X3: 3% of 500, before VAT
     expect(amount).toHaveValue("520.00");
     expect(within(form).getByLabelText(/^Withholding tax/)).toHaveValue("15.00");
@@ -251,41 +308,118 @@ describe("supplier bills", () => {
       allocations: [{ supplier_bill_id: 4, amount: "530", wht_amount: "5", wht_certificate_no: null }],
     });
     expect(payload.client_request_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(push).not.toHaveBeenCalled();
+    const [said, { action }] = toastSuccess.mock.calls[0];
+    expect(said).toBe("Recorded PV-2026-0001");
+    act(() => action.onClick());
+    expect(push).toHaveBeenCalledWith("/payment-vouchers/9");
   });
 
-  it("a paid bill can't be voided from here", async () => {
+  it("the supplier's other bills are folded away, with nothing put on them", async () => {
+    openBills = [{ ...billRow, id: 3, bill_number: "BL-2026-0000", supplier_invoice_no: null, balance: "80.00" }, billRow];
+    const form = await payFromBill();
+    expect(within(form).getByLabelText("Amount paid")).toHaveValue("535.00");
+    await unfold(form, "Pay other bills of this supplier too (1)");
+    const other = within(form).getByLabelText("Amount paid for BL-2026-0000");
+    expect(other).toHaveValue("");
+    await userEvent.type(other, "80.01");
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue voucher" }));
+    expect(await within(form).findByText("More than the balance")).toBeInTheDocument();
+    expect(recordMut.mutate).not.toHaveBeenCalled();
+  });
+
+  it("a paid one can't be voided until its vouchers are, and says so", async () => {
     bill = billDetail({ paid_total: "535.00", balance: "0.00", payment_status: "PAID",
       payments: [{ id: 9, voucher_number: "PV-2026-0001", status: "ISSUED", paid_date: "2026-12-02", method: "TRANSFER",
         amount: "530.00", wht_amount: "5.00" }] });
-    search = "open=4";
-    wrap(<BillsView />);
-    const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
-    expect(within(detail).queryByRole("button", { name: "Void" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Pay" })).toBeNull();
-    expect(within(detail).getByRole("button", { name: "PV-2026-0001" })).toBeInTheDocument();
+    wrap(<BillPage id={4} />);
+    expect(screen.queryByRole("button", { name: "Pay the supplier" })).toBeNull();
+    const paid = within(screen.getByRole("region", { name: "Payments" }));
+    expect(paid.getByRole("link", { name: "PV-2026-0001" })).toHaveAttribute("href", "/payment-vouchers/9");
+    expect(paid.getByText(/Withholding tax/)).toHaveTextContent("฿5.00");
+    const entry = (await menu()).getByRole("menuitem", { name: /^Void/ });
+    expect(entry).toHaveAttribute("aria-disabled", "true");
+    expect(entry).toHaveTextContent("Void its payment vouchers first.");
   });
 
-  it("a draft can be issued after a confirm", async () => {
+  it("an unpaid one is voided with a reason", async () => {
+    actionMut.mutateAsync.mockResolvedValue(billDetail({ status: "VOID" }));
+    wrap(<BillPage id={4} />);
+    await userEvent.click((await menu()).getByRole("menuitem", { name: "Void" }));
+    const question = await screen.findByRole("dialog", { name: "Void BL-2026-0001?" });
+    await userEvent.type(within(question).getByLabelText("Reason (required)"), "sent twice");
+    await userEvent.click(within(question).getByRole("button", { name: "Void" }));
+    await waitFor(() => expect(actionMut.mutateAsync).toHaveBeenCalledWith({ id: 4, action: "void", reason: "sent twice" }));
+  });
+
+  it("a draft is issued after a question, or deleted, which leads back to the list", async () => {
     bill = billDetail({ status: "DRAFT", bill_number: null, payment_status: null, bill_date: null, due_date: null });
-    search = "open=4";
-    wrap(<BillsView />);
-    const detail = await screen.findByRole("dialog", { name: "Supplier bill" });
-    await userEvent.click(within(detail).getByRole("button", { name: "Issue" }));
-    const confirm = await screen.findByRole("dialog", { name: /Issue BL-2026-0001|Issue Draft #4/ });
-    await userEvent.click(within(confirm).getByRole("button", { name: "Issue" }));
-    expect(actionMut.mutate).toHaveBeenCalledWith(expect.objectContaining({ id: 4, action: "issue" }), expect.anything());
+    actionMut.mutateAsync.mockResolvedValue(billDetail());
+    removeMut.mutateAsync.mockResolvedValue({ id: 4 });
+    wrap(<BillPage id={4} />);
+    await userEvent.click(screen.getByRole("button", { name: "Issue" }));
+    const question = await screen.findByRole("dialog", { name: "Issue Draft #4?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Issue" }));
+    await waitFor(() => expect(actionMut.mutateAsync).toHaveBeenCalledWith({ id: 4, action: "issue", reason: undefined }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await userEvent.click((await menu()).getByRole("menuitem", { name: "Delete draft" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete Draft #4?" })).getByRole("button", { name: "Delete draft" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/supplier-bills"));
+    expect(removeMut.mutateAsync).toHaveBeenCalledWith(4);
   });
 });
 
 describe("payment vouchers and AP aging", () => {
-  it("lists vouchers and shows the WHT split in the detail", async () => {
-    search = "open=9";
+  it("a row opens the page of the voucher: what was paid, the tax kept back and the bills", () => {
+    wrap(<VoucherPage id={9} />);
+    expect(screen.getByRole("heading", { level: 1, name: "PV-2026-0001" })).toBeInTheDocument();
+    const table = within(screen.getByRole("region", { name: "Bills paid" }));
+    expect(table.getByRole("link", { name: "BL-2026-0001" })).toHaveAttribute("href", "/supplier-bills/4");
+    expect(table.getByText("their ref INV-99")).toBeInTheDocument();
+    expect(table.getByText("Settled on bills").nextSibling).toHaveTextContent("฿535.00");
+    expect(table.getByText(/50 Tawi/)).toBeInTheDocument();
+    expect(screen.getByTestId("files")).toHaveTextContent("PAYMENT_VOUCHER 9 ISSUED");
+    expect(screen.getByRole("button", { name: "View document" })).toBeInTheDocument();
+  });
+
+  it("is voided with a reason", async () => {
+    voidMut.mutateAsync.mockResolvedValue({ ...voucher, status: "VOID" });
+    wrap(<VoucherPage id={9} />);
+    await userEvent.click((await menu()).getByRole("menuitem", { name: "Void" }));
+    const question = await screen.findByRole("dialog", { name: "Void PV-2026-0001?" });
+    await userEvent.type(within(question).getByLabelText("Reason (required)"), "wrong account");
+    await userEvent.click(within(question).getByRole("button", { name: "Void" }));
+    await waitFor(() => expect(voidMut.mutateAsync).toHaveBeenCalledWith({ id: 9, reason: "wrong account" }));
+  });
+
+  it("from the list the supplier is chosen first; it ends on the voucher", async () => {
+    recordMut.mutate.mockImplementation((_p: unknown, opts: { onSuccess: (v: unknown) => void }) => opts.onSuccess(voucher));
     wrap(<VouchersView />);
-    const detail = await screen.findByRole("dialog", { name: "Payment voucher" });
-    expect(within(detail).getAllByText("PV-2026-0001").length).toBeGreaterThan(0);
-    expect(within(detail).getByRole("button", { name: "BL-2026-0001" })).toBeInTheDocument();
-    expect(within(detail).getByText("Settled on bills")).toBeInTheDocument();
-    expect(within(detail).getByTestId("files")).toHaveTextContent("PAYMENT_VOUCHER 9 ISSUED");
+    await userEvent.click(screen.getByText("PV-2026-0001"));
+    expect(push).toHaveBeenLastCalledWith("/payment-vouchers/9");
+    push.mockReset();
+    await userEvent.click(screen.getByRole("button", { name: "Pay bills" }));
+    const form = await screen.findByRole("dialog", { name: "Pay supplier bills" });
+    expect(within(form).queryByLabelText("Amount paid")).toBeNull();
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
+    await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
+    expect(within(form).getByLabelText("Amount paid")).toHaveValue("535.00"); // their one unpaid bill
+    await userEvent.click(within(form).getByRole("button", { name: "Record and issue voucher" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/payment-vouchers/9"));
+  });
+
+  it("never offers the bills of the supplier that was chosen before", async () => {
+    stillOther = true;
+    wrap(<VouchersView />);
+    await userEvent.click(screen.getByRole("button", { name: "Pay bills" }));
+    const form = await screen.findByRole("dialog", { name: "Pay supplier bills" });
+    await userEvent.click(within(form).getByRole("combobox", { name: "Search suppliers" }));
+    await userEvent.click(within(await screen.findByRole("option", { name: /โรงงานผ้า/ })).getByRole("button"));
+    expect(within(form).getByText("Loading unpaid bills…")).toBeInTheDocument();
+    expect(within(form).queryByLabelText("Amount paid")).toBeNull();
   });
 
   it("AP aging shows a supplier row and exports with the as-of date", async () => {

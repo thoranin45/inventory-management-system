@@ -142,20 +142,20 @@ const money = (v: string) => (v.trim() === "" ? "0" : v.trim());
 const validMoney = (v: string) => v.trim() === "" || MONEY_RE.test(v.trim());
 
 /**
- * Record-payment form. Each open invoice of the customer is a row; rows left at 0 are
- * dropped from the payload. `balance` is the server's figure, used only to warn early.
+ * Money that changes hands for one document or several: from a customer for their
+ * invoices, or to a supplier for their bills. Each unpaid one is a row; rows left at 0
+ * are dropped from the payload. `balance` is the server's figure, used only to warn early.
  */
-export const receiptFormInput = z
+export const paymentFormInput = z
   .object({
-    customer_id: z.number().int().positive("Choose a customer"),
-    received_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date"),
+    paid_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date"),
     method: z.enum(PAYMENT_METHODS),
     reference: z.string().trim().max(100, "Reference must be 100 characters or fewer").optional(),
     notes: z.string().trim().max(2000, "Notes must be 2000 characters or fewer").optional(),
     lines: z.array(
       z
         .object({
-          invoice_id: z.number().int().positive(),
+          document_id: z.number().int().positive(),
           balance: z.string(),
           amount: z.string().refine(validMoney, "Enter an amount like 100.50"),
           wht_amount: z.string().refine(validMoney, "Enter an amount like 100.50"),
@@ -171,10 +171,10 @@ export const receiptFormInput = z
     ),
   })
   .refine((f) => f.lines.some((l) => validMoney(l.amount) && validMoney(l.wht_amount) && Number(money(l.amount)) + Number(money(l.wht_amount)) > 0), {
-    message: "Enter an amount for at least one invoice",
+    message: "Enter an amount", // shown in the words of the form
     path: ["lines"],
   });
-export type ReceiptForm = z.infer<typeof receiptFormInput>;
+export type PaymentForm = z.infer<typeof paymentFormInput>;
 
 /** Exact 2-dp addition without floats. */
 export function addMoney(a: string, b: string): string {
@@ -186,22 +186,33 @@ export function addMoney(a: string, b: string): string {
   return `${c / 100n}.${String(c % 100n).padStart(2, "0")}`;
 }
 
-export function toReceiptPayload(form: ReceiptForm, clientRequestId: string) {
+/** What both kinds of payment send; the documents are named by `document_id`. */
+export function paymentParts(form: PaymentForm, clientRequestId: string) {
   return {
-    customer_id: form.customer_id,
-    received_date: form.received_date,
-    method: form.method,
-    reference: form.reference ? form.reference : null,
-    notes: form.notes ? form.notes : null,
-    client_request_id: clientRequestId,
-    allocations: form.lines
+    details: {
+      method: form.method,
+      reference: form.reference ? form.reference : null,
+      notes: form.notes ? form.notes : null,
+      client_request_id: clientRequestId,
+    },
+    paid: form.lines
       .filter((l) => Number(money(l.amount)) + Number(money(l.wht_amount)) > 0)
       .map((l) => ({
-        invoice_id: l.invoice_id,
+        document_id: l.document_id,
         amount: money(l.amount),
         wht_amount: money(l.wht_amount),
         wht_certificate_no: l.wht_certificate_no ? l.wht_certificate_no : null,
       })),
+  };
+}
+
+export function toReceiptPayload(customerId: number, form: PaymentForm, clientRequestId: string) {
+  const { details, paid } = paymentParts(form, clientRequestId);
+  return {
+    customer_id: customerId,
+    received_date: form.paid_on,
+    ...details,
+    allocations: paid.map(({ document_id, ...line }) => ({ invoice_id: document_id, ...line })),
   };
 }
 /**

@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/ui/states";
 import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
 import { canEmail, canSendLine, type LineKind } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
-import { documentHref, followTrail, listPath, stopHref, useDocTrail, type TrailStop } from "@/lib/doc-trail";
+import { documentHref, followTrail, listPath, useDocTrail, type TrailStop } from "@/lib/doc-trail";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
@@ -48,8 +48,8 @@ export function useAdminId(id: number): number | null {
   return isAdmin(user.role) ? id : null;
 }
 
-/** What settles an invoice, so that its last step can say who did it and when. */
-const SETTLES = ["CREATE_RECEIPT", "ISSUE_ADJUSTMENT_NOTE"];
+/** What settles an invoice or a bill, so that its last step can say who did it and when. */
+const SETTLES = ["CREATE_RECEIPT", "ISSUE_ADJUSTMENT_NOTE", "CREATE_PAYMENT_VOUCHER"];
 
 /** `PAID` is not a status that is kept: it follows from the documents, and so does its place in the history. */
 function withPaid(history: readonly HistoryEvent[]): readonly HistoryEvent[] {
@@ -64,7 +64,7 @@ export function FinancePage({
   badge,
   party,
   total,
-  docs,
+  docs = [],
   banner,
   steps,
   at = status,
@@ -80,7 +80,8 @@ export function FinancePage({
   badge: React.ReactNode;
   party: string;
   total: { label: string; value: React.ReactNode };
-  docs: PreviewDoc[];
+  /** the paper of it; none when it came on somebody else's */
+  docs?: PreviewDoc[];
   banner?: React.ReactNode;
   /** none: it is made in one go, and the page says who made it and when instead */
   steps?: readonly Step[];
@@ -100,13 +101,14 @@ export function FinancePage({
   const trail = useDocumentTrail(kind, id);
   const history = trail.data?.history ?? [];
   const [sending, setSending] = React.useState<"email" | "line" | null>(null);
-  const paper = kind.toLowerCase() as LineKind;
+  // a supplier's bill came from them: there is nothing of ours to send
+  const paper = kind === "SUPPLIER_BILL" ? null : (kind.toLowerCase() as LineKind);
   const made = history.findLast((e) => e.document === null);
 
   const entries: MenuEntry[] = [
     ...menu,
-    ...(canEmail(paper, status) ? [{ label: t("integrations.emailButton"), icon: Mail, onSelect: () => setSending("email") }] : []),
-    ...(canSendLine(paper, status) ? [{ label: t("integrations.lineButton"), icon: MessageCircle, onSelect: () => setSending("line") }] : []),
+    ...(paper && canEmail(paper, status) ? [{ label: t("integrations.emailButton"), icon: Mail, onSelect: () => setSending("email") }] : []),
+    ...(paper && canSendLine(paper, status) ? [{ label: t("integrations.lineButton"), icon: MessageCircle, onSelect: () => setSending("line") }] : []),
     ...danger,
   ];
   return (
@@ -137,8 +139,12 @@ export function FinancePage({
       >
         {children}
       </DocumentPage>
-      <EmailDocument kind={paper} docId={id} open={sending === "email"} onOpenChange={(open) => setSending(open ? "email" : null)} />
-      <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
+      {paper ? (
+        <>
+          <EmailDocument kind={paper} docId={id} open={sending === "email"} onOpenChange={(open) => setSending(open ? "email" : null)} />
+          <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
+        </>
+      ) : null}
     </OnPage>
   );
 }
@@ -160,7 +166,7 @@ export function useLeave(stop: TrailStop) {
   return () => {
     if (before) followTrail();
     // the browser's Back then doesn't return to it
-    router.replace(before ? stopHref(before, list) : (list?.href ?? listPath(stop.kind)));
+    router.replace(before ? documentHref(before.kind, before.id) : (list?.href ?? listPath(stop.kind)));
   };
 }
 
@@ -176,7 +182,7 @@ export interface StepWords {
 }
 
 /** The words of the three steps that most of them have. */
-export function usualSteps(of: "quotations" | "invoices" | "adjustments" | "billing"): Record<"issue" | "void" | "delete", StepWords> {
+export function usualSteps(of: "quotations" | "invoices" | "adjustments" | "billing" | "payables"): Record<"issue" | "void" | "delete", StepWords> {
   return {
     issue: { title: `${of}.issueTitle`, body: `${of}.issueBody`, button: `${of}.issue`, done: `${of}.issuedToast` },
     void: { title: `${of}.voidTitle`, body: `${of}.voidBody`, button: `${of}.void`, done: `${of}.voidedToast`, danger: true, reason: `${of}.voidReason` },

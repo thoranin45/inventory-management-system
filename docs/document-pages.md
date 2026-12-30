@@ -1,6 +1,6 @@
 # The page of a document
 
-Seven documents have a page of their own: where it is, what to do next, the documents it belongs
+Nine documents have a page of their own: where it is, what to do next, the documents it belongs
 with, and who did what. A row of its list opens it.
 
 | | Page | Who |
@@ -8,9 +8,9 @@ with, and who did what. A row of its list opens it.
 | Sales order, purchase order | `/sales/{id}`, `/purchase-orders/{id}` | admin, warehouse |
 | Quotation, invoice, adjustment note | `/quotations/{id}`, `/invoices/{id}`, `/adjustment-notes/{id}` | admin |
 | Billing note, receipt | `/billing-notes/{id}`, `/payment-receipts/{id}` | admin |
+| Supplier bill, payment voucher | `/supplier-bills/{id}`, `/payment-vouchers/{id}` | admin |
 
-Supplier bills and payment vouchers still open in a panel beside their list, or over the page of
-the purchase order. Links from before the pages (`/invoices?open=5`) lead to them.
+Links from before the pages (`/invoices?open=5`) lead to them.
 
 ## One sheet
 
@@ -39,8 +39,8 @@ the cell, and nothing about how it is stored or counted is different.
   the hint of a step, and read out by a screen reader. A narrow window shows only the step it is
   at, and "step 2 of 5". Picking, packing and ready
   are one step ("packing the goods") here; the statuses in the database are unchanged. "Paid" on
-  an invoice and "collected" on a billing note are no statuses either: they follow from the
-  receipts. A receipt is made in one go, so it has no steps.
+  an invoice or a bill and "collected" on a billing note are no statuses either: they follow from
+  the receipts and vouchers. A receipt or a voucher is made in one go, so it has no steps.
 - **Next step.** One main button and a sentence (`components/*/next-step.ts`). Everything else
   is under "More"; what can't be done now stays there and says why. The role decides what is
   offered, and the API checks it again.
@@ -52,10 +52,13 @@ the cell, and nothing about how it is stored or counted is different.
 
 An invoice draft is edited on its page. The other forms are still panels.
 
-**Taking a payment** is a box in the middle of the screen. From an invoice or a billing note it
-starts from what is owed, stays on that page and offers the receipt; from the list of receipts
-the customer is chosen first, and it ends on the receipt. Tax withheld, the customer's other
-invoices and notes are folded away until they are needed.
+**Taking a payment and paying a supplier** are the same box in the middle of the screen
+(`components/payments/payment-box.tsx`). From an invoice, a billing note, a bill or a purchase
+order it starts from what is owed, stays on that page and offers the receipt or the voucher; from
+the list the customer or supplier is chosen first, and it ends on the new document. Tax withheld,
+their other documents and notes are folded away until they are needed.
+
+A supplier's bill came on their own paper, so it has no "View document" and is never sent.
 
 ## Endpoints
 
@@ -65,7 +68,7 @@ invoices and notes are folded away until they are needed.
 | `POST /api/v1/documents/{type}/{id}/notes` | the same | adds a note, 1 to 500 characters |
 
 `type` is `SALES_ORDER`, `PURCHASE_ORDER`, `QUOTATION`, `INVOICE`, `ADJUSTMENT_NOTE`,
-`BILLING_NOTE` or `PAYMENT_RECEIPT`.
+`BILLING_NOTE`, `PAYMENT_RECEIPT`, `SUPPLIER_BILL` or `PAYMENT_VOUCHER`.
 
 - **Nothing new is stored.** The history is the audit log of that document, so documents from
   before this page have theirs too. At most 200 rows are returned.

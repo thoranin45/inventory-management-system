@@ -5,28 +5,27 @@ import {
   agingSchema,
   billingActions,
   newClientRequestId,
+  paymentFormInput,
   receiptActions,
-  receiptFormInput,
   toBillingPayload,
   toReceiptPayload,
 } from "./payments";
 
 const base = {
-  customer_id: 3,
-  received_date: "2026-11-27",
+  paid_on: "2026-11-27",
   method: "TRANSFER" as const,
   reference: "KBANK 1234",
   notes: "",
   lines: [
-    { invoice_id: 5, balance: "761.26", amount: "500", wht_amount: "7.50", wht_certificate_no: "W-1" },
-    { invoice_id: 6, balance: "100.00", amount: "", wht_amount: "", wht_certificate_no: "" },
+    { document_id: 5, balance: "761.26", amount: "500", wht_amount: "7.50", wht_certificate_no: "W-1" },
+    { document_id: 6, balance: "100.00", amount: "", wht_amount: "", wht_certificate_no: "" },
   ],
 };
 
 describe("receipt form", () => {
   it("sends only invoices with an amount, blanks as 0 and the idempotency key", () => {
-    const form = receiptFormInput.parse(base);
-    expect(toReceiptPayload(form, "abcdef123456")).toEqual({
+    const form = paymentFormInput.parse(base);
+    expect(toReceiptPayload(3, form, "abcdef123456")).toEqual({
       customer_id: 3,
       received_date: "2026-11-27",
       method: "TRANSFER",
@@ -38,14 +37,14 @@ describe("receipt form", () => {
   });
 
   it("refuses more than the balance (cash plus WHT) and an all-zero receipt", () => {
-    const over = receiptFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "760.00", wht_amount: "1.27" }] });
+    const over = paymentFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "760.00", wht_amount: "1.27" }] });
     expect(over.success).toBe(false);
     expect(over.error?.issues[0]).toMatchObject({ message: "More than the balance", path: ["lines", 0, "amount"] });
-    const exact = receiptFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "753.76", wht_amount: "7.50" }] });
+    const exact = paymentFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "753.76", wht_amount: "7.50" }] });
     expect(exact.success).toBe(true);
-    const none = receiptFormInput.safeParse({ ...base, lines: [{ ...base.lines[1] }] });
+    const none = paymentFormInput.safeParse({ ...base, lines: [{ ...base.lines[1] }] });
     expect(none.success).toBe(false);
-    const bad = receiptFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "1.234" }] });
+    const bad = paymentFormInput.safeParse({ ...base, lines: [{ ...base.lines[0], amount: "1.234" }] });
     expect(bad.error?.issues[0].message).toBe("Enter an amount like 100.50");
   });
 

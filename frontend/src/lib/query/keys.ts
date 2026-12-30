@@ -8,6 +8,8 @@ const TRAIL_UNDER: Record<PageKind, string> = {
   ADJUSTMENT_NOTE: "adjustments",
   BILLING_NOTE: "billing",
   PAYMENT_RECEIPT: "receipts",
+  SUPPLIER_BILL: "supplier-bills",
+  PAYMENT_VOUCHER: "payment-vouchers",
 };
 
 /** Centralised, stable TanStack Query keys. */

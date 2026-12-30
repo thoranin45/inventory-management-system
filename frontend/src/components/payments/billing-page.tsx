@@ -2,9 +2,9 @@
 
 import { Ban, Trash2 } from "lucide-react";
 
+import { DocumentsTable } from "@/components/document-page/documents-table";
 import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
-import { InvoicesTable } from "@/components/document-page/invoices-table";
 import { linkedNumber } from "@/components/document-page/kinds";
 import { Notes, Sections, type Fact } from "@/components/document-page/parts";
 import type { Step } from "@/components/document-page/status-line";
@@ -102,12 +102,12 @@ function Loaded({ note }: { note: BillingDetail }) {
         danger={danger}
         facts={facts}
       >
-        <InvoicesTable
+        <DocumentsTable
           title={t("billing.invoices")}
           columns={[t("docPage.colBilled"), t("billing.balanceNow")]}
           rows={note.items.map((item) => ({
             id: item.id,
-            invoiceId: item.invoice_id,
+            documentId: item.invoice_id,
             number: item.invoice_number,
             under: t("payments.dueOn", { date: formatDocDate(item.due_date, locale) }),
             cells: [

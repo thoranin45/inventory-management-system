@@ -240,7 +240,7 @@ describe("Accounting reports", () => {
     render(<AccountingReportsView />);
     expect(screen.getByText("To remit, PND 53 (companies)")).toBeInTheDocument();
     expect(screen.queryByText("To remit, supplier has no tax ID")).toBeNull();
-    expect(screen.getByRole("link", { name: "PV-2027-0009" })).toHaveAttribute("href", "/payment-vouchers?open=9");
+    expect(screen.getByRole("link", { name: "PV-2027-0009" })).toHaveAttribute("href", "/payment-vouchers/9");
     expect(screen.getAllByText("Certificate C-1").length).toBeGreaterThan(0);
     expect(screen.getByText("No tax withheld by customers in this period")).toBeInTheDocument();
   });

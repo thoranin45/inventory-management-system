@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Ban, BookOpen, Mail, PackageCheck } from "lucide-react";
 
-import { PanelHostProvider } from "@/components/document-page/doc-trail";
 import { DocumentPage, OpenDocument, StatusCard, StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable, type GoodsColumn } from "@/components/document-page/goods-table";
 import { DocumentHistory, madeOn } from "@/components/document-page/history";
@@ -110,66 +109,63 @@ function Loaded({ order }: { order: PurchaseOrderDetail }) {
   return (
     <>
       <OnPage>
-        <PanelHostProvider value={payables.host}>
-          <DocumentPage
-            stop={stop}
-            covered={payables.isOpen}
-            kindLabel={t("po.purchaseOrder")}
-            badge={<StatusBadge status={status} />}
-            party={supplier}
-            total={{ label: t("po.total"), value: <MoneyDisplay value={order.total_amount} /> }}
-            linked={
-              <LinkedDocuments links={links}>
-                {RECEIVING.includes(status) ? (
-                  <LinkedPlace
-                    href={`/purchase-orders/${order.id}/receive`}
-                    icon={PackageCheck}
-                    label={t("docPage.receiveJob")}
-                    state={t("docPage.receivedShare", { pct: formatProgressPercent(share, false) })}
-                  />
-                ) : null}
-              </LinkedDocuments>
-            }
-            status={
-              <StatusCard
-                steps={STEPS}
-                status={status}
-                history={history}
-                label={t("orders.poLifecycle")}
-                next={t(next.text, {
-                  number: about ? linkedNumber(t, about) : "",
-                  amount: about?.balance ? formatMoney(about.balance) : "",
-                  due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
-                })}
-                paper={
-                  <DocPreview
-                    className="h-10"
-                    docs={[
-                      {
-                        key: `po-${order.id}`,
-                        label: previewLabel(t, "purchaseOrder", order.po_number),
-                        path: `/api/bff/purchase-orders/${order.id}/pdf`,
-                        version: previewVersion(status),
-                      },
-                    ]}
-                  />
-                }
-                // the bill comes next, or its payment: no button before the documents are known
-                buttons={
-                  <StepButtons
-                    next={{ main: trail.data || !admin || status !== "RECEIVED" ? next.main : undefined, other: trail.data ? next.other : undefined }}
-                    actions={actions}
-                  />
-                }
-                menu={menu}
-              />
-            }
-            facts={<Facts label={t("docPage.details")} facts={[{ label: t("docPage.ordered"), value: madeOn(history, locale) }]} />}
-            history={<DocumentHistory kind="PURCHASE_ORDER" id={order.id} />}
-          >
-            <Goods order={order} status={status} />
-          </DocumentPage>
-        </PanelHostProvider>
+        <DocumentPage
+          stop={stop}
+          kindLabel={t("po.purchaseOrder")}
+          badge={<StatusBadge status={status} />}
+          party={supplier}
+          total={{ label: t("po.total"), value: <MoneyDisplay value={order.total_amount} /> }}
+          linked={
+            <LinkedDocuments links={links}>
+              {RECEIVING.includes(status) ? (
+                <LinkedPlace
+                  href={`/purchase-orders/${order.id}/receive`}
+                  icon={PackageCheck}
+                  label={t("docPage.receiveJob")}
+                  state={t("docPage.receivedShare", { pct: formatProgressPercent(share, false) })}
+                />
+              ) : null}
+            </LinkedDocuments>
+          }
+          status={
+            <StatusCard
+              steps={STEPS}
+              status={status}
+              history={history}
+              label={t("orders.poLifecycle")}
+              next={t(next.text, {
+                number: about ? linkedNumber(t, about) : "",
+                amount: about?.balance ? formatMoney(about.balance) : "",
+                due: about?.due_date ? formatDocDate(about.due_date, locale) : "—",
+              })}
+              paper={
+                <DocPreview
+                  className="h-10"
+                  docs={[
+                    {
+                      key: `po-${order.id}`,
+                      label: previewLabel(t, "purchaseOrder", order.po_number),
+                      path: `/api/bff/purchase-orders/${order.id}/pdf`,
+                      version: previewVersion(status),
+                    },
+                  ]}
+                />
+              }
+              // the bill comes next, or its payment: no button before the documents are known
+              buttons={
+                <StepButtons
+                  next={{ main: trail.data || !admin || status !== "RECEIVED" ? next.main : undefined, other: trail.data ? next.other : undefined }}
+                  actions={actions}
+                />
+              }
+              menu={menu}
+            />
+          }
+          facts={<Facts label={t("docPage.details")} facts={[{ label: t("docPage.ordered"), value: madeOn(history, locale) }]} />}
+          history={<DocumentHistory kind="PURCHASE_ORDER" id={order.id} />}
+        >
+          <Goods order={order} status={status} />
+        </DocumentPage>
       </OnPage>
       {payables.drawers}
       <EmailDocument kind="purchase_order" docId={order.id} open={emailing} onOpenChange={setEmailing} />

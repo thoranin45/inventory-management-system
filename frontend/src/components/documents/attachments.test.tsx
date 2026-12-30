@@ -129,7 +129,7 @@ describe("AttachmentsSection", () => {
     list.items = [file(1, { also_on: [{ document_type: "SUPPLIER_BILL", id: 3, number: "BL-2026-0003" }, { document_type: "SUPPLIER_BILL", id: 4, number: null }] })];
     show();
     const link = await screen.findByRole("link", { name: "BL-2026-0003" });
-    expect(link).toHaveAttribute("href", "/supplier-bills?open=3");
+    expect(link).toHaveAttribute("href", "/supplier-bills/3");
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.getByText(/Possibly entered twice/)).toHaveTextContent("BL-2026-0003, Draft #4");
   });

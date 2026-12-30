@@ -17,7 +17,7 @@ from tests.test_sales_order_fulfillment import action, advance, fulfillment  # n
 from tests.test_stock import _create_product
 
 API = "/api/v1/documents"
-FINANCE = ("QUOTATION", "INVOICE", "ADJUSTMENT_NOTE", "BILLING_NOTE", "PAYMENT_RECEIPT")
+FINANCE = ("QUOTATION", "INVOICE", "ADJUSTMENT_NOTE", "BILLING_NOTE", "PAYMENT_RECEIPT", "SUPPLIER_BILL", "PAYMENT_VOUCHER")
 
 
 def _trail(client, headers, kind, document_id) -> dict:
@@ -117,6 +117,44 @@ def test_a_purchase_order_with_its_receipts_bill_and_voucher(client, admin_heade
 
     seen = _trail(client, warehouse_headers, "PURCHASE_ORDER", po["id"])
     assert seen["links"] == [] and _steps(seen) == _steps(trail)
+
+
+def test_a_supplier_bill_leads_to_its_order_and_to_what_paid_it(client, admin_headers, supplier):  # noqa: F811
+    product = _create_product(client, admin_headers)
+    po = payables._po(client, admin_headers, supplier, [(product, "10.000", "20.00")], ["4.000"])
+    [line] = payables._po_lines(client, admin_headers, po["id"])
+    bill = payables._bill(client, admin_headers, supplier, [
+        {"purchase_order_item_id": line["purchase_order_item_id"], "quantity": "4.000", "unit_price": "20.00"}],
+        purchase_order_id=po["id"])
+    voucher = payables._pay(client, admin_headers, supplier, [
+        {"supplier_bill_id": bill["id"], "amount": "30.00"}]).json()["data"]
+
+    trail = _trail(client, admin_headers, "SUPPLIER_BILL", bill["id"])
+    assert [(link["kind"], link["number"], link["status"], link["amount"]) for link in trail["links"]] == [
+        ("PURCHASE_ORDER", bill["po_number"], "PARTIALLY_RECEIVED", "200.00"),
+        ("PAYMENT_VOUCHER", voucher["voucher_number"], "ISSUED", "30.00")]
+    assert _steps(trail) == [("ISSUE_SUPPLIER_BILL", "DRAFT", "ISSUED")]
+    # the payment is in the bill's history; receiving the goods is in the order's
+    assert [(e["action"], e["document"] and e["document"]["kind"]) for e in trail["history"]] == [
+        ("CREATE_PAYMENT_VOUCHER", "PAYMENT_VOUCHER"), ("ISSUE_SUPPLIER_BILL", None), ("CREATE_SUPPLIER_BILL", None)]
+
+
+def test_a_payment_voucher_was_never_a_draft(client, admin_headers, supplier):  # noqa: F811
+    first, second = (payables._bill(client, admin_headers, supplier, [
+        {"description": "Rent", "quantity": "1", "unit_price": "100.00"}]) for _ in range(2))
+    voucher = payables._pay(client, admin_headers, supplier, [
+        {"supplier_bill_id": first["id"], "amount": "40.00"},
+        {"supplier_bill_id": second["id"], "amount": second["grand_total"]}]).json()["data"]
+    trail = _trail(client, admin_headers, "PAYMENT_VOUCHER", voucher["id"])
+    assert _links(trail) == [("SUPPLIER_BILL", first["bill_number"]), ("SUPPLIER_BILL", second["bill_number"])]
+    assert [link["payment_status"] for link in trail["links"]] == ["PARTIAL", "PAID"]
+    assert [(e["action"], e["to_status"]) for e in trail["history"]] == [("CREATE_PAYMENT_VOUCHER", None)]
+
+    voided = client.post(f"/api/v1/payment-vouchers/{voucher['id']}/void", headers=admin_headers, json={"reason": "ผิดใบ"})
+    assert voided.status_code == 200, voided.text
+    trail = _trail(client, admin_headers, "PAYMENT_VOUCHER", voucher["id"])
+    assert _steps(trail) == [("VOID_PAYMENT_VOUCHER", "ISSUED", "VOID")]
+    assert trail["history"][0]["detail"] == "Reason: ผิดใบ"
 
 
 def test_a_cancelled_purchase_order_says_from_where(client, admin_headers, supplier):  # noqa: F811

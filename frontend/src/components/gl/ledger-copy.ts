@@ -34,9 +34,9 @@ export function sourceHref(sourceType: string, sourceId: number | null, document
     case "PAYMENT_RECEIPT":
       return `/payment-receipts/${sourceId}`;
     case "SUPPLIER_BILL":
-      return `/supplier-bills?open=${sourceId}`;
+      return `/supplier-bills/${sourceId}`;
     case "PAYMENT_VOUCHER":
-      return `/payment-vouchers?open=${sourceId}`;
+      return `/payment-vouchers/${sourceId}`;
     case "SHIPMENT":
     case "SALES_RETURN":
     case "SALES_ORDER":

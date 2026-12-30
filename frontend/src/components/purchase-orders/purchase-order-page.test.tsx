@@ -44,9 +44,9 @@ vi.mock("@/lib/query/document-trail", () => ({
   useDocumentTrail: () => ({ data: { links, history }, isLoading: false, isError: false }),
   useAddNote: () => mutation(),
 }));
-const payables = vi.hoisted(() => ({ openBillForm: vi.fn(), openBill: vi.fn(), openPay: vi.fn(), open: vi.fn(() => true), isOpen: false }));
+const payables = vi.hoisted(() => ({ openBillForm: vi.fn(), openPay: vi.fn() }));
 vi.mock("@/components/payables/payables-drawers", () => ({
-  usePayablesDrawers: (page: unknown) => ({ ...payables, host: { page, open: payables.open, close: vi.fn() }, drawers: null }),
+  usePayablesDrawers: () => ({ ...payables, drawers: null }),
 }));
 vi.mock("@/components/documents/doc-preview", async (original) => ({
   ...(await original<typeof import("@/components/documents/doc-preview")>()),
@@ -86,7 +86,7 @@ const receive = () => screen.queryByRole("link", { name: "Receive goods" });
 
 beforeEach(() => {
   for (const m of [confirmMut, cancelMut]) Object.assign(m, mutation());
-  for (const f of [push, payables.openBill, payables.openBillForm, payables.openPay, payables.open]) f.mockClear();
+  for (const f of [push, payables.openBillForm, payables.openPay]) f.mockClear();
   links = [];
   history = [];
   failed = undefined;
@@ -181,8 +181,7 @@ describe("PurchaseOrderPage: the next step", () => {
   it("then its draft is opened, and an issued one is paid", async () => {
     links = [bill({ status: "DRAFT", number: null, balance: null, payment_status: null })];
     const { unmount } = show("RECEIVED");
-    await userEvent.click(screen.getByRole("link", { name: "Open the draft bill" }));
-    expect(payables.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "SUPPLIER_BILL", id: 5 }));
+    expect(screen.getByRole("link", { name: "Open the draft bill" })).toHaveAttribute("href", "/supplier-bills/5");
     unmount();
     links = [bill()];
     show("RECEIVED");
@@ -199,12 +198,11 @@ describe("PurchaseOrderPage: the next step", () => {
 });
 
 describe("PurchaseOrderPage: linked documents and email", () => {
-  it("a bill opens over this page", async () => {
+  it("leads to the bill of this order", () => {
     links = [bill()];
     show("RECEIVED");
     const place = within(screen.getByRole("region", { name: "Linked documents" }));
-    await userEvent.click(place.getByRole("link", { name: /BL-2026-0005/ }));
-    expect(payables.open).toHaveBeenCalledWith(expect.objectContaining({ kind: "SUPPLIER_BILL", id: 5 }));
+    expect(place.getByRole("link", { name: /BL-2026-0005/ })).toHaveAttribute("href", "/supplier-bills/5");
   });
 
   it("I1: an admin can email a confirmed purchase order to the supplier; warehouse staff cannot", async () => {

@@ -2,9 +2,9 @@
 
 import { Ban } from "lucide-react";
 
+import { DocumentsTable } from "@/components/document-page/documents-table";
 import { FinanceDocument, FinancePage, useAdminId, useSteps, type StepWords } from "@/components/document-page/finance-page";
 import type { MenuEntry } from "@/components/document-page/frame";
-import { InvoicesTable } from "@/components/document-page/invoices-table";
 import { Folded, Notes, Sections, type Fact } from "@/components/document-page/parts";
 import { AttachmentsSection } from "@/components/documents/attachments";
 import { previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
@@ -96,12 +96,12 @@ function Loaded({ receipt }: { receipt: ReceiptDetail }) {
         danger={danger}
         facts={facts}
       >
-        <InvoicesTable
+        <DocumentsTable
           title={t("payments.invoicesPaid")}
           columns={withheld ? [t("payments.wht"), t("payments.amount")] : [t("payments.amount")]}
           rows={receipt.allocations.map((a) => ({
             id: a.id,
-            invoiceId: a.invoice_id,
+            documentId: a.invoice_id,
             number: a.invoice_number,
             under: formatDocDate(a.invoice_issue_date, locale),
             cells: [

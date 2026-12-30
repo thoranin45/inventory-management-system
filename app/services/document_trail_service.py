@@ -39,6 +39,7 @@ from app.models import (
     PaymentVoucherAllocation,
     Product,
     PurchaseOrder,
+    PurchaseOrderItem,
     PurchaseOrderReceipt,
     Quotation,
     SalesOrder,
@@ -47,11 +48,11 @@ from app.models import (
     Unit,
     User,
 )
-from app.services import invoice_service, payables_service
+from app.services import invoice_service, payables_service, purchase_order_service
 from app.services.adjustment_visibility import is_admin
 
 TrailDocument = Literal["SALES_ORDER", "PURCHASE_ORDER", "QUOTATION", "INVOICE", "ADJUSTMENT_NOTE",
-                        "BILLING_NOTE", "PAYMENT_RECEIPT"]
+                        "BILLING_NOTE", "PAYMENT_RECEIPT", "SUPPLIER_BILL", "PAYMENT_VOUCHER"]
 DOCUMENTS = {
     "SALES_ORDER": (SalesOrder, "Sales Order"),
     "PURCHASE_ORDER": (PurchaseOrder, "Purchase Order"),
@@ -60,9 +61,13 @@ DOCUMENTS = {
     "ADJUSTMENT_NOTE": (AdjustmentNote, "Adjustment note"),
     "BILLING_NOTE": (BillingNote, "Billing note"),
     "PAYMENT_RECEIPT": (PaymentReceipt, "Payment receipt"),
+    "SUPPLIER_BILL": (SupplierBill, "Supplier bill"),
+    "PAYMENT_VOUCHER": (PaymentVoucher, "Payment voucher"),
 }
 #: the warehouse works on these; every other document is an Admin's
 OPEN_TO_STAFF = ("SALES_ORDER", "PURCHASE_ORDER")
+#: issued as they are recorded: they never were drafts
+ISSUED_AT_ONCE = ("PAYMENT_RECEIPT", "PAYMENT_VOUCHER")
 
 NOTE = "ADD_NOTE"
 MAX_ROWS = 200
@@ -188,22 +193,42 @@ def _receipt_links(db: Session, receipt: PaymentReceipt) -> list[Linked]:
     return _invoices(db, Invoice.id.in_(paid), after=False)
 
 
-def _purchase_links(db: Session, order: PurchaseOrder) -> list[Linked]:
+def _bills(db: Session, *where, after: bool = True) -> list[Linked]:
+    """Each with what still has to be paid."""
     today = business_today()
     links = []
-    bills = _rows(db, SupplierBill, SupplierBill.purchase_order_id == order.id)
-    for bill in bills:
+    for bill in _rows(db, SupplierBill, *where):
         paid = payables_service.bill_paid(db, bill.id)
         balance = bill.grand_total - paid
         links.append(Linked("SUPPLIER_BILL", bill, bill.bill_number, bill.grand_total, {
             "balance": balance, "payment_status": payables_service._payment_status(bill, paid, balance),
-            "is_overdue": payables_service._is_overdue(bill, today, balance), "due_date": bill.due_date}))
-    paid_by = (select(PaymentVoucherAllocation.payment_voucher_id)
-               .where(PaymentVoucherAllocation.supplier_bill_id.in_([bill.id for bill in bills])))
-    if bills:
-        links += [Linked("PAYMENT_VOUCHER", v, v.voucher_number, v.amount_total)
-                  for v in _rows(db, PaymentVoucher, PaymentVoucher.id.in_(paid_by))]
+            "is_overdue": payables_service._is_overdue(bill, today, balance), "due_date": bill.due_date}, after))
     return links
+
+
+def _vouchers(db: Session, bill_ids: list[int]) -> list[Linked]:
+    paid = (select(PaymentVoucherAllocation.payment_voucher_id)
+            .where(PaymentVoucherAllocation.supplier_bill_id.in_(bill_ids)))
+    return [Linked("PAYMENT_VOUCHER", v, v.voucher_number, v.amount_total)
+            for v in _rows(db, PaymentVoucher, PaymentVoucher.id.in_(paid))]
+
+
+def _purchase_links(db: Session, order: PurchaseOrder) -> list[Linked]:
+    bills = _bills(db, SupplierBill.purchase_order_id == order.id)
+    return [*bills, *_vouchers(db, [link.row.id for link in bills])]
+
+
+def _bill_links(db: Session, bill: SupplierBill) -> list[Linked]:
+    orders = [Linked("PURCHASE_ORDER", o, o.po_number, purchase_order_service.order_total(
+                  _rows(db, PurchaseOrderItem, PurchaseOrderItem.po_id == o.id)), after=False)
+              for o in _rows(db, PurchaseOrder, PurchaseOrder.id == bill.purchase_order_id)]
+    return [*orders, *_vouchers(db, [bill.id])]
+
+
+def _voucher_links(db: Session, voucher: PaymentVoucher) -> list[Linked]:
+    paid = (select(PaymentVoucherAllocation.supplier_bill_id)
+            .where(PaymentVoucherAllocation.payment_voucher_id == voucher.id))
+    return _bills(db, SupplierBill.id.in_(paid), after=False)
 
 
 LINKS = {
@@ -214,6 +239,8 @@ LINKS = {
     "ADJUSTMENT_NOTE": _adjustment_links,
     "BILLING_NOTE": _billing_links,
     "PAYMENT_RECEIPT": _receipt_links,
+    "SUPPLIER_BILL": _bill_links,
+    "PAYMENT_VOUCHER": _voucher_links,
 }
 
 
@@ -272,8 +299,7 @@ def _history(db: Session, document_type: str, shown, links: list[Linked], admin:
     rows = db.execute(query.order_by(AuditLog.id.desc()).limit(MAX_ROWS)).scalars().all()
 
     goods = _goods(db, document_type, shown.id)
-    # a receipt is issued as it is recorded: it never was a draft
-    events, last = [], "ISSUED" if document_type == "PAYMENT_RECEIPT" else "DRAFT"
+    events, last = [], "ISSUED" if document_type in ISSUED_AT_ONCE else "DRAFT"
     for row in reversed(rows):
         text = row.description or ""
         said = {"from_status": None, "to_status": None, "detail": text} if row.action == NOTE else _read(text)

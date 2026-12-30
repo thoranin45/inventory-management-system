@@ -11,9 +11,6 @@ import type { DocKind } from "@/lib/api/schemas/document-trail";
  *
  *  - Opening a document from a list starts the trail; a link inside a document
  *    adds to it; a document that is already in it is gone back to, never added twice.
- *  - A document has a page. Those of the purchase side (bills, vouchers) open in
- *    a panel over the page or list they were opened from, so closing it is going
- *    back too.
  *  - The trail is kept for each address of this tab, so Reload and the browser's
  *    Back show the one that belongs there.
  */
@@ -51,10 +48,7 @@ const LIST_PATH: Record<DocKind, string> = {
   PAYMENT_VOUCHER: "/payment-vouchers",
 };
 export const listPath = (kind: DocKind) => LIST_PATH[kind];
-
-/** Supplier bills and payment vouchers still open beside their list; every other document has a page. */
-const hasPage = (kind: DocKind) => kind !== "SUPPLIER_BILL" && kind !== "PAYMENT_VOUCHER";
-export const documentHref = (kind: DocKind, id: number) => (hasPage(kind) ? `${LIST_PATH[kind]}/${id}` : `${LIST_PATH[kind]}?open=${id}`);
+export const documentHref = (kind: DocKind, id: number) => `${LIST_PATH[kind]}/${id}`;
 
 const EMPTY: Trail = { list: null, stops: [], at: -1 };
 const STORE = "ims.doc-trails";
@@ -93,22 +87,13 @@ function set(next: Trail, address?: string) {
 
 /** A row of a list was opened: the list is noted as it is now. Call it before going to the document. */
 export function startTrail(kind: DocKind, rows: { id: number }[] = []) {
-  const query = new URLSearchParams(window.location.search);
-  query.delete("open"); // the panel an address opened, not the list
-  const search = query.size > 0 ? `?${query}` : "";
-  startFrom({ href: window.location.pathname + search, kind, ids: rows.map((r) => r.id) });
+  startFrom({ href: window.location.pathname + window.location.search, kind, ids: rows.map((r) => r.id) });
 }
 
 /** The same list again, for its next or previous document. */
 export function startFrom(list: TrailList) {
   following = true;
   set({ list, stops: [], at: -1 });
-}
-
-/** Where going back to `stop` leads: a panel opens on its list as that was left. */
-export function stopHref(stop: TrailStop, list: TrailList | null): string {
-  if (!list || hasPage(stop.kind) || list.href.split("?")[0] !== LIST_PATH[stop.kind]) return documentHref(stop.kind, stop.id);
-  return `${list.href}${list.href.includes("?") ? "&" : "?"}open=${stop.id}`;
 }
 
 /** A link from the document on the screen to another one was pressed, or a step of the trail itself. */
@@ -134,18 +119,16 @@ const subscribe = (tell: () => void) => {
   return () => void listeners.delete(tell);
 };
 
-/** Notes that this document is on the screen; null while something is over it. */
-export function useArrival(stop: TrailStop | null) {
-  const { kind, id, number } = stop ?? {};
+/** Notes that this document is on the screen. */
+export function useArrival({ kind, id, number }: TrailStop) {
   React.useEffect(() => {
-    if (kind && id && number) arriveAt({ kind, id, number }, window.location.pathname + window.location.search);
+    arriveAt({ kind, id, number }, window.location.pathname + window.location.search);
   }, [kind, id, number]);
 }
 
 /** The trail up to this document; just itself until it has been noted. */
-export function useDocTrail(stop: TrailStop | null): Trail {
+export function useDocTrail(stop: TrailStop): Trail {
   const trail = React.useSyncExternalStore(subscribe, () => current, () => EMPTY);
-  if (!stop) return EMPTY;
   const at = trail.stops.findIndex((s) => same(s, stop));
   return at < 0 ? { list: null, stops: [stop], at: 0 } : { ...trail, stops: trail.stops.slice(0, at + 1), at };
 }

@@ -26,7 +26,6 @@ import { StatusLine, type Step } from "./status-line";
  */
 export function DocumentPage({
   stop,
-  covered,
   kindLabel,
   badge,
   party,
@@ -39,8 +38,6 @@ export function DocumentPage({
   children,
 }: {
   stop: TrailStop;
-  /** a panel is open over the page */
-  covered?: boolean;
   kindLabel: string;
   badge: React.ReactNode;
   party: React.ReactNode;
@@ -56,7 +53,7 @@ export function DocumentPage({
   return (
     <div className="@container flex flex-col gap-3">
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <DocTrail stop={stop} covered={covered} />
+        <DocTrail stop={stop} />
         <Neighbours stop={stop} />
       </div>
       <div className="grid grid-cols-1 items-start gap-4 @min-[960px]:grid-cols-[minmax(0,1fr)_minmax(300px,24%)]">

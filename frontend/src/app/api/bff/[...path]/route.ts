@@ -107,8 +107,8 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^audit-logs\/\d+$/ },
 
   // the history of a document, those it belongs with, and notes for the team (backend: finance = admin)
-  { method: "GET", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT)\/\d+\/trail$/ },
-  { method: "POST", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT)\/\d+\/notes$/ },
+  { method: "GET", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT|SUPPLIER_BILL|PAYMENT_VOUCHER)\/\d+\/trail$/ },
+  { method: "POST", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT|SUPPLIER_BILL|PAYMENT_VOUCHER)\/\d+\/notes$/ },
 
   // Phase 5 — Purchase Orders + Receiving. Backend enforces role
   // (create/confirm/cancel = admin, list/detail/receive = warehouse+).

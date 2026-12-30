@@ -79,6 +79,13 @@ describe("FinancePage", () => {
     ]);
   });
 
+  it("the last step of a paid bill says who paid the supplier", () => {
+    const paid = { username: "nok", at: "2026-12-20T03:00:00Z", action: "CREATE_PAYMENT_VOUCHER", document: { kind: "PAYMENT_VOUCHER", id: 9, number: "PV-2026-0009" } } as const;
+    history = [event({ id: 3, ...paid }), event({ id: 2, action: "ISSUE_SUPPLIER_BILL", from_status: "DRAFT", to_status: "ISSUED" })];
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" }, at: "PAID" });
+    expect(steps()[2]).toHaveTextContent(/^Paid in full Done nok · /);
+  });
+
   it("while it is still owed, a receipt does not reach the last step", () => {
     history = [RECEIVED, ISSUED, event({})];
     show();
@@ -101,6 +108,14 @@ describe("FinancePage", () => {
     expect(link).toHaveTextContent(/Sales orderSO-000063Shipped/);
   });
 
+  it("a purchase order it belongs with says how much of it has arrived", () => {
+    links = [{ kind: "PURCHASE_ORDER", id: 7, number: "PO-000007", status: "PARTIALLY_RECEIVED", amount: "535.00", balance: null, payment_status: null, is_overdue: false, due_date: null }];
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" } });
+    const link = within(screen.getByRole("region", { name: "Linked documents" })).getByRole("link");
+    expect(link).toHaveAttribute("href", "/purchase-orders/7");
+    expect(link).toHaveTextContent(/PO-000007Partially received/);
+  });
+
   it("an issued one can be sent; what can't be undone comes last", async () => {
     const icon = () => null;
     show({ menu: [{ label: "First", icon, onSelect: vi.fn() }], danger: [{ label: "Void", icon, onSelect: vi.fn(), danger: true }] });
@@ -111,6 +126,11 @@ describe("FinancePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "LINE" }));
     expect(screen.getByTestId("line")).toHaveTextContent("invoice 5");
+  });
+
+  it("a supplier's bill is theirs: it is never sent", () => {
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" } });
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
   it("a draft can't be sent", () => {
