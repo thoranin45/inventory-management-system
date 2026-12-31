@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/errors";
 
-const me = { id: 1, username: "owner", role: "ADMIN", is_active: true, must_change_password: false };
+const me = { id: 1, username: "owner", role: "ADMIN", is_active: true, must_change_password: false, can_see_pay: false };
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: me, logout: vi.fn() }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
@@ -48,6 +48,7 @@ afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   me.role = "ADMIN";
+  me.can_see_pay = false;
   createMut.mutateAsync.mockReset().mockResolvedValue({ ...rows[1], id: 9, username: "new.person" });
   updateMut.mutateAsync.mockReset().mockResolvedValue(rows[1]);
   resetMut.mutateAsync.mockReset().mockResolvedValue(rows[1]);
@@ -155,5 +156,31 @@ describe("UsersView (G2)", () => {
     render(<UsersView />);
     expect(screen.getByText("Admins only")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add user" })).toBeNull();
+  });
+
+  it("someone who sees pay can let another admin see it; nobody else is offered that", async () => {
+    const user = userEvent.setup();
+    const other = { id: 4, username: "nok", role: "ADMIN", is_active: true, must_change_password: false, password_changed_at: null, can_see_pay: false };
+    query.data = [...rows, other];
+    const actions = async (name: string) => {
+      await user.click(within(rowOf(name)).getByRole("button", { name: /Actions for/ }));
+      return screen.findByRole("menu");
+    };
+    try {
+      const { unmount } = render(<UsersView />);
+      expect(within(await actions("nok")).queryByText("Allow to see pay")).toBeNull();
+      unmount();
+
+      me.can_see_pay = true;
+      render(<UsersView />);
+      expect(within(await actions("somchai")).queryByText("Allow to see pay")).toBeNull(); // not an admin
+      await user.keyboard("{Escape}");
+      await user.click(within(await actions("nok")).getByText("Allow to see pay"));
+      const dialog = await screen.findByRole("dialog", { name: "Let nok see pay?" });
+      await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(updateMut.mutateAsync).toHaveBeenCalledWith({ id: 4, changes: { can_see_pay: true } }));
+    } finally {
+      query.data = rows;
+    }
   });
 });

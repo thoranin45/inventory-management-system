@@ -154,6 +154,23 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   PASSWORD_SET_ON_SERVER: "auditCopy.act_PASSWORD_SET_ON_SERVER",
   LOGIN_FAILED: "auditCopy.act_LOGIN_FAILED",
   LOGIN_LIMIT_REACHED: "auditCopy.act_LOGIN_LIMIT_REACHED",
+  CREATE_EMPLOYEE: "auditCopy.act_CREATE_EMPLOYEE",
+  UPDATE_EMPLOYEE: "auditCopy.act_UPDATE_EMPLOYEE",
+  DELETE_EMPLOYEE: "auditCopy.act_DELETE_EMPLOYEE",
+  SAVE_PAY_RATE: "auditCopy.act_SAVE_PAY_RATE",
+  DELETE_PAY_RATE: "auditCopy.act_DELETE_PAY_RATE",
+  CREATE_PAY_RUN: "auditCopy.act_CREATE_PAY_RUN",
+  UPDATE_PAY_RUN: "auditCopy.act_UPDATE_PAY_RUN",
+  DELETE_PAY_RUN: "auditCopy.act_DELETE_PAY_RUN",
+  CONFIRM_PAY_RUN: "auditCopy.act_CONFIRM_PAY_RUN",
+  REOPEN_PAY_RUN: "auditCopy.act_REOPEN_PAY_RUN",
+  PAY_PAY_RUN: "auditCopy.act_PAY_PAY_RUN",
+  VOID_PAY_RUN: "auditCopy.act_VOID_PAY_RUN",
+  SAVE_PAYROLL_RATES: "auditCopy.act_SAVE_PAYROLL_RATES",
+  CHECK_PAYROLL_RATES: "auditCopy.act_CHECK_PAYROLL_RATES",
+  DELETE_PAYROLL_RATES: "auditCopy.act_DELETE_PAYROLL_RATES",
+  SUBMIT_PAYROLL_FORM: "auditCopy.act_SUBMIT_PAYROLL_FORM",
+  UNDO_PAYROLL_FORM: "auditCopy.act_UNDO_PAYROLL_FORM",
 };
 
 /** Table names the backend writes to audit_logs.table_name. */
@@ -174,6 +191,10 @@ export const AUDIT_ENTITY_KEY: Record<string, MessageKey> = {
   stock_balances: "auditCopy.ent_stock_balances",
   product_batches: "auditCopy.ent_product_batches",
   users: "auditCopy.ent_users",
+  employees: "auditCopy.ent_employees",
+  pay_runs: "auditCopy.ent_pay_runs",
+  payroll_rule_sets: "auditCopy.ent_payroll_rule_sets",
+  payroll_filings: "auditCopy.ent_payroll_filings",
   stock_adjustment_requests: "auditCopy.ent_stock_adjustment_requests",
   stock_transactions: "auditCopy.ent_stock_transactions",
   inventory_movements: "auditCopy.ent_inventory_movements",
@@ -220,7 +241,7 @@ export function auditKind(action: string | null): AuditKind {
   const a = action ?? "";
   if (/^(USER|PASSWORD|LOGIN)_/.test(a)) return "user";
   if (/^(VOID|DELETE|SOFT_DELETE|CANCEL|REJECT)_/.test(a) || a === "REMOVE_FILE" || a === "REMOVE_BANK_STATEMENT") return "void";
-  if (/^ISSUE_/.test(a) || a === "CREATE_RECEIPT" || a === "CREATE_PAYMENT_VOUCHER") return "issue";
+  if (/^ISSUE_/.test(a) || a === "CREATE_RECEIPT" || a === "CREATE_PAYMENT_VOUCHER" || a === "PAY_PAY_RUN") return "issue";
   return "make";
 }
 

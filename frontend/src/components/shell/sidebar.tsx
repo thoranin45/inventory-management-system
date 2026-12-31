@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
+  IdCard,
   ArrowLeft,
   BarChart3,
   ChevronDown,
@@ -47,6 +48,7 @@ const GROUP_ICON: Record<FoldingKey, LucideIcon> = {
   tasks: ClipboardCheck,
   inventory: Layers,
   accounting: Landmark,
+  people: IdCard,
   reports: BarChart3,
 };
 

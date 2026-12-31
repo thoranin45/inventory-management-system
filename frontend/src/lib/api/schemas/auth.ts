@@ -15,6 +15,8 @@ export const userMeSchema = z.object({
   is_active: z.boolean().default(true),
   /** Go-live G2: set by an admin's create/reset; the app sends the user to /change-password. */
   must_change_password: z.boolean().default(false),
+  /** may see what people earn (/payroll) */
+  can_see_pay: z.boolean().default(false),
 });
 export type UserMe = z.infer<typeof userMeSchema>;
 

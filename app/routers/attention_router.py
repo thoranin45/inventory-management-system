@@ -46,7 +46,7 @@ def attention_bell(
     user: User = Depends(require_warehouse),
 ) -> dict:
     return get_attention_bell_service(
-        db, balance_repo, sales_repo, po_repo, transfer_repo, admin=is_admin(user)
+        db, balance_repo, sales_repo, po_repo, transfer_repo, admin=is_admin(user), pay=user.can_see_pay is True
     )
 
 

@@ -10,6 +10,12 @@ queue instead of deadlocking. Once the locks are held, both rows are read
 again and the actor must still be an active admin. Nobody can change their
 own role or status here, so after every committed change at least one active
 admin (the actor) remains.
+
+Seeing pay (``users.can_see_pay``): only an admin can hold it, and only someone
+who holds it can give it or take it away. While no active admin holds it, the
+first one to ask gets it (``claim_pay_access``). An admin without it can't
+change the role, status or password of someone who has it: each of those would
+be a way around it.
 """
 from datetime import datetime, timezone
 from typing import NoReturn
@@ -132,13 +138,48 @@ def create_user(db: Session, actor: User, data: UserCreate) -> User:
     return _commit(db, user)
 
 
+def _guard_pay_access(me: User, target: User) -> None:
+    if target.can_see_pay and not me.can_see_pay:
+        _fail(status.HTTP_403_FORBIDDEN, "This user may see pay: only someone who may see it too can change them")
+
+
+def _pay_holders(db: Session) -> list[User]:
+    return [user for user in db.execute(select(User).where(User.can_see_pay, User.is_active)
+                                        .order_by(User.id)).scalars() if _role(user) == "ADMIN"]
+
+
+def pay_access(db: Session, actor: User) -> dict:
+    """Whether this admin may see pay, may take that right now, and else whom to ask."""
+    holders = _pay_holders(db)
+    return {"can_see_pay": actor.can_see_pay is True, "can_claim": not holders,
+            "holders": [user.username for user in holders]}
+
+
+def claim_pay_access(db: Session, actor: User) -> dict:
+    # every admin's row: two of them asking at once queue here, and the second finds a holder
+    admins = db.execute(select(User).where(func.upper(User.role) == "ADMIN").order_by(User.id).with_for_update()
+                        .execution_options(populate_existing=True)).scalars().all()
+    me = next((user for user in admins if user.id == actor.id and user.is_active), None)
+    if me is None:
+        _fail(status.HTTP_403_FORBIDDEN, "Admin permission required")
+    if not me.can_see_pay:
+        if _pay_holders(db):
+            _fail(status.HTTP_409_CONFLICT, "Someone may see pay already; ask them to allow you too")
+        me.can_see_pay = True
+        _audit(db, me.username, "USER_UPDATE", me, f"User {me.username}: took the right to see pay (nobody had it)")
+    _commit(db, me)
+    return pay_access(db, me)
+
+
 def update_user(db: Session, actor: User, user_id: int, data: UserUpdate) -> User:
     if user_id == actor.id:
         _fail(status.HTTP_409_CONFLICT, "You cannot change your own role or status")
 
     me, user = _locked_actor_and_target(db, actor, user_id)
+    _guard_pay_access(me, user)
 
     changes: list[str] = []
+    access: list[str] = []
     if data.role is not None and data.role != _role(user):
         changes.append(f"role {_role(user)} -> {data.role}")
         user.role = data.role
@@ -146,14 +187,26 @@ def update_user(db: Session, actor: User, user_id: int, data: UserUpdate) -> Use
         changes.append("activated" if data.is_active else "deactivated")
         user.is_active = data.is_active
 
-    if not changes:
+    wanted = user.can_see_pay if data.can_see_pay is None else data.can_see_pay
+    if wanted and _role(user) != "ADMIN":
+        if data.can_see_pay:
+            _fail(status.HTTP_409_CONFLICT, "Only an admin can see pay")
+        wanted = False  # no longer an admin
+    if wanted != user.can_see_pay:
+        if not me.can_see_pay:
+            _fail(status.HTTP_403_FORBIDDEN, "Only someone who may see pay can allow others")
+        access.append("may see pay" if wanted else "may no longer see pay")
+        user.can_see_pay = wanted
+
+    if not changes and not access:
         # Nothing differs: keep the sessions and write no audit row.
         db.rollback()
         return user
 
-    _end_sessions(user)
+    if changes:  # the right to see pay is read on every request, so it needs no new sign-in
+        _end_sessions(user)
     _audit(db, me.username, "USER_UPDATE", user,
-           f"User {user.username}: {', '.join(changes)}; sessions ended")
+           f"User {user.username}: {', '.join(changes + access)}{'; sessions ended' if changes else ''}")
     return _commit(db, user)
 
 
@@ -162,6 +215,7 @@ def reset_password(db: Session, actor: User, user_id: int, data: PasswordReset) 
         _fail(status.HTTP_409_CONFLICT, "Use Change password for your own account")
 
     me, user = _locked_actor_and_target(db, actor, user_id)
+    _guard_pay_access(me, user)
     _require_valid_password(data.new_password, user.username)
 
     user.password_hash = hash_password(data.new_password)

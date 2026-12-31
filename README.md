@@ -29,6 +29,7 @@ Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL 18 · Alembic · Docker Com
 | [`docs/release-checklist.md`](docs/release-checklist.md) | step-by-step release checklist |
 | [`docs/runbook-backup-restore.md`](docs/runbook-backup-restore.md) | backup, retention, **validated** restore |
 | [`docs/runbook-incident.md`](docs/runbook-incident.md) | triage signals, rollback decision tree |
+| [`docs/payroll.md`](docs/payroll.md) | employees, pay runs, who may see pay, what the ledger gets |
 | [`docs/database-v3.md`](docs/database-v3.md) | schema & migration history |
 
 ## Local development
