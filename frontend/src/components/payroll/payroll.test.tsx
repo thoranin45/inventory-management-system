@@ -196,6 +196,10 @@ describe("a pay run", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Start a pay run" }));
     expect(await screen.findByText(/No pay rate for this month/)).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /นก/ })).toBeDisabled();
+    // With nobody chosen the button waits; it doesn't say that it is saving.
+    await userEvent.click(screen.getByRole("checkbox", { name: /ธร/ }));
+    expect(screen.getByRole("button", { name: "Create the pay run" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /ธร/ }));
     await userEvent.click(screen.getByRole("button", { name: "Create the pay run" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/payroll/4"));
     expect(sent("POST")[0].json).toMatchObject({ employee_ids: [1] });

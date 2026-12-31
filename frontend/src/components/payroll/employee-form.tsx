@@ -118,12 +118,12 @@ function payloadOf(v: Values, isNew: boolean): EmployeePayload {
   };
 }
 
-function Buttons({ busy, onCancel, label }: { busy: boolean; onCancel: () => void; label?: string }) {
+function Buttons({ busy, blocked = false, onCancel, label }: { busy: boolean; /** Nothing to send yet. */ blocked?: boolean; onCancel: () => void; label?: string }) {
   const t = useT();
   return (
     <div className="flex justify-end gap-2">
       <Button variant="ghost" onClick={onCancel}>{t("payroll.cancel")}</Button>
-      <Button type="submit" variant="primary" disabled={busy}>{busy ? t("payroll.saving") : (label ?? t("payroll.save"))}</Button>
+      <Button type="submit" variant="primary" disabled={busy || blocked}>{busy ? t("payroll.saving") : (label ?? t("payroll.save"))}</Button>
     </div>
   );
 }

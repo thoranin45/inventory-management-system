@@ -178,7 +178,7 @@ function StartRun({ onClose, onMade }: { onClose: () => void; onMade: (id: numbe
         )}
       </fieldset>
       <PayrollError error={create.error} />
-      <FormButtons busy={create.isPending || chosen.length === 0} onCancel={onClose} label={t("payroll.createRun")} />
+      <FormButtons busy={create.isPending} blocked={chosen.length === 0} onCancel={onClose} label={t("payroll.createRun")} />
     </form>
   );
 }
