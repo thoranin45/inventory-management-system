@@ -9,12 +9,13 @@ import {
   type UseFormRegister,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { GoodsLine } from "@/components/orders/goods-line";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { LineAmounts, lineTotalPreview } from "@/components/orders/line-amounts";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { OrderSummary } from "@/components/orders/order-summary";
@@ -117,42 +118,38 @@ function ProductLine({
   const n = index + 1;
 
   return (
-    <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-[12px] font-semibold text-[var(--muted)]">{t("orders.lineN", { n })}</span>
-        {canRemove ? (
-          <Button size="icon" variant="ghost" aria-label={t("orders.removeLine", { n })} onClick={onRemove}>
-            <Trash2 aria-hidden className="h-4 w-4" />
-          </Button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <Field label={t("orders.product")} error={errors.product_id} htmlFor={`po-line-${index}-product`}>
-          <Combobox
-            id={`po-line-${index}-product`}
-            ariaLabel={t("orders.searchProductsForLine", { n })}
-            value={selectedLabel}
-            onChange={(item) => onProduct(index, item)}
-            onSearch={setTerm}
-            items={items}
-            loading={search.isFetching}
-            placeholder={t("orders.searchProductsPlaceholder")}
-            emptyText={debounced.trim().length < 2 ? t("task.typeTwo") : t("task.noProducts")}
-          />
-        </Field>
-
-        <LineAmounts
-          idPrefix={`po-line-${index}`}
-          productId={line?.product_id ?? 0}
-          line={line}
-          quantityField={register(`items.${index}.quantity`)}
-          priceField={register(`items.${index}.unit_price`)}
-          errors={errors}
-          onUnit={(...choice) => onUnit(index, ...choice)}
-        />
-      </div>
-    </div>
+    <GoodsLine
+      title={t("orders.lineN", { n })}
+      removeLabel={t("orders.removeLine", { n })}
+      onRemove={canRemove ? onRemove : null}
+      goods={
+        <>
+          <Field label={t("orders.product")} error={errors.product_id} htmlFor={`po-line-${index}-product`}>
+            <Combobox
+              id={`po-line-${index}-product`}
+              ariaLabel={t("orders.searchProductsForLine", { n })}
+              value={selectedLabel}
+              onChange={(item) => onProduct(index, item)}
+              onSearch={setTerm}
+              items={items}
+              loading={search.isFetching}
+              placeholder={t("orders.searchProductsPlaceholder")}
+              emptyText={debounced.trim().length < 2 ? t("task.typeTwo") : t("task.noProducts")}
+            />
+          </Field>
+        </>
+      }
+    >
+      <LineAmounts
+        idPrefix={`po-line-${index}`}
+        productId={line?.product_id ?? 0}
+        line={line}
+        quantityField={register(`items.${index}.quantity`)}
+        priceField={register(`items.${index}.unit_price`)}
+        errors={errors}
+        onUnit={(...choice) => onUnit(index, ...choice)}
+      />
+    </GoodsLine>
   );
 }
 
@@ -275,14 +272,14 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         />
       ) : null}
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+      <DrawerFooter>
         <Button variant="ghost" onClick={onClose}>
           {t("orders.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={create.isPending}>
           {create.isPending ? t("orders.creating") : t("po.createDraft")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

@@ -17,6 +17,17 @@ export function Fold({ open, id, className, children }: { open: boolean; id?: st
   );
 }
 
+/** Keeps what grows in sight: opened at the foot of a box or a page, it would be out of view. */
+function followGrowth(part: HTMLElement | null) {
+  const until = performance.now() + 400;
+  const step = () => {
+    if (!part?.isConnected) return;
+    part.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /** A part of a form that is seldom needed: one line until it is pressed. */
 export function FoldSection({ label, value, forced = false, children }: {
   label: string;
@@ -27,15 +38,20 @@ export function FoldSection({ label, value, forced = false, children }: {
   children: React.ReactNode;
 }) {
   const id = React.useId();
+  const part = React.useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = React.useState(false);
   const open = chosen || forced;
   return (
-    <div className="border-t border-[var(--border)]">
+    // --below: what lies over the foot of the box it is in
+    <div ref={part} className="scroll-mb-[var(--below,1rem)] border-t border-[var(--border)]">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setChosen(!open)}
+        onClick={() => {
+          setChosen(!open);
+          if (!open) followGrowth(part.current);
+        }}
         className="flex min-h-11 w-full items-center gap-2 rounded-[var(--r-sm)] text-left text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
       >
         <ChevronDown aria-hidden className={cn("h-4 w-4 flex-none text-[var(--muted)] transition-transform duration-200", !open && "-rotate-90")} />

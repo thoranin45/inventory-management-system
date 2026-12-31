@@ -16,12 +16,15 @@ export function StockTriad({
   available,
   className,
   compact = false,
+  plain = false,
 }: {
   onHand: DecimalString | null | undefined;
   reserved: DecimalString | null | undefined;
   available: DecimalString | null | undefined;
   className?: string;
   compact?: boolean;
+  /** without decimals that are zero, as on the pages of documents */
+  plain?: boolean;
 }) {
   const cells: { key: "qty.onHand" | "qty.reserved" | "qty.available"; value: DecimalString | null | undefined; strong?: boolean }[] = [
     { key: "qty.onHand", value: onHand },
@@ -41,7 +44,7 @@ export function StockTriad({
             <Msg k={c.key} />
           </dt>
           <dd className={cn("truncate tabular-nums", compact ? "text-[13px]" : "text-[15px]", c.strong ? "font-semibold" : "font-medium")}>
-            <QuantityDisplay value={c.value} />
+            <QuantityDisplay value={c.value} plain={plain} />
           </dd>
         </div>
       ))}

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import type { ComboboxItem } from "@/components/ui/combobox";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ActionError } from "@/components/orders/order-dialog-parts";
 import { CustomerPicker } from "@/components/payments/payment-parts";
@@ -65,7 +65,7 @@ function ServiceForm({ onClose, onSaved }: { onClose: () => void; onSaved: (invo
           <textarea id="svc-notes" className={`${inputCls} min-h-[76px] py-2`} {...register("notes")} />
         </Field>
 
-        <section aria-label={t("invoices.totalPreview")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
+        <section aria-label={t("invoices.totalPreview")} className="wc-form-total rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
           <div className="flex items-baseline justify-between">
             <span className="font-semibold">{t("invoices.totalPreview")}</span>
             <MoneyDisplay value={sumDecimals(charges.map(chargePreview))} className="text-[15px] font-semibold" />
@@ -74,12 +74,12 @@ function ServiceForm({ onClose, onSaved }: { onClose: () => void; onSaved: (invo
         </section>
 
         {create.isError ? <ActionError {...errorText(create.error, t("sales.somethingWrong"))} /> : null}
-        <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+        <DrawerFooter>
           <Button variant="ghost" onClick={onClose}>{t("orders.cancel")}</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>
             {create.isPending ? t("masterData.saving") : t("invoices.saveDraft")}
           </Button>
-        </div>
+        </DrawerFooter>
       </form>
     </FormProvider>
   );

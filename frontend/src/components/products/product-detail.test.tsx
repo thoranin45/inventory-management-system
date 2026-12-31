@@ -47,19 +47,33 @@ beforeEach(() => {
 });
 
 describe("ProductDetailDrawer", () => {
-  it("shows Identity, Inventory, Tracking, Thresholds, Image and Codes sections", () => {
+  it("says each thing about the product once", () => {
     render(<ProductDetailDrawer product={row} open onOpenChange={() => {}} />);
     expect(screen.getByText("Identity")).toBeInTheDocument();
-    expect(screen.getByText("Inventory")).toBeInTheDocument();
-    expect(screen.getByText("Tracking")).toBeInTheDocument();
-    expect(screen.getByText("Stock thresholds")).toBeInTheDocument();
     expect(screen.getByText("Image")).toBeInTheDocument();
     expect(screen.getByText(/Codes & labels/i)).toBeInTheDocument();
-    // thresholds are shown read-only (no inputs)
-    expect(screen.getByText("Minimum stock")).toBeInTheDocument();
-    expect(screen.getByText(/read-only — no endpoint updates them/i)).toBeInTheDocument();
-    // shelf_life_days is explicitly not tracked
-    expect(screen.getByText(/not tracked/i)).toBeInTheDocument();
+    // the name is the box's title, and nowhere else
+    expect(screen.getAllByText(row.product_name)).toHaveLength(1);
+    expect(screen.getAllByText("On hand")).toHaveLength(1);
+    expect(screen.getByText("Stock tracking").parentElement).toHaveTextContent("Lots + expiry dates");
+  });
+
+  it.each([
+    ["the safety stock", { safety_stock: "12.500", minimum_stock: "5.000" }, "12.5"],
+    ["else the minimum stock", { safety_stock: "0.000", minimum_stock: "5.000" }, "5"],
+    ["else 10, like the server", { safety_stock: "0.000", minimum_stock: "0.000" }, "10"],
+  ])("says below how many the dashboard calls it almost out: %s", (_, stock, said) => {
+    render(<ProductDetailDrawer product={{ ...row, ...stock }} open onOpenChange={() => {}} />);
+    expect(screen.getByText("Almost out below").nextElementSibling).toHaveTextContent(new RegExp(`^${said}$`));
+  });
+
+  it("counts what is expired, near its date or on the way only when there is some", () => {
+    const none = { expired_quantity: "0.000", near_expiry_quantity: "0.000", transit_quantity: "0.000" };
+    const view = render(<ProductDetailDrawer product={{ ...row, ...none }} open onOpenChange={() => {}} />);
+    expect(screen.queryByText(/^Expired/)).toBeNull();
+    view.rerender(<ProductDetailDrawer product={{ ...row, ...none, expired_quantity: "2.500" }} open onOpenChange={() => {}} />);
+    expect(screen.getByText(/^Expired/)).toHaveTextContent("Expired 2.5");
+    expect(screen.queryByText(/^Near expiry/)).toBeNull();
   });
 
   it("charts this product's own stock in and out", () => {

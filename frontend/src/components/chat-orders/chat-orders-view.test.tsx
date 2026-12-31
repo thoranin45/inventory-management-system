@@ -64,7 +64,9 @@ async function open(extra: Partial<ChatOrderDetail> = {}) {
   render(<QueryClientProvider client={new QueryClient()}><ChatOrdersView /></QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole("row", { name: /Khun Mae/ }));
-  return { user, drawer: within(await screen.findByRole("dialog", { name: "Chat order #12" })) };
+  const drawer = within(await screen.findByRole("dialog", { name: "Chat order #12" }));
+  await drawer.findByRole("region", { name: "Message" }); // the box is there before the order in it is
+  return { user, drawer };
 }
 
 beforeEach(() => {
@@ -197,6 +199,7 @@ describe("whose order it is", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("row", { name: /Name unknown/ }));
     const drawer = within(await screen.findByRole("dialog"));
+    await drawer.findByRole("region", { name: "Message" });
     expect(drawer.queryByRole("region", { name: "New customer" })).toBeNull();
     await user.click(drawer.getByRole("button", { name: "Add a new customer (person)" }));
     expect(drawer.getByRole("region", { name: "New customer" })).toBeInTheDocument();

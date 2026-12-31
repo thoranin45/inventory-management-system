@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { arriveAt, documentHref, followTrail, resetTrail, startFrom, startTrail, stopHref, useArrival, useDocTrail, type TrailStop } from "./doc-trail";
+import { arriveAt, documentHref, followTrail, resetTrail, startFrom, startTrail, useArrival, useDocTrail, type TrailStop } from "./doc-trail";
 
 const ORDER: TrailStop = { kind: "SALES_ORDER", id: 122, number: "SO-000122" };
 const INVOICE: TrailStop = { kind: "INVOICE", id: 9, number: "INV-2026-0122" };
@@ -68,13 +68,6 @@ describe("the trail of documents", () => {
     expect(trailOf(ORDER).list?.href).toBe("/sales?status=SHIPPED&page=2");
   });
 
-  it("takes a list that a link opened a panel on without that panel", () => {
-    window.history.replaceState(null, "", "/supplier-bills?q=mae&open=9");
-    startTrail("SUPPLIER_BILL");
-    arriveAt(BILL, "/supplier-bills");
-    expect(trailOf(BILL).list?.href).toBe("/supplier-bills?q=mae");
-  });
-
   it("keeps the list, not the documents, when the next one of the list is opened", () => {
     startTrail("SALES_ORDER", [{ id: 122 }, { id: 121 }]);
     arriveAt(ORDER, "/sales/122");
@@ -86,15 +79,12 @@ describe("the trail of documents", () => {
     expect(trailOf(next).list?.ids).toEqual([122, 121]);
   });
 
-  it("is noted when a document appears, and again when what was over it closes", () => {
-    startTrail("SALES_ORDER");
-    const page = renderHook(({ covered }) => useArrival(covered ? null : ORDER), { initialProps: { covered: false } });
-    page.rerender({ covered: true });
-    act(() => goTo(INVOICE));
-    expect(numbers(INVOICE)).toHaveLength(2);
-    page.rerender({ covered: false });
-    act(() => goTo(RECEIPT));
-    expect(numbers(RECEIPT)).toEqual(["SO-000122", "RC-2026-0112"]); // opened from the order, not from the invoice
+  it("is noted when a document appears, and again when it gets its number", () => {
+    startTrail("PURCHASE_ORDER");
+    const page = renderHook((stop: TrailStop) => useArrival(stop), { initialProps: { ...BILL, number: "Draft #9" } });
+    expect(numbers(BILL)).toEqual(["Draft #9"]);
+    act(() => page.rerender(BILL));
+    expect(numbers(BILL)).toEqual(["BL-2026-0009"]);
   });
 
   it("works without storage that can be read", () => {
@@ -105,7 +95,7 @@ describe("the trail of documents", () => {
 });
 
 describe("where a step leads", () => {
-  it("orders and the documents of the sales side have a page; bills and vouchers open beside their list", () => {
+  it("every document has a page", () => {
     expect(documentHref("SALES_ORDER", 5)).toBe("/sales/5");
     expect(documentHref("PURCHASE_ORDER", 5)).toBe("/purchase-orders/5");
     expect(documentHref("QUOTATION", 5)).toBe("/quotations/5");
@@ -113,14 +103,7 @@ describe("where a step leads", () => {
     expect(documentHref("ADJUSTMENT_NOTE", 5)).toBe("/adjustment-notes/5");
     expect(documentHref("BILLING_NOTE", 5)).toBe("/billing-notes/5");
     expect(documentHref("PAYMENT_RECEIPT", 5)).toBe("/payment-receipts/5");
-    expect(documentHref("SUPPLIER_BILL", 5)).toBe("/supplier-bills?open=5");
-    expect(documentHref("PAYMENT_VOUCHER", 5)).toBe("/payment-vouchers?open=5");
-  });
-
-  it("back to a panel of the list itself keeps the list's filters", () => {
-    expect(stopHref(BILL, { href: "/supplier-bills?q=mae", kind: "SUPPLIER_BILL", ids: [] })).toBe("/supplier-bills?q=mae&open=9");
-    expect(stopHref(BILL, { href: "/purchase-orders?q=mae", kind: "PURCHASE_ORDER", ids: [] })).toBe("/supplier-bills?open=9");
-    expect(stopHref(INVOICE, { href: "/invoices?q=mae", kind: "INVOICE", ids: [] })).toBe("/invoices/9");
-    expect(stopHref(ORDER, { href: "/sales?q=mae", kind: "SALES_ORDER", ids: [] })).toBe("/sales/122");
+    expect(documentHref("SUPPLIER_BILL", 5)).toBe("/supplier-bills/5");
+    expect(documentHref("PAYMENT_VOUCHER", 5)).toBe("/payment-vouchers/5");
   });
 });

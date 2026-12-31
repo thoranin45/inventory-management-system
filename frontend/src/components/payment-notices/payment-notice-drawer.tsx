@@ -6,14 +6,14 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
 import { DocLink } from "@/components/document-page/doc-trail";
-import { Row, Section } from "@/components/document-page/parts";
+import { Card as Section, Row } from "@/components/document-page/parts";
 import { AlsoOn, SlipLine } from "@/components/documents/file-parts";
 import { PaymentDialog, type BankReceipt } from "@/components/payments/receipt-form";
 import { detailInputCls, Labelled } from "@/components/sales/order-details";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -50,42 +50,39 @@ function Told({ notice }: Notice) {
   const order = notice.sales_order;
   return (
     <Section title={t("paymentNotices.told")} action={<StatusBadge tone={NOTICE_TONE[notice.status]} label={t(`paymentNotices.st_${notice.status}`)} />}>
-      <div className="grid gap-x-5 gap-y-3 min-[560px]:grid-cols-[minmax(0,1fr)_minmax(0,200px)]">
-        <div>
-          <Row label={t("paymentNotices.colCustomer")}>{notice.customer_name ?? "—"}</Row>
-          <Row label={t("paymentNotices.colFor")}>
-            {order ? (
-              <DocLink stop={{ kind: "SALES_ORDER", id: order.id }} className={LINK}>
-                {order.number}
-              </DocLink>
-            ) : (
-              notice.invoices.map((invoice) => (
-                <DocLink key={invoice.id} stop={{ kind: "INVOICE", id: invoice.id }} className={cn(LINK, "ml-2")}>
-                  {invoice.number}
-                </DocLink>
-              ))
-            )}
-          </Row>
-          <Row label={t("paymentNotices.saysPaid")}>
-            <MoneyDisplay value={notice.amount} className="text-[15px] font-semibold" />
-          </Row>
-          <Row label={t("paymentNotices.saysDay")}>{formatDocDate(notice.paid_on, locale)}</Row>
-          {notice.status === "WAITING" ? (
-            <Row label={t("paymentNotices.left")}>
-              <MoneyDisplay value={notice.left} />
-              {compareDecimals(notice.amount, notice.left) === 0 ? null : <div className="text-[12px] text-[var(--warning)]">{t("paymentNotices.differs")}</div>}
-            </Row>
-          ) : null}
-          <Row label={t("paymentNotices.colSent")}>{formatBusinessDateTime(notice.created_at, locale)}</Row>
-        </div>
-        <a href={slipUrl(notice.id)} target="_blank" rel="noopener" className="flex flex-col gap-1 self-start text-center text-[12px] text-[var(--accent)]">
-          {picture ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={slipUrl(notice.id)} alt={t("paymentNotices.slipAlt")} className="mx-auto max-h-[300px] rounded-[var(--r-md)] border border-[var(--border)] object-contain" />
-          ) : null}
-          {t("paymentNotices.openSlip")}
-        </a>
-      </div>
+      <Row label={t("paymentNotices.colCustomer")}>{notice.customer_name ?? "—"}</Row>
+      <Row label={t("paymentNotices.colFor")}>
+        {order ? (
+          <DocLink stop={{ kind: "SALES_ORDER", id: order.id }} className={LINK}>
+            {order.number}
+          </DocLink>
+        ) : (
+          notice.invoices.map((invoice) => (
+            <DocLink key={invoice.id} stop={{ kind: "INVOICE", id: invoice.id }} className={cn(LINK, "ml-2")}>
+              {invoice.number}
+            </DocLink>
+          ))
+        )}
+      </Row>
+      <Row label={t("paymentNotices.saysPaid")}>
+        <MoneyDisplay value={notice.amount} className="text-[15px] font-semibold" />
+      </Row>
+      <Row label={t("paymentNotices.saysDay")}>{formatDocDate(notice.paid_on, locale)}</Row>
+      {notice.status === "WAITING" ? (
+        <Row label={t("paymentNotices.left")}>
+          <MoneyDisplay value={notice.left} />
+          {compareDecimals(notice.amount, notice.left) === 0 ? null : <div className="text-[12px] text-[var(--warning)]">{t("paymentNotices.differs")}</div>}
+        </Row>
+      ) : null}
+      <Row label={t("paymentNotices.colSent")}>{formatBusinessDateTime(notice.created_at, locale)}</Row>
+      <a href={slipUrl(notice.id)} target="_blank" rel="noopener" className="my-2 flex flex-col gap-1 text-center text-[12px] text-[var(--accent)]">
+        {picture ? (
+          // the height is fixed, so what stands under it doesn't move when the picture arrives
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={slipUrl(notice.id)} alt={t("paymentNotices.slipAlt")} className="h-[400px] w-full rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] object-contain" />
+        ) : null}
+        {t("paymentNotices.openSlip")}
+      </a>
       {notice.slip ? <SlipLine slip={notice.slip} /> : <p className="text-[12px] text-[var(--muted)]">{t("paymentNotices.noQr")}</p>}
       <AlsoOn slip={notice.slip !== null} documents={notice.also_on} />
     </Section>
@@ -265,6 +262,16 @@ function Handled({ notice }: Notice) {
   );
 }
 
+/** The slip at the left, what the bank says and what to do at the right: they are compared all the time. */
+function Beside({ told, children }: { told: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid items-start gap-4 @min-[760px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {told}
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
+    </div>
+  );
+}
+
 function Body({ id }: { id: number }) {
   const t = useT();
   const { data: notice, error, refetch } = usePaymentNotice(id);
@@ -289,46 +296,46 @@ function Body({ id }: { id: number }) {
   };
   if (notice.status !== "WAITING")
     return (
-      <>
+      <Beside told={<Told notice={notice} />}>
         <Handled notice={notice} />
-        <Told notice={notice} />
-      </>
+      </Beside>
     );
 
   const receipt = notice.makes === "RECEIPT";
   const invoiceIds = notice.bills.filter((b) => b.status === "ISSUED").map((b) => b.id);
   return (
     <>
-      <Told notice={notice} />
-      {notice.order_cancelled ? (
-        <p role="status" className="rounded-[var(--r-md)] bg-[var(--warning-subtle)] px-3 py-2 text-[13px] text-[var(--warning)]">
-          {t("paymentNotices.cancelledNote")}
-        </p>
-      ) : (
-        <>
-          <InTheBank
-            notice={notice}
-            onUse={
-              receipt
-                ? (found) => {
-                    setMoney({ money: { transactionId: found.id, day: found.day, amount: found.amount, description: found.description }, invoiceIds });
-                    setPaying(true);
-                  }
-                : undefined
-            }
-          />
-          {receipt ? <Receipts notice={notice} busy={send.isPending} answer={answer} /> : <MarkPaid notice={notice} busy={send.isPending} answer={answer} />}
-        </>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex flex-1 items-start gap-2 text-[12px] text-[var(--muted)]">
+      <Beside told={<Told notice={notice} />}>
+        {notice.order_cancelled ? (
+          <p role="status" className="rounded-[var(--r-md)] bg-[var(--warning-subtle)] px-3 py-2 text-[13px] text-[var(--warning)]">
+            {t("paymentNotices.cancelledNote")}
+          </p>
+        ) : (
+          <>
+            <InTheBank
+              notice={notice}
+              onUse={
+                receipt
+                  ? (found) => {
+                      setMoney({ money: { transactionId: found.id, day: found.day, amount: found.amount, description: found.description }, invoiceIds });
+                      setPaying(true);
+                    }
+                  : undefined
+              }
+            />
+            {receipt ? <Receipts notice={notice} busy={send.isPending} answer={answer} /> : <MarkPaid notice={notice} busy={send.isPending} answer={answer} />}
+          </>
+        )}
+      </Beside>
+      <DrawerFooter>
+        <p className="flex min-w-[16rem] flex-1 items-start gap-2 text-[12px] text-[var(--muted)]">
           {notice.recipient === "LINKED" ? <CircleCheck aria-hidden className="mt-[1px] h-4 w-4 flex-none" /> : <TriangleAlert aria-hidden className="mt-[1px] h-4 w-4 flex-none" />}
           {t(`paymentNotices.tell_${notice.recipient}`, { app: chatApp(notice.recipient_channel) })}
         </p>
         <Button variant="danger" disabled={send.isPending} onClick={() => setRefusing(true)}>
           {t("paymentNotices.refuse")}
         </Button>
-      </div>
+      </DrawerFooter>
       <Dialog open={refusing} onOpenChange={setRefusing}>
         <Refuse notice={notice} busy={send.isPending} answer={answer} onClose={() => setRefusing(false)} />
       </Dialog>

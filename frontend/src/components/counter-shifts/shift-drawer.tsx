@@ -4,7 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { CloseForm } from "@/components/counter/shift-dialog";
-import { Row, Section } from "@/components/invoices/doc-parts";
+import { Card, Row } from "@/components/document-page/parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
@@ -51,42 +51,41 @@ function Detail({ id }: { id: number }) {
           <span className="text-[12px] text-[var(--muted)]">{t("counterShifts.closeForBody")}</span>
         </div>
       ) : null}
-      <Section title={t("counter.drawer")}>
+      <Card title={t("counter.drawer")}>
         <Rows rows={drawerRows(t, s)} />
-      </Section>
-      <Section title={t("counter.rest")}>
+      </Card>
+      <Card title={t("counter.rest")}>
         <Rows rows={otherRows(t, s)} />
         {s.voided_count ? <Row label={t("counter.figVoided")}>{s.voided_count}</Row> : null}
         {s.closed_by ? <Row label={t("counterShifts.closedBy")}>{s.closed_by}</Row> : null}
         {s.note ? <Row label={t("counterShifts.noteTitle")}>{s.note}</Row> : null}
-      </Section>
+      </Card>
       {s.cash_moves.length ? (
-        <Section title={t("counterShifts.moves")}>
+        <Card title={t("counterShifts.moves")}>
           {s.cash_moves.map((move) => (
             <Row key={move.id} label={when(move.created_at)}>
               {move.reason} <span className="tnum ml-2 font-semibold">{formatMoney(move.amount)}</span>
             </Row>
           ))}
-        </Section>
+        </Card>
       ) : null}
       {s.refunds.length ? (
-        <Section title={t("counterShifts.refunds")}>
-          {s.refunds.map((r) => (
-            <Row
-              key={r.id}
-              label={
-                <>
-                  <span className="tnum block text-[var(--foreground)]">{t("counterShifts.refundLine", { number: r.number, receipt: r.receipt_number })}</span>
-                  <span className="tnum block text-[12px]">
+        /* long lines: the full width, below the two columns */
+        <div>
+          <Card title={t("counterShifts.refunds")}>
+            {s.refunds.map((r) => (
+              <div key={r.id} className="flex items-baseline justify-between gap-4 py-[5px] text-[13px]">
+                <div className="min-w-0">
+                  <span className="tnum block">{t("counterShifts.refundLine", { number: r.number, receipt: r.receipt_number })}</span>
+                  <span className="tnum block text-[12px] text-[var(--muted)]">
                     {when(r.refunded_at)} · {t(r.method === "CASH" ? "counter.refundCash" : "counter.refundTransfer")} · {t("counterShifts.approvedBy", { who: r.approved_by })}
                   </span>
-                </>
-              }
-            >
-              <MoneyDisplay value={r.amount} className="font-semibold" />
-            </Row>
-          ))}
-        </Section>
+                </div>
+                <MoneyDisplay value={r.amount} className="flex-none font-semibold" />
+              </div>
+            ))}
+          </Card>
+        </div>
       ) : null}
       <Dialog open={closing} onOpenChange={setClosing}>
         <DialogContent title={t("counterShifts.closeFor")} description={t("counterShifts.closeForBody")} className="w-[min(36rem,94vw)] text-[14px]">
@@ -107,7 +106,7 @@ export function ShiftDrawer({ id, open, onOpenChange }: { id: number | null; ope
   const t = useT();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent title={t("counterShifts.detail")}>{id === null ? null : <Detail key={id} id={id} />}</DrawerContent>
+      <DrawerContent size="medium" title={t("counterShifts.detail")}>{id === null ? null : <Detail key={id} id={id} />}</DrawerContent>
     </Drawer>
   );
 }

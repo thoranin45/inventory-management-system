@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { QuickEntryForm } from "@/components/gl/money/quick-entry-form";
 import { moneyAccounts } from "@/components/gl/money/quick-entry-model";
 import { PaymentDialog } from "@/components/payments/receipt-form";
-import { VoucherFormDrawer } from "@/components/payables/voucher-form";
+import { VoucherDialog } from "@/components/payables/voucher-form";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -105,7 +105,7 @@ function EntryDrawer({ transaction, open, account, onClose }: {
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DrawerContent title={t(transaction?.direction === "IN" ? "bank.otherIncome" : "bank.otherCost")}>
+      <DrawerContent size="medium" title={t(transaction?.direction === "IN" ? "bank.otherIncome" : "bank.otherCost")}>
         {open && transaction ? <EntryBody transaction={transaction} account={account} onDone={onClose} /> : null}
       </DrawerContent>
     </Drawer>
@@ -312,7 +312,7 @@ function Transactions({ accounts }: { accounts: BankAccount[] }) {
         bank={money ? { money, invoiceIds: documentIds } : null}
         onSaved={close}
       />
-      <VoucherFormDrawer
+      <VoucherDialog
         open={open === "voucher"}
         onOpenChange={close}
         preset={suggestion?.party_id ? { supplierId: suggestion.party_id, supplierName: suggestion.party_name, billId: null } : null}

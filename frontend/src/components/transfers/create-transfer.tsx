@@ -3,12 +3,13 @@
 import * as React from "react";
 import { useFieldArray, useForm, useWatch, type Control, type UseFormRegister } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { GoodsLine } from "@/components/orders/goods-line";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { ProductUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
@@ -157,106 +158,102 @@ function TransferLine({
   const overAvail = qtyStr && chosen && !chosen.is_expired && compareDecimals(qtyStr, avail) > 0;
 
   return (
-    <div className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--faint)]">{t("transfers.lineN", { n: index + 1 })}</span>
-        {canRemove ? (
-          <Button size="icon" variant="ghost" aria-label={t("transfers.removeLine", { n: index + 1 })} onClick={onRemove}>
-            <Trash2 aria-hidden className="h-4 w-4" />
-          </Button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <Field label={t("reports.colProduct")} error={errors.product_id} htmlFor={`tr-line-${index}-product`}>
-          <Combobox
-            id={`tr-line-${index}-product`}
-            ariaLabel={t("transfers.searchProductsLine", { n: index + 1 })}
-            value={selectedProduct}
-            onChange={(item) => onProduct(index, item)}
-            onSearch={setTerm}
-            items={productItems}
-            loading={search.isFetching}
-            placeholder={t("transfers.searchProductsPh")}
-            emptyText={debounced.trim().length < 2 ? t("transfers.typeTwo") : t("transfers.noProductsMatch")}
-          />
-        </Field>
-
-        {productId > 0 && sourcePair ? (
-          isBatchTracked ? (
-            <Field label={t("transfers.sourceBatch")} error={errors.batch_id} htmlFor={`tr-line-${index}-batch`}>
-              <Select
-                id={`tr-line-${index}-batch`}
-                value={batchId == null ? "" : String(batchId)}
-                invalid={Boolean(errors.batch_id)}
-                onChange={(v) => onBatch(index, v ? Number(v) : null)}
-                options={[
-                  { value: "", label: t("transfers.chooseBatch") },
-                  ...usable
-                    .filter((b) => b.batch_id != null)
-                    .map((b) => ({
-                      value: String(b.batch_id),
-                      disabled: b.is_expired,
-                      label:
-                        (b.batch_lot_no ?? t("reports.batchNo", { id: b.batch_id ?? "" })) +
-                        (b.batch_expiry_date ? ` · ${t("transfers.expShort", { date: b.batch_expiry_date })}` : "") +
-                        ` · ${b.is_expired ? t("transfers.expiredCannotDispatch") : t("transfers.availShort", { qty: b.available_qty })}`,
-                    })),
-                ]}
-              />
-            </Field>
-          ) : (
-            <p className="text-[11.5px] text-[var(--muted)]">
-              {t("transfers.nonBatchProduct")} ·{" "}
-              {avail === "0" ? (
-                t("transfers.noStockAtSource")
-              ) : (
-                <>
-                  {t("transfers.available")} <QuantityDisplay value={avail} />
-                </>
-              )}
-            </p>
-          )
-        ) : null}
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t("reports.colQuantity")} error={errors.quantity} htmlFor={`tr-line-${index}-qty`}>
-            <input
-              id={`tr-line-${index}-qty`}
-              inputMode="decimal"
-              autoComplete="off"
-              className={cn(inputCls, overAvail && "border-[var(--danger)]")}
-              placeholder="0.000"
-              {...register(`items.${index}.quantity`)}
+    <GoodsLine
+      title={t("transfers.lineN", { n: index + 1 })}
+      removeLabel={t("transfers.removeLine", { n: index + 1 })}
+      onRemove={canRemove ? onRemove : null}
+      goods={
+        <>
+          <Field label={t("reports.colProduct")} error={errors.product_id} htmlFor={`tr-line-${index}-product`}>
+            <Combobox
+              id={`tr-line-${index}-product`}
+              ariaLabel={t("transfers.searchProductsLine", { n: index + 1 })}
+              value={selectedProduct}
+              onChange={(item) => onProduct(index, item)}
+              onSearch={setTerm}
+              items={productItems}
+              loading={search.isFetching}
+              placeholder={t("transfers.searchProductsPh")}
+              emptyText={debounced.trim().length < 2 ? t("transfers.typeTwo") : t("transfers.noProductsMatch")}
             />
           </Field>
-          <div className="flex flex-col justify-end text-[11.5px] text-[var(--muted)]">
-            {chosen ? (
-              chosen.is_expired ? (
-                <span className="text-[var(--danger)]">{t("transfers.expiredPickAnother")}</span>
-              ) : (
-                <span>
-                  {t("transfers.availableAtSource")} <QuantityDisplay value={avail} className="font-semibold text-[var(--foreground)]" />
-                </span>
-              )
+
+          {productId > 0 && sourcePair ? (
+            isBatchTracked ? (
+              <Field label={t("transfers.sourceBatch")} error={errors.batch_id} htmlFor={`tr-line-${index}-batch`}>
+                <Select
+                  id={`tr-line-${index}-batch`}
+                  value={batchId == null ? "" : String(batchId)}
+                  invalid={Boolean(errors.batch_id)}
+                  onChange={(v) => onBatch(index, v ? Number(v) : null)}
+                  options={[
+                    { value: "", label: t("transfers.chooseBatch") },
+                    ...usable
+                      .filter((b) => b.batch_id != null)
+                      .map((b) => ({
+                        value: String(b.batch_id),
+                        disabled: b.is_expired,
+                        label:
+                          (b.batch_lot_no ?? t("reports.batchNo", { id: b.batch_id ?? "" })) +
+                          (b.batch_expiry_date ? ` · ${t("transfers.expShort", { date: b.batch_expiry_date })}` : "") +
+                          ` · ${b.is_expired ? t("transfers.expiredCannotDispatch") : t("transfers.availShort", { qty: b.available_qty })}`,
+                      })),
+                  ]}
+                />
+              </Field>
             ) : (
-              <span>{t("transfers.pickSourceWithStock")}</span>
-            )}
-          </div>
-        </div>
-        {productId > 0 ? (
-          <ProductUnitEntry
+              <p className="text-[11.5px] text-[var(--muted)]">
+                {t("transfers.nonBatchProduct")} ·{" "}
+                {avail === "0" ? (
+                  t("transfers.noStockAtSource")
+                ) : (
+                  <>
+                    {t("transfers.available")} <QuantityDisplay value={avail} />
+                  </>
+                )}
+              </p>
+            )
+          ) : null}
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t("reports.colQuantity")} error={errors.quantity} htmlFor={`tr-line-${index}-qty`}>
+          <input
             id={`tr-line-${index}-qty`}
-            productId={productId}
-            value={String(line?.quantity ?? "")}
-            onChange={(quantity) => onQuantity(index, quantity)}
+            inputMode="decimal"
+            autoComplete="off"
+            className={cn(inputCls, overAvail && "border-[var(--danger)]")}
+            placeholder="0.000"
+            {...register(`items.${index}.quantity`)}
           />
-        ) : null}
-        {overAvail ? (
-          <p className="text-[11px] text-[var(--danger)]">{t("transfers.onlyAvailable", { qty: avail })}</p>
-        ) : null}
+        </Field>
+        <div className="flex flex-col justify-end text-[11.5px] text-[var(--muted)]">
+          {chosen ? (
+            chosen.is_expired ? (
+              <span className="text-[var(--danger)]">{t("transfers.expiredPickAnother")}</span>
+            ) : (
+              <span>
+                {t("transfers.availableAtSource")} <QuantityDisplay value={avail} className="font-semibold text-[var(--foreground)]" />
+              </span>
+            )
+          ) : (
+            <span>{t("transfers.pickSourceWithStock")}</span>
+          )}
+        </div>
       </div>
-    </div>
+      {productId > 0 ? (
+        <ProductUnitEntry
+          id={`tr-line-${index}-qty`}
+          productId={productId}
+          value={String(line?.quantity ?? "")}
+          onChange={(quantity) => onQuantity(index, quantity)}
+        />
+      ) : null}
+      {overAvail ? (
+        <p className="text-[11px] text-[var(--danger)]">{t("transfers.onlyAvailable", { qty: avail })}</p>
+      ) : null}
+    </GoodsLine>
   );
 }
 
@@ -359,7 +356,7 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         {t("transfers.createNote")}
       </p>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
         <Field label={t("transfers.sourceField")} error={errors.source_warehouse_id?.message} htmlFor="tr-source">
           <Select
             id="tr-source"
@@ -450,14 +447,14 @@ function CreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (d
         </p>
       ) : null}
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
+      <DrawerFooter>
         <Button variant="ghost" onClick={onClose}>
           {t("masterData.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={create.isPending}>
           {create.isPending ? t("product.creating") : t("transfers.createDraft")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

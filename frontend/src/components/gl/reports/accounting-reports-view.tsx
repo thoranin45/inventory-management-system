@@ -3,21 +3,19 @@
 import * as React from "react";
 import { Download } from "lucide-react";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { DateRangeInput } from "@/components/ui/date-range-input";
 import { FilterStrip } from "@/components/ui/filter-strip";
 import { PageHeader } from "@/components/ui/page-header";
 import { Banner, EmptyState } from "@/components/ui/states";
-import type { JournalEntryDetail } from "@/lib/api/schemas/gl";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useFiscalYears } from "@/lib/query/gl";
 import { useReportExport } from "@/lib/query/reports";
-import { JournalEntryDrawer } from "../journal-entry-drawer";
-import { ManualEntryDrawer } from "../manual-entry-drawer";
 import { LedgerTab } from "./ledger-tab";
 import { periodProblem, presets, REPORT_TABS, useReportParams, type PresetKey, type ReportTab } from "./report-params";
 import { BalanceSheetTab, ProfitAndLossTab, TrialBalanceTab } from "./statements";
@@ -46,8 +44,7 @@ export function AccountingReportsView() {
   const { params, change } = useReportParams(today);
   const years = useFiscalYears({ enabled: admin }).data ?? [];
   const exporter = useReportExport();
-  const [entryId, setEntryId] = React.useState<number | null>(null);
-  const [draft, setDraft] = React.useState<JournalEntryDetail | null>(null);
+  const openEntry = useOpenDocument("JOURNAL_ENTRY");
 
   if (!admin) {
     return (
@@ -121,7 +118,7 @@ export function AccountingReportsView() {
               page={page}
               onAccount={(id) => change({ account: id })}
               onPage={(next) => change({ page: next })}
-              onOpenEntry={setEntryId}
+              onOpenEntry={(id) => openEntry(id)}
             />
           ) : null}
           {tab === "vat" ? <VatTab period={period} /> : null}
@@ -129,25 +126,6 @@ export function AccountingReportsView() {
         </div>
       )}
       <p className="text-[12px] text-[var(--muted)]">{t("glReports.notChecked")}</p>
-
-      <JournalEntryDrawer
-        id={entryId}
-        onClose={() => setEntryId(null)}
-        onOpen={setEntryId}
-        onCopy={(entry) => {
-          setEntryId(null);
-          setDraft(entry);
-        }}
-      />
-      <ManualEntryDrawer
-        open={draft !== null}
-        copy={draft}
-        onClose={() => setDraft(null)}
-        onPosted={(entry) => {
-          setDraft(null);
-          setEntryId(entry.id);
-        }}
-      />
     </div>
   );
 }

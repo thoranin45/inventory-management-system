@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 
+import { useShowSaved } from "@/components/document-page/doc-trail";
 import { BillingFormDrawer } from "@/components/payments/billing-form";
 import { PaymentDialog, type PaymentPreset } from "@/components/payments/receipt-form";
-import type { PageKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
 import type { AdjustmentDetail } from "@/lib/api/schemas/invoices";
 import type { BillingDetail } from "@/lib/api/schemas/payments";
-import { documentHref, followTrail, same, startTrail, type TrailStop } from "@/lib/doc-trail";
+import type { TrailStop } from "@/lib/doc-trail";
 import { AdjustmentFormDrawer } from "./adjustment-form";
 import { ServiceInvoiceDrawer } from "./service-invoice-form";
 
@@ -23,19 +23,16 @@ type Form = "service" | "adjustment" | "payment" | "billing";
  * taken there leaves that page where it is: it says what is still owed.
  */
 export function useFinanceDrawers(page: TrailStop | null = null) {
-  const router = useRouter();
+  const show = useShowSaved(page);
   const [open, setOpen] = React.useState<Form | null>(null);
   const [adjusted, setAdjusted] = React.useState<{ invoiceId: number; draft: AdjustmentDetail | null } | null>(null);
   const [payPreset, setPayPreset] = React.useState<PaymentPreset | null>(null);
   const [billingDraft, setBillingDraft] = React.useState<BillingDetail | null>(null);
   const close = (v: boolean) => (v ? undefined : setOpen(null));
 
-  const goTo = (kind: PageKind, id: number) => {
+  const goTo = (kind: DocKind, id: number) => {
     setOpen(null);
-    if (page && same(page, { kind, id })) return;
-    if (page) followTrail();
-    else startTrail(kind);
-    router.push(documentHref(kind, id));
+    show(kind, id);
   };
   const openReceipt = (id: number) => goTo("PAYMENT_RECEIPT", id);
 

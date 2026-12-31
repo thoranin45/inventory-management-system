@@ -53,7 +53,7 @@ export function SupplierPicker({ id, value, onPick, error }: {
 
 /** Issued bills of one supplier that still have a balance, oldest due first (max 100). */
 export function useOpenBills(supplierId: number | null) {
-  return useBills(
+  const query = useBills(
     {
       page: 1,
       page_size: 100,
@@ -64,6 +64,8 @@ export function useOpenBills(supplierId: number | null) {
     },
     supplierId !== null,
   );
+  // while those of another supplier are fetched, the list still holds the ones before: never to be paid here
+  return { ...query, data: query.isPlaceholderData ? undefined : query.data };
 }
 
 export function billRef(t: ReturnType<typeof useT>, bill: { id: number; bill_number?: string | null }): string {

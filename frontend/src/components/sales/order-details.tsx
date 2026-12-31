@@ -48,7 +48,7 @@ export function OrderDetailsFields({ idPrefix, value, onChange }: { idPrefix: st
   const set = (name: keyof OrderDetails) => (v: string) => onChange({ ...value, [name]: v });
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 min-[560px]:grid-cols-2">
+      <div className="grid gap-x-6 gap-y-3 min-[560px]:grid-cols-2">
         <Labelled id={`${idPrefix}-po`} label={t("sales.customerReference")}>
           <input
             id={`${idPrefix}-po`}

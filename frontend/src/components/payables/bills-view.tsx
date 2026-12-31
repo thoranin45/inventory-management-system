@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,7 @@ import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { SearchInput } from "@/components/ui/search-input";
 import { EmptyState } from "@/components/ui/states";
 import { FinanceStatusBadge } from "@/components/invoices/doc-parts";
-import { useOpenFromUrl } from "@/lib/hooks/use-open-from-url";
 import { PaymentStatusBadge } from "@/components/payments/payment-parts";
-import { startTrail } from "@/lib/doc-trail";
 import { BILL_FILTER_TABS, billTabQuery, type BillRow } from "@/lib/api/schemas/payables";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
@@ -40,7 +38,6 @@ export function BillsView() {
   const { t, locale } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const { state, setSearch, setPage, setFilter, cycleSort } = useListParams({
     sortOrder: "desc",
     filter: "all",
@@ -59,8 +56,8 @@ export function BillsView() {
     [state.page, state.pageSize, state.search, state.sortBy, state.sortOrder, filter],
   );
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useBills(query, admin);
-  const { openBill, openBillForm, openPay, drawers } = usePayablesDrawers();
-  useOpenFromUrl(admin ? sp.get("open") : null, openBill);
+  const { openBillForm, openPay, drawers } = usePayablesDrawers();
+  const openBill = useOpenDocument("SUPPLIER_BILL");
 
   if (!admin) {
     return (
@@ -139,10 +136,7 @@ export function BillsView() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(r) => String(r.id)}
-        onRowActivate={(r) => {
-          startTrail("SUPPLIER_BILL");
-          openBill(r.id);
-        }}
+        onRowActivate={(r) => openBill(r.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}

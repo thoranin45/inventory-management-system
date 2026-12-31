@@ -23,7 +23,7 @@ vi.mock("@/lib/query/invoices", () => ({
 }));
 
 import { PaymentDialog } from "@/components/payments/receipt-form";
-import { VoucherFormDrawer } from "@/components/payables/voucher-form";
+import { VoucherDialog } from "@/components/payables/voucher-form";
 import { ApiError } from "@/lib/api/errors";
 import { FormFiles, useFormFiles } from "./form-files";
 
@@ -105,7 +105,7 @@ describe("a slip in the receipt form", () => {
 
 it("a slip in the voucher form goes with the voucher", async () => {
   const user = userEvent.setup();
-  show(<VoucherFormDrawer open onOpenChange={vi.fn()} preset={{ supplierId: 2, supplierName: "Mill", billId: 4 }} onSaved={vi.fn()} />);
+  show(<VoucherDialog open onOpenChange={vi.fn()} preset={{ supplierId: 2, supplierName: "Mill", billId: 4 }} onSaved={vi.fn()} />);
   await choose(user, photo("slip.jpg"));
   await within(slips()).findByText("Transfer slip, KBank ·");
   await user.click(screen.getByRole("button", { name: "Record and issue voucher" }));

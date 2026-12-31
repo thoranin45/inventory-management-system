@@ -2,11 +2,11 @@
 
 import { Ban, Trash2 } from "lucide-react";
 
-import { FinanceDocument, FinancePage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave, useSteps, usualSteps } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
-import { Cards, Row, Section } from "@/components/document-page/parts";
+import { Folded, type Fact } from "@/components/document-page/parts";
 import type { Step } from "@/components/document-page/status-line";
 import { previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { LedgerSection } from "@/components/gl/ledger-section";
@@ -81,10 +81,23 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
     ...(allowed.remove ? [{ label: t("adjustments.delete"), icon: Trash2, onSelect: () => ask("delete"), danger: true }] : []),
   ];
 
+  const receipt = note.sales_return_receipt_number;
+  const facts: Fact[] = [
+    { label: t("invoices.issueDate"), value: note.issue_date ? formatDocDate(note.issue_date, locale) : null },
+    { label: t("adjustments.reason"), value: note.reason },
+    {
+      label: t("adjustments.returnReceipt"),
+      value: receipt ? (
+        <span className="mono" title={receipt}>
+          {shortReceiptRef(receipt)}
+        </span>
+      ) : null,
+    },
+  ];
   const vatOn = vatRegistered(note.seller_snapshot, note.vat_amount);
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={note.status}
         badge={<FinanceStatusBadge status={note.status} />}
@@ -104,6 +117,7 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
         next={t(next.text, { number: note.invoice_number ?? `#${note.invoice_id}` })}
         buttons={<StepButtons next={next} actions={actions} />}
         danger={danger}
+        facts={facts}
       >
         <GoodsTable
           title={t("adjustments.lines")}
@@ -112,7 +126,7 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
             id: item.id,
             name: item.description,
             under: item.discount_amount && !isZero(item.discount_amount) ? `${t("invoices.discount")} ${formatMoney(item.discount_amount)}` : undefined,
-            ordered: <UnitQuantity value={item.quantity} unit={item} />,
+            ordered: <UnitQuantity value={item.quantity} unit={item} plain />,
             price: <MoneyDisplay value={item.unit_price} />,
             total: <MoneyDisplay value={item.line_total} />,
           }))}
@@ -127,21 +141,10 @@ function Loaded({ note }: { note: AdjustmentDetail }) {
           ]}
           note={t("adjustments.internalNote")}
         />
-        <Cards>
-          <Section title={t("docPage.details")}>
-            <Row label={t("invoices.issueDate")}>{formatDocDate(note.issue_date, locale)}</Row>
-            {note.sales_return_receipt_number ? (
-              <Row label={t("adjustments.returnReceipt")}>
-                <span className="mono" title={note.sales_return_receipt_number}>
-                  {shortReceiptRef(note.sales_return_receipt_number)}
-                </span>
-              </Row>
-            ) : null}
-            <Row label={t("adjustments.reason")}>{note.reason}</Row>
-          </Section>
+        <Folded>
           <LedgerSection type="ADJUSTMENT_NOTE" id={note.id} status={note.status} card />
-        </Cards>
-      </FinancePage>
+        </Folded>
+      </SheetPage>
       {finance.drawers}
       {question}
     </>

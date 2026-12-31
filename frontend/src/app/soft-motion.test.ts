@@ -1,6 +1,6 @@
 /**
- * Soft motion guard (Owner 2026-12-11: details on the right and tab switches
- * should appear softly; 2026-12-23: every menu too). Reads globals.css as text; no browser needed.
+ * Soft motion guard (Owner 2026-12-11: details and tab switches should appear
+ * softly; 2026-12-23: every menu too). Reads globals.css as text; no browser needed.
  *  - every animation names keyframes that exist, and each name is defined once
  *    (a second `@keyframes wc-sheet-in` once silently turned the phone "More"
  *    sheet's slide-up into a fade)
@@ -59,7 +59,7 @@ describe("soft motion", () => {
   const motion = noPreferenceBlocks();
 
   it.each([
-    [".wc-drawer", "wc-drawer-in", "wc-drawer-out"],
+    [".wc-box", "wc-dialog-in", "wc-dialog-out"],
     [".wc-overlay", "wc-fade-in", "wc-fade-out"],
     [".wc-dialog", "wc-dialog-in", "wc-dialog-out"],
     [".wc-sidebar-drawer", "wc-sidebar-in", "wc-sidebar-out"],
@@ -75,7 +75,7 @@ describe("soft motion", () => {
 
   it("fades pages, panels and waiting rows, slides the detail pane and glides the tab highlight", () => {
     expect(animationName(motion, ".wc-content > *")).toBe("wc-fade-in");
-    expect(animationName(motion, ".wc-drawer-body > *")).toBe("wc-fade-in");
+    expect(animationName(motion, ".wc-box-body > *")).toBe("wc-fade-in");
     expect(animationName(motion, ".wc-view-in")).toBe("wc-fade-in");
     expect(animationName(motion, ".wc-skeleton-in")).toBe("wc-fade-in");
     expect(animationName(motion, ".wc-pane-in")).toBe("wc-pane-in");
@@ -88,9 +88,20 @@ describe("soft motion", () => {
 
   // Owner 2026-12-23: the whole page moved 7.5 px sideways when a tab made the list
   // shorter than the window and the scrollbar went away.
-  it.each([".wc-content", ".wc-drawer-body"])("%s keeps the scrollbar's room at all times", (selector) => {
+  it.each([".wc-content", ".wc-box-body"])("%s keeps the scrollbar's room at all times", (selector) => {
     const esc = selector.replace(".", "\\.");
     expect(css).toMatch(new RegExp(`\\n${esc}\\s*\\{[^}]*scrollbar-gutter:\\s*stable`));
+  });
+
+  // Owner 2026-12-25 and 2026-12-30: details, forms and papers used to slide in at the right.
+  it("a box stands in the centre and nothing moves in from the right", () => {
+    const box = css.match(/\n\.wc-box\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(box).toMatch(/right:\s*0;\s*left:\s*0;/);
+    expect(box).toMatch(/margin-inline:\s*auto/);
+    // hung from the top: when it grows, what is being read stays where it is
+    expect(box).toMatch(/top:\s*calc\(var\(--env-banner-h\) \+ var\(--box-gap\)\)/);
+    expect(css).not.toMatch(/translateX\(\s*100%/);
+    expect(css).not.toMatch(/wc-drawer|--drawer-/);
   });
 
   it("the content area holds its own hidden texts, so the window never gets a second scrollbar", () => {

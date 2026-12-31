@@ -20,9 +20,9 @@ import {
   useSaveOpeningBalances,
   useSuggestOpeningBalances,
 } from "@/lib/query/gl";
-import { EntryLines } from "./entry-lines";
+import { EntryAccounts } from "./entry-accounts";
 import { clearingAccount, linesOfEntry, linesProblem, newLine, toLineInputs, withSuggestion, type DraftLine } from "./entry-lines-model";
-import { EntryLinesTable } from "./journal-entry-drawer";
+import { EntryLines } from "./entry-lines";
 import { ConfirmDelete, errorOf, FormAlert, type FormError } from "./parts";
 
 function SuggestionNotes({ suggestion }: { suggestion: OpeningSuggestion }) {
@@ -190,13 +190,15 @@ export function OpeningBalances({ onGoToPosting }: { onGoToPosting: () => void }
       <PanelHead
         title={t("opening.formTitle", { date })}
         aside={
-          <Link href={`/journal?open=${entry.id}`} className="mono underline">
+          <Link href={`/journal/${entry.id}`} className="mono underline">
             {entry.entry_number}
           </Link>
         }
       />
       <div className="flex flex-col gap-4 p-[18px]">
-        <EntryLinesTable entry={entry} />
+        <div className="overflow-clip rounded-[var(--r-md)] border border-[var(--border)]">
+          <EntryAccounts entry={entry} />
+        </div>
         <p className="max-w-[80ch] text-[12.5px] text-[var(--muted)]">{t("opening.editHint")}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={() => setMode("remove")}>

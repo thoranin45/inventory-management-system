@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Banknote, BookCheck, CalendarClock, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { useOpenFromUrl } from "@/lib/hooks/use-open-from-url";
+import { useOpenDocument, useShowSaved } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
@@ -21,14 +21,14 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Banner, EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { JOURNAL_SOURCES, type GlPosting, type JournalEntryDetail, type JournalEntryRow, type PostingStatus } from "@/lib/api/schemas/gl";
+import { JOURNAL_SOURCES, type GlPosting, type JournalEntryRow, type PostingStatus } from "@/lib/api/schemas/gl";
 import { isAdmin } from "@/lib/auth/permissions";
 import { businessToday } from "@/lib/business-date";
 import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useListParams } from "@/lib/list-params";
+import { replaceQuery } from "@/lib/replace-query";
 import { useFiscalYears, useJournalEntries, useMovePosting, usePostings, usePostingStatus, useRunPostings } from "@/lib/query/gl";
-import { JournalEntryDrawer } from "./journal-entry-drawer";
 import { entryText, problemText, sourceHref, sourceLabel } from "./ledger-copy";
 import { ManualEntryDrawer } from "./manual-entry-drawer";
 import { errorOf, Field, FormAlert, type FormError } from "./parts";
@@ -108,11 +108,28 @@ function DocumentCell({ row }: { row: Pick<JournalEntryRow, "source_type" | "sou
 
 type ListState = ReturnType<typeof useListParams>;
 
-function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) => void }) {
+/** The source and the days, in the address like the rest of the list: coming back from an entry finds them as they were. */
+function useEntryFilters() {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const change = (patch: Partial<Record<"source" | "from" | "to", string>>) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    next.delete("page");
+    replaceQuery(pathname, next);
+  };
+  const range: DateRange = { from: params.get("from") ?? "", to: params.get("to") ?? "" };
+  return { source: params.get("source") ?? "", range, change };
+}
+
+function EntriesTab({ list }: { list: ListState }) {
   const { t, locale } = useI18n();
   const { state, setSearch, setPage, cycleSort } = list;
-  const [source, setSource] = React.useState("");
-  const [range, setRange] = React.useState<DateRange>({ from: "", to: "" });
+  const { source, range, change } = useEntryFilters();
+  const openEntry = useOpenDocument("JOURNAL_ENTRY");
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useJournalEntries(
     {
       page: state.page,
@@ -177,10 +194,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
             id="journal-source"
             ariaLabel={t("posting.sourceFilter")}
             value={source}
-            onChange={(value) => {
-              setSource(value);
-              setPage(1);
-            }}
+            onChange={(value) => change({ source: value })}
             options={[
               { value: "", label: t("posting.allSources") },
               ...JOURNAL_SOURCES.map((value) => ({ value, label: sourceLabel(t, value) })),
@@ -195,10 +209,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
             id="journal-dates"
             from={range.from}
             to={range.to}
-            onChange={(next) => {
-              setRange(next);
-              setPage(1);
-            }}
+            onChange={(next) => change(next)}
           />
         </div>
       </div>
@@ -206,7 +217,7 @@ function EntriesTab({ list, onOpen }: { list: ListState; onOpen: (id: number) =>
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(e) => String(e.id)}
-        onRowActivate={(e) => onOpen(e.id)}
+        onRowActivate={(e) => openEntry(e.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -300,11 +311,12 @@ function MoveDialog({ posting, onClose }: { posting: GlPosting; onClose: () => v
   );
 }
 
-function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" | "cost_missing"; onOpen: (id: number) => void }) {
+function PostingsTab({ list, show }: { list: ListState; show: "waiting" | "cost_missing" }) {
   const { t, locale } = useI18n();
   const { state, setPage } = list;
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = usePostings({ show, page: state.page, page_size: state.pageSize }, true);
   const [moving, setMoving] = React.useState<GlPosting | null>(null);
+  const openEntry = useOpenDocument("JOURNAL_ENTRY");
   const waiting = show === "waiting";
   const reason = (p: GlPosting) => (
     <span>
@@ -322,7 +334,7 @@ function PostingsTab({ list, show, onOpen }: { list: ListState; show: "waiting" 
     p.journal_entry_id === null ? (
       <span className="text-[var(--muted)]">—</span>
     ) : (
-      <button type="button" className="mono underline" onClick={() => onOpen(p.journal_entry_id!)}>
+      <button type="button" className="mono underline" onClick={() => openEntry(p.journal_entry_id!)}>
         {p.entry_number}
       </button>
     );
@@ -389,13 +401,11 @@ export function JournalView() {
   const { t } = useI18n();
   const { user } = useSession();
   const admin = isAdmin(user.role);
-  const sp = useSearchParams();
   const list = useListParams({ sortOrder: "desc", filter: "entries", filterKey: "tab" });
   const tab: Tab = TABS.find((key) => key === list.state.filter) ?? "entries";
   const status = usePostingStatus(admin);
-  const [openId, setOpenId] = React.useState<number | null>(null);
-  const [draft, setDraft] = React.useState<{ copy: JournalEntryDetail | null } | null>(null);
-  useOpenFromUrl(admin ? sp.get("open") : null, setOpenId);
+  const [writing, setWriting] = React.useState(false);
+  const showSaved = useShowSaved(null);
 
   if (!admin) {
     return (
@@ -419,7 +429,7 @@ export function JournalView() {
                 {t("money.title")}
               </Link>
             </Button>
-            <Button variant="primary" onClick={() => setDraft({ copy: null })}>
+            <Button variant="primary" onClick={() => setWriting(true)}>
               <Plus aria-hidden className="h-4 w-4" />
               {t("entry.new")}
             </Button>
@@ -452,26 +462,17 @@ export function JournalView() {
       />
       {/* keyed: another tab's panel fades in */}
       <div key={tab} className="wc-view-in flex flex-col gap-5">
-        {tab === "entries" ? <EntriesTab list={list} onOpen={setOpenId} /> : null}
-        {tab === "waiting" ? <PostingsTab key="waiting" list={list} show="waiting" onOpen={setOpenId} /> : null}
-        {tab === "cost" ? <PostingsTab key="cost" list={list} show="cost_missing" onOpen={setOpenId} /> : null}
+        {tab === "entries" ? <EntriesTab list={list} /> : null}
+        {tab === "waiting" ? <PostingsTab key="waiting" list={list} show="waiting" /> : null}
+        {tab === "cost" ? <PostingsTab key="cost" list={list} show="cost_missing" /> : null}
       </div>
-      <JournalEntryDrawer
-        id={openId}
-        onClose={() => setOpenId(null)}
-        onOpen={setOpenId}
-        onCopy={(copy) => {
-          setOpenId(null);
-          setDraft({ copy });
-        }}
-      />
       <ManualEntryDrawer
-        open={draft !== null}
-        copy={draft?.copy ?? null}
-        onClose={() => setDraft(null)}
+        open={writing}
+        copy={null}
+        onClose={() => setWriting(false)}
         onPosted={(entry) => {
-          setDraft(null);
-          setOpenId(entry.id);
+          setWriting(false);
+          showSaved("JOURNAL_ENTRY", entry.id);
         }}
       />
     </div>

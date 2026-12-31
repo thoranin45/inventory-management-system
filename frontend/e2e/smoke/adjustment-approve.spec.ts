@@ -35,11 +35,13 @@ test("warehouse requests an adjustment, nothing moves until the admin approves i
   await ad.goto("/stock-adjustments/approvals");
   await expect(ad).toHaveURL(/\/stock-adjustments(\?|$)/);
   await expect(ad.getByRole("tab", { name: /^Pending/ })).toHaveAttribute("aria-selected", "true");
-  // Clickable table rows keep the row role (UI-QA-1): open the request by its row.
+  // Clickable table rows keep the row role (UI-QA-1): open the request's page by its row.
   await ad.getByRole("row", { name: new RegExp(`^${reference} Pending`) }).click();
-  const detail = ad.getByRole("dialog", { name: reference });
+  await expect(ad).toHaveURL(/\/stock-adjustments\/\d+$/);
+  await expect(ad.getByRole("heading", { level: 1, name: reference })).toBeVisible();
+  const detail = ad.getByRole("article");
   await expect(detail).toContainText(product.sku);
-  await expect(detail).toContainText(/10\.000\s*becomes\s*7\.500\s*\(−2\.500\)/);
+  await expect(detail).toContainText(/10\s*becomes\s*7\.5\s*\(−2\.5\)/);
   await detail.getByRole("button", { name: "Approve" }).click();
   await ad.getByRole("dialog", { name: `Approve ${reference}?` }).getByRole("button", { name: "Approve" }).click();
 

@@ -7,7 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -282,7 +282,7 @@ function AdjustmentForm({
 
       <section
         aria-label={t("adjustments.totalPreview")}
-        className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]"
+        className="wc-form-total rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]"
       >
         <div className="flex items-baseline justify-between">
           <span className="font-semibold">{t("adjustments.totalPreview")}</span>
@@ -292,14 +292,14 @@ function AdjustmentForm({
       </section>
 
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <Button type="button" variant="ghost" onClick={onClose}>
           {t("orders.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={save.isPending}>
           {save.isPending ? t("masterData.saving") : t("adjustments.saveDraft")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

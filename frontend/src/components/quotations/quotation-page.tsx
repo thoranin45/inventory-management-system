@@ -4,11 +4,11 @@ import * as React from "react";
 import { Ban, Pencil, RefreshCw, ThumbsDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { FinanceDocument, FinancePage, useAdminId, useGoTo, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useGoTo, useLeave, useSteps, usualSteps, type StepWords } from "@/components/document-page/finance-page";
 import { StepButtons, type MenuEntry, type StepAction } from "@/components/document-page/frame";
 import { GoodsTable } from "@/components/document-page/goods-table";
 import { linkedNumber } from "@/components/document-page/kinds";
-import { Cards, Notes, Row, Section } from "@/components/document-page/parts";
+import { Notes, Sections, type Fact } from "@/components/document-page/parts";
 import type { Step } from "@/components/document-page/status-line";
 import { previewLabel, previewVersion } from "@/components/documents/doc-preview";
 import { errorText } from "@/components/invoices/doc-parts";
@@ -120,10 +120,15 @@ function Loaded({ q }: { q: QuotationDetail }) {
   ];
 
   const customer = q.customer_snapshot ?? {};
+  const facts: Fact[] = [
+    { label: t("quotations.issueDate"), value: q.issue_date ? formatDocDate(q.issue_date, locale) : null },
+    { label: t("quotations.validUntil"), value: q.valid_until ? formatDocDate(q.valid_until, locale) : null },
+    { label: t("finance.taxId"), value: customer.tax_id ? <span className="mono">{String(customer.tax_id)}</span> : null },
+  ];
   const vatOn = vatRegistered(q.seller_snapshot, q.vat_amount);
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={stop}
         status={q.status}
         badge={<QuotationStatusBadge status={q.status} isExpired={q.is_expired} />}
@@ -143,6 +148,7 @@ function Loaded({ q }: { q: QuotationDetail }) {
         buttons={<StepButtons next={next} actions={actions} />}
         menu={menu}
         danger={danger}
+        facts={facts}
       >
         <GoodsTable
           title={t("quotations.lines")}
@@ -150,7 +156,7 @@ function Loaded({ q }: { q: QuotationDetail }) {
           rows={q.items.map((item) => ({
             id: item.id,
             name: item.description,
-            ordered: <UnitQuantity value={item.quantity} unit={item} />,
+            ordered: <UnitQuantity value={item.quantity} unit={item} plain />,
             price: <MoneyDisplay value={item.unit_price} />,
             total: <MoneyDisplay value={item.line_total} />,
           }))}
@@ -165,19 +171,10 @@ function Loaded({ q }: { q: QuotationDetail }) {
           ]}
           note={vatOn ? undefined : t("quotations.notTaxInvoice")}
         />
-        <Cards>
-          <Section title={t("docPage.details")}>
-            <Row label={t("quotations.issueDate")}>{formatDocDate(q.issue_date, locale)}</Row>
-            <Row label={t("quotations.validUntil")}>{formatDocDate(q.valid_until, locale)}</Row>
-            {customer.tax_id ? (
-              <Row label={t("finance.taxId")}>
-                <span className="mono">{String(customer.tax_id)}</span>
-              </Row>
-            ) : null}
-          </Section>
+        <Sections>
           <Notes title={t("quotations.notes")} text={q.notes} />
-        </Cards>
-      </FinancePage>
+        </Sections>
+      </SheetPage>
       {question}
       <QuotationFormDrawer open={editing} onOpenChange={(open) => (open ? undefined : close())} draft={draft} onSaved={close} />
     </>

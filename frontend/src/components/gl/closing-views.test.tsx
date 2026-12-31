@@ -12,11 +12,11 @@ vi.mock("@/lib/business-date", async (original) => ({
   ...(await original<typeof import("@/lib/business-date")>()),
   businessToday: () => "2027-03-10",
 }));
-const nav = vi.hoisted(() => ({ search: "" }));
+const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
   usePathname: () => "/journal",
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: nav.push }),
 }));
 const state = vi.hoisted(() => ({
   setup: undefined as unknown,
@@ -53,6 +53,10 @@ vi.mock("@/lib/query/gl", () => ({
   useReopenPeriod: () => mutation(run.reopen),
   useMovePosting: () => mutation(run.move),
 }));
+vi.mock("@/lib/query/document-trail", () => ({
+  useDocumentTrail: () => ({ data: { links: [], history: [] }, isLoading: false, isError: false }),
+  useAddNote: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/components/documents/attachments", () => ({
   AttachmentsSection: ({ type, id }: { type: string; id: number }) => <div data-testid="files">{`${type} ${id}`}</div>,
   FileCount: () => null,
@@ -77,6 +81,7 @@ const CHART = [
   account(6, "1199", "Old bank", { is_active: false }),
 ];
 
+import { EntryPage } from "./entry-page";
 import { FiscalYears } from "./fiscal-years";
 import { JournalView } from "./journal-view";
 import { OpeningBalances } from "./opening-balances";
@@ -126,7 +131,7 @@ async function choose(field: string, option: RegExp) {
 }
 
 describe("entries made by hand", () => {
-  it("checks the lines, posts once per form and opens the new entry", async () => {
+  it("checks the lines, posts once per form and goes to the page of the new entry", async () => {
     render(<JournalView />);
     await userEvent.click(screen.getByRole("button", { name: "New entry" }));
     const form = await screen.findByRole("form", { name: "New journal entry" });
@@ -164,7 +169,7 @@ describe("entries made by hand", () => {
         { account_id: 2, debit: "0.00", credit: "15000.00", description: null, customer_id: null, supplier_id: null },
       ],
     });
-    expect(await screen.findByRole("dialog", { name: "Journal entry" })).toHaveTextContent("JV-2027-0007");
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/journal/7");
   });
 
   it("empties the other side and asks whose balance a receivable is", async () => {
@@ -179,12 +184,11 @@ describe("entries made by hand", () => {
   });
 
   it("reverses an entry with a reason, or starts a new one from it", async () => {
-    nav.search = "open=7";
-    state.entries = { ...state.entries, 8: entry({ id: 8, entry_number: "JV-2027-0008", reverses_entry_number: "JV-2027-0007" }) };
     run.reverse.mockResolvedValueOnce({ id: 8, entry_number: "JV-2027-0008" });
-    render(<JournalView />);
-    expect(await screen.findByTestId("files")).toHaveTextContent("JOURNAL_ENTRY 7");
-    await userEvent.click(screen.getByRole("button", { name: "Reverse" }));
+    const { unmount } = render(<EntryPage id={7} />);
+    expect(screen.getByTestId("files")).toHaveTextContent("JOURNAL_ENTRY 7");
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
     const dialog = await screen.findByRole("dialog", { name: "Reverse JV-2027-0007" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Reverse" }));
     expect(within(dialog).getByText("Enter a reason")).toBeInTheDocument();
@@ -192,15 +196,19 @@ describe("entries made by hand", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Reverse" }));
     expect(run.reverse).toHaveBeenCalledWith({ id: 7, entry_date: "2027-03-10", reason: "wrong month" });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("JV-2027-0007 reversed by JV-2027-0008"));
-    // The reversal opens; it can't be reversed or copied itself.
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Journal entry" })).toHaveTextContent("JV-2027-0008"));
-    expect(screen.queryByRole("button", { name: "Reverse" })).toBeNull();
+    // The reversal's page comes next; it can't be reversed or copied itself.
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/journal/8");
+    unmount();
+    state.entries = { 8: entry({ id: 8, entry_number: "JV-2027-0008", reverses_entry_number: "JV-2027-0007" }) };
+    render(<EntryPage id={8} />);
+    expect(screen.getByRole("heading", { level: 1, name: "JV-2027-0008" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
   it("copies an entry into a new form, dated today", async () => {
-    nav.search = "open=7";
-    render(<JournalView />);
-    await userEvent.click(await screen.findByRole("button", { name: "Copy to a new entry" }));
+    render(<EntryPage id={7} />);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Copy to a new entry" }));
     await screen.findByRole("form", { name: "New journal entry" });
     expect(screen.getByLabelText("Description")).toHaveValue("March rent");
     expect(screen.getByLabelText("Debit, line 1")).toHaveValue("15000.00");
@@ -248,7 +256,7 @@ describe("opening balances", () => {
     run.save.mockResolvedValue(state.opening);
     run.remove.mockResolvedValue({});
     render(<OpeningBalances onGoToPosting={vi.fn()} />);
-    expect(screen.getByRole("link", { name: "JV-2027-0009" })).toHaveAttribute("href", "/journal?open=9");
+    expect(screen.getByRole("link", { name: "JV-2027-0009" })).toHaveAttribute("href", "/journal/9");
     await userEvent.click(screen.getByRole("button", { name: "Change opening balances" }));
     await userEvent.click(screen.getByRole("button", { name: "Save opening balances" }));
     await waitFor(() => expect(run.save).toHaveBeenCalledWith(expect.objectContaining({ replaces_entry_id: 9 })));

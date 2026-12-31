@@ -32,9 +32,6 @@ vi.mock("@/lib/query/warehouses", () => ({
     ],
   }),
 }));
-vi.mock("@/components/stock-adjustments/request-detail", () => ({
-  StockAdjustmentRequestDetailBody: ({ id }: { id: number }) => <div>request-detail-{id}</div>,
-}));
 
 const base = {
   product_id: 5, batch_id: null, warehouse_id: 1, location_id: 11,
@@ -133,20 +130,19 @@ describe("InventoryLedgerView — desktop", () => {
     expect(screen.getByText("Stock out (FIFO)")).toBeInTheDocument();
   });
 
-  it("links PO references to the existing filtered list page", () => {
+  it("links PO references to the order's own page", () => {
     render(<InventoryLedgerView />);
-    expect(screen.getByRole("link", { name: "PO-000004" })).toHaveAttribute("href", "/purchase-orders?search=PO-000004");
+    expect(screen.getByRole("link", { name: "PO-000004" })).toHaveAttribute("href", "/purchase-orders/4");
   });
 
-  it("opens adjustment detail only when the backend allows it, and marks redaction", () => {
+  it("links to an adjustment request only when the backend allows it, and marks redaction", () => {
     render(<InventoryLedgerView />);
-    // Not viewable: plain text, no button, explicit indicator.
-    expect(screen.queryByRole("button", { name: "ADJ-000041" })).not.toBeInTheDocument();
+    // Not viewable: plain text, no link, explicit indicator.
+    expect(screen.queryByRole("link", { name: "ADJ-000041" })).not.toBeInTheDocument();
     expect(screen.getByText("ADJ-000041")).toBeInTheDocument();
     expect(screen.getAllByText("Private details hidden").length).toBe(1);
-    // Viewable: opens the request drawer in place.
-    fireEvent.click(screen.getByRole("button", { name: "ADJ-000042" }));
-    expect(screen.getByText("request-detail-42")).toBeInTheDocument();
+    // Viewable: leads to the request's own page.
+    expect(screen.getByRole("link", { name: "ADJ-000042" })).toHaveAttribute("href", "/stock-adjustments/42");
   });
 
   it("sends include_transit=false by default and true only when toggled", () => {
@@ -274,7 +270,7 @@ describe("InventoryLedgerView — unverified history and sort order", () => {
 
 describe("LedgerRowDetail", () => {
   it("shows an adjustment's reason and remark as labels, not raw codes (UI-QA-1)", () => {
-    render(<LedgerRowDetail row={ROWS[3] as never} onFilter={vi.fn()} onOpenRequest={vi.fn()} />);
+    render(<LedgerRowDetail row={ROWS[3] as never} onFilter={vi.fn()} />);
     expect(screen.getByText("Damage")).toBeInTheDocument();
     expect(screen.getByText("ADJ-000042: Damage")).toBeInTheDocument();
     expect(screen.queryByText(/\bDAMAGE\b/)).not.toBeInTheDocument();

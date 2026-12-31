@@ -41,8 +41,6 @@ vi.mock("@/lib/query/gl", () => ({
 }));
 const exporter = vi.hoisted(() => ({ running: false, run: vi.fn() }));
 vi.mock("@/lib/query/reports", () => ({ useReportExport: () => exporter }));
-vi.mock("../journal-entry-drawer", () => ({ JournalEntryDrawer: ({ id }: { id: number | null }) => (id ? <p>Entry {id}</p> : null) }));
-vi.mock("../manual-entry-drawer", () => ({ ManualEntryDrawer: () => null }));
 
 import { AccountingReportsView } from "./accounting-reports-view";
 
@@ -212,7 +210,7 @@ describe("Accounting reports", () => {
     expect(screen.getAllByText("5.00").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Cr").length).toBeGreaterThan(0); // below zero is a credit balance
     await userEvent.click(screen.getByText("JV-2027-0007"));
-    expect(screen.getByText("Entry 7")).toBeInTheDocument();
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/journal/7");
   });
 
   it("lists VAT documents, and says when the ledger holds something else", () => {
@@ -240,7 +238,7 @@ describe("Accounting reports", () => {
     render(<AccountingReportsView />);
     expect(screen.getByText("To remit, PND 53 (companies)")).toBeInTheDocument();
     expect(screen.queryByText("To remit, supplier has no tax ID")).toBeNull();
-    expect(screen.getByRole("link", { name: "PV-2027-0009" })).toHaveAttribute("href", "/payment-vouchers?open=9");
+    expect(screen.getByRole("link", { name: "PV-2027-0009" })).toHaveAttribute("href", "/payment-vouchers/9");
     expect(screen.getAllByText("Certificate C-1").length).toBeGreaterThan(0);
     expect(screen.getByText("No tax withheld by customers in this period")).toBeInTheDocument();
   });

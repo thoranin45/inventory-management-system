@@ -99,9 +99,6 @@
   --bottom-nav-h: 64px; /* B phone bottom bar: 52px items + 2x6px padding (safe area added separately) */
   --topbar-h: 54px;
   --content-max: 1680px;
-  /* half the window (Owner 2026-12-23); the other half is the document preview's */
-  --drawer-w: clamp(480px, 50vw, 1400px);
-  --drawer-small-w: clamp(420px, 30vw, 640px);
   --type-scale: 1;
 
   color-scheme: light;
@@ -343,6 +340,10 @@ textarea:focus-visible,
   box-shadow: var(--shadow-lg);
   color: var(--foreground);
 }
+/* in a form the pickers are as high as the fields one types in */
+.wc-form .wc-field {
+  min-height: 2.75rem;
+}
 .wc-field[data-invalid] {
   border-color: var(--danger);
 }
@@ -444,8 +445,8 @@ textarea:focus-visible,
    Drawn by the app when the container sets ENVIRONMENT_BANNER=uat
    (app/layout.tsx sets --env-banner-h on <html>). The body starts below it
    and the shell is the window height less the banner, so the page never
-   scrolls as a whole and opening a drawer cannot move it. Overlays and
-   drawers start below the banner, so their header and close button stay
+   scrolls as a whole and opening a box cannot move it. Overlays and
+   boxes start below the banner, so their header and close button stay
    visible. Production: the variable is 0 and nothing changes. */
 :root {
   --env-banner-h: 0px;
@@ -487,7 +488,6 @@ html[data-env-banner] .min-h-dvh {
   min-height: calc(100dvh - var(--env-banner-h));
 }
 .wc-overlay,
-.wc-drawer,
 .wc-sidebar-scrim {
   top: var(--env-banner-h);
 }
@@ -575,42 +575,55 @@ html[data-env-banner] .min-h-dvh {
   }
 }
 
-/* UI pack 3c (board 20): the document beside its drawer. Positioned against the
-   drawer (its containing block), so it slides in and out with it: from the
-   window's left edge to the drawer on wide screens, over everything when opened
-   full screen on narrower ones. It scrolls on its own. */
-.wc-doc-preview {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 100%;
-  width: calc(100vw - 100%);
+/* ---------- the box in the centre (Owner 2026-12-25, 2026-12-30: nothing slides in
+   at the right any more) ----------
+   A form, a quick look or a document's paper, over the dimmed page. It hangs from the
+   top: when it grows, what is being read stays where it is. The whole screen on a phone. */
+.wc-box {
+  --box-gap: clamp(12px, 4dvh, 44px);
+  --box-h: calc(100dvh - var(--env-banner-h) - 2 * var(--box-gap));
+  position: fixed;
+  z-index: 61;
+  top: calc(var(--env-banner-h) + var(--box-gap));
+  right: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  background: var(--surface-sunken);
-  border-right: 1px solid var(--border-strong);
-}
-.wc-doc-preview[data-mode="full"] {
-  right: 0;
-  width: 100vw;
-  z-index: 2;
-  border-right: 0;
-}
-/* on a page there is no drawer to stand beside: it covers the right half of the window */
-.wc-doc-preview[data-place="page"] {
-  position: fixed;
-  z-index: 60;
-  top: var(--env-banner-h);
-  right: 0;
-  width: var(--drawer-w);
-  border-left: 1px solid var(--border-strong);
-  border-right: 0;
+  width: min(94vw, 65rem);
+  /* room for the list under a search field, so it opens inside a box with one field */
+  min-height: min(26rem, var(--box-h));
+  max-height: var(--box-h);
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
-.wc-doc-preview[data-place="page"][data-mode="full"] {
-  width: 100vw;
-  border-left: 0;
+.wc-box[data-size="medium"] {
+  width: min(94vw, 46rem);
+  min-height: 0;
+}
+.wc-box[data-size="small"] {
+  width: min(94vw, 30rem);
+  min-height: 0;
+}
+/* as high as it can be from the start: the paper arrives later and moves nothing */
+.wc-box[data-size="paper"] {
+  width: min(94vw, 62rem);
+  height: var(--box-h);
+  background: var(--surface-sunken);
+}
+@media (max-width: 767.98px) {
+  .wc-box[data-size] {
+    top: var(--env-banner-h);
+    bottom: 0;
+    width: 100vw;
+    height: auto;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
 }
 .wc-doc-preview-bar {
   display: flex;
@@ -907,25 +920,25 @@ html[data-env-banner] .min-h-dvh {
   background: var(--overlay);
 }
 
-/* the scrolling part of a drawer: same reason as .wc-content */
-.wc-drawer-body {
+/* the scrolling part of a box: same reason as .wc-content */
+.wc-box-body {
+  container-type: inline-size; /* what is inside goes by the box's width, not the window's */
   overflow-y: auto;
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+/* on its way to another height (use-soft-height.ts): it only looks too short for what is in it */
+.wc-box[data-growing] > .wc-box-body {
+  overflow-y: hidden;
 }
 
-/* ---------- soft motion (Owner 2026-12-11: details on the right and tab switches should appear softly;
+/* ---------- soft motion (Owner 2026-12-11: details and tab switches should appear softly;
    2026-12-23: every menu and tab the same, quiet and even) ----------
    Radix Presence keeps a closing dialog mounted only while a CSS *animation* runs
    (it ignores transitions), so every open/close here is a keyframe animation on
    data-state. Reduced motion: no animation, things simply appear and disappear. */
 @media (prefers-reduced-motion: no-preference) {
-  /* right-side detail drawer: slides in from the right edge, out a little faster */
-  .wc-drawer[data-state="open"] {
-    animation: wc-drawer-in 360ms var(--ease-out-soft);
-  }
-  .wc-drawer[data-state="closed"] {
-    animation: wc-drawer-out 220ms var(--ease-in-soft) forwards;
-  }
   /* iPad menu: slides in from the left */
   .wc-sidebar-drawer[data-state="open"] {
     animation: wc-sidebar-in 300ms var(--ease-out-soft);
@@ -933,10 +946,12 @@ html[data-env-banner] .min-h-dvh {
   .wc-sidebar-drawer[data-state="closed"] {
     animation: wc-sidebar-out 200ms var(--ease-in-soft) forwards;
   }
-  /* centred dialogs: fade with a slight lift */
+  /* everything in the centre: fades with a slight lift */
+  .wc-box[data-state="open"],
   .wc-dialog[data-state="open"] {
     animation: wc-dialog-in 220ms var(--ease-out-soft);
   }
+  .wc-box[data-state="closed"],
   .wc-dialog[data-state="closed"] {
     animation: wc-dialog-out 150ms ease-in forwards;
   }
@@ -948,31 +963,6 @@ html[data-env-banner] .min-h-dvh {
   .wc-overlay[data-state="closed"],
   .wc-sidebar-scrim[data-state="closed"] {
     animation: wc-fade-out 200ms ease-in forwards;
-  }
-  /* document preview beside a drawer (Owner, UAT rc.14): it slides out from
-     behind the drawer when opened and back in when hidden; full screen it fades */
-  .wc-doc-preview[data-state="open"] {
-    animation: wc-doc-in 300ms var(--ease-out-soft);
-  }
-  .wc-doc-preview[data-state="closed"],
-  .wc-drawer[data-state="closed"] .wc-doc-preview {
-    animation: wc-doc-out 220ms var(--ease-in-soft) forwards;
-  }
-  .wc-doc-preview[data-mode="full"][data-state="open"] {
-    animation: wc-dialog-in 220ms var(--ease-out-soft);
-  }
-  .wc-doc-preview[data-mode="full"][data-state="closed"],
-  .wc-drawer[data-state="closed"] .wc-doc-preview[data-mode="full"] {
-    animation: wc-fade-out 200ms ease-in forwards;
-  }
-  /* closing a drawer while its document is open: the document goes first, then
-     the drawer slides out and the backdrop fades (Radix keeps both mounted until
-     their own, delayed animation ends) */
-  .wc-drawer[data-state="closed"]:has(.wc-doc-preview) {
-    animation-delay: 220ms;
-  }
-  body:has(.wc-drawer[data-state="closed"] .wc-doc-preview) .wc-overlay[data-state="closed"] {
-    animation-delay: 220ms;
   }
   /* the split view's detail pane, each time another item is chosen */
   .wc-pane-in {
@@ -986,10 +976,10 @@ html[data-env-banner] .min-h-dvh {
   .wc-menu[data-state="closed"] {
     animation: wc-menu-out 140ms ease-out forwards;
   }
-  /* a page, a drawer's content or a tab's panel when it first appears. Changes
+  /* a page, a box's content or a tab's panel when it first appears. Changes
      inside a list are eased in lib/hooks/use-soft-swap.ts */
   .wc-content > *,
-  .wc-drawer-body > *,
+  .wc-box-body > *,
   .wc-view-in {
     animation: wc-fade-in 260ms ease-out;
   }
@@ -1022,16 +1012,6 @@ html[data-env-banner] .min-h-dvh {
       transform 280ms var(--ease-out-soft),
       width 280ms var(--ease-out-soft),
       height 280ms var(--ease-out-soft);
-  }
-}
-@keyframes wc-drawer-in {
-  from {
-    transform: translateX(100%);
-  }
-}
-@keyframes wc-drawer-out {
-  to {
-    transform: translateX(100%);
   }
 }
 @keyframes wc-sidebar-in {
@@ -1093,29 +1073,6 @@ html[data-env-banner] .min-h-dvh {
 @keyframes wc-fade-out {
   to {
     opacity: 0;
-  }
-}
-/* the pane moves right by its own width while its right part is clipped at the
-   drawer's edge, so it looks like it slides in under the drawer */
-@keyframes wc-doc-in {
-  from {
-    transform: translateX(100%);
-    clip-path: inset(0 100% 0 0);
-  }
-  /* both ends spelled out: "none" does not interpolate to inset() and would jump halfway */
-  to {
-    transform: translateX(0);
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes wc-doc-out {
-  from {
-    transform: translateX(0);
-    clip-path: inset(0 0 0 0);
-  }
-  to {
-    transform: translateX(100%);
-    clip-path: inset(0 100% 0 0);
   }
 }
 @keyframes wc-pane-in {

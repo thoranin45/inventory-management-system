@@ -261,17 +261,23 @@ export function FulfillmentConsole({ orderId, mode }: { orderId: number; mode: M
     setLocal((current) => reconcileAfterResync(current, seqNow, startSeq).local);
   }, [detailQ]);
 
+  const flashTimers = React.useRef(new Map<number, number>());
+  React.useEffect(() => {
+    const timers = flashTimers.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
   const flashLine = React.useCallback((allocId: number, kind: "hit" | "miss") => {
     setFlash((f) => ({ ...f, [allocId]: kind }));
-    window.setTimeout(
-      () =>
-        setFlash((f) => {
-          const n = { ...f };
-          delete n[allocId];
-          return n;
-        }),
-      650,
-    );
+    window.clearTimeout(flashTimers.current.get(allocId));
+    const timer = window.setTimeout(() => {
+      flashTimers.current.delete(allocId);
+      setFlash((f) => {
+        const n = { ...f };
+        delete n[allocId];
+        return n;
+      });
+    }, 650);
+    flashTimers.current.set(allocId, timer);
   }, []);
 
   const allocations = React.useMemo(() => (detail ? allocationsWithLocal(detail, local) : []), [detail, local]);

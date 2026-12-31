@@ -3,7 +3,7 @@ import { z } from "zod";
 import { compareDecimals, divideDecimals, multiplyDecimals } from "@/lib/decimal";
 import { attachmentCount } from "./attachments";
 import { apiEnvelope, decimalString, paginated } from "./common";
-import { addMoney, AGING_BUCKETS, PAYMENT_METHODS } from "./payments";
+import { addMoney, AGING_BUCKETS, paymentParts, type PaymentForm } from "./payments";
 import { lineUnitFields, type LineUnit } from "./units";
 
 /**
@@ -307,53 +307,13 @@ export function toBillPayload(form: BillForm) {
 }
 export type BillPayload = ReturnType<typeof toBillPayload>;
 
-export const voucherFormInput = z
-  .object({
-    supplier_id: z.number().int().positive("Choose a supplier"),
-    paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date"),
-    method: z.enum(PAYMENT_METHODS),
-    reference: z.string().trim().max(100, "Reference must be 100 characters or fewer").optional(),
-    notes: z.string().trim().max(2000, "Notes must be 2000 characters or fewer").optional(),
-    lines: z.array(
-      z
-        .object({
-          supplier_bill_id: z.number().int().positive(),
-          balance: z.string(),
-          amount: moneyField,
-          wht_amount: moneyField,
-          wht_certificate_no: z.string().trim().max(50, "Certificate number must be 50 characters or fewer").optional(),
-        })
-        .refine(
-          (l) =>
-            !validMoney(l.amount) ||
-            !validMoney(l.wht_amount) ||
-            compareDecimals(addMoney(money(l.amount), money(l.wht_amount)), l.balance) <= 0,
-          { message: "More than the balance", path: ["amount"] },
-        ),
-    ),
-  })
-  .refine(
-    (f) => f.lines.some((l) => validMoney(l.amount) && validMoney(l.wht_amount) && Number(money(l.amount)) + Number(money(l.wht_amount)) > 0),
-    { message: "Enter an amount for at least one bill", path: ["lines"] },
-  );
-export type VoucherForm = z.infer<typeof voucherFormInput>;
-
-export function toVoucherPayload(form: VoucherForm, clientRequestId: string) {
+export function toVoucherPayload(supplierId: number, form: PaymentForm, clientRequestId: string) {
+  const { details, paid } = paymentParts(form, clientRequestId);
   return {
-    supplier_id: form.supplier_id,
-    paid_date: form.paid_date,
-    method: form.method,
-    reference: form.reference ? form.reference : null,
-    notes: form.notes ? form.notes : null,
-    client_request_id: clientRequestId,
-    allocations: form.lines
-      .filter((l) => Number(money(l.amount)) + Number(money(l.wht_amount)) > 0)
-      .map((l) => ({
-        supplier_bill_id: l.supplier_bill_id,
-        amount: money(l.amount),
-        wht_amount: money(l.wht_amount),
-        wht_certificate_no: l.wht_certificate_no ? l.wht_certificate_no : null,
-      })),
+    supplier_id: supplierId,
+    paid_date: form.paid_on,
+    ...details,
+    allocations: paid.map(({ document_id, ...line }) => ({ supplier_bill_id: document_id, ...line })),
   };
 }
 /** ``bank_transaction_id``: the bank transaction this money is; saving matches the two. */

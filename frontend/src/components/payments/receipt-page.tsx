@@ -2,10 +2,10 @@
 
 import { Ban } from "lucide-react";
 
-import { FinanceDocument, FinancePage, useAdminId, useSteps, type StepWords } from "@/components/document-page/finance-page";
+import { DocumentsTable } from "@/components/document-page/documents-table";
+import { FinanceDocument, SheetPage, useAdminId, useSteps, type StepWords } from "@/components/document-page/finance-page";
 import type { MenuEntry } from "@/components/document-page/frame";
-import { InvoicesTable } from "@/components/document-page/invoices-table";
-import { Cards, Notes, Row, Section } from "@/components/document-page/parts";
+import { Folded, Notes, Sections, type Fact } from "@/components/document-page/parts";
 import { AttachmentsSection } from "@/components/documents/attachments";
 import { previewLabel, previewVersion, relatedInvoices } from "@/components/documents/doc-preview";
 import { PrintPdfButton } from "@/components/documents/print-pdf-button";
@@ -64,9 +64,14 @@ function Loaded({ receipt }: { receipt: ReceiptDetail }) {
 
   const withheld = !isZero(receipt.wht_total);
   const version = previewVersion(receipt.status);
+  const facts: Fact[] = [
+    { label: t("payments.receivedDate"), value: formatDocDate(receipt.received_date, locale) },
+    { label: t("payments.method"), value: methodLabel(t, receipt.method) },
+    { label: t("payments.reference"), value: receipt.reference ? <span className="mono">{receipt.reference}</span> : null },
+  ];
   return (
     <>
-      <FinancePage
+      <SheetPage
         stop={{ kind: "PAYMENT_RECEIPT", id: receipt.id, number: receipt.receipt_number }}
         status={receipt.status}
         badge={<FinanceStatusBadge status={receipt.status} />}
@@ -89,13 +94,14 @@ function Loaded({ receipt }: { receipt: ReceiptDetail }) {
         // for a counter with a thermal printer; the preview shows the same slip as a tab
         buttons={<PrintPdfButton path={slipPath(receipt.id)} label={t("payments.printSlip")} failed={t("payments.slipFailed")} className="h-10" />}
         danger={danger}
+        facts={facts}
       >
-        <InvoicesTable
+        <DocumentsTable
           title={t("payments.invoicesPaid")}
           columns={withheld ? [t("payments.wht"), t("payments.amount")] : [t("payments.amount")]}
           rows={receipt.allocations.map((a) => ({
             id: a.id,
-            invoiceId: a.invoice_id,
+            documentId: a.invoice_id,
             number: a.invoice_number,
             under: formatDocDate(a.invoice_issue_date, locale),
             cells: [
@@ -123,21 +129,14 @@ function Loaded({ receipt }: { receipt: ReceiptDetail }) {
           ]}
           note={t("payments.notTaxInvoice")}
         />
-        <Cards>
-          <Section title={t("docPage.details")}>
-            <Row label={t("payments.receivedDate")}>{formatDocDate(receipt.received_date, locale)}</Row>
-            <Row label={t("payments.method")}>{methodLabel(t, receipt.method)}</Row>
-            {receipt.reference ? (
-              <Row label={t("payments.reference")}>
-                <span className="mono">{receipt.reference}</span>
-              </Row>
-            ) : null}
-          </Section>
-          <AttachmentsSection type="PAYMENT_RECEIPT" id={receipt.id} status={receipt.status} card />
-          <LedgerSection type="PAYMENT_RECEIPT" id={receipt.id} status={receipt.status} card />
+        <Sections>
           <Notes title={t("payments.notes")} text={receipt.notes} />
-        </Cards>
-      </FinancePage>
+          <AttachmentsSection type="PAYMENT_RECEIPT" id={receipt.id} status={receipt.status} card />
+        </Sections>
+        <Folded>
+          <LedgerSection type="PAYMENT_RECEIPT" id={receipt.id} status={receipt.status} card />
+        </Folded>
+      </SheetPage>
       {question}
     </>
   );
