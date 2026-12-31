@@ -48,6 +48,8 @@ export function sourceHref(sourceType: string, sourceId: number | null, document
   switch (sourceType.replace(VOID, "")) {
     case "COUNTER_REFUND": // it is named after its adjustment note
       return `/adjustment-notes${search}`;
+    case "PAY_RUN":
+      return `/payroll/${sourceId}`;
     case "SALES_RETURN":
       return `/sales${search}`;
     case "GOODS_RECEIPT":

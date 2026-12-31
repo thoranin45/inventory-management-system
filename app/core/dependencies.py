@@ -114,6 +114,14 @@ def require_admin(
 
     return current_user
 
+
+def require_pay_access(current_user: Annotated[User, Depends(require_admin)]) -> User:
+    """An admin who may see what people are paid."""
+    if current_user.can_see_pay is not True:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission to see pay required")
+    return current_user
+
+
 def get_stock_balance_repository(
     db: DatabaseSession,
 ) -> StockBalanceRepository:

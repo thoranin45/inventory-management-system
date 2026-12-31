@@ -19,6 +19,8 @@ export const userRowSchema = z.object({
   is_active: z.boolean(),
   must_change_password: z.boolean(),
   password_changed_at: z.string().nullish(),
+  /** may see what people earn (/payroll); admins only */
+  can_see_pay: z.boolean().default(false),
 });
 export type UserRow = z.infer<typeof userRowSchema>;
 
@@ -57,6 +59,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordFormSchema>;
 export interface UpdateUserInput {
   role?: UserRole;
   is_active?: boolean;
+  can_see_pay?: boolean;
 }
 
 /** A readable temporary password: 12 characters, no look-alikes (0/O, 1/l/I). */

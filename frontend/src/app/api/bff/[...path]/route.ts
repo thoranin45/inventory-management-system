@@ -171,6 +171,30 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "PATCH", pattern: /^users\/\d+$/ },
   { method: "POST", pattern: /^users\/\d+\/reset-password$/ },
 
+  // Employees and pay runs: the backend wants an admin who may see pay (only `access` is open to any admin).
+  { method: "GET", pattern: /^payroll\/access$/ },
+  { method: "POST", pattern: /^payroll\/access\/claim$/ },
+  { method: "GET", pattern: /^payroll\/employees(\/\d+)?$/ },
+  { method: "POST", pattern: /^payroll\/employees$/ },
+  { method: "PUT", pattern: /^payroll\/employees\/\d+$/ },
+  { method: "DELETE", pattern: /^payroll\/employees\/\d+$/ },
+  { method: "POST", pattern: /^payroll\/employees\/\d+\/rates$/ },
+  { method: "DELETE", pattern: /^payroll\/employees\/\d+\/rates\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/candidates$/ },
+  { method: "GET", pattern: /^payroll\/rules$/ },
+  { method: "POST", pattern: /^payroll\/rules(\/\d+\/check)?$/ },
+  { method: "DELETE", pattern: /^payroll\/rules\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/filings(\/(PND1|SSO|PND1A)\/\d{4}-\d{2}-\d{2}\/file)?$/ },
+  { method: "POST", pattern: /^payroll\/filings$/ },
+  { method: "DELETE", pattern: /^payroll\/filings\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/certificates\/\d{4}\/\d+$/ },
+  { method: "GET", pattern: /^payroll\/runs(\/\d+)?$/ },
+  { method: "POST", pattern: /^payroll\/runs$/ },
+  { method: "PUT", pattern: /^payroll\/runs\/\d+$/ },
+  { method: "DELETE", pattern: /^payroll\/runs\/\d+$/ },
+  { method: "POST", pattern: /^payroll\/runs\/\d+\/(confirm|reopen|pay|void)$/ },
+  { method: "GET", pattern: /^payroll\/runs\/\d+\/items\/\d+\/slip$/ },
+
   // F0b — seller company profile (GET: signed-in; PUT: require_admin).
   { method: "GET", pattern: /^company-profile$/ },
   { method: "PUT", pattern: /^company-profile$/ },
@@ -480,6 +504,9 @@ async function forward(req: Request, ctx: RouteContext<"/api/bff/[...path]">) {
       status: upstream.status,
       headers: { "content-type": upstreamContentType },
     });
+    // a text file for the Revenue Department: its name is part of the format
+    const named = upstream.headers.get("content-disposition");
+    if (named) res.headers.set("content-disposition", named);
     if (rid) res.headers.set("x-request-id", rid);
     return res;
   } catch (e) {

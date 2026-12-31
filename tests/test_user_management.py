@@ -228,7 +228,7 @@ def test_admin_lists_users_without_secrets(admin_client, admin_user):
     rows = response.json()["data"]
     mine = next(row for row in rows if row["id"] == admin_user.id)
     assert mine["role"] == "ADMIN"
-    assert set(mine) == {"id", "username", "role", "is_active", "must_change_password", "password_changed_at"}
+    assert set(mine) == {"id", "username", "role", "is_active", "must_change_password", "can_see_pay", "password_changed_at"}
 
 
 def test_admin_creates_a_user_who_must_change_the_password(admin_client, client, admin_user, db_session):
