@@ -3,7 +3,18 @@ import { auditDetailText } from "@/lib/audit-detail";
 import { formatMoney } from "@/lib/format";
 
 /** Steps whose detail only says which order this is, or repeats the step itself. */
-const NOTHING_NEW = new Set(["CREATE_INVOICE", "CONVERT_QUOTATION", "CREATE_PURCHASE_ORDER", "CREATE_ADJUSTMENT_NOTE", "ACCEPT_QUOTATION"]);
+const NOTHING_NEW = new Set([
+  "CREATE_INVOICE",
+  "CONVERT_QUOTATION",
+  "CREATE_PURCHASE_ORDER",
+  "CREATE_ADJUSTMENT_NOTE",
+  "ACCEPT_QUOTATION",
+  "CREATE_ADJUSTMENT_REQUEST",
+  "APPROVE_ADJUSTMENT_REQUEST",
+  "POST_JOURNAL_ENTRY",
+  "REVERSE_JOURNAL_ENTRY",
+  "SAVE_OPENING_BALANCES",
+]);
 
 /**
  * The second line of a history entry: what the audit log says about the step,

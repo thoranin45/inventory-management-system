@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { BigUnitEntry } from "@/components/stock/big-unit-entry";
 import { QuantityDisplay } from "@/components/ui/quantity-display";
 import { ActionError } from "@/components/orders/order-dialog-parts";
@@ -802,7 +802,7 @@ function ReturnBody({
 
       {formError ? <ActionError message={formError.message} requestId={formError.requestId} /> : null}
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
+      <DrawerFooter className="justify-between">
         <span className="text-[12px] text-[var(--muted)]">
           {t("sales.returningWord")} <ReturningTotal total={total} />
         </span>
@@ -826,7 +826,7 @@ function ReturnBody({
             </Button>
           )}
         </span>
-      </div>
+      </DrawerFooter>
     </div>
   );
 }

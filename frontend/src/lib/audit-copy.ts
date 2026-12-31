@@ -131,6 +131,8 @@ export const AUDIT_ACTION_KEY: Record<string, MessageKey> = {
   UPDATE_POSTING_SETTINGS: "auditCopy.act_UPDATE_POSTING_SETTINGS",
   POST_WAITING_DOCUMENTS: "auditCopy.act_POST_WAITING_DOCUMENTS",
   POST_JOURNAL_ENTRY: "auditCopy.act_POST_JOURNAL_ENTRY",
+  // not in the audit log: how the history of an entry says that a document posted it
+  POSTED_FROM_DOCUMENT: "auditCopy.act_POSTED_FROM_DOCUMENT",
   REVERSE_JOURNAL_ENTRY: "auditCopy.act_REVERSE_JOURNAL_ENTRY",
   SAVE_OPENING_BALANCES: "auditCopy.act_SAVE_OPENING_BALANCES",
   REMOVE_OPENING_BALANCES: "auditCopy.act_REMOVE_OPENING_BALANCES",

@@ -43,5 +43,5 @@ export function ledgerTypeText(t: T, type: string): string {
 /** `sourceLink(row).label`, with its one fixed English text translated. Document numbers stay as they are. */
 export function sourceLabelText(t: T, row: LedgerItem): string {
   const link = sourceLink(row);
-  return link.kind === "text" && link.label === "Adjustment (unlinked)" ? t("ledger.adjustmentUnlinked") : link.label;
+  return link.label === "Adjustment (unlinked)" ? t("ledger.adjustmentUnlinked") : link.label;
 }

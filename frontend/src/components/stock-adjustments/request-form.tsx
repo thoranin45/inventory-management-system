@@ -548,7 +548,7 @@ export function StockAdjustmentRequestForm() {
               </div>
               {/* evidence, such as a photo of the damage, while the goods are at hand */}
               <Drawer open={attaching} onOpenChange={setAttaching}>
-                <DrawerContent title={submitted.referenceNumber ?? t("adjust.request")}>
+                <DrawerContent size="medium" title={submitted.referenceNumber ?? t("adjust.request")}>
                   <AttachmentsSection type="STOCK_ADJUSTMENT" id={submitted.id} status={submitted.status} />
                 </DrawerContent>
               </Drawer>

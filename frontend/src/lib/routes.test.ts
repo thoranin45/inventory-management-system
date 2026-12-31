@@ -53,6 +53,15 @@ describe("route registry (breadcrumbs)", () => {
     expect(resolveRoute("/reports/near-expiry")).toMatchObject({ page: { key: "reports" }, leaf: "routes.nearExpiry" });
   });
 
+  it("a document's own page shows its own trail, and leaves the longer addresses alone", () => {
+    for (const path of ["/transfers/9", "/stock-adjustments/9", "/journal/9", "/sales/9", "/supplier-bills/9"]) {
+      expect(resolveRoute(path), path).toMatchObject({ ownTrail: true });
+    }
+    for (const path of ["/transfers/9/receive", "/stock-adjustments/new", "/transfers", "/journal"]) {
+      expect(resolveRoute(path)?.ownTrail, path).toBeUndefined();
+    }
+  });
+
   it("tolerates a trailing slash and maps / to the dashboard; unknown paths give no trail", () => {
     expect(resolveRoute("/stock/")?.page.key).toBe("stock");
     expect(resolveRoute("/")?.page.key).toBe("dashboard");

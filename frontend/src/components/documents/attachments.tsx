@@ -10,14 +10,13 @@ import type { Attachment, AttachmentDocument } from "@/lib/api/schemas/attachmen
 import { businessDayAndTime, formatDocDate, formatFileSize } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import { attachmentUrl, useAttachFiles, useAttachments, useRemoveAttachment, type RefusedFile } from "@/lib/query/attachments";
-import { DocPane, useDocPane } from "./doc-preview";
+import { cn } from "@/lib/utils";
+import { DocBox, NONE_SHOWN, type ShownDoc } from "./doc-preview";
 import { AlsoOn, FileDrop, fileProblem, SlipLine } from "./file-parts";
 
-function FileRow({ file, open, paneId, onToggle, onRemove }: {
+function FileRow({ file, onOpen, onRemove }: {
   file: Attachment;
-  open: boolean;
-  paneId: string;
-  onToggle: () => void;
+  onOpen: () => void;
   onRemove: (() => void) | null;
 }) {
   const { t, locale } = useI18n();
@@ -49,12 +48,11 @@ function FileRow({ file, open, paneId, onToggle, onRemove }: {
           size="sm"
           variant="secondary"
           className="flex-none"
-          aria-expanded={open}
-          aria-controls={open ? paneId : undefined}
-          aria-label={t(open ? "files.hideFile" : "files.openFile", { name: file.file_name })}
-          onClick={onToggle}
+          aria-haspopup="dialog"
+          aria-label={t("files.openFile", { name: file.file_name })}
+          onClick={onOpen}
         >
-          {t(open ? "files.hide" : "files.open")}
+          {t("files.open")}
         </Button>
         {onRemove ? (
           <Button
@@ -75,8 +73,8 @@ function FileRow({ file, open, paneId, onToggle, onRemove }: {
 }
 
 /**
- * GL4 (board 23): the photos and PDFs kept with a document, in its drawer.
- * A file opens beside the drawer like the document's own PDF. Shows nothing
+ * GL4 (board 23): the photos and PDFs kept with a document, on its page.
+ * A file opens in the centre like the document's own PDF. Shows nothing
  * for a document that has no files and takes none (it is void or decided).
  */
 export function AttachmentsSection({
@@ -88,15 +86,14 @@ export function AttachmentsSection({
   type: AttachmentDocument;
   id: number;
   status: string;
-  /** a card of its own, as the parts of an order's page are */
+  /** a part of a document's page */
   card?: boolean;
 }) {
   const t = useT();
   const query = useAttachments(type, id, status);
   const attach = useAttachFiles();
   const remove = useRemoveAttachment();
-  const paneId = React.useId();
-  const pane = useDocPane(`${type}-${id}`);
+  const [shown, setShown] = React.useState<ShownDoc>(NONE_SHOWN);
   const [step, setStep] = React.useState({ n: 0, all: 0 });
   const [refused, setRefused] = React.useState<RefusedFile[]>([]);
   const [removing, setRemoving] = React.useState<Attachment | null>(null);
@@ -116,7 +113,6 @@ export function AttachmentsSection({
   if (items.length === 0 && !canAdd && refused.length === 0) return null;
 
   const docs = items.map((file) => ({ key: String(file.id), label: file.file_name, path: attachmentUrl(file.id) }));
-  const shownKey = pane.open ? (docs.find((doc) => doc.key === pane.doc) ?? docs[0])?.key : null;
 
   const add = (files: File[]) => {
     setRefused([]);
@@ -135,35 +131,30 @@ export function AttachmentsSection({
   return (
     <section
       aria-label={t("files.title")}
-      className={card ? "rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] px-5 pb-5 pt-4" : undefined}
+      className={card ? "min-w-0 bg-[var(--surface)] px-6 pb-5 pt-4" : undefined}
     >
       <h3 className={card ? "mb-2 text-[14px] font-semibold" : "wc-section-label mb-2"}>
         {t("files.title")}
         {items.length > 0 ? ` (${items.length})` : null}
       </h3>
       {items.length > 0 ? (
-        <ul className="mb-2 rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3">
-          {items.map((file) => {
-            const open = shownKey === String(file.id);
-            return (
-              <FileRow
-                key={file.id}
-                file={file}
-                open={open}
-                paneId={paneId}
-                onToggle={() => (open ? pane.hide() : pane.show(String(file.id)))}
-                onRemove={canRemove ? () => setRemoving(file) : null}
-              />
-            );
-          })}
+        <ul className={cn("mb-2", !card && "rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface)] px-3")}>
+          {items.map((file) => (
+            <FileRow
+              key={file.id}
+              file={file}
+              onOpen={() => setShown({ open: true, doc: String(file.id) })}
+              onRemove={canRemove ? () => setRemoving(file) : null}
+            />
+          ))}
         </ul>
       ) : null}
-      {canAdd && items.length < maxFiles ? <FileDrop onFiles={add} disabled={attach.isPending} /> : null}
+      {canAdd && items.length < maxFiles ? <FileDrop onFiles={add} disabled={attach.isPending} slim={card} /> : null}
       {canAdd && items.length >= maxFiles ? (
         <p className="text-[12px] text-[var(--muted)]">{t("files.full", { n: maxFiles })}</p>
       ) : null}
       {canAdd && !canRemove ? <p className="mt-1 text-[12px] text-[var(--muted)]">{t("files.adminsRemove")}</p> : null}
-      {/* not aria-live: a dialog that opens over the drawer hides everything but [aria-live] and what holds it */}
+      {/* not aria-live: a dialog that opens over a box hides everything but [aria-live] and what holds it */}
       {attach.isPending ? (
         <p role="status" className="mt-2 flex items-center gap-2 text-[12.5px] text-[var(--muted)]">
           <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
@@ -179,7 +170,7 @@ export function AttachmentsSection({
           ))}
         </ul>
       ) : null}
-      <DocPane id={paneId} docs={docs} pane={pane} />
+      <DocBox docs={docs} shown={shown} onShown={setShown} />
       <ConfirmAction
         open={removing !== null}
         onOpenChange={(open) => (open ? undefined : setRemoving(null))}

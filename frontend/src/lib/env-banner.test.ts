@@ -15,12 +15,13 @@ describe("environmentBanner (UI pack 3c)", () => {
     expect(environmentBanner("1")).toBeNull();
   });
 
-  it("keeps the shell, overlays and drawers clear of the banner", () => {
+  it("keeps the shell, overlays and boxes clear of the banner", () => {
     const css = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
     // production: zero, nothing moves
     expect(css).toMatch(/:root \{\s*--env-banner-h: 0px;\s*\}/);
     expect(css).toContain("height: calc(100dvh - var(--env-banner-h));");
-    expect(css).toMatch(/\.wc-overlay,\s*\.wc-drawer,\s*\.wc-sidebar-scrim \{\s*top: var\(--env-banner-h\);/);
+    expect(css).toMatch(/\.wc-overlay,\s*\.wc-sidebar-scrim \{\s*top: var\(--env-banner-h\);/);
+    expect(css).toMatch(/\.wc-box \{[^}]*\btop: calc\(var\(--env-banner-h\) /);
     expect(css).toMatch(/html\[data-env-banner\] body \{\s*padding-top: var\(--env-banner-h\);/);
   });
 });

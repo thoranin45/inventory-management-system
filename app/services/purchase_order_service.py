@@ -70,6 +70,11 @@ def _calculate_item_total(
     return round_money(quantity * unit_price / unit_factor)
 
 
+def order_total(items: list[PurchaseOrderItem]) -> Decimal:
+    return sum((_calculate_item_total(quantity=i.quantity, unit_price=i.unit_price, unit_factor=i.unit_factor)
+                for i in items), Decimal("0.00"))
+
+
 def _build_po_response(
     po: PurchaseOrder,
     items: list[PurchaseOrderItem],

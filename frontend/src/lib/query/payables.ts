@@ -2,7 +2,6 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { openPdf } from "@/lib/api/binary";
 import { bffJson } from "@/lib/api/browser";
 import { deletedEnvelope } from "@/lib/api/schemas/invoices";
 import {
@@ -217,10 +216,6 @@ export function useVoidVoucher() {
       settle();
     },
   });
-}
-
-export async function openVoucherPdf(id: number): Promise<{ opened: boolean }> {
-  return { opened: await openPdf(`/api/bff/payment-vouchers/${id}/pdf`) };
 }
 
 /* ---------------------------------------------------------------- AP aging */

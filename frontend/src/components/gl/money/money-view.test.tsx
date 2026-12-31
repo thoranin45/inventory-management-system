@@ -7,6 +7,12 @@ import type { AccountType, GlAccount, QuickEntry } from "@/lib/api/schemas/gl";
 
 const me = vi.hoisted(() => ({ id: 1, username: "owner", role: "ADMIN", is_active: true, must_change_password: false }));
 vi.mock("@/components/session-provider", () => ({ useSession: () => ({ user: me, logout: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/money",
+  useRouter: () => ({ replace: vi.fn(), push: nav.push }),
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/business-date", async (original) => ({
@@ -29,8 +35,6 @@ vi.mock("@/lib/query/gl", () => ({
     run.journal(q);
     return query({ items: state.recent, pagination: { page: 1, page_size: 10, total_items: state.recent.length, total_pages: 1 } });
   },
-  useJournalEntry: () => query(undefined),
-  useReverseManualEntry: () => mutation(vi.fn()),
   usePostManualEntry: () => mutation(run.post),
   useSaveQuickEntry: () => mutation(run.save),
   useDeleteQuickEntry: () => mutation(run.remove),

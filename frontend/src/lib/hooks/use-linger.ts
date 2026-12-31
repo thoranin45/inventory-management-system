@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-/** Longer than a dialog takes to fade out or a drawer to slide away (globals.css: `.wc-dialog`, `.wc-drawer`). */
+/** Longer than a dialog takes to fade out (globals.css: `.wc-dialog`, `.wc-box`). */
 const LEAVING_MS = 320;
 
 /**

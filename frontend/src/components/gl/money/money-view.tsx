@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { FolderTree, ListPlus } from "lucide-react";
 
+import { useOpenDocument } from "@/components/document-page/doc-trail";
 import { useSession } from "@/components/session-provider";
 import { FileCount } from "@/components/documents/attachments";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ import type { JournalEntryRow } from "@/lib/api/schemas/gl";
 import { isAdmin } from "@/lib/auth/permissions";
 import { formatDocDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
+import { useListParams } from "@/lib/list-params";
 import { useAddSuggestedQuickEntries, useGlAccounts, useJournalEntries, useQuickEntries } from "@/lib/query/gl";
-import { JournalEntryDrawer } from "../journal-entry-drawer";
 import { entryText } from "../ledger-copy";
 import { errorOf, FormAlert } from "../parts";
 import { QuickEntryForm } from "./quick-entry-form";
@@ -27,10 +28,10 @@ const PAGE_SIZE = 10;
 
 function Recent() {
   const { t, locale } = useI18n();
-  const [page, setPage] = React.useState(1);
-  const [openId, setOpenId] = React.useState<number | null>(null);
+  const { state: at, setPage } = useListParams({ pageSize: PAGE_SIZE });
+  const openEntry = useOpenDocument("JOURNAL_ENTRY");
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useJournalEntries(
-    { source_type: "MANUAL", page, page_size: PAGE_SIZE, sort_by: "entry_number", sort_order: "desc" },
+    { source_type: "MANUAL", page: at.page, page_size: PAGE_SIZE, sort_by: "entry_number", sort_order: "desc" },
     true,
   );
   const state = (e: JournalEntryRow) =>
@@ -70,7 +71,7 @@ function Recent() {
         columns={columns}
         rows={data?.items ?? []}
         getRowKey={(e) => String(e.id)}
-        onRowActivate={(e) => setOpenId(e.id)}
+        onRowActivate={(e) => openEntry(e.id, data?.items)}
         isLoading={isLoading}
         isFetching={isFetching}
         isSwitching={isPlaceholderData}
@@ -107,7 +108,6 @@ function Recent() {
           ),
         })}
       />
-      <JournalEntryDrawer id={openId} onClose={() => setOpenId(null)} onOpen={setOpenId} />
     </section>
   );
 }

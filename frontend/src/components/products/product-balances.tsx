@@ -18,7 +18,7 @@ import { useWarehouses } from "@/lib/query/warehouses";
  * balance rows and the warehouse directory; nothing is invented (an unknown
  * storage id shows as its id).
  */
-export function ProductBalances({ productId }: { productId: number }) {
+export function ProductBalances({ productId, plain = false }: { productId: number; /** leaves out decimals that are zero */ plain?: boolean }) {
   const t = useT();
   const q = useProductBalancePages(productId);
   const directoryQ = useWarehouses(false);
@@ -65,7 +65,7 @@ export function ProductBalances({ productId }: { productId: number }) {
                 </span>
               ) : null}
             </div>
-            <StockTriad onHand={row.on_hand_qty} reserved={row.reserved_qty} available={row.available_qty} compact />
+            <StockTriad onHand={row.on_hand_qty} reserved={row.reserved_qty} available={row.available_qty} compact plain={plain} />
           </li>
         ))}
       </ul>

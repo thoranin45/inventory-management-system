@@ -60,31 +60,32 @@ describe("StatusLine: a document that ended early", () => {
   ];
 
   it.each([
-    ["VOID", "Void"],
-    ["REJECTED", "Declined"],
-  ])("%s says who and when, and keeps the steps it had reached", (status, said) => {
+    ["INVOICE", "VOID", "Void"],
+    ["QUOTATION", "REJECTED", "Declined"], // by the customer
+    ["STOCK_ADJUSTMENT", "REJECTED", "Rejected"], // by an admin
+  ] as const)("%s %s says who and when, and keeps the steps it had reached", (kind, status, said) => {
     const history = [moved(status, "mae"), moved("ISSUED", "nok"), CREATED];
     expect(stepStates(PAPER, status, history).map((s) => [s.state, s.skipped])).toEqual([["done", false], ["done", false], ["ahead", false]]);
-    render(<StatusLine steps={PAPER} status={status} history={history} label="Steps" />);
+    render(<StatusLine kind={kind} steps={PAPER} status={status} history={history} label="Steps" />);
     expect(screen.getByText(said).parentElement).toHaveTextContent(/mae · /);
     expect(screen.queryByText("Done")).toBeNull();
   });
 
   it("a voided receipt of the document is not its own end", () => {
     const other = event({ to_status: "VOID", username: "x", document: { kind: "PAYMENT_RECEIPT", id: 9, number: "RC-1" } });
-    render(<StatusLine steps={PAPER} status="VOID" history={[other, moved("VOID", "mae"), CREATED]} label="Steps" />);
+    render(<StatusLine kind="SALES_ORDER" steps={PAPER} status="VOID" history={[other, moved("VOID", "mae"), CREATED]} label="Steps" />);
     expect(screen.getByText("Void").parentElement).toHaveTextContent(/mae · /);
   });
 });
 
 describe("StatusLine", () => {
-  const show = (status: string, history: HistoryEvent[] = []) => render(<StatusLine steps={STEPS} status={status} history={history} label="Steps" />);
+  const show = (status: string, history: HistoryEvent[] = []) => render(<StatusLine kind="SALES_ORDER" steps={STEPS} status={status} history={history} label="Steps" />);
 
   it("marks the step it is at, and says which part of it", () => {
     show("PACKING", [moved("PACKING", "somchai"), CREATED]);
     const items = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     expect(items[2]).toHaveAttribute("aria-current", "step");
-    expect(items[2]).toHaveTextContent(/Pick and pack· Packingsomchai · /);
+    expect(items[2]).toHaveTextContent(/Pick and pack · Packing somchai · /);
     expect(items.filter((i) => i.hasAttribute("aria-current"))).toHaveLength(1);
   });
 
@@ -95,8 +96,9 @@ describe("StatusLine", () => {
     expect(items[2]).not.toHaveTextContent("Done");
   });
 
-  it("a cancelled order says who cancelled it, and no step looks finished", () => {
+  it("a cancelled order says who cancelled it, and has no steps left to show", () => {
     show("CANCELLED", [moved("CANCELLED", "mae"), CREATED]);
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.getByText("Cancelled").parentElement).toHaveTextContent(/mae · /);
     expect(screen.queryByText("Done")).toBeNull();
   });

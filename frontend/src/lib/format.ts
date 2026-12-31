@@ -1,4 +1,4 @@
-import { businessDayOf, formatDisplayDate, isIsoDate } from "./business-date";
+import { businessDayOf, businessToday, formatDisplayDate, isIsoDate } from "./business-date";
 import { isDecimalString, type DecimalString } from "./decimal";
 
 /** The real minus sign (U+2212) the frozen Concept B spec uses for quantities. */
@@ -34,6 +34,17 @@ export function formatQty(value: DecimalString | number | null | undefined): str
   const digits = frac.length >= QTY_SCALE ? frac : frac.padEnd(QTY_SCALE, "0");
   const zero = /^0*$/.test(int + frac);
   return (neg && !zero ? MINUS : "") + group(int) + "." + digits;
+}
+
+/** The same number without decimals that are zero: "20.000" → "20", "1.500" → "1.5". Exact too. */
+export function formatPlainQty(value: DecimalString | number | null | undefined): string {
+  return withoutZeros(formatQty(value));
+}
+const withoutZeros = (quantity: string) => quantity.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+
+/** A quantity change with its sign, without decimals that are zero: "+12", "−0.005". */
+export function formatPlainDelta(value: DecimalString | null | undefined): string {
+  return withoutZeros(formatQtyDelta(value));
 }
 
 /**
@@ -172,6 +183,14 @@ export function formatBusinessDateTime(iso: string | null | undefined, locale: D
   if (Number.isNaN(date.getTime())) return "—";
   const parts = Object.fromEntries(BUSINESS_DATE_TIME.formatToParts(date).map((p) => [p.type, p.value]));
   return withTime(`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`, locale);
+}
+
+/** The same without the year while it is this year: "8 ธ.ค. 14:30", "08 Dec 14:30". */
+export function formatShortDateTime(iso: string | null | undefined, locale: DateLocale = "en", today: string = businessToday()): string {
+  const at = businessDayAndTime(iso);
+  if (!at || at.day.slice(0, 4) !== today.slice(0, 4)) return formatBusinessDateTime(iso, locale);
+  const day = formatDisplayDate(at.day, locale).replace(/ \d+$/, "").replace(/ /g, NBSP);
+  return `${day} ${at.time}`;
 }
 
 /**

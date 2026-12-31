@@ -35,7 +35,12 @@ export function fileProblem(t: ReturnType<typeof useT>, error: unknown): string 
 }
 
 /** Where files are dropped or chosen. A phone or tablet also gets a button that opens its camera. */
-export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[]) => void; disabled?: boolean }) {
+export function FileDrop({ onFiles, disabled = false, slim = false }: {
+  onFiles: (files: File[]) => void;
+  disabled?: boolean;
+  /** one line, where there is room beside each other */
+  slim?: boolean;
+}) {
   const t = useT();
   const [over, setOver] = React.useState(false);
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -49,7 +54,7 @@ export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[
   return (
     <div className={cn("flex gap-2", disabled && "pointer-events-none opacity-60")}>
       <label
-        className={cn(target, "flex flex-1 flex-col gap-[2px] py-3", over && "border-[var(--accent)] bg-[var(--accent-subtle)]")}
+        className={cn(target, "flex flex-1 gap-x-3 gap-y-[2px]", slim ? "flex-wrap py-2" : "flex-col py-3", over && "border-[var(--accent)] bg-[var(--accent-subtle)]")}
         onDragOver={(event) => {
           event.preventDefault();
           setOver(true);
@@ -79,9 +84,6 @@ export function FileDrop({ onFiles, disabled = false }: { onFiles: (files: File[
   );
 }
 
-const documentHref = (doc: OtherDocument) =>
-  doc.document_type === "JOURNAL_ENTRY" ? `/journal?open=${doc.id}` : sourceHref(doc.document_type, doc.id, doc.number);
-
 /** Other documents that hold the same file or record the same transfer: most often one thing entered twice. */
 export function AlsoOn({ slip, documents }: { slip: boolean; documents: OtherDocument[] }) {
   const t = useT();
@@ -92,7 +94,7 @@ export function AlsoOn({ slip, documents }: { slip: boolean; documents: OtherDoc
       <span>
         {t(slip ? "files.sameSlip" : "files.sameFile")}{" "}
         {documents.map((doc, index) => {
-          const href = documentHref(doc);
+          const href = sourceHref(doc.document_type, doc.id, doc.number);
           const label = doc.number ?? t("payables.draftRef", { id: doc.id });
           return (
             <React.Fragment key={`${doc.document_type}-${doc.id}`}>

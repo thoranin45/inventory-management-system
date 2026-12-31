@@ -346,7 +346,7 @@ describe("DashboardView — UI-1 recent activity", () => {
     expect(within(first).getByText("Arabica Coffee 1kg")).toBeInTheDocument();
     expect(within(first).getByText("LOT-C2409")).toBeInTheDocument();
     expect(within(first).getByText("+120.000")).toBeInTheDocument();
-    expect(within(first).getByRole("link", { name: "PO-2087" })).toHaveAttribute("href", "/purchase-orders?search=PO-2087");
+    expect(within(first).getByRole("link", { name: "PO-2087" })).toHaveAttribute("href", "/purchase-orders/3");
     // unverified → stored wall clock, dated and labelled, never converted
     expect(within(second).getByText("10:05")).toBeInTheDocument();
     expect(within(second).getByText("18 Nov 2026")).toBeInTheDocument();

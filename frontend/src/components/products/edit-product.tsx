@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/api/errors";
@@ -194,14 +194,14 @@ export function ProductEditForm({ product, onClose, onSaved }: { product: Produc
         </p>
       ) : null}
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 pb-4 pt-3">
+      <DrawerFooter>
         <Button variant="ghost" onClick={onClose}>
           {t("product.cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={update.isPending}>
           {update.isPending ? t("product.saving") : t("product.saveChanges")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

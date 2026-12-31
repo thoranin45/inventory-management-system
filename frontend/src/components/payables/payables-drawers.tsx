@@ -2,84 +2,52 @@
 
 import * as React from "react";
 
-import { PanelHostProvider, type PanelHost } from "@/components/document-page/doc-trail";
+import { useShowSaved } from "@/components/document-page/doc-trail";
 import type { BillDetail } from "@/lib/api/schemas/payables";
-import { followTrail, same, type TrailStop } from "@/lib/doc-trail";
-import { BillDetailDrawer } from "./bill-detail";
+import type { TrailStop } from "@/lib/doc-trail";
 import { BillFormDrawer, type BillPreset } from "./bill-form";
-import { VoucherDetailDrawer } from "./voucher-detail";
-import { VoucherFormDrawer, type VoucherPreset } from "./voucher-form";
-
-type Kind = "bill" | "billForm" | "voucher" | "pay";
+import { VoucherDialog, type VoucherPreset } from "./voucher-form";
 
 /**
- * F4b drawers (supplier bill + form, payment voucher + pay form) shared by the
- * payables lists. Only one is open at a time; closing keeps the id for the animation.
- * `page` and `followTrail` as in useFinanceDrawers.
+ * The forms of what is owed to suppliers, shared by the lists and the pages of the
+ * bills and of the purchase orders. `page`, and where it leads to, as in `useFinanceDrawers`.
  */
 export function usePayablesDrawers(page: TrailStop | null = null) {
-  const [open, setOpen] = React.useState<Kind | null>(null);
-  const [billId, setBillId] = React.useState<number | null>(null);
-  const [billDraft, setBillDraft] = React.useState<BillDetail | null>(null);
-  const [billPreset, setBillPreset] = React.useState<BillPreset | null>(null);
-  const [voucherId, setVoucherId] = React.useState<number | null>(null);
+  const show = useShowSaved(page);
+  const [open, setOpen] = React.useState<"bill" | "pay" | null>(null);
+  const [bill, setBill] = React.useState<{ draft: BillDetail | null; preset: BillPreset | null }>({ draft: null, preset: null });
   const [payPreset, setPayPreset] = React.useState<VoucherPreset | null>(null);
-
-  const openBill = React.useCallback((id: number) => {
-    setBillId(id);
-    setOpen("bill");
-  }, []);
-  const openBillForm = React.useCallback((draft: BillDetail | null, preset: BillPreset | null = null) => {
-    setBillDraft(draft);
-    setBillPreset(preset);
-    setOpen("billForm");
-  }, []);
-  const openVoucher = React.useCallback((id: number) => {
-    setVoucherId(id);
-    setOpen("voucher");
-  }, []);
-  const openPay = React.useCallback((preset: VoucherPreset | null) => {
-    setPayPreset(preset);
-    setOpen("pay");
-  }, []);
   const close = (v: boolean) => (v ? undefined : setOpen(null));
 
-  const host: PanelHost = {
-    page,
-    close: () => setOpen(null),
-    open: (stop) => {
-      if (page && same(stop, page)) setOpen(null);
-      else if (stop.kind === "SUPPLIER_BILL") openBill(stop.id);
-      else if (stop.kind === "PAYMENT_VOUCHER") openVoucher(stop.id);
-      else return false;
-      return true;
-    },
+  const goTo = (kind: "SUPPLIER_BILL" | "PAYMENT_VOUCHER", id: number) => {
+    setOpen(null);
+    show(kind, id);
   };
-  const follow = (openFn: (id: number) => void) => (id: number) => {
-    followTrail();
-    openFn(id);
-  };
+  const openVoucher = (id: number) => goTo("PAYMENT_VOUCHER", id);
 
   const drawers = (
-    <PanelHostProvider value={host}>
-      <BillDetailDrawer
-        id={billId}
-        open={open === "bill"}
+    <>
+      <BillFormDrawer open={open === "bill"} onOpenChange={close} draft={bill.draft} preset={bill.preset} onSaved={(saved) => goTo("SUPPLIER_BILL", saved.id)} />
+      <VoucherDialog
+        open={open === "pay"}
         onOpenChange={close}
-        onEdit={(bill) => openBillForm(bill)}
-        onPay={(bill) => openPay({ supplierId: bill.supplier_id, supplierName: bill.supplier_name ?? null, billId: bill.id })}
-        onOpenVoucher={follow(openVoucher)}
+        preset={payPreset}
+        onSaved={page ? () => setOpen(null) : (voucher) => openVoucher(voucher.id)}
+        onOpenVoucher={page ? openVoucher : undefined}
       />
-      <BillFormDrawer
-        open={open === "billForm"}
-        onOpenChange={close}
-        draft={billDraft}
-        preset={billPreset}
-        onSaved={(bill) => (billPreset ? follow(openBill) : openBill)(bill.id)}
-      />
-      <VoucherDetailDrawer id={voucherId} open={open === "voucher"} onOpenChange={close} onOpenBill={follow(openBill)} />
-      <VoucherFormDrawer open={open === "pay"} onOpenChange={close} preset={payPreset} onSaved={(v) => (payPreset ? follow(openVoucher) : openVoucher)(v.id)} />
-    </PanelHostProvider>
+    </>
   );
-  return { host, isOpen: open !== null, openBill, openBillForm, openVoucher, openPay, drawers };
+  return {
+    /** null: a new bill, filled in from the order that `preset` names */
+    openBillForm: (draft: BillDetail | null, preset: BillPreset | null = null) => {
+      setBill({ draft, preset });
+      setOpen("bill");
+    },
+    /** null: the supplier is chosen in the box */
+    openPay: (preset: VoucherPreset | null) => {
+      setPayPreset(preset);
+      setOpen("pay");
+    },
+    drawers,
+  };
 }

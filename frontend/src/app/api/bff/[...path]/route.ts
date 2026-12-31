@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { ApiError, TIMEOUT_MESSAGE, isTimeout } from "@/lib/api/errors";
+import { DOC_KINDS } from "@/lib/api/schemas/document-trail";
 import { getSessionToken, rawRequest, withUpstreamTimeout } from "@/lib/api/server";
 import { serverConfig } from "@/lib/config";
 
@@ -106,9 +107,9 @@ const ALLOW: { method: string; pattern: RegExp }[] = [
   { method: "GET", pattern: /^audit-logs$/ },
   { method: "GET", pattern: /^audit-logs\/\d+$/ },
 
-  // the history of a document, those it belongs with, and notes for the team (backend: finance = admin)
-  { method: "GET", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT)\/\d+\/trail$/ },
-  { method: "POST", pattern: /^documents\/(SALES_ORDER|PURCHASE_ORDER|QUOTATION|INVOICE|ADJUSTMENT_NOTE|BILLING_NOTE|PAYMENT_RECEIPT)\/\d+\/notes$/ },
+  // the history of a document, those it belongs with, and notes for the team (the backend says who may see which)
+  { method: "GET", pattern: new RegExp(`^documents/(${DOC_KINDS.join("|")})/\\d+/trail$`) },
+  { method: "POST", pattern: new RegExp(`^documents/(${DOC_KINDS.join("|")})/\\d+/notes$`) },
 
   // Phase 5 — Purchase Orders + Receiving. Backend enforces role
   // (create/confirm/cancel = admin, list/detail/receive = warehouse+).

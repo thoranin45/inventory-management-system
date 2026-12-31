@@ -375,7 +375,7 @@ export function WarehousesView() {
       <p className="text-[12px] text-[var(--muted)]">{t("warehouses.scope")}</p>
 
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent title={shown ? t("warehouses.edit", { name: shown.warehouse_name }) : t("warehouses.add")}>
+        <DrawerContent size="medium" title={shown ? t("warehouses.edit", { name: shown.warehouse_name }) : t("warehouses.add")}>
           {open ? (
             <React.Fragment key={shown?.id ?? "new"}>
               {canWrite ? (

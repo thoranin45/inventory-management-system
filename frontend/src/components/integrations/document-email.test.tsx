@@ -1,3 +1,4 @@
+import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -49,7 +50,18 @@ vi.mock("@/lib/query/integrations", () => ({
   useSendTestEmail: () => testMut,
 }));
 
-import { EmailDocumentButton, EmailSettingsPanel } from "./document-email";
+import { EmailDocument, EmailSettingsPanel } from "./document-email";
+
+/** as the page of a document opens it */
+function Page() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Email</button>
+      <EmailDocument kind="invoice" docId={7} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
 
 beforeEach(() => {
   me.role = "ADMIN";
@@ -64,18 +76,12 @@ beforeEach(() => {
 
 async function openDialog() {
   const user = userEvent.setup();
-  render(<EmailDocumentButton kind="invoice" docId={7} />);
+  render(<Page />);
   await user.click(screen.getByRole("button", { name: "Email" }));
   return { user, dialog: await screen.findByRole("dialog", { name: "Email INV-2026-000012" }) };
 }
 
-describe("EmailDocumentButton", () => {
-  it("is not offered to warehouse staff", () => {
-    me.role = "WAREHOUSE";
-    render(<EmailDocumentButton kind="invoice" docId={7} />);
-    expect(screen.queryByRole("button", { name: "Email" })).toBeNull();
-  });
-
+describe("EmailDocument", () => {
   it("starts from the customer's address and sends a parsed request (test system)", async () => {
     const { user, dialog } = await openDialog();
     expect(within(dialog).getByLabelText("To")).toHaveValue("buyer@example.com");

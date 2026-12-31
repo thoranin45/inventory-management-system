@@ -5,7 +5,6 @@ import { Mail, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { passwordFieldClass } from "@/components/account/change-password-form";
-import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Panel, PanelHead } from "@/components/ui/panel";
@@ -19,7 +18,6 @@ import {
   type EmailDefaults,
   type EmailStatus,
 } from "@/lib/api/schemas/integrations";
-import { isAdmin } from "@/lib/auth/permissions";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useLinger } from "@/lib/hooks/use-linger";
 import { useI18n } from "@/lib/i18n/client";
@@ -29,27 +27,10 @@ import { cn } from "@/lib/utils";
 import { errorOf, FormAlert, MessageStatus, type FormError } from "./parts";
 
 /**
- * I1: "Email" on an issued document. The server queues the email (outbox);
- * the dispatcher renders the PDF and sends it, or only builds it on UAT
- * (OUTBOUND_MODE=simulate). Admins only, like every finance action.
+ * I1: "Email" on an issued document, opened from its page. The server queues the email
+ * (outbox); the dispatcher renders the PDF and sends it, or only builds it on UAT
+ * (OUTBOUND_MODE=simulate). Admins only, like every finance action: the pages ask.
  */
-export function EmailDocumentButton({ kind, docId }: { kind: DocumentKind; docId: number }) {
-  const { t } = useI18n();
-  const { user } = useSession();
-  const [open, setOpen] = React.useState(false);
-  if (!isAdmin(user.role)) return null;
-  return (
-    <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        <Mail aria-hidden className="h-4 w-4" />
-        {t("integrations.emailButton")}
-      </Button>
-      <EmailDocument kind={kind} docId={docId} open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-/** The dialog alone, where something else opens it. */
 export function EmailDocument({ kind, docId, open, onOpenChange }: { kind: DocumentKind; docId: number; open: boolean; onOpenChange: (open: boolean) => void }) {
   const shown = useLinger(open);
   return (

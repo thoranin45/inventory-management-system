@@ -47,7 +47,7 @@ describe("PaymentSection", () => {
     const slip = new File(["x"], "slip.png", { type: "image/png" });
     fireEvent.change(dialog.querySelector('input[type="file"][multiple]')!, { target: { files: [slip] } });
     // the other orders are looked at too: one slip shown for two orders
-    expect(await within(dialog).findByRole("link", { name: "SO-000003" })).toHaveAttribute("href", "/sales?search=SO-000003");
+    expect(await within(dialog).findByRole("link", { name: "SO-000003" })).toHaveAttribute("href", "/sales/3");
     expect(readSlip).toHaveBeenCalledWith(slip, 7);
     fireEvent.change(amount, { target: { value: "800" } });
     await user.click(within(dialog).getByRole("button", { name: "Save" }));

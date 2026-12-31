@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation";
 import { Mail, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
-import { DocPreview, OnPage, type PreviewDoc } from "@/components/documents/doc-preview";
+import { DocPreview, type PreviewDoc } from "@/components/documents/doc-preview";
 import { EmailDocument } from "@/components/integrations/document-email";
 import { LineDocument } from "@/components/integrations/line-document";
 import { ConfirmAction, errorText } from "@/components/invoices/doc-parts";
 import { useSession } from "@/components/session-provider";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
-import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
+import type { HistoryEvent, DocKind } from "@/lib/api/schemas/document-trail";
 import { canEmail, canSendLine, type LineKind } from "@/lib/api/schemas/integrations";
 import { isAdmin } from "@/lib/auth/permissions";
-import { documentHref, followTrail, listPath, stopHref, useDocTrail, type TrailStop } from "@/lib/doc-trail";
+import { documentHref, followTrail, listPath, useDocTrail, type TrailStop } from "@/lib/doc-trail";
 import { formatBusinessDateTime } from "@/lib/format";
 import { useI18n, useT } from "@/lib/i18n/client";
 import type { MessageKey, MessageVars } from "@/lib/i18n/translate";
@@ -24,10 +24,11 @@ import { DocumentPage, OpenDocument, StatusCard, type MenuEntry } from "./frame"
 import { DocumentHistory } from "./history";
 import { KIND_LABEL } from "./kinds";
 import { LinkedDocuments } from "./linked-documents";
+import { Facts, type Fact } from "./parts";
 import type { Step } from "./status-line";
 
 /** The documents of the office: only an admin opens them. */
-export type FinanceKind = Exclude<PageKind, "SALES_ORDER" | "PURCHASE_ORDER">;
+export type FinanceKind = Exclude<DocKind, "SALES_ORDER" | "PURCHASE_ORDER" | "TRANSFER" | "STOCK_ADJUSTMENT">;
 
 /** For everybody else the page says so. `useAdminId` then asks the server for nothing. */
 export function FinanceDocument<T>({ kind, ...open }: { kind: FinanceKind } & Omit<React.ComponentProps<typeof OpenDocument<T>>, "kind">) {
@@ -47,8 +48,8 @@ export function useAdminId(id: number): number | null {
   return isAdmin(user.role) ? id : null;
 }
 
-/** What settles an invoice, so that its last step can say who did it and when. */
-const SETTLES = ["CREATE_RECEIPT", "ISSUE_ADJUSTMENT_NOTE"];
+/** What settles an invoice or a bill, so that its last step can say who did it and when. */
+const SETTLES = ["CREATE_RECEIPT", "ISSUE_ADJUSTMENT_NOTE", "CREATE_PAYMENT_VOUCHER"];
 
 /** `PAID` is not a status that is kept: it follows from the documents, and so does its place in the history. */
 function withPaid(history: readonly HistoryEvent[]): readonly HistoryEvent[] {
@@ -56,14 +57,25 @@ function withPaid(history: readonly HistoryEvent[]): readonly HistoryEvent[] {
   return last ? [{ ...last, document: null, from_status: null, to_status: "PAID" }, ...history] : history;
 }
 
-/** A page of the office: its paper, the ways to send it, its steps and its history are the same for all. */
-export function FinancePage({
+/** Papers of ours that can be sent to whoever they are for. A supplier's bill came from them. */
+const PAPER: Partial<Record<DocKind, LineKind | "payment_voucher">> = {
+  QUOTATION: "quotation",
+  INVOICE: "invoice",
+  ADJUSTMENT_NOTE: "adjustment_note",
+  BILLING_NOTE: "billing_note",
+  PAYMENT_RECEIPT: "payment_receipt",
+  PAYMENT_VOUCHER: "payment_voucher",
+};
+
+/** The page of a document: its paper, the ways to send it, its steps and its history are the same for all. */
+export function SheetPage({
   stop,
   status,
   badge,
   party,
   total,
-  docs,
+  docs = [],
+  places,
   banner,
   steps,
   at = status,
@@ -71,14 +83,18 @@ export function FinancePage({
   buttons,
   menu = [],
   danger = [],
+  facts = [],
   children,
 }: {
-  stop: TrailStop & { kind: FinanceKind };
+  stop: TrailStop;
   status: string;
   badge: React.ReactNode;
-  party: string;
+  party: React.ReactNode;
   total: { label: string; value: React.ReactNode };
-  docs: PreviewDoc[];
+  /** the paper of it; none when it came on somebody else's */
+  docs?: PreviewDoc[];
+  /** where work on it goes on, listed with the documents it belongs with */
+  places?: React.ReactNode;
   banner?: React.ReactNode;
   /** none: it is made in one go, and the page says who made it and when instead */
   steps?: readonly Step[];
@@ -90,6 +106,7 @@ export function FinancePage({
   menu?: MenuEntry[];
   /** last in the menu */
   danger?: MenuEntry[];
+  facts?: readonly Fact[];
   children: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -97,52 +114,60 @@ export function FinancePage({
   const trail = useDocumentTrail(kind, id);
   const history = trail.data?.history ?? [];
   const [sending, setSending] = React.useState<"email" | "line" | null>(null);
-  const paper = kind.toLowerCase() as LineKind;
+  const paper = PAPER[kind];
   const made = history.findLast((e) => e.document === null);
 
   const entries: MenuEntry[] = [
     ...menu,
-    ...(canEmail(paper, status) ? [{ label: t("integrations.emailButton"), icon: Mail, onSelect: () => setSending("email") }] : []),
-    ...(canSendLine(paper, status) ? [{ label: t("integrations.lineButton"), icon: MessageCircle, onSelect: () => setSending("line") }] : []),
+    ...(paper && canEmail(paper, status) ? [{ label: t("integrations.emailButton"), icon: Mail, onSelect: () => setSending("email") }] : []),
+    ...(paper && canSendLine(paper, status) ? [{ label: t("integrations.lineButton"), icon: MessageCircle, onSelect: () => setSending("line") }] : []),
     ...danger,
   ];
   return (
-    <OnPage>
+    <>
       <DocumentPage
         stop={stop}
         kindLabel={t(KIND_LABEL[kind])}
         badge={badge}
         party={party}
         total={total}
-        actions={<DocPreview docs={docs} />}
-        linked={<LinkedDocuments links={trail.data?.links ?? []} />}
+        linked={<LinkedDocuments links={trail.data?.links ?? []}>{places}</LinkedDocuments>}
         banner={banner}
         status={
           <StatusCard
+            kind={kind}
             steps={steps}
             status={at}
             history={at === "PAID" ? withPaid(history) : history}
             label={t("docPage.documentStatus")}
             caption={steps ? undefined : made ? `${made.username} · ${formatBusinessDateTime(made.at, locale)}` : " "}
             next={next}
+            paper={<DocPreview docs={docs} className="h-10" />}
             buttons={buttons}
             menu={entries}
           />
         }
+        facts={<Facts label={t("docPage.details")} facts={facts} />}
         history={<DocumentHistory kind={kind} id={id} />}
       >
         {children}
       </DocumentPage>
-      <EmailDocument kind={paper} docId={id} open={sending === "email"} onOpenChange={(open) => setSending(open ? "email" : null)} />
-      <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
-    </OnPage>
+      {paper ? (
+        <>
+          <EmailDocument kind={paper} docId={id} open={sending === "email"} onOpenChange={(open) => setSending(open ? "email" : null)} />
+          {paper === "payment_voucher" ? null : (
+            <LineDocument kind={paper} docId={id} open={sending === "line"} onOpenChange={(open) => setSending(open ? "line" : null)} />
+          )}
+        </>
+      ) : null}
+    </>
   );
 }
 
 /** From one document to another: what is opened next is added to the trail. */
 export function useGoTo() {
   const router = useRouter();
-  return (kind: PageKind, id: number) => {
+  return (kind: DocKind, id: number) => {
     followTrail();
     router.push(documentHref(kind, id));
   };
@@ -156,7 +181,7 @@ export function useLeave(stop: TrailStop) {
   return () => {
     if (before) followTrail();
     // the browser's Back then doesn't return to it
-    router.replace(before ? stopHref(before, list) : (list?.href ?? listPath(stop.kind)));
+    router.replace(before ? documentHref(before.kind, before.id) : (list?.href ?? listPath(stop.kind)));
   };
 }
 
@@ -172,7 +197,7 @@ export interface StepWords {
 }
 
 /** The words of the three steps that most of them have. */
-export function usualSteps(of: "quotations" | "invoices" | "adjustments" | "billing"): Record<"issue" | "void" | "delete", StepWords> {
+export function usualSteps(of: "quotations" | "invoices" | "adjustments" | "billing" | "payables"): Record<"issue" | "void" | "delete", StepWords> {
   return {
     issue: { title: `${of}.issueTitle`, body: `${of}.issueBody`, button: `${of}.issue`, done: `${of}.issuedToast` },
     void: { title: `${of}.voidTitle`, body: `${of}.voidBody`, button: `${of}.void`, done: `${of}.voidedToast`, danger: true, reason: `${of}.voidReason` },
@@ -189,12 +214,19 @@ export function useSteps<S extends string>({
   words,
   failed,
   reference,
+  about,
+  explain,
   run,
 }: {
   words: Record<S, StepWords>;
-  failed: MessageKey;
+  /** said when it did not work */
+  failed: MessageKey | Record<S, MessageKey>;
   /** the number, or which draft */
   reference: string;
+  /** what else the questions name */
+  about?: MessageVars;
+  /** the reason it did not work, where the words of the server are not enough */
+  explain?: (error: unknown) => ReturnType<typeof errorText>;
   run: (step: S, reason: string) => Promise<MessageVars | void>;
 }) {
   const t = useT();
@@ -211,9 +243,9 @@ export function useSteps<S extends string>({
       setAsked(null);
       toast.success(t(words[asked].done, vars ?? {}));
     } catch (e) {
-      const said = errorText(e, t("sales.somethingWrong"));
+      const said = explain?.(e) ?? errorText(e, t("sales.somethingWrong"));
       setError(said);
-      toast.error(t(failed), { description: said.message });
+      toast.error(t(typeof failed === "string" ? failed : failed[asked]), { description: said.message });
     } finally {
       setBusy(false);
     }
@@ -229,7 +261,7 @@ export function useSteps<S extends string>({
         open={asked !== null}
         onOpenChange={(open) => (open ? undefined : setAsked(null))}
         title={w ? t(w.title, { ref: reference }) : ""}
-        body={w ? t(w.body) : ""}
+        body={w ? t(w.body, about) : ""}
         button={w ? t(w.button) : ""}
         danger={w?.danger}
         needsReason={w?.reason !== undefined}

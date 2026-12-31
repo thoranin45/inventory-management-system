@@ -21,11 +21,11 @@ vi.mock("@/lib/business-date", async (original) => ({
   ...(await original<typeof import("@/lib/business-date")>()),
   businessToday: () => "2026-12-22",
 }));
-const nav = vi.hoisted(() => ({ search: "" }));
+const nav = vi.hoisted(() => ({ search: "", push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
   usePathname: () => "/journal",
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), push: nav.push }),
 }));
 
 const state = vi.hoisted(() => ({
@@ -114,6 +114,7 @@ const status = (extra = {}) => ({ enabled: true, start_date: "2026-12-01", waiti
 beforeEach(() => {
   vi.clearAllMocks();
   nav.search = "";
+  window.history.replaceState(null, "", "/journal");
   me.role = "ADMIN";
   Object.assign(state, {
     setup: setup(),
@@ -145,7 +146,9 @@ describe("posting text", () => {
     expect(sourceLabel(t, "INVOICE_VOID")).toBe("Invoice (void)");
     expect(sourceLabel(t, "SOMETHING_NEW")).toBe("SOMETHING_NEW");
     expect(sourceHref("INVOICE_VOID", 5, "INV-1")).toBe("/invoices/5");
-    expect(sourceHref("SHIPMENT", 5, "SO-000005")).toBe("/sales?search=SO-000005");
+    expect(sourceHref("SHIPMENT", 5, "SO-000005")).toBe("/sales/5"); // a shipment is recorded under its order
+    expect(sourceHref("STOCK_ADJUSTMENT", 5, "ADJ-000005")).toBe("/stock-adjustments/5");
+    expect(sourceHref("GOODS_RECEIPT", 5, "PO-1")).toBe("/purchase-orders?search=PO-1"); // the receipt's own id, not the order's
     expect(sourceHref("STOCK_IN", 5, "SKU")).toBeNull();
   });
 
@@ -243,25 +246,22 @@ describe("journal", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("lists entries, filters by document and opens one with both sides", async () => {
+  it("lists entries, filters by document and opens the page of one", async () => {
     render(<JournalView />);
     expect(screen.getByRole("link", { name: "INV-2026-0005" })).toHaveAttribute("href", "/invoices/5");
     await userEvent.click(screen.getByRole("combobox", { name: "Source" }));
     await userEvent.click(screen.getByRole("option", { name: "Supplier bill" }));
-    expect(state.journalQuery).toMatchObject({ source_type: "SUPPLIER_BILL" });
+    expect(new URLSearchParams(window.location.search).get("source")).toBe("SUPPLIER_BILL"); // the list follows the address, see below
 
     await userEvent.click(screen.getByText("JV-2026-0071"));
-    const drawer = await screen.findByRole("dialog", { name: "Journal entry" });
-    const rows = within(within(drawer).getByRole("table")).getAllByRole("row");
-    expect(rows.map((r) => r.textContent)).toEqual([
-      "AccountDebitCredit", "1110ReceivablesAcme107.00", "4101Salesnote107.00", "Total107.00107.00",
-    ]);
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/journal/71");
   });
 
-  it("opens the entry named in the address", async () => {
-    nav.search = "open=71";
+  it("keeps the source and the days in the address, to find them again when coming back", () => {
+    nav.search = "source=INVOICE&from=2026-12-01&to=2026-12-31&page=2";
     render(<JournalView />);
-    expect(await screen.findByRole("dialog", { name: "Journal entry" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Source" })).toHaveTextContent("Invoice");
+    expect(state.journalQuery).toMatchObject({ source_type: "INVOICE", date_from: "2026-12-01", date_to: "2026-12-31", page: 2 });
   });
 
   it("says when posting is off and links to the setting", () => {
@@ -317,8 +317,8 @@ describe("ledger section of a document", () => {
       postings: [posting({ status: "REVERSED", reversal_entry_id: 72, reversal_entry_number: "JV-2026-0072" })],
     };
     show();
-    expect(screen.getByRole("link", { name: "JV-2026-0071" })).toHaveAttribute("href", "/journal?open=71");
-    expect(screen.getByRole("link", { name: "JV-2026-0072" })).toHaveAttribute("href", "/journal?open=72");
+    expect(screen.getByRole("link", { name: "JV-2026-0071" })).toHaveAttribute("href", "/journal/71");
+    expect(screen.getByRole("link", { name: "JV-2026-0072" })).toHaveAttribute("href", "/journal/72");
   });
 
   it("explains a document with no entry", () => {

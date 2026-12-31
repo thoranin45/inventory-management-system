@@ -7,7 +7,7 @@ import { Ban, Check, Pencil, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { MoreMenu, type MenuEntry } from "@/components/document-page/frame";
-import { DocPane, OnPage, useDocPane } from "@/components/documents/doc-preview";
+import { DocBox, NONE_SHOWN } from "@/components/documents/doc-preview";
 import { ConfirmAction, Field, inputCls } from "@/components/invoices/doc-parts";
 import { METHOD_LABEL, methodLabel } from "@/components/payments/payment-parts";
 import { Button } from "@/components/ui/button";
@@ -35,9 +35,7 @@ export function PayRunPage({ id }: { id: number }) {
   const t = useT();
   return (
     <PayrollGate title={t("payroll.runsTitle")}>
-      <OnPage>
-        <Run id={id} />
-      </OnPage>
+      <Run id={id} />
     </PayrollGate>
   );
 }
@@ -63,7 +61,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
   const [paying, setPaying] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [line, setLine] = React.useState<{ what: "edit" | "working"; id: number; open: boolean }>({ what: "edit", id: 0, open: false });
-  const slips = useDocPane(`pay-run-${run.id}`);
+  const [slip, setSlip] = React.useState(NONE_SHOWN);
   const number = run.run_number ?? t("payroll.draftNumber");
   const month = monthText(run.period_month, locale);
 
@@ -150,7 +148,7 @@ function Loaded({ run }: { run: PayRunDetail }) {
             </div>
           </div>
         </div>
-        <Lines run={run} onSlip={(item) => slips.show(String(item.id))} onLine={(what, item) => setLine({ what, id: item.id, open: true })} />
+        <Lines run={run} onSlip={(item) => setSlip({ open: true, doc: String(item.id) })} onLine={(what, item) => setLine({ what, id: item.id, open: true })} />
         {run.status === "VOID" ? null : <Books run={run} />}
         <SheetPart title={t("payroll.details")}>
           <FactGrid
@@ -166,9 +164,9 @@ function Loaded({ run }: { run: PayRunDetail }) {
         </SheetPart>
       </Sheet>
 
-      <DocPane
-        id={`slips-${run.id}`}
-        pane={slips}
+      <DocBox
+        shown={slip}
+        onShown={setSlip}
         docs={run.items.map((item) => ({
           key: String(item.id),
           label: item.full_name,

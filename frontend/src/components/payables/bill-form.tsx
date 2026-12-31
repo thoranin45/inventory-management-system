@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { accountName } from "@/components/gl/parts";
 import { Button } from "@/components/ui/button";
 import type { ComboboxItem } from "@/components/ui/combobox";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Drawer, DrawerContent, DrawerFooter } from "@/components/ui/drawer";
 import { MoneyDisplay } from "@/components/ui/quantity-display";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { DateInput } from "@/components/ui/date-input";
@@ -172,7 +172,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="wc-form flex flex-col gap-4" noValidate aria-label={t("payables.billFormLabel")}>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         <Field label={t("payables.supplierInvoiceNo")} hint={t("payables.supplierInvoiceNoHint")} error={errors.supplier_invoice_no?.message} htmlFor="bl-inv-no">
           <input id="bl-inv-no" className={inputCls} maxLength={50} autoComplete="off" {...register("supplier_invoice_no")} />
         </Field>
@@ -259,7 +259,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         <Field label={t("payables.discount")} error={errors.discount_amount?.message} htmlFor="bl-discount">
           <input id="bl-discount" inputMode="decimal" placeholder="0.00" className={inputCls} {...register("discount_amount")} />
         </Field>
@@ -271,7 +271,7 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
         <textarea id="bl-notes" className={`${inputCls} min-h-[64px] py-2`} {...register("notes")} />
       </Field>
 
-      <section aria-label={t("payables.totalPreview")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
+      <section aria-label={t("payables.totalPreview")} className="wc-form-total rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
         <div className="flex items-baseline justify-between text-[var(--muted)]">
           <span>{t("payables.subtotal")}</span>
           <MoneyDisplay value={preview.subtotal} />
@@ -284,12 +284,12 @@ function LinesForm({ supplierId, poId, po, expenses, draft, onCancel, onSaved }:
       </section>
 
       {apiErr ? <ActionError message={apiErr.userMessage} requestId={apiErr.requestId} /> : null}
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <Button variant="ghost" onClick={onCancel}>{t("orders.cancel")}</Button>
         <Button type="submit" variant="primary" disabled={save.isPending}>
           {save.isPending ? t("masterData.saving") : t("payables.saveDraft")}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   );
 }

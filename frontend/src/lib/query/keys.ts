@@ -1,6 +1,6 @@
-import type { PageKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
 
-const TRAIL_UNDER: Record<PageKind, string> = {
+const TRAIL_UNDER: Record<DocKind, string> = {
   SALES_ORDER: "sales-orders",
   PURCHASE_ORDER: "purchase-orders",
   QUOTATION: "quotations",
@@ -8,6 +8,11 @@ const TRAIL_UNDER: Record<PageKind, string> = {
   ADJUSTMENT_NOTE: "adjustments",
   BILLING_NOTE: "billing",
   PAYMENT_RECEIPT: "receipts",
+  SUPPLIER_BILL: "supplier-bills",
+  PAYMENT_VOUCHER: "payment-vouchers",
+  TRANSFER: "inventory-transfers",
+  STOCK_ADJUSTMENT: "stock-adjustment-requests",
+  JOURNAL_ENTRY: "gl",
 };
 
 /** Centralised, stable TanStack Query keys. */
@@ -135,7 +140,8 @@ export const queryKeys = {
     detail: (id: number | string) => ["purchase-orders", "detail", String(id)] as const,
   },
   /** Under the documents' own prefix, so whatever refreshes them refreshes their history too. */
-  documentTrail: (kind: PageKind, id: number) => [TRAIL_UNDER[kind], "trail", String(id)] as const,
+  documentTrail: (kind: DocKind, id: number) => [TRAIL_UNDER[kind], "trail", String(id)] as const,
+  documentTrails: (kind: DocKind) => [TRAIL_UNDER[kind], "trail"] as const,
   suppliers: {
     all: ["suppliers"] as const,
     list: (params: Record<string, unknown>) => ["suppliers", "list", params] as const,

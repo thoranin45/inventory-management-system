@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { billActions, billPreview, billTabQuery, lineTotal, toBillPayload, toVoucherPayload, voucherFormInput } from "./payables";
+import { billActions, billPreview, billTabQuery, lineTotal, toBillPayload, toVoucherPayload } from "./payables";
+import { paymentFormInput } from "./payments";
 
 describe("payables helpers", () => {
   it("lineTotal rounds half up to 2 dp like the server", () => {
@@ -45,20 +46,26 @@ describe("payables helpers", () => {
   });
 
   it("voucher form refuses more than a bill's balance and drops empty lines", () => {
-    const base = { supplier_id: 2, paid_date: "2026-12-02", method: "CASH" as const, reference: "", notes: "" };
-    const over = voucherFormInput.safeParse({
-      ...base, lines: [{ supplier_bill_id: 4, balance: "100.00", amount: "95", wht_amount: "6", wht_certificate_no: "" }],
+    const base = { paid_on: "2026-12-02", method: "CASH" as const, reference: "", notes: "" };
+    const over = paymentFormInput.safeParse({
+      ...base, lines: [{ document_id: 4, balance: "100.00", amount: "95", wht_amount: "6", wht_certificate_no: "" }],
     });
     expect(over.success).toBe(false);
-    const ok = voucherFormInput.parse({
+    const ok = paymentFormInput.parse({
       ...base,
       lines: [
-        { supplier_bill_id: 4, balance: "100.00", amount: "97", wht_amount: "3", wht_certificate_no: "" },
-        { supplier_bill_id: 5, balance: "50.00", amount: "", wht_amount: "", wht_certificate_no: "" },
+        { document_id: 4, balance: "100.00", amount: "97", wht_amount: "3", wht_certificate_no: "" },
+        { document_id: 5, balance: "50.00", amount: "", wht_amount: "", wht_certificate_no: "" },
       ],
     });
-    expect(toVoucherPayload(ok, "abcdefgh1234").allocations).toEqual([
-      { supplier_bill_id: 4, amount: "97", wht_amount: "3", wht_certificate_no: null },
-    ]);
+    expect(toVoucherPayload(2, ok, "abcdefgh1234")).toEqual({
+      supplier_id: 2,
+      paid_date: "2026-12-02",
+      method: "CASH",
+      reference: null,
+      notes: null,
+      client_request_id: "abcdefgh1234",
+      allocations: [{ supplier_bill_id: 4, amount: "97", wht_amount: "3", wht_certificate_no: null }],
+    });
   });
 });

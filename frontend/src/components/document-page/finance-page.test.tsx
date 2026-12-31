@@ -32,7 +32,7 @@ vi.mock("@/components/documents/doc-preview", async (original) => ({
   DocPreview: () => null,
 }));
 
-import { FinanceDocument, FinancePage, useAdminId, useLeave } from "./finance-page";
+import { FinanceDocument, SheetPage, useAdminId, useLeave } from "./finance-page";
 import { OpenDocument } from "./frame";
 import type { Step } from "./status-line";
 
@@ -48,11 +48,11 @@ const event = (over: Partial<HistoryEvent>): HistoryEvent => ({
 const RECEIVED = event({ id: 3, username: "nok", at: "2026-12-20T03:00:00Z", action: "CREATE_RECEIPT", document: { kind: "PAYMENT_RECEIPT", id: 9, number: "RC-2026-0009" } });
 const ISSUED = event({ id: 2, action: "ISSUE_INVOICE", from_status: "DRAFT", to_status: "ISSUED" });
 
-const show = (over: Partial<React.ComponentProps<typeof FinancePage>> = {}) =>
+const show = (over: Partial<React.ComponentProps<typeof SheetPage>> = {}) =>
   render(
-    <FinancePage stop={INVOICE} status="ISSUED" badge={null} party="Acme Foods" total={{ label: "Total", value: "฿700.00" }} docs={[]} steps={STEPS} next="Do this" {...over}>
+    <SheetPage stop={INVOICE} status="ISSUED" badge={null} party="Acme Foods" total={{ label: "Total", value: "฿700.00" }} docs={[]} steps={STEPS} next="Do this" {...over}>
       <p>lines</p>
-    </FinancePage>,
+    </SheetPage>,
   );
 const steps = () => within(screen.getByRole("list", { name: "Status of the document" })).getAllByRole("listitem");
 
@@ -68,15 +68,22 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/invoices?q=mae");
 });
 
-describe("FinancePage", () => {
+describe("SheetPage", () => {
   it("the last step of a paid invoice says who took the money", () => {
     history = [RECEIVED, ISSUED, event({})];
     show({ at: "PAID" });
     expect(steps().map((s) => s.textContent)).toEqual([
-      expect.stringMatching(/^Draftmae · /),
-      expect.stringMatching(/^Issuedmae · /),
-      expect.stringMatching(/^Paid in fullnok · .*Done$/),
+      expect.stringMatching(/^Draft Done mae · /),
+      expect.stringMatching(/^Issued Done mae · /),
+      expect.stringMatching(/^Paid in full Done nok · /),
     ]);
+  });
+
+  it("the last step of a paid bill says who paid the supplier", () => {
+    const paid = { username: "nok", at: "2026-12-20T03:00:00Z", action: "CREATE_PAYMENT_VOUCHER", document: { kind: "PAYMENT_VOUCHER", id: 9, number: "PV-2026-0009" } } as const;
+    history = [event({ id: 3, ...paid }), event({ id: 2, action: "ISSUE_SUPPLIER_BILL", from_status: "DRAFT", to_status: "ISSUED" })];
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" }, at: "PAID" });
+    expect(steps()[2]).toHaveTextContent(/^Paid in full Done nok · /);
   });
 
   it("while it is still owed, a receipt does not reach the last step", () => {
@@ -96,9 +103,17 @@ describe("FinancePage", () => {
   it("leads to the documents it belongs with", () => {
     links = [{ kind: "SALES_ORDER", id: 63, number: "SO-000063", status: "SHIPPED", amount: "700.00", balance: null, payment_status: null, is_overdue: false, due_date: null }];
     show();
-    const link = within(screen.getByRole("region", { name: "Documents it belongs with" })).getByRole("link");
+    const link = within(screen.getByRole("region", { name: "Linked documents" })).getByRole("link");
     expect(link).toHaveAttribute("href", "/sales/63");
     expect(link).toHaveTextContent(/Sales orderSO-000063Shipped/);
+  });
+
+  it("a purchase order it belongs with says how much of it has arrived", () => {
+    links = [{ kind: "PURCHASE_ORDER", id: 7, number: "PO-000007", status: "PARTIALLY_RECEIVED", amount: "535.00", balance: null, payment_status: null, is_overdue: false, due_date: null }];
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" } });
+    const link = within(screen.getByRole("region", { name: "Linked documents" })).getByRole("link");
+    expect(link).toHaveAttribute("href", "/purchase-orders/7");
+    expect(link).toHaveTextContent(/PO-000007Partially received/);
   });
 
   it("an issued one can be sent; what can't be undone comes last", async () => {
@@ -111,6 +126,11 @@ describe("FinancePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "LINE" }));
     expect(screen.getByTestId("line")).toHaveTextContent("invoice 5");
+  });
+
+  it("a supplier's bill is theirs: it is never sent", () => {
+    show({ stop: { kind: "SUPPLIER_BILL", id: 5, number: "BL-2026-0005" } });
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
   it("a draft can't be sent", () => {

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 
-import type { DocKind, PageKind } from "@/lib/api/schemas/document-trail";
+import type { DocKind } from "@/lib/api/schemas/document-trail";
 import {
   documentHref,
   followTrail,
@@ -15,7 +15,6 @@ import {
   SHOWN_STOPS,
   startFrom,
   startTrail,
-  stopHref,
   useArrival,
   useDocTrail,
   type TrailStop,
@@ -25,42 +24,20 @@ import { resolveRoute } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { KIND_LABEL } from "./kinds";
 
-/** The page or list that the panels are over: what it can show without leaving its address. */
-export interface PanelHost {
-  /** the document whose page it is; null on a list */
-  page: TrailStop | null;
-  /** shows the document in a panel here; false: it has to be gone to */
-  open: (stop: Pick<TrailStop, "kind" | "id">) => boolean;
-  /** closes the panel that is open */
-  close: () => void;
-}
-const PanelHostContext = React.createContext<PanelHost | null>(null);
-export const PanelHostProvider = PanelHostContext.Provider;
-
 const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /** A link from the document on the screen to another one, which is added to the trail. */
 export function DocLink({
   stop,
-  href,
-  back = false,
   onClick,
   ...props
-}: {
-  stop: Pick<TrailStop, "kind" | "id">;
-  /** a step back in the trail that was on another page: always gone to */
-  back?: boolean;
-  href?: string;
-} & Omit<React.ComponentProps<typeof Link>, "href">) {
-  const host = React.useContext(PanelHostContext);
+}: { stop: Pick<TrailStop, "kind" | "id"> } & Omit<React.ComponentProps<typeof Link>, "href">) {
   return (
     <Link
-      href={href ?? documentHref(stop.kind, stop.id)}
+      href={documentHref(stop.kind, stop.id)}
       onClick={(e) => {
         onClick?.(e);
-        if (!plainClick(e)) return; // a new tab starts its own trail
-        followTrail();
-        if (!back && host?.open(stop)) e.preventDefault();
+        if (plainClick(e)) followTrail(); // a new tab starts its own trail
       }}
       {...props}
     />
@@ -76,53 +53,24 @@ const ITEM =
  * "Sales orders > SO-000122 > INV-2026-0122 > RC-2026-0112": each step can be
  * pressed to go back to it. The list and the last three documents are shown;
  * older ones are in the "…" menu.
- *
- * What came before the page was somewhere else and is gone back to; what came
- * after it was in a panel, which opens here again. A panel shows the trail only
- * when there is an earlier document to go back to.
  */
-export function DocTrail({
-  stop,
-  inPanel = false,
-  covered = false,
-  className,
-}: {
-  stop: TrailStop | null;
-  inPanel?: boolean;
-  /** a panel is open over this page */
-  covered?: boolean;
-  className?: string;
-}) {
+export function DocTrail({ stop, className }: { stop: TrailStop; className?: string }) {
   const t = useT();
-  const host = React.useContext(PanelHostContext);
-  useArrival(covered ? null : stop);
+  useArrival(stop);
   const { list, stops } = useDocTrail(stop);
-  if (!stop || (inPanel && stops.length < 2)) return null;
 
   const listHref = list?.href ?? listPath(stops[0].kind);
   const listLabel = resolveRoute(listHref.split("?")[0])?.page.labelKey;
   const folded = stops.slice(0, -SHOWN_STOPS);
   const shown = stops.slice(-SHOWN_STOPS);
   const last = stops.length - 1;
-  const page = host?.page;
-  const pageAt = page ? stops.findIndex((s) => same(s, page)) : -1;
-  const linkProps = (s: TrailStop) => ({ stop: s, href: stopHref(s, list), back: !inPanel || stops.indexOf(s) < pageAt });
   const kindOf = (kind: DocKind) => t(KIND_LABEL[kind]);
   const arrow = <ChevronRight aria-hidden className="h-[14px] w-[14px] flex-none text-[var(--faint)]" />;
   return (
     <nav aria-label={t("docPage.trail")} className={cn("min-w-0", className)}>
       <ol className="flex min-w-0 flex-wrap items-center gap-x-[6px] gap-y-1 text-[13px]">
         <li className="flex min-w-0 items-center gap-[6px]">
-          <Link
-            href={listHref}
-            className={crumb}
-            onClick={(e) => {
-              // a panel over this very list: there is nowhere to go, only the panel to close
-              if (!inPanel || !plainClick(e) || listHref.split("?")[0] !== window.location.pathname) return;
-              e.preventDefault();
-              host?.close();
-            }}
-          >
+          <Link href={listHref} className={crumb}>
             {listLabel ? t(listLabel) : t("docPage.toList")}
           </Link>
           {arrow}
@@ -144,7 +92,7 @@ export function DocTrail({
                 >
                   {folded.map((s) => (
                     <DropdownMenu.Item key={`${s.kind}-${s.id}`} asChild>
-                      <DocLink {...linkProps(s)} className={ITEM}>
+                      <DocLink stop={s} className={ITEM}>
                         <span className="mono font-medium">{s.number}</span>
                         <span className="text-[var(--muted)]">{kindOf(s.kind)}</span>
                       </DocLink>
@@ -164,7 +112,7 @@ export function DocTrail({
               </span>
             ) : (
               <>
-                <DocLink {...linkProps(s)} className={cn(crumb, "mono")} title={`${kindOf(s.kind)} ${s.number}`}>
+                <DocLink stop={s} className={cn(crumb, "mono")} title={`${kindOf(s.kind)} ${s.number}`}>
                   {s.number}
                 </DocLink>
                 {arrow}
@@ -178,10 +126,10 @@ export function DocTrail({
 }
 
 /** The documents before and after this one in the list it was opened from. */
-export function useNeighbours(stop: TrailStop | null) {
+export function useNeighbours(stop: TrailStop) {
   const router = useRouter();
   const { list, at } = useDocTrail(stop);
-  if (!stop || !list || at !== 0 || list.kind !== stop.kind) return null;
+  if (!list || at !== 0 || list.kind !== stop.kind) return null;
   const place = list.ids.indexOf(stop.id);
   if (place < 0 || list.ids.length < 2) return null;
   const to = (id: number | undefined) =>
@@ -196,10 +144,24 @@ export function useNeighbours(stop: TrailStop | null) {
 }
 
 /** For a list whose rows open a page: notes the list, then goes there. */
-export function useOpenDocument(kind: PageKind) {
+export function useOpenDocument(kind: DocKind) {
   const router = useRouter();
   return (id: number, rows: { id: number }[] = []) => {
     startTrail(kind, rows);
+    router.push(documentHref(kind, id));
+  };
+}
+
+/**
+ * What was just saved is shown on its own page. `page`: the document whose page this
+ * is, null on a list; when it is that very one, there is nowhere to go.
+ */
+export function useShowSaved(page: TrailStop | null) {
+  const router = useRouter();
+  return (kind: DocKind, id: number) => {
+    if (page && same(page, { kind, id })) return;
+    if (page) followTrail();
+    else startTrail(kind);
     router.push(documentHref(kind, id));
   };
 }

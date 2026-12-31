@@ -8,7 +8,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { isApiError } from "@/lib/api/errors";
-import type { HistoryEvent, PageKind } from "@/lib/api/schemas/document-trail";
+import type { HistoryEvent, DocKind } from "@/lib/api/schemas/document-trail";
 import { listPath, type TrailStop } from "@/lib/doc-trail";
 import { useT } from "@/lib/i18n/client";
 import { useDocumentTrail } from "@/lib/query/document-trail";
@@ -19,69 +19,69 @@ import { StatusLine, type Step } from "./status-line";
 
 /**
  * The page of one document (Owner 2026-12-24 for the orders, 2026-12-25 for the
- * rest): the way here, the number and the amount; the documents it belongs with;
- * its steps with the one thing to do next; the lines; and at the right who did what.
+ * rest; one sheet since 2026-12-30: "easier to read, and orderly"). Every kind has
+ * the same things in the same order. On the sheet: what it is and what it comes to,
+ * where it stands with the buttons, its facts, its lines, the rest. Beside it: the
+ * documents it belongs with, and who did what.
  */
 export function DocumentPage({
   stop,
-  covered,
   kindLabel,
   badge,
   party,
   total,
-  actions,
   linked,
   banner,
   status,
+  facts,
   history,
   children,
 }: {
   stop: TrailStop;
-  /** a panel is open over the page */
-  covered?: boolean;
   kindLabel: string;
   badge: React.ReactNode;
   party: React.ReactNode;
   total: { label: string; value: React.ReactNode };
-  /** beside the previous and next buttons */
-  actions?: React.ReactNode;
   linked: React.ReactNode;
   banner?: React.ReactNode;
   /** the steps, and what to do next */
   status: React.ReactNode;
+  facts?: React.ReactNode;
   history: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="@container flex flex-col gap-4">
+    <div className="@container flex flex-col gap-3">
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <DocTrail stop={stop} covered={covered} />
+        <DocTrail stop={stop} />
         <Neighbours stop={stop} />
       </div>
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="mono text-[24px] font-semibold tracking-[-0.01em]">{stop.number}</h1>
-            {badge}
-          </div>
-          <p className="text-[13px] text-[var(--muted)]">
-            {kindLabel} · {party}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-[559.98px]:w-full">
-          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
-          <div className="ml-auto text-right">
-            <div className="text-[12px] text-[var(--muted)]">{total.label}</div>
-            <div className="tnum text-[24px] font-semibold tracking-[-0.01em]">{total.value}</div>
-          </div>
-        </div>
-      </header>
-      {linked}
-      {banner}
-      {status}
-      <div className="grid grid-cols-1 items-start gap-4 @min-[960px]:grid-cols-[minmax(0,2.1fr)_minmax(320px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">{children}</div>
-        {history}
+      <div className="grid grid-cols-1 items-start gap-4 @min-[960px]:grid-cols-[minmax(0,1fr)_minmax(300px,24%)]">
+        <article className="@container flex min-w-0 flex-col overflow-clip rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)] [&>*+*]:border-t [&>*+*]:border-[var(--border)]">
+          <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 px-6 pb-4 pt-5">
+            <div className="min-w-0">
+              <p className="text-[13px] text-[var(--muted)]">{kindLabel}</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="mono text-[24px] font-semibold tracking-[-0.01em]">{stop.number}</h1>
+                {badge}
+              </div>
+              <p className="text-[15px] font-medium">{party}</p>
+            </div>
+            <div className="ml-auto text-right">
+              <div className="text-[12px] text-[var(--muted)]">{total.label}</div>
+              <div className="tnum text-[24px] font-semibold tracking-[-0.01em]">{total.value}</div>
+            </div>
+          </header>
+          {status}
+          {/* a banner is a band across the sheet here, not a frame in a frame */}
+          <div className="empty:hidden [&>*]:rounded-none [&>*]:border-0 [&>*]:px-6">{banner}</div>
+          {facts}
+          {children}
+        </article>
+        <aside className="flex min-w-0 flex-col gap-4">
+          {linked}
+          {history}
+        </aside>
       </div>
     </div>
   );
@@ -115,7 +115,7 @@ export function OpenDocument<T>({
   query,
   children,
 }: {
-  kind: PageKind;
+  kind: DocKind;
   id: number;
   query: { data: T | undefined; isError: boolean; error: unknown; refetch: () => unknown };
   children: (document: T) => React.ReactNode;
@@ -161,7 +161,8 @@ export function StepButtons<S extends string>({ next, actions }: { next: { main?
   const button = (step: S | undefined, variant: "primary" | "secondary") => {
     if (!step) return null;
     const { label, run, href, stop, busy } = actions[step];
-    const look = { variant, className: "h-10" };
+    // on a phone the next step takes the whole width, above the others
+    const look = { variant, className: cn("h-10", variant === "primary" && "max-[559.98px]:order-first max-[559.98px]:col-span-2") };
     return href || stop ? (
       <Button key={step} asChild {...look}>
         {stop ? <DocLink stop={stop}>{label}</DocLink> : <Link href={href!}>{label}</Link>}
@@ -182,41 +183,47 @@ export function StepButtons<S extends string>({ next, actions }: { next: { main?
 }
 
 /**
- * The steps, and under them what to do next with its button. A document that is
- * made in one go has no steps: `caption` then says who made it and when.
+ * The steps, and under them what to do next with all the buttons of the page. A
+ * document that is made in one go has no steps: `caption` then says who made it and when.
  */
 export function StatusCard({
+  kind,
   steps,
   status,
   history,
   label,
   caption,
   next,
+  paper,
   buttons,
   menu,
 }: {
+  kind: DocKind;
   steps?: readonly Step[];
   status: string;
   history: readonly HistoryEvent[];
   label: string;
-  /** above the sentence, instead of "Next step" */
+  /** above the sentence */
   caption?: React.ReactNode;
   /** what to do now, in one sentence */
   next: string;
+  /** the button that shows the document itself */
+  paper?: React.ReactNode;
   buttons: React.ReactNode;
   menu: MenuEntry[];
 }) {
   const t = useT();
   return (
-    <section aria-label={label} className="rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--surface)]">
-      {steps ? <StatusLine steps={steps} status={status} history={history} label={label} /> : null}
-      <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3", steps && "border-t border-[var(--border)]")}>
+    <section aria-label={label}>
+      {steps ? <StatusLine kind={kind} steps={steps} status={status} history={history} label={label} /> : null}
+      <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 pb-4", steps ? "pt-1" : "pt-4")}>
         <div aria-live="polite" className="min-w-0 flex-[1_1_260px]">
-          <div className="tnum text-[12px] text-[var(--muted)]">{caption ?? t("docPage.nextStep")}</div>
-          <div className="text-[15px] font-medium">{next}</div>
+          {caption ? <div className="tnum text-[12px] text-[var(--muted)]">{caption}</div> : <span className="sr-only">{t("docPage.nextStep")}: </span>}
+          <span className="text-[15px] font-medium">{next}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-[559.98px]:w-full max-[559.98px]:flex-col-reverse max-[559.98px]:items-stretch">
+        <div className="flex flex-wrap items-center gap-2 max-[559.98px]:grid max-[559.98px]:w-full max-[559.98px]:grid-cols-2">
           <MoreMenu entries={menu} />
+          {paper}
           {buttons}
         </div>
       </div>

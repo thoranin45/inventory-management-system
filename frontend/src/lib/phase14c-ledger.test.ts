@@ -55,29 +55,29 @@ describe("formatStoredWallClock — unverified rows are shown as recorded", () =
 });
 
 describe("sourceLink (D6)", () => {
-  it("links PO / SO / transfer numbers to their existing filtered list pages", () => {
+  it("links PO / SO / transfer numbers to the document itself", () => {
     expect(sourceLink(row({ source: { type: "PURCHASE_ORDER", id: 1, number: "PO-000001", receipt_number: null } })))
-      .toEqual({ kind: "list", href: "/purchase-orders?search=PO-000001", label: "PO-000001" });
+      .toEqual({ href: "/purchase-orders/1", label: "PO-000001" });
     expect(sourceLink(row({ source: { type: "SALES_ORDER", id: 2, number: "SO-000002", receipt_number: null } })))
-      .toEqual({ kind: "list", href: "/sales?search=SO-000002", label: "SO-000002" });
+      .toEqual({ href: "/sales/2", label: "SO-000002" });
     expect(sourceLink(row({ source: { type: "INVENTORY_TRANSFER", id: 3, number: "TR 1", receipt_number: null } })))
-      .toEqual({ kind: "list", href: "/transfers?search=TR%201", label: "TR 1" });
+      .toEqual({ href: "/transfers/3", label: "TR 1" });
   });
 
-  it("opens adjustment detail only when can_view_detail", () => {
+  it("links to an adjustment request only when can_view_detail", () => {
     const adjustment = {
       linked: true, request_id: 41, reference_number: "ADJ-000041", reason_code: "DAMAGE", status: "APPROVED",
       requested_by: null, notes: null, can_view_detail: false, redacted: true,
     };
     const source = { type: "STOCK_ADJUSTMENT_REQUEST", id: 41, number: "ADJ-000041", receipt_number: null };
-    expect(sourceLink(row({ source, adjustment }))).toEqual({ kind: "text", label: "ADJ-000041" });
+    expect(sourceLink(row({ source, adjustment }))).toEqual({ href: null, label: "ADJ-000041" });
     expect(sourceLink(row({ source, adjustment: { ...adjustment, can_view_detail: true, redacted: false } })))
-      .toEqual({ kind: "adjustment", requestId: 41, label: "ADJ-000041" });
+      .toEqual({ href: "/stock-adjustments/41", label: "ADJ-000041" });
   });
 
   it("labels unlinked historical adjustments", () => {
-    expect(sourceLink(row({ movement_type: "STOCK_ADJUST" }))).toEqual({ kind: "text", label: "Adjustment (unlinked)" });
-    expect(sourceLink(row({}))).toEqual({ kind: "text", label: "TX-9" });
+    expect(sourceLink(row({ movement_type: "STOCK_ADJUST" }))).toEqual({ href: null, label: "Adjustment (unlinked)" });
+    expect(sourceLink(row({}))).toEqual({ href: null, label: "TX-9" });
   });
 
   it("flags redaction from either the remark or the adjustment block", () => {

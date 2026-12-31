@@ -34,7 +34,7 @@ export function OrderSummary({
   const totalQty = allValid ? sumDecimals(quantities, 3) : null;
 
   return (
-    <section aria-label={t("orders.summary")} className="rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
+    <section aria-label={t("orders.summary")} className="wc-form-total rounded-[var(--r-md)] border border-[var(--border)] bg-[var(--surface-sunken)] p-3 text-[13px]">
       <h3 className="wc-section-label mb-2">{t("orders.summary")}</h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt className="text-[var(--muted)]">{partyLabel}</dt>
