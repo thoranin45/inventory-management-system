@@ -52,7 +52,7 @@ function LineText({ icon: Icon, label, number, state, tone = "plain" }: { icon: 
   return (
     <>
       <Icon aria-hidden className="h-5 w-5 flex-none text-[var(--accent)]" />
-      <span className="flex flex-1 flex-col">
+      <span className="flex min-w-min flex-1 flex-col">
         <span className="font-medium">{label}</span>
         {number ? <span className="mono whitespace-nowrap text-[12px] text-[var(--muted)]">{number}</span> : null}
       </span>

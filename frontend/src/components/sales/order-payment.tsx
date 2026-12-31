@@ -108,6 +108,7 @@ function PaidDialog({ order, payment, onClose }: { order: SalesOrderDetail; paym
       </div>
       <Labelled id="so-paid-method" label={t("payments.method")}>
         <Select
+          className="h-11"
           id="so-paid-method"
           value={method}
           onChange={(v) => setMethod(v as PaymentMethod)}
