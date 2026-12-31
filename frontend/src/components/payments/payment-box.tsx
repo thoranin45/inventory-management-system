@@ -166,7 +166,7 @@ export function PaymentForm({ words, documents, focus, bank, start = {}, intro, 
             control={control}
             name="paid_on"
             render={({ field }) => (
-              <DateInput id={`${id}-day`} value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} disabled={bank !== null} />
+              <DateInput id={`${id}-day`} className="[&_.wc-field]:h-11" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} max={businessToday()} disabled={bank !== null} />
             )}
           />
         </Field>
